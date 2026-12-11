@@ -82,6 +82,8 @@ export interface DashboardSchedules {
   outside_domains: string[];
   /** The page's key figures, which an alert can watch. */
   figures: FigureRef[];
+  /** The team's metrics a data source of the page reads, as figures (named by their title). */
+  metrics?: (FigureRef & { metric: string })[];
   /** Its data sources, for an alert on another figure. */
   sources: { name: string; label: string }[];
   schedules: Schedule[];

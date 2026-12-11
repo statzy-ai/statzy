@@ -2423,6 +2423,7 @@ export const en = {
   'alert.firstFigure': 'Figure',
   'alert.otherFigure': 'Should match',
   'alert.anotherFigure': 'Another figure…',
+  'alert.metrics': 'Team metrics',
   'alert.source': 'Data',
   'alert.aggregate': 'Worked out as',
   'alert.column': 'Column',

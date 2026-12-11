@@ -509,4 +509,22 @@ describe('SchedulePanel', () => {
     await waitFor(() => expect(server.to('POST /api/dashboards/sales/schedules')).toHaveLength(1));
     expect(server.to('POST /api/dashboards/sales/schedules')[0]!.body).toMatchObject({ summary: true });
   });
+
+  it('offers the team’s metrics the page reads, by their title, and alerts on one', async () => {
+    const revenue = { metric: 'revenue', source: 'sales', column: 'amount', aggregate: 'sum' as const, label: 'Revenue', format: 'money', order: null, where: "status == 'paid'" };
+    const server = fakeServer({
+      'GET /api/dashboards/sales/schedules': () => page({ metrics: [revenue] }),
+      'POST /api/dashboards/sales/schedules/check': () => ({ columns: {}, check: null }),
+    });
+    show();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('alert.add') }));
+    const figure = screen.getByRole('combobox', { name: t('alert.figure') }) as HTMLSelectElement;
+    const group = figure.querySelector('optgroup')!;
+    expect(group.label).toBe(t('alert.metrics'));
+    expect([...group.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Revenue']);
+    await user.selectOptions(figure, group.querySelector('option')!.value);
+    await user.type(screen.getByRole('spinbutton', { name: t('alert.value') }), '1000');
+    await waitFor(() => expect(server.to('POST /api/dashboards/sales/schedules/check').at(-1)!.body).toMatchObject({ condition: { kind: 'threshold', figure: revenue, value: 1000 } }));
+  });
 });

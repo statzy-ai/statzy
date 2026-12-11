@@ -2379,6 +2379,7 @@ export const pt: Record<MessageKey, string> = {
   'alert.firstFigure': 'Número',
   'alert.otherFigure': 'Deve bater com',
   'alert.anotherFigure': 'Outro número…',
+  'alert.metrics': 'Métricas da equipe',
   'alert.source': 'Dados',
   'alert.aggregate': 'Calculado como',
   'alert.column': 'Coluna',

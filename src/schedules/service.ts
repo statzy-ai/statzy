@@ -24,8 +24,9 @@ import type { ModelCall } from '../ai/agent.js';
 import { toLanguage, type Language } from '../shared/languages.js';
 import type { Lane } from '../connectors/types.js';
 import { channelsAllowed, listChannels, postToChannel, teamChannelIds, type ChannelNotice } from '../channels.js';
-import { alertEvent, checkCondition, conditionSources, figureColumns, figuresIn, pageFigures, parseCondition, type AlertCondition, type Check } from './alerts.js';
+import { alertEvent, checkCondition, conditionSources, figureColumns, figuresIn, pageFigures, parseCondition, type AlertCondition, type Check, type FigureRef } from './alerts.js';
 import { listEvents } from '../team-events.js';
+import { listMetrics, type Metric } from '../metric-catalog.js';
 import type { CheckMark } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
 import { deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
@@ -665,6 +666,8 @@ export class Schedules {
       presets: RELATIVE_PRESETS,
       // What an alert can watch: the page's key figures, and its data sources for any other.
       figures: doc ? pageFigures(doc) : [],
+      // The team's metrics a data source of the page reads: an alert on one means it the way the team agreed.
+      metrics: doc ? metricFigures(doc, await listMetrics(this.#s.db, this.#who.teamId)) : [],
       sources: doc ? Object.entries(sourceNames(doc)).map(([n, label]) => ({ name: n, label })) : [],
       // Email domains outside the team a delivery may go to; none: members only.
       outside_domains: domains,
@@ -1020,6 +1023,29 @@ export class Schedules {
 async function record(services: McpServices, mailer: Mailer, id: string, status: 'sent' | 'failed' | 'checked', error: ScheduleError | null, pause = false) {
   const notice = await recordRun(services.db, 'delivery', id, { status, error, pause });
   if (notice) await sendNotice(services, mailer, { kind: 'delivery', notice, id, error });
+}
+
+/**
+ * The team's metrics as figures an alert can watch, on the first data source of the page that reads each one's
+ * dataset (with the parameters the page gives it): its column, aggregate, condition and format, named by its title.
+ */
+export function metricFigures(doc: DashboardDoc, metrics: readonly Metric[]): (FigureRef & { metric: string })[] {
+  const out: (FigureRef & { metric: string })[] = [];
+  for (const m of metrics) {
+    const source = Object.entries(doc.data ?? {}).find(([, e]) => e.dataset === m.dataset)?.[0];
+    if (!source) continue;
+    out.push({
+      metric: m.name,
+      source,
+      column: m.column,
+      aggregate: m.aggregate,
+      label: m.title,
+      format: m.format,
+      order: null,
+      ...(m.where ? { where: m.where } : {}),
+    });
+  }
+  return out;
 }
 
 /** Checks of an alert the strip beside it shows; the table keeps a few more. */

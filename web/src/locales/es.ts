@@ -2425,6 +2425,7 @@ export const es: Record<MessageKey, string> = {
   'alert.firstFigure': 'Cifra',
   'alert.otherFigure': 'Debe cuadrar con',
   'alert.anotherFigure': 'Otra cifra…',
+  'alert.metrics': 'Métricas del equipo',
   'alert.source': 'Datos',
   'alert.aggregate': 'Calculada como',
   'alert.column': 'Columna',

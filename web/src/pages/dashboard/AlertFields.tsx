@@ -101,7 +101,10 @@ export function checkText(c: AlertCondition, check: AlertCheck, sources: Sources
   return parts.join(' · ');
 }
 
-/** A figure being chosen: one of the page's (by its place in the list), or another. */
+/** What an alert can pick, by place: the page's key figures, then the team's metrics its data sources read. */
+export const pickable = (page: DashboardSchedules): FigureRef[] => [...page.figures, ...(page.metrics ?? [])];
+
+/** A figure being chosen: one of the page's or a metric (by its place in pickable), or another. */
 interface Pick {
   choice: number | 'other';
   source: string;
@@ -147,7 +150,7 @@ export const hasPrevious = (f: FigureRef) => Boolean(f.compare) || isSeries(f);
 export const fitsKind = (kind: AlertKind, f: FigureRef) => (kind === 'unusual' ? isSeries(f) : kind === 'change' || kind === 'watch' ? hasPrevious(f) : true);
 
 function pickOf(ref: FigureRef, page: DashboardSchedules): Pick {
-  const i = page.figures.findIndex((f) => sameRef(f, ref));
+  const i = pickable(page).findIndex((f) => sameRef(f, ref));
   return { choice: i >= 0 ? i : 'other', source: ref.source, aggregate: ref.aggregate, column: ref.column ?? '' };
 }
 
@@ -196,7 +199,7 @@ export function draftOf(initial: AlertCondition | null, page: DashboardSchedules
 }
 
 function refOf(p: Pick, page: DashboardSchedules): FigureRef | null {
-  if (p.choice !== 'other') return page.figures[p.choice] ?? null;
+  if (p.choice !== 'other') return pickable(page)[p.choice] ?? null;
   if (!p.source || (!p.column && p.aggregate !== 'count')) return null;
   return { source: p.source, column: p.column || null, aggregate: p.aggregate, label: null, format: null, order: null };
 }
@@ -235,6 +238,8 @@ function FigurePicker(props: {
   only?: ((f: FigureRef) => boolean) | undefined;
 }) {
   const { page, pick, onChange, only } = props;
+  const all = pickable(page);
+  const metrics = page.metrics ?? [];
   const columns = props.columns[pick.source];
   // While its columns load, the one chosen stays shown.
   const choices = columns ?? (pick.column ? [pick.column] : []);
@@ -243,10 +248,10 @@ function FigurePicker(props: {
       <label className="field">
         <span>{props.label}</span>
         <select
-          value={only && pick.choice !== 'other' && !(page.figures[pick.choice] && only(page.figures[pick.choice]!)) ? 'other' : String(pick.choice)}
+          value={only && pick.choice !== 'other' && !(all[pick.choice] && only(all[pick.choice]!)) ? 'other' : String(pick.choice)}
           onChange={(e) => {
             const v = e.target.value;
-            const f = page.figures[Number(v)];
+            const f = all[Number(v)];
             onChange(v === 'other' || !f ? { ...pick, choice: 'other' } : { choice: Number(v), source: f.source, aggregate: f.aggregate, column: f.column ?? '' });
           }}
         >
@@ -257,6 +262,16 @@ function FigurePicker(props: {
                 {figureText(f, page.sources)}
               </option>
             ),
+          )}
+          {/* The team's metrics, said once: an alert on one means it the way the team agreed. */}
+          {!only && metrics.length > 0 && (
+            <optgroup label={t('alert.metrics')}>
+              {metrics.map((f, i) => (
+                <option key={`m${i}`} value={page.figures.length + i}>
+                  {f.label}
+                </option>
+              ))}
+            </optgroup>
           )}
           {!only && <option value="other">{t('alert.anotherFigure')}</option>}
         </select>

@@ -2379,6 +2379,7 @@ export const fr: Record<MessageKey, string> = {
   'alert.firstFigure': 'Chiffre',
   'alert.otherFigure': 'Doit concorder avec',
   'alert.anotherFigure': 'Un autre chiffre…',
+  'alert.metrics': 'Indicateurs de l’équipe',
   'alert.source': 'Données',
   'alert.aggregate': 'Calculé comme',
   'alert.column': 'Colonne',

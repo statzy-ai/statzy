@@ -10,6 +10,8 @@ import { Dashboards } from '../src/dashboards/service.js';
 import { certifyMetric, deleteMetric, listMetrics, metricMismatches, metricOf, previewMetric, saveMetric } from '../src/metric-catalog.js';
 import { MemoryResults } from '../src/results.js';
 import { Workspace } from '../src/workspace.js';
+import { metricFigures } from '../src/schedules/service.js';
+import { checkCondition, parseCondition } from '../src/schedules/alerts.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
@@ -231,5 +233,20 @@ describe('the assistant', () => {
     const refused = await call('propose_metric', { name: 'revenue', title: 'Revenue', definition: 'Other.', dataset: DATASET.name, column: 'sales', aggregate: 'avg' });
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/is certified: a team lead changes it/);
+  });
+});
+
+describe('alerts on a metric', () => {
+  it('offer the metrics a data source of the page reads, as the figure the team agreed on', async () => {
+    const doc = sampleDashboard();
+    const figures = metricFigures(doc as never, await listMetrics(world.db, ana.teamId));
+    const revenue = figures.find((f) => f.metric === 'revenue')!;
+    expect(revenue).toEqual({ metric: 'revenue', source: 'sales', column: 'sales', aggregate: 'sum', label: 'Revenue', format: 'num', order: null });
+    // A metric on a dataset the page does not read is not offered.
+    expect(metricFigures({ ...doc, data: { other: { dataset: 'other_sales' } } } as never, await listMetrics(world.db, ana.teamId))).toEqual([]);
+    // And an alert on it is read and checked as any figure.
+    const condition = parseCondition(doc as never, { kind: 'threshold', figure: revenue, op: 'above', value: 100 })!;
+    const data = { sales: { columns: [{ name: 'campaign' }, { name: 'sales' }], rows: [['a', 60], ['b', 50]] } };
+    expect(checkCondition(condition, data, { locale: 'en', currency: 'EUR' })).toMatchObject({ holds: true, values: [{ label: 'Revenue', value: 110 }] });
   });
 });
