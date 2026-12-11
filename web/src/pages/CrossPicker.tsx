@@ -37,7 +37,8 @@ export function CrossPicker(props: {
   const mine = props.mine.filter((c) => !taken.has(c.id));
   const team = props.team.filter((c) => !taken.has(c.id) && !mine.some((m) => m.id === c.id));
   const room = MAX_CROSSED - props.crossed.length;
-  if (!mine.length && !team.length) return null;
+  // Nothing to offer, or no room left for another (it builds on as many as it may).
+  if ((!mine.length && !team.length) || room <= 0) return null;
   const toggle = (id: string) => setChosen((now) => (now.includes(id) ? now.filter((x) => x !== id) : now.length < room ? [...now, id] : now));
   const list = (title: string, items: CrossChoice[]) =>
     items.length > 0 && (
@@ -50,6 +51,7 @@ export function CrossPicker(props: {
             {c.owner && <span className="muted small">{c.owner}</span>}
           </label>
         ))}
+        {items.length > 20 && <p className="muted small">{t('ana.cross.more', { n: items.length - 20 })}</p>}
       </fieldset>
     );
   return (

@@ -5,7 +5,8 @@ import type { AiUsage, AnalysisAnswer as Answer, Conversation, RatingSummary } f
 import { t } from '../../web/src/i18n';
 import { AnalysisAnswer } from '../../web/src/pages/AnalysisAnswer';
 import { AnalysisPage, ChatPanel } from '../../web/src/pages/ChatPanel';
-import { fakeServer } from './fake-server';
+import { onToast, type Toast } from '../../web/src/toast';
+import { Fail, fakeServer } from './fake-server';
 
 /** Investigations shared with the team: read only, rated by their readers, offered as reference questions. */
 
@@ -112,6 +113,23 @@ describe('AnalysisPage', () => {
     expect(server.to('POST /api/chat/c1/share')[0]!.body).toEqual({ shared: true });
     await user.click(screen.getByRole('button', { name: t('ana.reference') }));
     await screen.findByRole('button', { name: t('ana.reference'), pressed: true });
+  });
+
+  it('says why the investigation could not be shared', async () => {
+    const toasts: (Toast | null)[] = [];
+    const off = onToast((toast) => toasts.push(toast));
+    fakeServer({
+      'GET /api/ai/status': () => usage,
+      'GET /api/chat': () => ({ conversations: [{ id: 'c1', title: QUESTION, dashboard: null, mode: 'analysis', updated_at: new Date().toISOString() }] }),
+      'GET /api/chat/shared': () => ({ investigations: [] }),
+      'GET /api/chat/c1': () => conversation(),
+      'POST /api/chat/c1/share': () => new Fail(403, 'A sensitive investigation is not shared.'),
+    });
+    render(<AnalysisPage conversation="c1" locale="en-US" me="ana@demo.com" />);
+    await userEvent.setup({ delay: null }).click(await screen.findByRole('button', { name: t('ana.share.off') }));
+    await waitFor(() => expect(toasts).toEqual([{ tone: 'warn', text: 'A sensitive investigation is not shared.' }]));
+    expect((screen.getByRole('button', { name: t('ana.share.off') }) as HTMLButtonElement).disabled).toBe(false);
+    off();
   });
 
   it('offers the team’s reference questions before anything is asked, and lists its shared investigations', async () => {

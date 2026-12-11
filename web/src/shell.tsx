@@ -90,6 +90,18 @@ let storageUser = '';
 
 /** The person signed in, whose things the browser's storage holds now. */
 export function setStorageUser(user: string) {
+  // Another person signed in here (a session that ended, someone else at the computer): the creation wizard's
+  // drafts of this tab were the last person's.
+  if (storageUser && user !== storageUser) {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i) ?? '';
+        if (key.startsWith('create-wizard:')) sessionStorage.removeItem(key);
+      }
+    } catch {
+      // Storage blocked: nothing was kept either.
+    }
+  }
   storageUser = user;
 }
 

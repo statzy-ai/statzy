@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { PluginTexts } from '../../src/shared/api/session';
 import { LANGUAGES, toLanguage, type Language } from '../../src/shared/languages';
 import { en, type MessageKey } from './locales/en';
@@ -208,6 +209,13 @@ export async function applyLanguage(language: Language): Promise<boolean> {
 export function onLanguageChange(callback: () => void): () => void {
   window.addEventListener(CHANGE_EVENT, callback);
   return () => window.removeEventListener(CHANGE_EVENT, callback);
+}
+
+/** The person's language, followed as it changes: a component kept from drawing again (memo) draws again in the new one. */
+export function useLanguage(): Language {
+  const [language, setLanguageState] = useState(currentLanguage);
+  useEffect(() => onLanguageChange(() => setLanguageState(currentLanguage())), []);
+  return language;
 }
 
 function fill(template: string, vars: Record<string, unknown>): string {

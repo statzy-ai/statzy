@@ -124,6 +124,8 @@ function Source({ dashboard, version, source, loadedAt }: { dashboard: Dashboard
     }
     setOpen(true);
     if (info) return;
+    // Tried again: an earlier failure says nothing of this read.
+    setError('');
     try {
       setInfo(await api.source(dashboard.name, source, version));
     } catch (err) {

@@ -76,7 +76,12 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const { dash, loading: docLoading, error: docError, reload: reloadDoc } = useDashboardDoc({ name, version, team: team.id, onRead: (d) => drafts.reconcile(d) });
   const page = dash && dash !== 'missing' ? dash : null;
   const tabs = page ? (page.doc.tabs ?? []) : [];
-  const address = useFilterAddress({ name, query, version, tabs, shownVersion: shownVersionOf(page) });
+  // The one side panel: the assistant (open when a link names a conversation), the selection, the versions or the assumptions.
+  const [panel, setPanel] = useState<Panel | null>(() => (query.has('chat') ? 'assistant' : query.has('comments') ? 'comments' : null));
+  const [chatId] = useState(() => query.get('chat'));
+  /** The assistant's conversation on screen: kept in the address while the assistant is open, so a reload comes back to it. */
+  const [chatOn, setChatOn] = useState(chatId);
+  const address = useFilterAddress({ name, query, version, tabs, shownVersion: shownVersionOf(page), chat: panel === 'assistant' ? chatOn : null });
   // Opened without filters or a tab in its address: the person's default view, if they have one, applies.
   // It comes with the dashboard, and applies before any data is asked for: the data is read once, for the view.
   const [viewSettled, setViewSettled] = useState(() => query.has('tab') || Object.keys(filterValuesFrom(query)).length > 0);
@@ -134,15 +139,12 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
   const [notice, setNotice] = useState('');
   const [drill, setDrill] = useState<Extract<FrameRequest, { type: 'drill' }> | null>(null);
-  // The one side panel: the assistant (open when a link names a conversation), the selection, the versions or the assumptions.
-  const [panel, setPanel] = useState<Panel | null>(() => (query.has('chat') ? 'assistant' : query.has('comments') ? 'comments' : null));
   // Comments: the threads still open, a block to comment on (from a selection), and a thread an email's link names.
   const [openComments, setOpenComments] = useState<number | null>(null);
   const [commentOn, setCommentOn] = useState<string | null>(null);
   const [commentFocus] = useState(() => query.get('comments'));
   // Once opened, the assistant stays alive behind the other panels, so a running answer is not cut.
   const [chatAlive, setChatAlive] = useState(() => query.has('chat'));
-  const [chatId] = useState(() => query.get('chat'));
   const [aiUsage, setAiUsage] = useState<AiUsage | null>(null);
   /** Blocks the assistant just changed, marked once the version it saved is on screen. */
   const [highlight, setHighlight] = useState<{ blocks: string[]; version: number } | null>(null);
@@ -983,6 +985,8 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
               onClearSelection={clearSelection}
               onChange={record}
               onShow={reveal}
+              onConversation={setChatOn}
+              onNew={() => setChatOn(null)}
             />
             </Suspense>
           ) : null

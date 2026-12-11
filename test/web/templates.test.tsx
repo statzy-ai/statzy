@@ -7,7 +7,7 @@ import { TemplatePanel } from '../../web/src/pages/dashboard/TemplatePanel';
 import { Home } from '../../web/src/pages/Home';
 import { Wireframe } from '../../web/src/pages/Wireframe';
 import { dashboard } from './dashboard/fixtures';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The template gallery: the shape of each template, offering one, and the library's Templates tab. */
 
@@ -88,5 +88,28 @@ describe('the library’s Templates tab', () => {
     expect(within(own).getByText('Weekly review.')).toBeTruthy();
     expect(within(own).getByRole('img')).toBeTruthy();
     expect(screen.getByRole('link', { name: t('tpl.use', { title: 'Leads' }) }).getAttribute('href')).toBe('/new?template=s1');
+  });
+
+  it('says why the gallery could not be read on its tab only, and forgets it once read', async () => {
+    window.history.replaceState(null, '', '/?scope=templates');
+    let down = true;
+    fakeServer({
+      'GET /api/ai/status': () => ({ enabled: false, used_usd: 0, limit_usd: 0, default_limit: true }),
+      // A template of the team: the tab stays when another is open.
+      'GET /api/dashboards': (req) => ({ dashboards: req.query.get('scope') === 'team' ? [{ ...dashboard({ published: true, visibility: 'team' }), template: { note: '', by: 'Ana', at: new Date().toISOString() } }] : [] }),
+      'GET /api/team-shares': () => ({ shares: [] }),
+      'GET /api/templates': () => (down ? new Fail(503, 'The server is busy.') : { team: [], shared: [] }),
+    });
+    const team = { id: 't1', name: 'Spain', role: 'lead' } as unknown as Me['teams'][number];
+    render(<Home team={team} />);
+    await screen.findByText('The server is busy.');
+    await waitFor(() => expect(screen.queryByText(t('app.loading'))).toBeNull());
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('tab', { name: new RegExp(t('home.tab.all')) }));
+    expect(screen.queryByText('The server is busy.')).toBeNull();
+    down = false;
+    await user.click(screen.getByRole('tab', { name: new RegExp(t('home.tab.templates')) }));
+    await waitFor(() => expect(screen.queryByText(t('app.loading'))).toBeNull());
+    expect(screen.queryByText('The server is busy.')).toBeNull();
   });
 });

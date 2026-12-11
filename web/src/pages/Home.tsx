@@ -16,8 +16,9 @@ import { fold } from '../lib/text';
 import { FavouriteButton } from './dashboard/FavouriteButton';
 
 /**
- * The library: every dashboard the person can open in the team, the ones
- * opened lately first, then all of them grouped by area, as a list or a gallery.
+ * The library: every dashboard the person can open in the team, the latest
+ * changed first, by state and area, as a list or a gallery (the ones opened
+ * lately are in the menu).
  * What other teams of the organization share with this one is under "Shared with me".
  * "Templates" is the gallery to start a dashboard from: the team's templates
  * and those other teams share, each drawn as the shape of its page.
@@ -37,8 +38,6 @@ const VIEW_KEY = 'library-view';
 interface Entry extends DashboardSummary {
   scopes: Set<'mine' | 'team' | 'shared' | 'archived'>;
 }
-
-/** Lower case without accents, so «campaña» matches «campana». */
 
 const hasDraft = (d: DashboardSummary) => d.can_edit && (!d.published || d.unpublished_changes);
 const href = (d: DashboardSummary) => `/d/${encodeURIComponent(d.name)}${d.published && !d.archived ? '' : '?version=draft'}`;
@@ -129,6 +128,7 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   const [received, setReceived] = useState<ReceivedShare[]>([]);
   /** The template gallery, read when its tab is open. */
   const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[] } | null>(null);
+  /** Why the template gallery could not be read: said on its tab only, until it is read. */
   const [error, setError] = useState('');
   const [assistant, setAssistant] = useState(false);
   const [view, setView] = useState<View>(() => {
@@ -186,8 +186,13 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   useEffect(() => {
     if (scope !== 'templates') return;
     let live = true;
+    setError('');
     api.templates().then(
-      (g) => live && setGallery(g),
+      (g) => {
+        if (!live) return;
+        setGallery(g);
+        setError('');
+      },
       (e: unknown) => live && setError(errorText(e)),
     );
     return () => {
@@ -225,7 +230,6 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   };
   // Whose (the tab) and in what state (the filter beside it) are asked apart: my drafts, the team's archived ones.
   const ofTab = (d: Entry, s: Scope) => (s === 'mine' ? d.mine : s === 'shared' ? d.scopes.has('shared') : s === 'favourites' ? d.favourite : true);
-  /** A star turned on or off: the list shows it at once (the button tells the server). */
   // Archived dashboards show only when asked for.
   const ofState = (d: Entry, st: State) => (st === 'archived' ? d.archived : !d.archived && (st === '' || (st === 'published' ? d.published : hasDraft(d))));
   const inArea = (d: Entry) => !area || d.area?.id === area;
@@ -362,10 +366,10 @@ export function Home({ team }: { team: Me['teams'][number] }) {
         </div>
       </div>
 
-      <ErrorText>{error || listError}</ErrorText>
-      {items === null && !error && !listError && <p className="muted">{t('app.loading')}</p>}
+      <ErrorText>{(scope === 'templates' ? error : '') || listError}</ErrorText>
+      {items === null && !listError && !(scope === 'templates' && error) && <p className="muted">{t('app.loading')}</p>}
 
-      {scope === 'templates' && <Templates gallery={gallery} words={words} area={area} />}
+      {scope === 'templates' && !error && <Templates gallery={gallery} words={words} area={area} />}
 
       {scope !== 'templates' && items !== null && shown.length === 0 && !(scope === 'shared' && fromTeams.length > 0) && (
         <Empty scope={scope} state={state} team={team.name} search={search} total={all.length} assistant={assistant} quiet={startShown && scope === 'all' && !state && !area} />

@@ -5,7 +5,8 @@ import { useDashboards } from '../queries';
 import { api, chat, errorText, type AnalysisAnswer as Answer, type ChatChange, type Evidence, type RatingSummary } from '../api';
 import { useNavigate } from '../router';
 import { useTabActive } from '../tabs';
-import { currentLanguage, relativeTime, t, usualLocale, type MessageKey } from '../i18n';
+import { relativeTime, t, useLanguage, usualLocale, type MessageKey } from '../i18n';
+import { useShownTheme } from '../theme';
 import { compare, parseCondition } from '../../../src/shared/template';
 import { CopyButton, Dialog, ErrorText, Icon } from '../ui';
 import { appToolOf } from './chat/steps';
@@ -17,16 +18,21 @@ import { answerToMarkdown, downloadText, fileName, toCsv } from './chat/export';
  * next step, with tables and charts drawn by the same components as dashboards.
  */
 
-/** Evidence is fetched once per conversation and id. */
+/** Evidence is fetched once per conversation and id, the most recently used kept (each up to 500 rows). */
 const cache = new Map<string, Promise<Evidence>>();
-function loadEvidence(conversation: string, id: string): Promise<Evidence> {
+const CACHE_MAX = 60;
+export function loadEvidence(conversation: string, id: string): Promise<Evidence> {
   const key = `${conversation}/${id}`;
   let p = cache.get(key);
-  if (!p) {
+  if (p) {
+    // Used again: it goes to the end, the last to be dropped.
+    cache.delete(key);
+  } else {
     p = chat.evidence(conversation, id);
     p.catch(() => cache.delete(key));
-    cache.set(key, p);
   }
+  cache.set(key, p);
+  while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
   return p;
 }
 
@@ -85,6 +91,9 @@ function VisualFrame({
   const ref = useRef<HTMLIFrameElement>(null);
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [error, setError] = useState('');
+  // Drawn again in the theme and the language of the moment.
+  const theme = useShownTheme();
+  const language = useLanguage();
 
   useEffect(() => {
     let live = true;
@@ -111,13 +120,13 @@ function VisualFrame({
       html: `<section data-block="v">${component}</section>`,
       data: { e: data },
       filters: {},
-      theme: document.documentElement.dataset['theme'] === 'dark' ? ('dark' as const) : ('light' as const),
+      theme,
       locale: frameLocale(locale),
-      language: currentLanguage(),
+      language,
       // As tall as this view shows it; a longer table scrolls inside, its paging and Show more in reach.
       maxHeight: wide ? 4000 : 900,
     };
-  }, [evidence, visual, locale, wide]);
+  }, [evidence, visual, locale, wide, theme, language]);
   const { height } = useFrameHost(ref, { message, maxHeight: wide ? 4000 : 900 });
 
   if (error) return <ErrorText small>{error}</ErrorText>;
@@ -583,6 +592,8 @@ export const AnalysisAnswer = memo(function AnalysisAnswer({
   /** Puts a question in the box, to ask next. */
   onAsk?: ((text: string) => void) | undefined;
 }) {
+  // Kept from drawing again (memo): a new language draws it again all the same.
+  useLanguage();
   const chips = (ids: string[]) =>
     ids.length > 0 && (
       <span className="ana-chips">

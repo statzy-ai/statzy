@@ -32,6 +32,7 @@ import { LookPicker, useDesignChoices } from './LookPicker';
 import { PlanCard, ProposalList } from './PlanCard';
 import { draftChatHref, pageChatHref } from './chat/links';
 import { ACCEPTED_FILES, MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from '../../../src/shared/limits';
+import { userKey } from '../shell';
 
 /**
  * Creating a dashboard, step by step: how to start, where the data comes
@@ -50,8 +51,8 @@ type Template = { dashboard: string; title: string } | { shared: string; title: 
 const ACCEPT = ACCEPTED_FILES;
 const MAX_FILE = MAX_UPLOAD_BYTES;
 const MAX_IMAGE = MAX_IMAGE_BYTES;
-/** Kept per conversation, in this browser tab; signing out forgets them all. */
-const store = (conv: string) => `create-wizard:${conv}`;
+/** Kept per person and conversation, in this browser tab: the next person signed in here finds nothing; signing out forgets them all. */
+const store = (conv: string) => userKey('create-wizard', conv);
 
 /** What the wizard keeps across a reload of the page. The attached file itself is not kept. */
 interface Saved {
@@ -73,6 +74,8 @@ interface Saved {
   fileSent: boolean;
   /** The file uploaded to the conversation, kept so a plan tried again does not upload it again. */
   uploaded: { key: string; id: string } | null;
+  /** The page format comes from the common layout chosen, not from the person: another choice takes it away. */
+  formatByLayout?: boolean;
 }
 
 const fresh = (): Saved => ({
@@ -148,9 +151,15 @@ const shownBy = (c: { id: string; items: ChatItem[] }): Saved => {
     step: plan ? 'data' : 'start',
     start: plan ? 'describe' : proposals ? 'explore' : 'describe',
     plan: plan?.plan ?? null,
-    planFor: plan ? 'restored' : '',
+    planFor: '',
     proposals: proposals?.proposals ?? null,
   };
+};
+
+/** A state drawn from a conversation, its plan counted as made for the choices it shows (and the connection chosen). */
+const restoredFrom = (at: Saved, connection: string): Saved => {
+  const next = { ...at, connection: at.connection || connection };
+  return next.plan ? { ...next, planFor: planKeyOf(next) } : next;
 };
 
 /** What the assistant is doing in the turn that runs now. */
@@ -212,6 +221,16 @@ export function CreateWizard({
   const [described] = useState(() => !restored && !conversation && !template && !from && (initial ?? '').trim().length >= 8);
   const [s, setS] = useState<Saved>(() => restored ?? { ...fresh(), text: (initial ?? '').slice(0, 4000), ...(described ? { start: 'describe' as const, step: 'data' as const } : {}) });
   const set = (patch: Partial<Saved>) => setS((cur) => ({ ...cur, ...patch }));
+  /** Another start or template: a common layout sets its page format, and a format it set goes when another is chosen. */
+  const choose = (patch: Partial<Saved>) =>
+    setS((cur) => {
+      const next = { ...cur, ...patch };
+      const format = next.start === 'template' && next.template && 'starter' in next.template ? STARTER_FORMATS[next.template.starter] : undefined;
+      if (format) return { ...next, look: { ...next.look, format }, formatByLayout: true };
+      if (!cur.formatByLayout) return next;
+      const { format: _gone, ...look } = next.look;
+      return { ...next, look, formatByLayout: false };
+    });
   // The organization's design systems, offered with the look.
   const designChoices = useDesignChoices(s.step === 'look');
   const [file, setFile] = useState<File | null>(null);
@@ -266,7 +285,9 @@ export function CreateWizard({
       (o) => {
         setOptions(o);
         setS((cur) => {
-          const next = cur.connection || !o.connections[0] ? cur : { ...cur, connection: o.connections[0].name };
+          let next = cur.connection || !o.connections[0] ? cur : { ...cur, connection: o.connections[0].name };
+          // A plan restored before the options came counts as made for the connection chosen by default.
+          if (next !== cur && cur.plan && cur.planFor === planKeyOf(cur)) next = { ...next, planFor: planKeyOf(next) };
           // Opened from another team's template in the library: it is the start, while nothing else was chosen.
           const shared = startTemplate.current ? o.shared_templates.find((x) => x.id === startTemplate.current) : undefined;
           return shared && next.step === 'start' && !next.template ? { ...next, start: 'template', template: { shared: shared.id, title: shared.title, team: shared.team } } : next;
@@ -292,7 +313,8 @@ export function CreateWizard({
         }
         convRef.current = c.id;
         const at = shownBy(c);
-        setS(at);
+        // The connection chosen by default (the options may have come first) stays; the plan counts for these choices.
+        setS((cur) => restoredFrom(at, cur.connection));
         // Still at work (the link opened in another tab, a reload before this tab stored it): followed here.
         if (c.running) void catchUp(c.id, at, true);
       },
@@ -324,7 +346,7 @@ export function CreateWizard({
   const sharedChoices: SharedTemplate[] =
     gallery?.shared ?? (options?.shared_templates ?? []).map((x) => ({ ...x, shared_by: null, shared_at: '', description: null, layout: [] }));
   /** The plan on screen is for the choices made now. */
-  const planCurrent = s.plan !== null && (s.planFor === planKey || s.planFor === 'restored');
+  const planCurrent = s.plan !== null && s.planFor === planKey;
 
   const choices = (phase: WizardChoices['phase']): WizardChoices => ({
     phase,
@@ -461,7 +483,7 @@ export function CreateWizard({
       } else if (settled(at)) return;
       const change = latest(c.items, 'change');
       if (change) return toDraft(change, id);
-      if (fromLink) return setS(shownBy(c));
+      if (fromLink) return setS((cur) => restoredFrom(shownBy(c), cur.connection));
       const plan = latest(c.items, 'plan');
       const proposals = latest(c.items, 'proposals');
       if (at.step === 'data' && plan) {
@@ -499,8 +521,9 @@ export function CreateWizard({
       const name = 'starter' in s.template ? t(`wizard.starter.${s.template.starter}` as MessageKey) : s.template.title;
       return note ? `${t('wizard.msg.template', { name })} ${note}` : t('wizard.msg.template', { name });
     }
+    // Exploring has no box for a note: a description typed for another start is not sent unseen.
     const p = s.chosen !== null ? s.proposals?.[s.chosen] : undefined;
-    return p ? `${p.title}. ${p.pitch}${note ? `\n${note}` : ''}` : note;
+    return p ? `${p.title}. ${p.pitch}` : '';
   };
 
   const plan = (correctionText?: string) =>
@@ -545,9 +568,16 @@ export function CreateWizard({
     });
   };
 
-  // Entering the data step with no plan for the choices made: with one connection, the plan starts at once.
+  const overLimit = usage ? usage.enabled && usage.used_usd >= usage.limit_usd : false;
+  // The report to rebuild was not sent yet and is gone (a reload does not keep the file): it is asked for again.
+  const reportGone = s.start === 'report' && file === null && !s.fileSent;
   useEffect(() => {
-    if (s.step !== 'data' || running || !options) return;
+    if (s.step === 'data' && reportGone && !s.plan) set({ step: 'start' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.step, reportGone]);
+  // Entering the data step with no plan for the choices made: with one connection, the plan starts at once (within the budget).
+  useEffect(() => {
+    if (s.step !== 'data' || running || !options || overLimit || reportGone) return;
     if (!planCurrent && options.connections.length === 1 && !autoPlanned.current) {
       autoPlanned.current = true;
       void plan();
@@ -590,7 +620,6 @@ export function CreateWizard({
     set({ step: 'data' });
   };
 
-  const overLimit = usage ? usage.enabled && usage.used_usd >= usage.limit_usd : false;
   if (usage && !usage.enabled) {
     return <AssistantOff setup={assistantSetup ?? null} />;
   }
@@ -663,7 +692,7 @@ export function CreateWizard({
           </h2>
           <div className="choice-grid starts" role="radiogroup" aria-label={t('wizard.start.question')}>
             {START_KINDS.map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={s.start === k} className="choice" onClick={() => set({ start: k })} disabled={running}>
+              <button key={k} type="button" role="radio" aria-checked={s.start === k} className="choice" onClick={() => choose({ start: k })} disabled={running}>
                 <strong>{t(`wizard.start.${k}` as MessageKey)}</strong>
                 <span className="muted">{t(`wizard.start.${k}.hint` as MessageKey)}</span>
               </button>
@@ -704,7 +733,7 @@ export function CreateWizard({
                           role="radio"
                           className="choice tpl-choice"
                           aria-checked={!!s.template && 'dashboard' in s.template && s.template.dashboard === x.name}
-                          onClick={() => set({ template: { dashboard: x.name, title: x.title } })}
+                          onClick={() => choose({ template: { dashboard: x.name, title: x.title } })}
                         >
                           <Wireframe blocks={x.layout} />
                           <strong>{x.title}</strong>
@@ -726,7 +755,7 @@ export function CreateWizard({
                           role="radio"
                           className="choice tpl-choice"
                           aria-checked={!!s.template && 'shared' in s.template && s.template.shared === x.id}
-                          onClick={() => set({ template: { shared: x.id, title: x.title, team: x.team } })}
+                          onClick={() => choose({ template: { shared: x.id, title: x.title, team: x.team } })}
                         >
                           {x.layout.length > 0 && <Wireframe blocks={x.layout} />}
                           <strong>{x.title}</strong>
@@ -747,10 +776,7 @@ export function CreateWizard({
                         role="radio"
                         className="choice tpl-choice"
                         aria-checked={!!s.template && 'starter' in s.template && s.template.starter === k}
-                        onClick={() => {
-                          const format = STARTER_FORMATS[k];
-                          set({ template: { starter: k }, ...(format ? { look: { ...s.look, format } } : {}) });
-                        }}
+                        onClick={() => choose({ template: { starter: k } })}
                       >
                         {STARTER_LAYOUTS[k] && <Wireframe blocks={STARTER_LAYOUTS[k]} />}
                         <strong>{t(`wizard.starter.${k}` as MessageKey)}</strong>
@@ -770,7 +796,7 @@ export function CreateWizard({
                           role="radio"
                           className="choice compact"
                           aria-checked={!!s.template && 'dashboard' in s.template && s.template.dashboard === d.name}
-                          onClick={() => set({ template: { dashboard: d.name, title: d.title } })}
+                          onClick={() => choose({ template: { dashboard: d.name, title: d.title } })}
                         >
                           <strong>{d.title}</strong>
                           <span className="muted small">{d.area && d.visibility !== 'area' ? d.area.name : audienceLabel(d)}</span>
@@ -907,7 +933,7 @@ export function CreateWizard({
             {t('wizard.look.question')}
           </h2>
           <div className="panel">
-            <LookPicker look={s.look} onChange={(look) => set({ look })} theme={theme} designs={designChoices} />
+            <LookPicker look={s.look} onChange={(look) => set({ look, formatByLayout: look.format === s.look.format ? s.formatByLayout : false })} theme={theme} designs={designChoices} />
           </div>
           <div className="row spread wizard-foot">
             <button type="button" className="btn btn-ghost" onClick={() => set({ step: 'data' })}>

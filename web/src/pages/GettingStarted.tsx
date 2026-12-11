@@ -6,6 +6,7 @@ import { useTabReturns } from '../tabs';
 import { Info, X } from 'lucide-react';
 import { ErrorText, Icon, PageLoading, useAction } from '../ui';
 import { NewConnection } from './NewConnection';
+import { userKey } from '../shell';
 import { FilesPanel } from './FilesPanel';
 
 /** The assistant's settings, for the organization's admin only: loaded when that step opens, not with the library. */
@@ -16,7 +17,7 @@ const Assistant = ({ org }: { org: string }) => (
   </Suspense>
 );
 
-/** Whether this browser was told to hide the steps of this team. */
+/** Whether this person, in this browser, hid the steps of this team. */
 function wasHidden(key: string): boolean {
   try {
     return localStorage.getItem(key) === '1';
@@ -47,8 +48,9 @@ export function GettingStarted({ onShown }: { onShown?: (shown: boolean) => void
 
   // Hidden by the person: a team can work without the assistant (pages uploaded, Claude Code), and the steps
   // would otherwise stay on its home for good.
-  // Read as it draws, so steps hidden before never show for a moment.
-  const hiddenKey = status ? `start-hidden:${status.team}` : '';
+  // Read as it draws, so steps hidden before never show for a moment. Kept per person: another member signed in
+  // on the same browser still sees them.
+  const hiddenKey = status ? userKey('start-hidden', status.team) : '';
   const [hiddenNow, setHidden] = useState(false);
   const hidden = hiddenNow || (hiddenKey !== '' && wasHidden(hiddenKey));
   const hide = () => {
@@ -90,9 +92,31 @@ export function GettingStarted({ onShown }: { onShown?: (shown: boolean) => void
         <div className="start-strip-text">
           {left.map((s) => (
             <p key={s.key} className="small">
-              {s.can ? t(`start.strip.${s.key}` as MessageKey) : t(`start.${s.key}.ask` as MessageKey)}
+              {s.key === 'connection' && !status.can_connect && status.can_import
+                ? t('start.connection.fileHint')
+                : s.can
+                  ? t(`start.strip.${s.key}` as MessageKey)
+                  : t(`start.${s.key}.ask` as MessageKey)}
             </p>
           ))}
+          {open === 'files' && (
+            <div className="stack files-choice">
+              <FilesPanel
+                compact
+                sample
+                onImported={() => load()}
+                onSample={async (r) => {
+                  await load();
+                  navigate(`/d/${encodeURIComponent(r.dashboard)}`);
+                }}
+              />
+              <div className="row">
+                <button type="button" className="btn btn-small" onClick={() => setOpen(null)}>
+                  {t('start.ai.close')}
+                </button>
+              </div>
+            </div>
+          )}
           {open === 'ai' && (
             <div className="stack">
               <Assistant org={status.organization} />
@@ -130,6 +154,12 @@ export function GettingStarted({ onShown }: { onShown?: (shown: boolean) => void
                   {t(`start.${s.key}.go` as MessageKey)}
                 </button>
               ))}
+            {/* A member who imports files but connects nothing: the file, or the sample data, right here. */}
+            {left.some((s) => s.key === 'connection') && status.can_import && (
+              <button type="button" className="btn btn-small" onClick={() => setOpen('files')}>
+                {t('start.connection.fileGo')}
+              </button>
+            )}
             {hideButton}
           </span>
         )}

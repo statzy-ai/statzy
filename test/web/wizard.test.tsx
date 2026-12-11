@@ -5,6 +5,7 @@ import type { Plan } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { en } from '../../web/src/locales/en';
 import { CreateWizard } from '../../web/src/pages/CreateWizard';
+import { setStorageUser, userKey } from '../../web/src/shell';
 import { eventStream, Fail, fakeServer } from './fake-server';
 
 /** The creation wizard: what it sends with each step, and what it makes of the assistant's turn. */
@@ -40,7 +41,11 @@ async function describeAndGo(text: string) {
   await user.click(screen.getByRole('button', { name: t('wizard.next.data') }));
 }
 
+/** Where the wizard of conversation c9 is kept for the person signed in. */
+const kept = () => userKey('create-wizard', 'c9');
+
 beforeEach(() => {
+  setStorageUser('ana@demo.com');
   history.replaceState(null, '', '/new');
 });
 
@@ -73,7 +78,7 @@ describe('CreateWizard', () => {
     expect(screen.getByText(en['chat.notice.fallback'])).toBeTruthy();
     expect(screen.getByText('A notice from a newer server.')).toBeTruthy();
     // The wizard remembers where it is in this browser tab.
-    expect(JSON.parse(sessionStorage.getItem('create-wizard:c9')!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } });
+    expect(JSON.parse(sessionStorage.getItem(kept())!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } });
   });
 
   it('plans again when new proposals put another dashboard where the planned one was', async () => {
@@ -143,7 +148,7 @@ describe('CreateWizard', () => {
 
   /** A wizard this tab left during a turn (a reload): stored as it was, and its conversation as the server has it. */
   function cameBack(at: object, conversation: (n: number) => object, stream?: () => unknown) {
-    sessionStorage.setItem('create-wizard:c9', JSON.stringify({ conv: 'c9', start: 'describe', text: 'Leads and sales by campaign', connection: 'warehouse', ...at }));
+    sessionStorage.setItem(kept(), JSON.stringify({ conv: 'c9', start: 'describe', text: 'Leads and sales by campaign', connection: 'warehouse', ...at }));
     history.replaceState(null, '', '/new?chat=c9');
     let n = 0;
     return setup([], 'c9', {
@@ -162,7 +167,7 @@ describe('CreateWizard', () => {
     await screen.findByText('Leads by campaign');
     expect(server.to('GET /api/chat/c9/stream')[0]!.query.get('after')).toBe('0');
     expect(server.to('POST /api/chat/c9/messages')).toHaveLength(0);
-    await waitFor(() => expect(JSON.parse(sessionStorage.getItem('create-wizard:c9')!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } }));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(kept())!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } }));
   });
 
   it('waits for a turn another server process runs, and shows what it delivered', async () => {
@@ -189,7 +194,7 @@ describe('CreateWizard', () => {
       'GET /api/chat/c9/stream': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c9' }, { type: 'plan', plan }, { type: 'done', turn: 1 }]),
     });
     await screen.findByText('Leads by campaign');
-    await waitFor(() => expect(JSON.parse(sessionStorage.getItem('create-wizard:c9')!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } }));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(kept())!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } }));
   });
 
   it('opens the draft a build saved while the page was away', async () => {
@@ -197,7 +202,89 @@ describe('CreateWizard', () => {
     cameBack({ step: 'draft', plan, planFor: 'restored' }, () => ({ running: false, items: [asked, { kind: 'plan', turn: 1, plan }, change] }));
     await waitFor(() => expect(location.pathname).toBe('/d/leads'));
     expect(location.search).toBe('?version=draft&chat=c9');
-    expect(sessionStorage.getItem('create-wizard:c9')).toBeNull();
+    expect(sessionStorage.getItem(kept())).toBeNull();
+  });
+
+  it('keeps what it was doing for the person who did it: someone else signed in finds nothing of it', () => {
+    sessionStorage.setItem(kept(), JSON.stringify({ conv: 'c9', step: 'data', text: 'Margins by supplier', plan }));
+    setStorageUser('ana@demo.com');
+    expect(sessionStorage.getItem(kept())).not.toBeNull();
+    setStorageUser('luis@demo.com');
+    expect(sessionStorage.getItem(userKey('create-wizard', 'c9'))).toBeNull();
+    expect(Object.keys(sessionStorage).filter((k) => k.startsWith('create-wizard:'))).toEqual([]);
+  });
+
+  it('sends no description typed for another start with a dashboard it explored', async () => {
+    const proposal = { title: 'Sales pulse', pitch: 'Sales, day by day.', uses: ['sales_by_day'] };
+    const answers = [
+      [{ type: 'turn', turn: 1, conversation: 'c9' }, { type: 'proposals', proposals: [proposal] }, { type: 'done', turn: 1 }],
+      [{ type: 'turn', turn: 2, conversation: 'c9' }, { type: 'plan', plan }, { type: 'done', turn: 2 }],
+    ];
+    const server = setup([]);
+    let n = 0;
+    server.routes['POST /api/chat/c9/messages'] = () => eventStream(answers[n++]!);
+    const user = userEvent.setup({ delay: null });
+    await user.type(screen.getByRole('textbox', { name: t('wizard.describe.label') }), 'Private notes about margins');
+    await user.click(screen.getByRole('radio', { name: new RegExp(t('wizard.start.explore')) }));
+    await user.click(screen.getByRole('button', { name: t('wizard.explore.go') }));
+    await user.click(await screen.findByRole('radio', { name: /Sales pulse/ }));
+    await user.click(screen.getByRole('button', { name: t('wizard.next.data') }));
+    await screen.findByText('Leads by campaign');
+    expect(server.to('POST /api/chat/c9/messages')[1]!.body).toMatchObject({ text: 'Sales pulse. Sales, day by day.' });
+  });
+
+  it('plans nothing by itself once the month budget is spent', async () => {
+    const server = setup([], null, { 'GET /api/ai/status': () => ({ enabled: true, used_usd: 10, limit_usd: 10, default_limit: true }) });
+    await screen.findByText(en['chat.notice.limit']);
+    await describeAndGo('Leads and sales by campaign');
+    await screen.findByRole('heading', { name: t('wizard.data.question') });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(server.to('POST /api/chat/c9/messages')).toHaveLength(0);
+  });
+
+  it('asks for the report again when it was not sent and the page was reloaded', async () => {
+    const server = cameBack({ step: 'data', start: 'report', fileName: 'monthly.xlsx', fileKey: 'monthly.xlsx:10:1', fileSent: false, plan: null }, () => ({ running: false, items: [] }));
+    await screen.findByRole('heading', { name: t('wizard.start.question') });
+    expect(server.to('POST /api/chat/c9/messages')).toHaveLength(0);
+  });
+
+  it('counts a plan restored from a link for the choices it shows: another connection asks for a new one', async () => {
+    history.replaceState(null, '', '/new?chat=c9');
+    setup([], 'c9', {
+      'GET /api/create/options': () => ({
+        connections: [
+          { name: 'warehouse', kind: 'clickhouse', databases: ['sales'] },
+          { name: 'crm', kind: 'postgres', databases: ['crm'] },
+        ],
+        datasets: 3,
+        certified: 1,
+        can_save_datasets: true,
+        starters: [],
+        shared_templates: [],
+      }),
+      'GET /api/chat/c9': () => ({ id: 'c9', title: 'New dashboard', mode: 'create', dashboard: null, running: false, items: [asked, { kind: 'plan', turn: 1, plan }] }),
+    });
+    await screen.findByText('Leads by campaign');
+    const next = () => screen.getByRole('button', { name: t('wizard.next.look') }) as HTMLButtonElement;
+    await waitFor(() => expect(next().disabled).toBe(false));
+    await userEvent.setup({ delay: null }).selectOptions(screen.getByRole('combobox', { name: t('wizard.data.connection') }), 'crm');
+    expect(next().disabled).toBe(true);
+  });
+
+  it('takes away the page format a common layout set when another start is chosen', async () => {
+    const server = setup([{ type: 'turn', turn: 1, conversation: 'c9' }, { type: 'plan', plan }, { type: 'done', turn: 1 }], null, {
+      'GET /api/create/options': () => ({ connections: [{ name: 'warehouse', kind: 'clickhouse', databases: ['sales'] }], datasets: 3, certified: 1, can_save_datasets: true, starters: ['review'], shared_templates: [] }),
+    });
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('radio', { name: new RegExp(t('wizard.start.template')) }));
+    await user.click(await screen.findByRole('radio', { name: new RegExp(t('wizard.starter.review')) }));
+    await user.click(screen.getByRole('button', { name: t('wizard.next.data') }));
+    await screen.findByText('Leads by campaign');
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(kept())!).look).toEqual({ format: 'report' }));
+    await user.click(screen.getByRole('button', { name: t('wizard.back') }));
+    await user.click(screen.getByRole('radio', { name: new RegExp(t('wizard.start.describe')) }));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem(kept())!).look).toEqual({}));
+    expect(server.to('POST /api/chat/c9/messages')).toHaveLength(1);
   });
 
   it('asks for a few words before going on', async () => {

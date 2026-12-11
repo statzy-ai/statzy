@@ -24,7 +24,7 @@ import { StepMark, toolLabel } from './chat/steps';
 export { StepMark, TOOL_KEYS, toolLabel } from './chat/steps';
 import { PlanCard, ProposalList } from './PlanCard';
 import { ActionCard } from './ActionCard';
-import { currentLanguage, plural, t, type MessageKey } from '../i18n';
+import { currentLanguage, plural, t, useLanguage, type MessageKey } from '../i18n';
 import { useNavigate } from '../router';
 import { hueStyle } from '../shell';
 import { useTabBusy, useTabTitle } from '../tabs';
@@ -39,6 +39,13 @@ import { draftChatHref, pageChatHref } from './chat/links';
 
 /** How often a conversation whose answer runs in another server process is read again. */
 const ELSEWHERE_POLL_MS = 3_000;
+/** Reads of it in a row that may fail before the panel stops waiting and says why. */
+const ELSEWHERE_MISSES = 5;
+/**
+ * Beside a dashboard, its latest conversation opens by itself while it is this recent (the model's prompt
+ * cache lasts about an hour); an older one is offered to continue, and a new question starts afresh.
+ */
+const RECENT_MS = 60 * 60 * 1000;
 
 /**
  * The assistant: a conversation next to a dashboard (or on its own page, to
@@ -72,8 +79,10 @@ export interface ChatPanelProps {
   onEvidence?: ((conversation: string, id: string) => void) | undefined;
   /** The page lists the conversations itself. */
   hideHistory?: boolean | undefined;
-  /** A conversation was started, or a turn of it ended. */
+  /** A conversation was started, a turn of it ended, or (beside a dashboard) another one was opened. */
   onConversation?: ((id: string) => void) | undefined;
+  /** A new conversation was started, with nothing in it yet. */
+  onNew?: (() => void) | undefined;
   /** A request prepared elsewhere (the studio's palette), put in the box to finish and send; once per seq. */
   /** Text to put in the box (a new seq puts it again); a question starts a new conversation as one (analysis). */
   draft?: { seq: number; text: string; mode?: 'build' | 'analysis' | undefined } | null | undefined;
@@ -264,7 +273,6 @@ interface LogProps {
   loading: boolean;
   running: boolean;
   conv: string | null;
-  abouts: Record<number, string>;
   analysis: boolean;
   dashboard: string | undefined;
   locale: string | undefined;
@@ -283,6 +291,8 @@ interface LogProps {
   onShow: (change: ChatChange) => void;
   onPinned: (change: ChatChange) => void;
   onOpen: (url: string) => void;
+  /** Beside a dashboard, with nothing open: its last conversation, older than an hour, offered to continue. */
+  last?: { title: string; onContinue: () => void } | undefined;
 }
 
 /**
@@ -290,6 +300,8 @@ interface LogProps {
  * does not draw the log again; each message draws again only when it changes.
  */
 const ChatLog = memo(function ChatLog(props: LogProps) {
+  // Kept from drawing again (memo): a new language draws it again all the same.
+  useLanguage();
   const { items, running, conv, analysis } = props;
   const units = unitsOf(items);
   // Under the last text of each finished answer: copy it, or save it.
@@ -318,6 +330,11 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
             </>
           )}
           <p>{t(analysis ? 'ana.empty' : props.dashboard ? 'chat.empty.dashboard' : 'chat.empty.new')}</p>
+          {props.last && (
+            <button type="button" className="btn btn-small" onClick={props.last.onContinue}>
+              {t('chat.continueLast', { title: props.last.title })}
+            </button>
+          )}
           {props.references.length > 0 && (
             <div className="stack-tight chat-references">
               <span className="muted small">{t('ana.references')}</span>
@@ -383,7 +400,7 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
                 // When it was asked, and which model answered: on hover.
                 title={item.at ? [formatDate(item.at), item.model].filter(Boolean).join(' · ') : undefined}
               >
-                {(item.about ?? props.abouts[item.turn]) && <span className="chat-about">{t('chat.about', { what: (item.about ?? props.abouts[item.turn])! })}</span>}
+                {item.about && <span className="chat-about">{t('chat.about', { what: item.about })}</span>}
                 {item.text}
                 {props.onBranch && !running && (
                   <button type="button" className="btn btn-small btn-ghost chat-user-edit" onClick={() => props.onBranch!(item.turn, item.text, false)}>
@@ -590,6 +607,31 @@ export function ChatPanel(props: ChatPanelProps) {
    * seconds until it ends.
    */
   const resume = useRef<(id: string, mine: number) => void>(() => undefined);
+  /**
+   * The answer runs in another server process, which this one cannot follow: the conversation is read again every
+   * few seconds until it ends there (true, drawn as it is then). False when the panel moved on (another conversation,
+   * a stop, closed); the error when it could not be read several times in a row.
+   */
+  const waitElsewhere = async (id: string, live: () => boolean): Promise<boolean | unknown> => {
+    setElsewhere(true);
+    let misses = 0;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, ELSEWHERE_POLL_MS));
+      if (!live()) return false;
+      try {
+        const c = await chat.get(id);
+        if (!live()) return false;
+        misses = 0;
+        if (!c.running) {
+          setItems(localized(c.items));
+          turn.current = c.items.reduce((m, i) => Math.max(m, i.turn), 0);
+          return true;
+        }
+      } catch (err) {
+        if (++misses >= ELSEWHERE_MISSES) return err;
+      }
+    }
+  };
   resume.current = (id: string, mine: number) => {
     const controller = new AbortController();
     abort.current = controller;
@@ -617,17 +659,8 @@ export function ChatPanel(props: ChatPanelProps) {
           setError(errorText(err));
           return;
         }
-        setElsewhere(true);
-        for (;;) {
-          await new Promise((r) => setTimeout(r, ELSEWHERE_POLL_MS));
-          if (!current()) return;
-          const c = await chat.get(id).catch(() => null);
-          if (c && !c.running) {
-            setItems(localized(c.items));
-            turn.current = c.items.reduce((m, i) => Math.max(m, i.turn), 0);
-            return;
-          }
-        }
+        const waited = await waitElsewhere(id, () => current() && !controller.signal.aborted);
+        if (waited !== true && waited !== false) setError(errorText(waited));
       })
       .finally(() => {
         if (!current()) return;
@@ -673,7 +706,10 @@ export function ChatPanel(props: ChatPanelProps) {
     const at = loadSeq.current;
     void refreshList().then((list) => {
       if (!live || loadSeq.current !== at) return;
-      const first = props.conversation ?? (props.dashboard ? list[0]?.id : undefined);
+      // Beside a dashboard its latest conversation, if it is recent; an older one is offered instead (see RECENT_MS).
+      const latestOne = props.dashboard ? list[0] : undefined;
+      const recent = latestOne && Date.now() - Date.parse(latestOne.updated_at) < RECENT_MS ? latestOne.id : undefined;
+      const first = props.conversation ?? recent;
       if (first) void open(first);
     });
     return () => {
@@ -703,9 +739,6 @@ export function ChatPanel(props: ChatPanelProps) {
   useEffect(() => {
     if (props.selection) input.current?.focus();
   }, [props.selection]);
-
-  /** What each message of this session was about, by turn. */
-  const [abouts, setAbouts] = useState<Record<number, string>>({});
 
   // Before the browser paints: the end stays in view while the person reads it, not while they read further up.
   useLayoutEffect(() => {
@@ -759,6 +792,7 @@ export function ChatPanel(props: ChatPanelProps) {
     setError('');
     setLoading(false);
     turn.current = 0;
+    props.onNew?.();
     input.current?.focus();
   };
 
@@ -816,10 +850,14 @@ export function ChatPanel(props: ChatPanelProps) {
     const controller = new AbortController();
     abort.current = controller;
     let id: string | null = conv;
-    const bubble: LiveItem = { kind: 'user', turn: turn.current + 1, text: body };
+    // What the message is about goes with it, as the server keeps it: it is shown on this message only.
+    const about = props.selection ?? undefined;
+    // The turn is the server's next one, as far as this panel knows; the turn the server names (below) is the one it is.
+    let bubble: LiveItem = { kind: 'user', turn: turn.current + 1, text: body, ...(about ? { about } : {}) };
     // The files go with the message: shown above it, as the conversation will show them.
     const files = again ?? attachments.ready;
-    const attached: LiveItem[] = files.map((f) => ({ kind: 'file', turn: bubble.turn, id: f.id, name: f.name, media_type: '', file_kind: f.kind }));
+    let attached: LiveItem[] = files.map((f) => ({ kind: 'file', turn: bubble.turn, id: f.id, name: f.name, media_type: '', file_kind: f.kind }));
+    const mine = loadSeq.current;
     let heard = false;
     /** The answer ended with an error, a stop or a cut; and whether the turn kept anything. */
     let failed = false;
@@ -828,6 +866,14 @@ export function ChatPanel(props: ChatPanelProps) {
     let seen = 0;
     const handle = (e: ChatEvent) => {
       seen += 1;
+      // A turn before that stored nothing: the server gives this one its number again. The message and its files take it.
+      if (e.type === 'turn' && e.turn !== bubble.turn) {
+        const was = [bubble, ...attached];
+        bubble = { ...bubble, turn: e.turn };
+        attached = attached.map((a) => ({ ...a, turn: e.turn }));
+        const now = [bubble, ...attached];
+        setItems((prev) => prev.map((i) => (was.includes(i) ? now[was.indexOf(i)]! : i)));
+      }
       if (!heard) attachments.clear(files.map((f) => f.id));
       heard = true;
       // A stop through the server, a limit or a cut ends the turn unfinished, as an error does.
@@ -838,8 +884,6 @@ export function ChatPanel(props: ChatPanelProps) {
     try {
       id = await ensureConversation();
       setItems((prev) => [...prev, ...attached, bubble]);
-      const about = props.selection;
-      if (about) setAbouts((a) => ({ ...a, [bubble.turn]: about }));
       newBlock.current = true;
       try {
         await chat.send(id, body, { ...props.context(), language: currentLanguage() }, handle, controller.signal, files.map((f) => f.id), props.selection ?? undefined);
@@ -848,9 +892,13 @@ export function ChatPanel(props: ChatPanelProps) {
         if (!(err instanceof StreamInterrupted) || !heard || controller.signal.aborted) throw err;
         try {
           await chat.attach(id, seen, handle, controller.signal);
-        } catch {
-          // It cannot be followed again (another server process runs it, or it is gone): the answer was cut off.
-          throw err;
+        } catch (lost) {
+          // Another server process runs it: the conversation is read until the answer ends there, as on opening it.
+          if (!(lost instanceof ApiError && lost.status === 404) || controller.signal.aborted) throw err;
+          const conversation = id;
+          const waited = await waitElsewhere(conversation, () => mine === loadSeq.current && !controller.signal.aborted);
+          if (controller.signal.aborted) throw err;
+          if (waited !== true && waited !== false) throw waited;
         }
       }
     } catch (err) {
@@ -867,6 +915,7 @@ export function ChatPanel(props: ChatPanelProps) {
       }
     } finally {
       setRunning(false);
+      setElsewhere(false);
       abort.current = null;
       void refreshList();
       if (id) props.onConversation?.(id);
@@ -985,6 +1034,16 @@ export function ChatPanel(props: ChatPanelProps) {
           : ['chat.suggest.newFunnel', 'chat.suggest.newExplore'],
     [analysis, props.dashboard],
   );
+  // Beside a dashboard with nothing open: its last conversation (too old to open by itself), to continue.
+  const lastOne = props.dashboard && !conv && !loading ? conversations[0] : undefined;
+  const lastId = lastOne?.id;
+  const lastTitle = lastOne?.title;
+  const continueLast = useCallback(() => {
+    if (!lastId) return;
+    void open(lastId);
+    latest.current.onConversation?.(lastId);
+  }, [lastId, open]);
+  const last = useMemo(() => (lastTitle !== undefined ? { title: lastTitle, onContinue: continueLast } : undefined), [lastTitle, continueLast]);
   const title = analysis ? t('ana.title') : t('chat.title');
   const tab = props.context().tab;
 
@@ -1015,8 +1074,9 @@ export function ChatPanel(props: ChatPanelProps) {
                 onOpen={(c) => {
                   close();
                   void open(c.id);
-                  // On the assistant's own page, a reload comes back to it.
+                  // A reload comes back to it: on the assistant's own page by its address, beside a dashboard by the dashboard's.
                   if (!props.dashboard) navigate(pageChatHref(props.mode === 'analysis' ? 'analysis' : 'assistant', c.id), { silent: true });
+                  else props.onConversation?.(c.id);
                 }}
                 onRemoved={(id) => {
                   void refreshList();
@@ -1058,7 +1118,6 @@ export function ChatPanel(props: ChatPanelProps) {
           loading={loading}
           running={running}
           conv={conv}
-          abouts={abouts}
           analysis={analysis}
           dashboard={props.dashboard}
           locale={props.locale}
@@ -1074,6 +1133,7 @@ export function ChatPanel(props: ChatPanelProps) {
           onShow={show}
           onPinned={pinned}
           onOpen={navigate}
+          last={last}
         />
       </div>
 

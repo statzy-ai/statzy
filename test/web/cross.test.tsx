@@ -57,6 +57,20 @@ describe('CrossPicker', () => {
     await user.click(screen.getByRole('checkbox', { name: /^A/ }));
     expect((screen.getByRole('checkbox', { name: /^B/ }) as HTMLInputElement).disabled).toBe(true);
   });
+
+  it('is not offered once the analysis builds on as many as it may', () => {
+    const crossed = Array.from({ length: 5 }, (_, i) => ({ id: `x${i}`, title: `X${i}`, owner: 'Ana' }));
+    const { container } = render(<CrossPicker mine={[{ id: 'a', title: 'A' }]} team={[]} crossed={crossed} current={null} onCross={async () => undefined} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('says how many more there are than it lists', async () => {
+    const mine = Array.from({ length: 23 }, (_, i) => ({ id: `m${i}`, title: `Mine ${i}` }));
+    render(<CrossPicker mine={mine} team={[]} crossed={[]} current={null} onCross={async () => undefined} />);
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: t('ana.cross') }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(20);
+    expect(screen.getByText(t('ana.cross.more', { n: 3 }))).toBeTruthy();
+  });
 });
 
 describe('carried evidence', () => {

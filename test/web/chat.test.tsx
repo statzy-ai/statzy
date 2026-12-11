@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import mcpSource from '../../src/mcp.ts?raw';
+import platformSource from '../../src/ai/platform-actions.ts?raw';
 import { NOTICE_CODES } from '../../src/shared/chat';
 import type { AiUsage, ChatChange } from '../../web/src/api';
 import { loadLanguage, setLanguage, t } from '../../web/src/i18n';
@@ -17,17 +18,22 @@ import { eventStream, Fail, fakeServer, type Request } from './fake-server';
  */
 
 afterEach(() => {
+  vi.useRealTimers();
   setLanguage('en');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 describe('toolLabel', () => {
-  /** The platform's tools, as the server registers them. */
-  const serverTools = [...mcpSource.matchAll(/registerTool\(\s*'(\w+)'/g)].map((m) => m[1]!);
+  /** The platform's tools, as the server registers them, and the proposals the assistant makes for the person. */
+  const serverTools = [
+    ...[...mcpSource.matchAll(/registerTool\(\s*'(\w+)'/g)].map((m) => m[1]!),
+    ...[...platformSource.matchAll(/^export const (?:PROPOSE_\w+|REMEMBER) = '(\w+)'/gm)].map((m) => m[1]!),
+  ];
 
   it('has words of its own, in every language, for each tool the server offers', async () => {
     expect(serverTools.length).toBeGreaterThan(20);
+    expect(serverTools).toContain('propose_delivery');
     expect(serverTools.filter((name) => !TOOL_KEYS.has(name))).toEqual([]);
     for (const name of serverTools) expect(toolLabel(name)).not.toBe(name);
     await loadLanguage('es');
@@ -577,6 +583,117 @@ describe('ChatPanel', () => {
     expect(within(log()).queryByText('Stored so far')).toBeNull();
     expect(within(log()).getByText('Explain')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: t('chat.send') })).toBeTruthy());
+  });
+
+  it('says what a message was about on that message only, never on another conversation’s', async () => {
+    let n = 0;
+    fakeServer({
+      'GET /api/chat': () => ({ conversations: [], next: null }),
+      'POST /api/chat': () => ({ id: `c${++n}` }),
+      'POST /api/chat/c1/messages': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c1' }, { type: 'text', delta: 'Blue now.' }, { type: 'done', turn: 1, stored: true }]),
+      'POST /api/chat/c2/messages': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c2' }, { type: 'text', delta: 'Bigger now.' }, { type: 'done', turn: 1, stored: true }]),
+    });
+    const view = render(<ChatPanel dashboard="sales" usage={usage} context={() => ({})} selection="Sales chart" />);
+    await ask('Make it blue');
+    await within(log()).findByText('Blue now.');
+    expect(within(log()).getByText(t('chat.about', { what: 'Sales chart' }))).toBeTruthy();
+    view.rerender(<ChatPanel dashboard="sales" usage={usage} context={() => ({})} selection={null} />);
+    await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: t('chat.new') }));
+    await ask('And bigger');
+    await within(log()).findByText('Bigger now.');
+    expect(within(log()).queryByText(t('chat.about', { what: 'Sales chart' }))).toBeNull();
+  });
+
+  it('gives a message the turn the server says it is, to branch before it', async () => {
+    const answer = { conclusion: 'The North fell.', findings: [], ruled_out: [], unverified: [], next_step: '', visuals: [] };
+    const server = fakeServer({
+      'GET /api/chat': () => ({ conversations: [], next: null }),
+      'POST /api/chat': () => ({ id: 'c1' }),
+      // An earlier turn stored nothing: the server numbers this one as it would have.
+      'POST /api/chat/c1/messages': () => eventStream([{ type: 'turn', turn: 3, conversation: 'c1' }, { type: 'analysis', answer }, { type: 'done', turn: 3, stored: true }]),
+      'POST /api/chat/c1/fork': () => ({ id: 'c2' }),
+      'GET /api/chat/c2': () => ({ id: 'c2', title: 'Sales', mode: 'analysis', dashboard: null, running: false, items: [] }),
+    });
+    render(<ChatPanel usage={usage} context={() => ({})} mode="analysis" />);
+    const user = await ask('Why did sales drop?');
+    await user.click(await screen.findByRole('button', { name: t('chat.fork.edit') }));
+    await waitFor(() => expect(server.to('POST /api/chat/c1/fork')).toHaveLength(1));
+    expect(server.to('POST /api/chat/c1/fork')[0]!.body).toEqual({ before_turn: 3 });
+  });
+
+  it('beside a dashboard, opens its latest conversation only while it is recent, and offers an older one to continue', async () => {
+    const old = new Date(Date.now() - 2 * 3600_000).toISOString();
+    const server = fakeServer({
+      'GET /api/chat': () => ({ conversations: [{ id: 'c7', title: 'Colours of the chart', dashboard: 'sales', mode: 'build', updated_at: old }], next: null }),
+      'GET /api/chat/c7': () => ({ id: 'c7', title: 'Colours of the chart', mode: 'build', dashboard: 'sales', running: false, items: [{ kind: 'user', turn: 1, text: 'Make it blue' }] }),
+    });
+    const onConversation = vi.fn();
+    render(<ChatPanel dashboard="sales" usage={usage} context={() => ({})} onConversation={onConversation} />);
+    const offer = await screen.findByRole('button', { name: t('chat.continueLast', { title: 'Colours of the chart' }) });
+    expect(server.to('GET /api/chat/c7')).toHaveLength(0);
+    await userEvent.setup({ delay: null }).click(offer);
+    await within(log()).findByText('Make it blue');
+    expect(onConversation).toHaveBeenCalledWith('c7');
+  });
+
+  it('waits for an answer another server process runs when its stream breaks, rather than calling it cut off', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reads = 0;
+    fakeServer({
+      'GET /api/chat': () => ({ conversations: [], next: null }),
+      'POST /api/chat': () => ({ id: 'c1' }),
+      'POST /api/chat/c1/messages': () => new Response('data: {"type":"turn","turn":1,"conversation":"c1"}\n\ndata: {"type":"text","delta":"First half, "}\n\n'),
+      'GET /api/chat/c1/stream': () => new Fail(404, 'No answer is running here.', 'chat.no_run'),
+      'GET /api/chat/c1': () => ({
+        id: 'c1',
+        title: 'Sales',
+        mode: 'build',
+        dashboard: 'sales',
+        running: reads++ < 1,
+        items: [
+          { kind: 'user', turn: 1, text: 'Explain' },
+          { kind: 'text', turn: 1, text: 'The whole answer.' },
+        ],
+      }),
+    });
+    render(<ChatPanel dashboard="sales" usage={usage} context={() => ({})} />);
+    await ask('Explain');
+    await screen.findByText(t('chat.elsewhere'));
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    await waitFor(() => expect(within(log()).getByText('The whole answer.')).toBeTruthy());
+    expect(screen.queryByText(en['chat.interrupted'])).toBeNull();
+    expect(screen.queryByText(t('chat.elsewhere'))).toBeNull();
+  });
+
+  it('stops waiting for an answer run elsewhere when the panel closes, and says why after failing to read it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let down = false;
+    const running = { id: 'c7', title: 'Sales', mode: 'build', dashboard: null, running: true, items: [{ kind: 'user', turn: 1, text: 'Explain' }] };
+    const server = fakeServer({
+      'GET /api/chat': () => ({ conversations: [], next: null }),
+      'GET /api/chat/c7': () => (down ? new Fail(503, 'The server is busy.') : running),
+      'GET /api/chat/c7/stream': () => new Fail(404, 'No answer is running here.', 'chat.no_run'),
+    });
+    const view = render(<ChatPanel conversation="c7" usage={usage} context={() => ({})} />);
+    await screen.findByText(t('chat.elsewhere'));
+    down = true;
+    for (let i = 0; i < 6; i++) await act(() => vi.advanceTimersByTimeAsync(3_000));
+    await screen.findByText('The server is busy.');
+    const reads = server.to('GET /api/chat/c7').length;
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(server.to('GET /api/chat/c7')).toHaveLength(reads);
+    view.unmount();
+
+    // Closed while it waits: it reads no more.
+    down = false;
+    const again = render(<ChatPanel conversation="c7" usage={usage} context={() => ({})} />);
+    await screen.findByText(t('chat.elsewhere'));
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    again.unmount();
+    const before = server.to('GET /api/chat/c7').length;
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(server.to('GET /api/chat/c7')).toHaveLength(before);
   });
 
   it('says the month budget is used up, and takes no message then', () => {

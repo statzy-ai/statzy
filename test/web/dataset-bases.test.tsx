@@ -5,7 +5,7 @@ import type { Dashboard, FrameSelection, TeamAdmin, TeamDataset } from '../../we
 import { t } from '../../web/src/i18n';
 import { Datasets } from '../../web/src/pages/AdminDatasets';
 import { SelectionCard } from '../../web/src/pages/SelectionCard';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** Datasets built on others: what each is built on and what is built on it, for leads and for whoever reads a figure. */
 
@@ -80,5 +80,26 @@ describe('where an element’s data comes from', () => {
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: t('sel.showQuery') }));
     const line = (await screen.findByText(t('sel.basedOn'), { exact: false })).closest('p')!;
     expect(line.textContent).toBe(`${t('sel.basedOn')} valid_orders ${t('team.datasets.certified')}, campaigns`);
+  });
+
+  it('forgets why the query could not be read once it is read', async () => {
+    let down = true;
+    fakeServer({
+      'GET /api/dashboards/sales/sources/sales': () =>
+        down
+          ? new Fail(503, 'The server is busy.')
+          : { source: 'sales', label: 'Sales', dataset: 'orders', params: {}, description: null, certified: false, certified_by: null, columns: [], sql: 'SELECT 1', cache_seconds: null, based_on: [], metrics: [] },
+    });
+    const selection: FrameSelection = { node: 1, block: 'sales', tag: 'p', text: '12', rows: [], sources: ['sales'], attributes: {}, path: [] };
+    const board = { name: 'sales', locale: 'en-US', doc: { data: { sales: { dataset: 'orders' } } }, version: { kind: 'draft', number: 1 } } as unknown as Dashboard;
+    render(<SelectionCard selection={selection} dashboard={board} data={null} canAsk={false} onAsk={() => undefined} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: t('sel.showQuery') }));
+    await screen.findByText('The server is busy.');
+    down = false;
+    await user.click(screen.getByRole('button', { name: t('sel.hideQuery') }));
+    await user.click(screen.getByRole('button', { name: t('sel.showQuery') }));
+    await screen.findByText('SELECT 1');
+    expect(screen.queryByText('The server is busy.')).toBeNull();
   });
 });

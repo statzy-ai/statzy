@@ -18,8 +18,10 @@ export function useFilterAddress(o: {
   tabs: NonNullable<Dashboard['doc']['tabs']>;
   /** The version on screen, once the page is read: the address is written from then on. */
   shownVersion: string;
+  /** The assistant's conversation on screen, kept in the address while the assistant is open. */
+  chat?: string | null | undefined;
 }) {
-  const { name, version, tabs, shownVersion } = o;
+  const { name, version, tabs, shownVersion, chat } = o;
   const navigate = useNavigate();
   const [values, setValues] = useState<FilterValues>(() => filterValuesFrom(o.query));
   const [tab, setTab] = useState(() => o.query.get('tab') ?? '');
@@ -34,11 +36,12 @@ export function useFilterAddress(o: {
     if (version) url.set('version', version);
     if (activeTab && activeTab !== tabs[0]?.id) url.set('tab', activeTab);
     for (const [k, v] of kept) url.set(k, v);
+    if (chat) url.set('chat', chat);
     const qs = url.toString();
     navigate(`/d/${encodeURIComponent(name)}${qs ? `?${qs}` : ''}`, { silent: true });
     // The values are read through their key; the rest of the address goes with the version on screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownVersion, valuesKey, activeTab]);
+  }, [shownVersion, valuesKey, activeTab, chat]);
 
   /** Goes to a version of the page (draft, a number, or the published one with null), with the filters on screen. */
   const open = (to: string | null) => {

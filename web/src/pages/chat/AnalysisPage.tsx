@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useId } from 'react';
-import { chat, type AiUsage, type Conversation, type SharedInvestigation } from '../../api';
+import { chat, errorText, type AiUsage, type Conversation, type SharedInvestigation } from '../../api';
+import { showToast } from '../../toast';
 import { useChatStatus } from '../../queries';
 import { EvidenceBody } from '../AnalysisAnswer';
 import { InvestigationsPanel } from '../InvestigationsPanel';
@@ -74,6 +75,9 @@ export function AnalysisPage({
       else await chat.reference(here.id, !here.reference);
       setMeta(await chat.get(here.id));
       await loadTeam();
+    } catch (err) {
+      // Refused (a sensitive investigation, not a lead) or not reached: said, not lost.
+      showToast({ tone: 'warn', text: errorText(err) });
     } finally {
       setSharing(false);
     }

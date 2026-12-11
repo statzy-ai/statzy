@@ -16,6 +16,9 @@ export const TOOL_KEYS = new Set([
   'list_metrics',
   'propose_metric',
   'remember',
+  // The platform's own proposals (src/ai/platform-actions.ts), next to remember.
+  'propose_scheduled_question',
+  'propose_delivery',
   'save_dataset',
   'document_dataset',
   'run_dataset',

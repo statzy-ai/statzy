@@ -32,6 +32,21 @@ export function applyStoredTheme() {
   document.documentElement.dataset['theme'] = askedTheme() ?? resolve(readChoice(), matchMedia(DARK).matches);
 }
 
+/**
+ * The theme the page shows now, followed as it changes: for what reads it outside React's props (a chart's frame,
+ * drawn with the theme of its time), so it is drawn again with the new one.
+ */
+export function useShownTheme(): 'light' | 'dark' {
+  const read = () => (document.documentElement.dataset['theme'] === 'dark' ? 'dark' : 'light');
+  const [shown, setShown] = useState<'light' | 'dark'>(read);
+  useEffect(() => {
+    const observer = new MutationObserver(() => setShown(read()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+  return shown;
+}
+
 /** The chosen theme (system, light or dark) and the one actually shown. */
 export function useTheme() {
   const [choice, setChoice] = useState<ThemeChoice>(readChoice);
