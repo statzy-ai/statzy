@@ -190,7 +190,9 @@ export async function signIn(
 
 /** Opens a session for someone already identified, in their last team (or their first one). */
 export async function openSession(db: Db, userId: string, from: SessionFrom = {}): Promise<{ token: string; expires: Date; userId: string }> {
-  const last = await db.query<{ last_team_id: string | null }>('SELECT last_team_id FROM users WHERE id = $1', [userId]);
+  const last = await db.query<{ last_team_id: string | null; kind: string }>('SELECT last_team_id, kind FROM users WHERE id = $1', [userId]);
+  // Every way of signing in ends here: a service account never does, it works with its tokens.
+  if (last[0]?.kind === 'service') throw new UserError('A service account does not sign in: it works with its tokens.', 'forbidden', 'service.no_sign_in');
   const teams = await teamsOf(db, userId);
   const token = randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);

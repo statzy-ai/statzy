@@ -76,7 +76,7 @@ export async function readership(db: Db, team: { id: string; organizationId: str
        SELECT u.email, u.name, m.role,
               greatest(u.signed_in_at, (SELECT max(t.last_used_at) FROM api_tokens t WHERE t.user_id = u.id AND t.team_id = m.team_id)) AS seen
          FROM team_members m JOIN users u ON u.id = m.user_id
-        WHERE m.team_id = $1) x
+        WHERE m.team_id = $1 AND u.kind = 'person') x
       WHERE seen IS NULL OR seen < now() - make_interval(days => $2::int)
       ORDER BY seen NULLS FIRST, name`,
     [team.id, days],

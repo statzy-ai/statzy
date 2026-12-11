@@ -5,6 +5,7 @@ import type { Db } from './db.js';
 import { metrics } from './metrics.js';
 import { languageOf, toLanguage, type Language } from './shared/languages.js';
 import { mailHtml } from './mail/layout.js';
+import { isServiceEmail } from './service-email.js';
 
 /** Outgoing mail. Optional: without it, invitation and reset links are shown to copy. */
 
@@ -58,10 +59,14 @@ export async function chosenLanguages(db: Db, emails: string[]): Promise<Map<str
 /** The locale dates and numbers are written in: the region's, unless the reader reads another language. */
 export const dateLocale = (l: MailLocale): string => (l.language && l.language !== toLanguage(l.locale) ? l.language : l.locale);
 
-/** A mailer that counts what it sends, and what the mail server refused, for /metrics. */
+/**
+ * A mailer that counts what it sends, and what the mail server refused, for /metrics. A service account's made-up
+ * address is never written to: whatever names it (an alert of its own, a notice to whoever saved something) is dropped.
+ */
 export function countedMailer(mailer: Mailer): Mailer {
   return {
     async send(message) {
+      if (isServiceEmail(message.to)) return;
       try {
         await mailer.send(message);
         metrics.emails.inc({ outcome: 'sent' });

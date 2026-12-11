@@ -5,7 +5,7 @@
  * (org.sso, org.two_factor…) are security, its other settings the organization.
  */
 export const AUDIT_KINDS = {
-  people: ['member.', 'invitation.', 'area.', 'team.', 'org_admin.', 'person.'],
+  people: ['member.', 'invitation.', 'area.', 'team.', 'org_admin.', 'person.', 'service.'],
   security: [
     'auth.',
     'two_factor.',

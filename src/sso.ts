@@ -6,6 +6,7 @@ import { audit } from './audit.js';
 import { hashToken, type SecretBox } from './crypto.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
+import { isServiceEmail } from './service-email.js';
 import { outboundFetch, textWithin } from './outbound.js';
 import { certificateInfo, checkSamlResponse, claimedIssuer, fetchIdpMetadata, newRequestId, readCertificates, readIdpMetadata, samlSignInUrl, serviceProvider, type CertificateInfo, type SamlProvider, type ServiceProvider } from './saml.js';
 import { parseDomains } from './schedules/outside.js';
@@ -644,6 +645,7 @@ export function teamsFor(rules: SsoRule[], groups: string[]): Map<string, Role> 
 async function provision(db: Db, config: SsoRow, person: SsoPerson): Promise<string> {
   const orgId = config.organization_id;
   const domain = person.email.split('@')[1]!;
+  if (isServiceEmail(person.email)) throw fail('A service account does not sign in.', 'service.no_sign_in');
   if (!config.domains.includes(domain)) {
     throw fail(`${domain} does not sign in with this organization's provider.`, 'sso.domain', { p1: domain });
   }

@@ -20,6 +20,8 @@ import { canonicalLocale, DEFAULT_CURRENCY, isCurrency, isTimeZone } from '../..
 import { toolsWaiting } from '../../../apps/apps.js';
 import { NOT_FOUND, type AdminContext } from './context.js';
 import { readership } from '../../../readership.js';
+import { createServiceAccount, deleteServiceAccount, issueServiceToken, listServiceAccounts, revokeServiceToken, updateServiceAccount } from '../../../service-accounts.js';
+import { tokenMaxDays } from '../../../session-limits.js';
 import { Dashboards } from '../../../dashboards/service.js';
 
 /** Administration of a team: its view, region, design, activity log, invitations, members, areas, datasets and plugins. */
@@ -665,6 +667,72 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
         channelTestNotice({ team: teamRef(team), teamName: team.name, by: s.name, url: `${options.publicUrl}/admin/t/${teamRef(team)}?tab=channels` }, await teamRegion(services, team.id)),
       );
       return c.json({ ok, ...(ok ? {} : { error: (await listChannels(db, team.id)).find((ch) => ch.id === id)?.last_error ?? null }) });
+    }),
+  );
+
+  // -------------------------------------------------------- service accounts
+
+  /** The team's service accounts (members that are not people), their areas and their tokens that still work. */
+  app.get(
+    '/api/admin/teams/:org/:team/service-accounts',
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      return c.json({ accounts: await listServiceAccounts(db, team.id), max_days: await tokenMaxDays(db, team.id) });
+    }),
+  );
+
+  app.post(
+    '/api/admin/teams/:org/:team/service-accounts',
+    audited('service.create', (r) => ({ target: String(r['name'] ?? ''), details: { role: r['role'], areas: r['areas'] } })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const b = await body(c);
+      return c.json(await createServiceAccount(db, team.id, { name: b['name'], role: b['role'], areas: b['areas'] }));
+    }),
+  );
+
+  app.patch(
+    '/api/admin/teams/:org/:team/service-accounts/:id',
+    audited('service.update', (r) => ({ target: String(r['name'] ?? ''), details: { role: r['role'], areas: r['areas'] } })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const b = await body(c);
+      return c.json(await updateServiceAccount(db, team.id, c.req.param('id') ?? '', { name: b['name'], role: b['role'], areas: b['areas'] }));
+    }),
+  );
+
+  app.delete(
+    '/api/admin/teams/:org/:team/service-accounts/:id',
+    audited('service.delete', (r) => ({ target: String(r['name'] ?? ''), details: {} })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      return c.json(await deleteServiceAccount(db, team, c.req.param('id') ?? ''));
+    }),
+  );
+
+  // The token is shown once and never kept in the log: only its prefix, kind and end.
+  app.post(
+    '/api/admin/teams/:org/:team/service-accounts/:id/tokens',
+    audited('service.token_create', (r) => ({
+      target: `${String(r['account'] ?? '')} / ${String(r['prefix'] ?? '')}`,
+      details: { scope: r['scope'], expires_at: r['expires_at'], ...(r['read_only'] ? { read_only: true } : {}) },
+    })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const b = await body(c);
+      const t = await issueServiceToken(db, team.id, c.req.param('id') ?? '', { name: b['name'], expires_days: b['expires_days'], scope: b['scope'], read_only: b['read_only'] });
+      return c.json({ ...t, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` });
+    }),
+  );
+
+  app.delete(
+    '/api/admin/teams/:org/:team/service-accounts/:id/tokens/:prefix',
+    audited('service.token_revoke', (r) => ({ target: `${String(r['name'] ?? '')} / ${String(r['prefix'] ?? '')}`, details: {} })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const prefix = c.req.param('prefix') ?? '';
+      const { name } = await revokeServiceToken(db, team.id, c.req.param('id') ?? '', prefix);
+      return c.json({ ok: true, name, prefix });
     }),
   );
 

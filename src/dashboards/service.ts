@@ -1649,7 +1649,7 @@ export class Dashboards {
               EXISTS (SELECT 1 FROM area_members am JOIN dashboards x ON x.area_id = am.area_id WHERE x.id = $2 AND am.user_id = u.id) AS in_area,
               (SELECT CASE WHEN g.can_edit THEN 'edit' ELSE 'view' END FROM dashboard_access g WHERE g.dashboard_id = $2 AND g.user_id = u.id) AS "grant"
          FROM team_members m JOIN users u ON u.id = m.user_id
-        WHERE m.team_id = $1
+        WHERE m.team_id = $1 AND u.kind = 'person'
         ORDER BY lower(u.name), u.email`,
       [this.#who.teamId, d.id],
     );

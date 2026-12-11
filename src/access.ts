@@ -3,6 +3,7 @@ import type { Db } from './db.js';
 import { audit } from './audit.js';
 import { hashToken } from './crypto.js';
 import { UserError } from './errors.js';
+import { isServiceEmail } from './service-email.js';
 import { checkPassword, createUser, isEmail, keepOneLead, ROLES, storePasswordHash, type Role } from './admin.js';
 import { hashPassword, SIGN_IN_BRAKES, verifyPassword } from './sessions.js';
 import { addressKey, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './limiter.js';
@@ -182,6 +183,7 @@ async function accountMadeElsewhere(db: Db, email: string, organizationId: strin
 /** Creates an invitation and returns its secret token once. A newer invitation replaces a pending one. */
 export async function createInvitation(db: Db, input: { email: string; invitedBy: string; target: InvitationTarget }) {
   const email = normalizeEmail(input.email);
+  if (isServiceEmail(email)) throw new UserError('A service account is not invited: a lead makes it in the team’s service accounts.', 'invalid', 'service.not_invited');
   const target = input.target;
   let organizationId: string;
   let teamId: string | null = null;
@@ -448,7 +450,8 @@ export async function createPasswordReset(
   email: string,
   minutes = RESET_MINUTES,
 ): Promise<{ token: string; email: string; expiresAt: Date } | null> {
-  const rows = await db.query<{ id: string; email: string }>('SELECT id, email FROM users WHERE email = $1', [email.trim().toLowerCase()]);
+  // A service account has no password to reset.
+  const rows = await db.query<{ id: string; email: string }>("SELECT id, email FROM users WHERE email = $1 AND kind = 'person'", [email.trim().toLowerCase()]);
   const user = rows[0];
   if (!user) return null;
   await db.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [user.id]);

@@ -153,7 +153,7 @@ export class Investigations {
   /** The members of the team: the people an investigation's answers can go to. */
   async #members() {
     return this.#s.db.query<{ user_id: string; email: string; name: string }>(
-      'SELECT u.id AS user_id, u.email, u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 ORDER BY lower(u.name), u.email',
+      "SELECT u.id AS user_id, u.email, u.name FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND u.kind = 'person' ORDER BY lower(u.name), u.email",
       [this.#who.teamId],
     );
   }

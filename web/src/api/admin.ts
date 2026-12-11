@@ -14,12 +14,12 @@ import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './
 import { type Delivery } from './schedules';
 import { type PendingPage } from './sharing';
 import type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
-import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, ServiceAccount, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
 export type { DashboardReadership, Readership } from '../../../src/shared/api/readership';
 export type { PluginConnectionKind } from '../../../src/shared/api/session';
-export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, ServiceAccount, ServiceToken, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 export { CHANNEL_EVENTS } from '../../../src/shared/api/admin';
 export type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
 
@@ -784,6 +784,21 @@ export const admin = {
     request<{ id: string; name: string; kind: ChannelKind; host: string; events: ChannelEvent[]; signing_key?: string }>('PUT', `${teamPath(team)}/channels/${enc(id)}`, input),
   deleteChannel: (team: string, id: string) => request<{ id: string }>('DELETE', `${teamPath(team)}/channels/${enc(id)}`),
   testChannel: (team: string, id: string) => request<{ ok: boolean; error?: string | null }>('POST', `${teamPath(team)}/channels/${enc(id)}/test`, {}),
+  /** The team's service accounts, and the most days a new token may last when its organization limits it. */
+  serviceAccounts: (team: string) => request<{ accounts: ServiceAccount[]; max_days: number | null }>('GET', `${teamPath(team)}/service-accounts`),
+  createServiceAccount: (team: string, input: { name: string; role: ServiceAccount['role']; areas: string[] }) =>
+    request<ServiceAccount>('POST', `${teamPath(team)}/service-accounts`, input),
+  updateServiceAccount: (team: string, id: string, input: { name?: string; role?: ServiceAccount['role']; areas?: string[] }) =>
+    request<ServiceAccount>('PATCH', `${teamPath(team)}/service-accounts/${enc(id)}`, input),
+  deleteServiceAccount: (team: string, id: string) => request<{ name: string }>('DELETE', `${teamPath(team)}/service-accounts/${enc(id)}`),
+  /** A token for a service account, shown once. */
+  createServiceToken: (team: string, id: string, input: { name: string; expires_days: number; scope: 'mcp' | 'api'; read_only: boolean }) =>
+    request<{ token: string; prefix: string; expires_at: string | null; scope: 'mcp' | 'api'; read_only: boolean; account: string; mcp_url: string; api_url: string }>(
+      'POST',
+      `${teamPath(team)}/service-accounts/${enc(id)}/tokens`,
+      input,
+    ),
+  revokeServiceToken: (team: string, id: string, prefix: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/service-accounts/${enc(id)}/tokens/${enc(prefix)}`),
   /** The team's Google service account for private sheets: its email, never its key. */
   googleAccount: (team: string) => request<{ account: GoogleAccountView | null }>('GET', `${teamPath(team)}/google`),
   /** Google's JSON key file, whole: kept only once Google gives a token for it. */

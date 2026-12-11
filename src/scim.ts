@@ -3,6 +3,7 @@ import { UUID } from './shared/uuid.js';
 import { beyondOrganization, isEmail, MAX_NAME_LENGTH, removeMember } from './admin.js';
 import { audit } from './audit.js';
 import { hashToken } from './crypto.js';
+import { isServiceEmail } from './service-email.js';
 import type { Db } from './db.js';
 import { applyTeams, teamsFor, type SsoRule } from './sso.js';
 
@@ -274,6 +275,7 @@ export async function createUser(db: Db, organizationId: string, input: ScimUser
   const settings = await settingsOf(db, organizationId);
   const email = emailOf(input);
   const domain = email.split('@')[1]!;
+  if (isServiceEmail(email)) throw new ScimError(400, 'A service account is not managed by a directory.', 'invalidValue');
   if (!settings.domains.includes(domain)) throw new ScimError(400, `${domain} is not one of the organization’s domains in its single sign-on.`, 'invalidValue');
   const userName = text(input.userName) || email;
   const existing = (await db.query<{ id: string; is_admin: boolean }>('SELECT id, is_admin FROM users WHERE email = $1', [email]))[0];

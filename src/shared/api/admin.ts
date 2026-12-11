@@ -56,6 +56,29 @@ export interface TeamChannel {
   events: ChannelEvent[];
 }
 
+/** A service account's token that still works: never the token itself. */
+export interface ServiceToken {
+  prefix: string;
+  name: string;
+  /** For the assistant's tools (mcp) or the read API (api). */
+  scope: 'mcp' | 'api';
+  read_only: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+}
+
+/** A member of a team that is not a person (a job, a spreadsheet, an agent): it works with its tokens, never signs in. */
+export interface ServiceAccount {
+  id: string;
+  name: string;
+  role: 'editor' | 'viewer';
+  /** The ids (slugs) of its areas. */
+  areas: string[];
+  created_at: string;
+  tokens: ServiceToken[];
+}
+
 /** append: each run's rows added with its time (a history); replace: the table is the last run (a copy). */
 export type ExtractMode = 'append' | 'replace' | 'incremental';
 

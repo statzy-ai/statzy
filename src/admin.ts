@@ -8,6 +8,7 @@ import type { ConnectionSettings } from './connectors/types.js';
 import { pluginTexts, type PluginRegistry } from './plugins.js';
 import { clearSignInBrake, hashPassword } from './sessions.js';
 import { tokenMaxDays } from './session-limits.js';
+import { isServiceEmail } from './service-email.js';
 import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './limiter.js';
 import { kindOfUrl, pluginKind, pluginKinds, serverCodeRuns, usesCredentials } from './connectors/kinds.js';
 import { teamAccess } from './connection-access.js';
@@ -101,7 +102,8 @@ export async function findTeam(db: Db, ref: string): Promise<TeamRef> {
 }
 
 async function findUserId(db: Db, email: string): Promise<string> {
-  const rows = await db.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email.trim().toLowerCase()]);
+  // A person: a service account is made, changed and given tokens only as one (service-accounts.ts).
+  const rows = await db.query<{ id: string }>("SELECT id FROM users WHERE email = $1 AND kind = 'person'", [email.trim().toLowerCase()]);
   if (!rows[0]) throw new UserError(`Nobody has the email ${email}.`, 'invalid', 'person.not_found', { p1: email });
   return rows[0].id;
 }
@@ -182,6 +184,8 @@ export async function renameTeam(db: Db, input: { team: string; slug?: string; n
 export async function createUser(db: Db, input: { email: string; name: string }) {
   const email = input.email.trim().toLowerCase();
   if (!isEmail(email)) throw new UserError(`Invalid email: ${input.email.slice(0, 80)}`, 'invalid', 'email.invalid', { p1: input.email.slice(0, 80) });
+  // Service accounts' made-up domain is theirs: a person with such an address would get no mail and pass for one.
+  if (isServiceEmail(email)) throw new UserError(`Invalid email: ${input.email.slice(0, 80)}`, 'invalid', 'email.invalid', { p1: input.email.slice(0, 80) });
   const name = checkName(input.name, 'person', 'person.name_required');
   const id = randomUUID();
   try {
@@ -208,7 +212,9 @@ export function checkPassword(password: string): void {
  * session with it, keeps nothing that still works. Run it inside a transaction.
  */
 export async function storePasswordHash(tx: Db, user: { id: string; email: string }, hash: string): Promise<void> {
-  await tx.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, hash]);
+  // A service account never has one: it never signs in.
+  const set = await tx.query("UPDATE users SET password_hash = $2 WHERE id = $1 AND kind = 'person' RETURNING id", [user.id, hash]);
+  if (!set.length) throw new UserError('A service account has no password: it works with its tokens.', 'invalid', 'service.no_sign_in');
   await tx.query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
   await tx.query('UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [user.id]);
   // And the applications connected to their account (OAuth): they hold a refresh token of the old password's time.
@@ -350,6 +356,9 @@ export async function addAreaMember(db: Db, input: { team: string; area: string;
 export async function createToken(db: Db, input: { team: string; email: string; name?: string; readOnly?: boolean }) {
   const team = await findTeam(db, input.team);
   const userId = await findMemberId(db, team.id, input.team, input.email);
+  // A service account's tokens are made by a lead, in the team's service accounts, where the log keeps them.
+  const [who] = await db.query<{ kind: string }>('SELECT kind FROM users WHERE id = $1', [userId]);
+  if (who?.kind !== 'person') throw new UserError(`Nobody has the email ${input.email}.`, 'invalid', 'person.not_found', { p1: input.email });
   return issueToken(db, { userId, teamId: team.id, name: input.name, readOnly: input.readOnly });
 }
 
@@ -514,7 +523,7 @@ export async function overview(db: Db) {
     'SELECT id, organization_id, slug, name FROM teams ORDER BY slug',
   );
   const members = await db.query<{ team_id: string; email: string; name: string; role: Role }>(
-    'SELECT m.team_id, u.email, u.name, m.role FROM team_members m JOIN users u ON u.id = m.user_id ORDER BY u.email',
+    "SELECT m.team_id, u.email, u.name, m.role FROM team_members m JOIN users u ON u.id = m.user_id WHERE u.kind = 'person' ORDER BY u.email",
   );
   const areas = await db.query<{ team_id: string; slug: string; name: string; members: number }>(
     `SELECT a.team_id, a.slug, a.name, count(m.user_id)::int AS members
@@ -788,12 +797,12 @@ export async function teamAdminView(db: Db, plugins: PluginRegistry, teamId: str
               OR EXISTS (SELECT 1 FROM scim_users s WHERE s.user_id = u.id AND s.active)) AS has_password,
             u.totp_enabled_at IS NOT NULL AS two_factor
        FROM team_members m JOIN users u ON u.id = m.user_id
-      WHERE m.team_id = $1 ORDER BY CASE m.role WHEN 'lead' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, u.name`,
+      WHERE m.team_id = $1 AND u.kind = 'person' ORDER BY CASE m.role WHEN 'lead' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, u.name`,
     [teamId],
   );
   const areas = await db.query<{ slug: string; name: string; emails: string[] | null; dashboards: number }>(
     `SELECT a.slug, a.name,
-            array_agg(u.email ORDER BY u.email) FILTER (WHERE u.email IS NOT NULL) AS emails,
+            array_agg(u.email ORDER BY u.email) FILTER (WHERE u.email IS NOT NULL AND u.kind = 'person') AS emails,
             (SELECT count(*)::int FROM dashboards d WHERE d.area_id = a.id) AS dashboards
        FROM areas a
        LEFT JOIN area_members am ON am.area_id = a.id
@@ -873,7 +882,7 @@ export async function organizationAdminView(db: Db, organizationId: string) {
   );
   const teams = await db.query<{ slug: string; name: string; members: number; leads: string[] | null }>(
     `SELECT t.slug, t.name,
-            (SELECT count(*)::int FROM team_members m WHERE m.team_id = t.id) AS members,
+            (SELECT count(*)::int FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = t.id AND u.kind = 'person') AS members,
             (SELECT array_agg(u.name ORDER BY u.name) FROM team_members m JOIN users u ON u.id = m.user_id
               WHERE m.team_id = t.id AND m.role = 'lead') AS leads
        FROM teams t WHERE t.organization_id = $1 ORDER BY t.name`,
@@ -893,7 +902,7 @@ export async function listPeople(db: Db) {
               WHERE m.user_id = u.id) AS teams,
             (SELECT array_agg(o.slug ORDER BY o.slug) FROM organization_admins a JOIN organizations o ON o.id = a.organization_id
               WHERE a.user_id = u.id) AS orgs
-       FROM users u ORDER BY u.name`,
+       FROM users u WHERE u.kind = 'person' ORDER BY u.name`,
   );
   return rows.map((r) => ({
     email: r.email,

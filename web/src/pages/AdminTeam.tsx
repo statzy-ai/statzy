@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useId, useState, type FormEvent } from 'react';
-import { AppWindow, Blocks, BookOpen, CalendarClock, Database, Eye, FileCode2, FlaskConical, History, Network, Plug, Plus, Puzzle, Settings2, Shapes, Trash2, Users, type LucideIcon, Send } from 'lucide-react';
+import { AppWindow, Blocks, Bot, BookOpen, CalendarClock, Database, Eye, FileCode2, FlaskConical, History, Network, Plug, Plus, Puzzle, Settings2, Shapes, Trash2, Users, type LucideIcon, Send } from 'lucide-react';
 import { AgentChoice, DatabasePicker, LimitFields, NewConnection } from './NewConnection';
 import { admin, errorText, installationExtras, type DatabaseAgent, type Me, type TeamAdmin, type AuditFilters } from '../api';
 import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
@@ -24,6 +24,7 @@ const Extracts = lazy(() => import('./AdminExtracts').then((m) => ({ default: m.
 const Readership = lazy(() => import('./AdminReadership').then((m) => ({ default: m.Readership })));
 const Scheduled = lazy(() => import('./AdminScheduled').then((m) => ({ default: m.Scheduled })));
 const Channels = lazy(() => import('./AdminChannels').then((m) => ({ default: m.Channels })));
+const ServiceAccounts = lazy(() => import('./AdminServiceAccounts').then((m) => ({ default: m.ServiceAccounts })));
 const AdminPages = lazy(() => import('./AdminPages').then((m) => ({ default: m.AdminPages })));
 const AgentsPanel = lazy(() => import('./AdminAgents').then((m) => ({ default: m.AgentsPanel })));
 const TeamEvals = lazy(() => import('./TeamEvals').then((m) => ({ default: m.TeamEvals })));
@@ -214,7 +215,7 @@ function AssistantUsageRow({ usage }: { usage: TeamAdmin['ai'] }) {
   );
 }
 
-const TABS = ['general', 'channels', 'members', 'areas', 'connections', 'agents', 'datasets', 'extracts', 'plugins', 'components', 'pages', 'guides', 'apps', 'evals', 'usage', 'scheduled', 'activity'] as const;
+const TABS = ['general', 'channels', 'members', 'areas', 'service', 'connections', 'agents', 'datasets', 'extracts', 'plugins', 'components', 'pages', 'guides', 'apps', 'evals', 'usage', 'scheduled', 'activity'] as const;
 type Tab = (typeof TABS)[number];
 
 /** Sections whose count is what waits for a lead's review, not a total. */
@@ -223,7 +224,7 @@ const WAITING = new Set<Tab>(['components', 'apps', 'pages']);
 /** The sections, grouped the way people look for them, each with its icon. */
 const GROUPS: { key: string; tabs: { tab: Tab; icon: LucideIcon }[] }[] = [
   { key: 'team', tabs: [{ tab: 'general', icon: Settings2 }, { tab: 'channels', icon: Send }] },
-  { key: 'people', tabs: [{ tab: 'members', icon: Users }, { tab: 'areas', icon: Shapes }] },
+  { key: 'people', tabs: [{ tab: 'members', icon: Users }, { tab: 'areas', icon: Shapes }, { tab: 'service', icon: Bot }] },
   { key: 'data', tabs: [{ tab: 'connections', icon: Plug }, { tab: 'agents', icon: Network }, { tab: 'datasets', icon: Database }, { tab: 'extracts', icon: CalendarClock }] },
   { key: 'dashboards', tabs: [{ tab: 'plugins', icon: Puzzle }, { tab: 'components', icon: Blocks }, { tab: 'pages', icon: FileCode2 }] },
   { key: 'assistant', tabs: [{ tab: 'guides', icon: BookOpen }, { tab: 'apps', icon: AppWindow }, { tab: 'evals', icon: FlaskConical }] },
@@ -351,6 +352,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
             )}
             {tab === 'members' && <Members team={team} data={data} me={me} reload={refresh} />}
             {tab === 'areas' && <Areas team={team} data={data} reload={reload} />}
+            {tab === 'service' && <ServiceAccounts team={team} areas={data.areas} />}
             {tab === 'connections' && <Connections team={team} data={data} reload={reload} active={me.active_team === team} />}
             {tab === 'agents' && <AgentsPanel team={team} agents={data.agents ?? []} reload={reload} />}
             {tab === 'datasets' && <Datasets team={team} data={data} reload={reload} />}
