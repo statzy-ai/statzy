@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type CalendarEvent, type EventInput, type EventKind } from '../api';
+import { EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type CalendarEvent, type EventArea, type EventInput, type EventKind } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { ErrorText, formatDay, Icon, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 
@@ -15,12 +15,13 @@ function daysText(e: { day: string; end_day: string | null }): string {
   return e.end_day ? t('cal.range', { from: formatDay(e.day), to: formatDay(e.end_day) }) : formatDay(e.day);
 }
 
-const empty = (): EventInput => ({ day: dayOffset(0), end_day: null, label: '', kind: 'launch' });
+const empty = (): EventInput => ({ day: dayOffset(0), end_day: null, label: '', kind: 'launch', area: null });
 
 /**
  * The team's calendar: what happened on a day, or over some days, written once by an editor or a lead. Time charts
  * with events="on" mark these days for the team's members, and the assistant reads them before it explains a change.
- * Everyone in the team reads it.
+ * Everyone in the team reads it; an event noted for one area, only its members and the team's leads, and only that
+ * area's dashboards mark it.
  */
 export function CalendarPanel() {
   const from = dayOffset(-BACK_DAYS);
@@ -45,15 +46,30 @@ export function CalendarPanel() {
   };
   const edit = (e: CalendarEvent) => {
     setEditing(e.id);
-    setForm({ day: e.day, end_day: e.end_day, label: e.label, kind: e.kind });
+    setForm({ day: e.day, end_day: e.end_day, label: e.label, kind: e.kind, area: e.area?.id ?? null });
     action.setError('');
   };
   const list = [...data.events].reverse();
+  // Who an event is for, shown once the team has areas this person reads.
+  const byArea = data.areas.length > 0 || list.some((e) => e.area);
 
   return (
     <SettingsSection wide title={t('cal.title')} description={t('cal.intro')}>
       {error && <StaleNotice error={error} retry={reload} />}
-      {data.can_edit && <EventForm form={form} setForm={setForm} editing={editing !== null} busy={action.busy} onSubmit={submit} onCancel={() => { setEditing(null); setForm(empty()); }} />}
+      {data.can_edit && (
+        <EventForm
+          form={form}
+          setForm={setForm}
+          areas={data.areas}
+          editing={editing !== null}
+          busy={action.busy}
+          onSubmit={submit}
+          onCancel={() => {
+            setEditing(null);
+            setForm(empty());
+          }}
+        />
+      )}
       <ErrorText>{action.error}</ErrorText>
       {list.length === 0 ? (
         <div className="set-row">
@@ -67,6 +83,7 @@ export function CalendarPanel() {
               <tr>
                 <th scope="col">{t('cal.col.days')}</th>
                 <th scope="col">{t('cal.col.event')}</th>
+                {byArea && <th scope="col">{t('cal.col.for')}</th>}
                 <th scope="col">{t('cal.col.by')}</th>
                 {data.can_edit && (
                   <th scope="col">
@@ -82,6 +99,7 @@ export function CalendarPanel() {
                   <td>
                     <span className={`tag cal-kind cal-${e.kind}`}>{t(`cal.kind.${e.kind}` as MessageKey)}</span> {e.label}
                   </td>
+                  {byArea && <td className="small">{e.area ? e.area.name : <span className="muted">{t('cal.area.team')}</span>}</td>}
                   <td className="small muted">{e.created_by ?? '—'}</td>
                   {data.can_edit && (
                     <td className="actions">
@@ -126,6 +144,8 @@ export function CalendarPanel() {
 function EventForm(props: {
   form: EventInput;
   setForm: (f: EventInput) => void;
+  /** The areas the person may note an event for, besides the whole team. */
+  areas: EventArea[];
   editing: boolean;
   busy: boolean;
   onSubmit: (e: FormEvent) => void;
@@ -157,6 +177,7 @@ function EventForm(props: {
             ))}
           </select>
         </label>
+        {props.areas.length > 0 && <AreaSelect areas={props.areas} value={form.area} onChange={(area) => setForm({ ...form, area })} />}
         <label className="field grow">
           <span>{t('cal.label')}</span>
           <input required maxLength={EVENT_LABEL_MAX} value={form.label} placeholder={t('cal.labelHint')} onChange={(e) => setForm({ ...form, label: e.target.value })} />
@@ -174,5 +195,22 @@ function EventForm(props: {
         )}
       </div>
     </form>
+  );
+}
+
+/** Who an event is for: the whole team, or one of the person's areas (its members and the team's leads read it). */
+export function AreaSelect(props: { areas: EventArea[]; value: string | null; onChange: (area: string | null) => void }) {
+  return (
+    <label className="field">
+      <span>{t('cal.area')}</span>
+      <select value={props.value ?? ''} onChange={(e) => props.onChange(e.target.value || null)}>
+        <option value="">{t('cal.area.team')}</option>
+        {props.areas.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

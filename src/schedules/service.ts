@@ -27,7 +27,7 @@ import { toLanguage, type Language } from '../shared/languages.js';
 import type { Lane } from '../connectors/types.js';
 import { channelsAllowed, listChannels, postToChannel, teamChannelIds, type ChannelNotice } from '../channels.js';
 import { alertEvent, checkCondition, conditionSources, figureColumns, figuresIn, pageFigures, parseCondition, type AlertCondition, type Check, type FigureRef } from './alerts.js';
-import { listEvents } from '../team-events.js';
+import { dashboardScope, listEvents } from '../team-events.js';
 import { listMetrics, type Metric } from '../metric-catalog.js';
 import type { CheckMark } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
@@ -971,7 +971,7 @@ export class Schedules {
     // An alert's test says how its condition stands now, whatever it is.
     let alert: AlertMail | undefined;
     if (r.condition) {
-      const check = await withEvents(this.#s, r.team_id, checkCondition(r.condition, read.result.data, read.money));
+      const check = await withEvents(this.#s, r.team_id, r.slug, this.#who, checkCondition(r.condition, read.result.data, read.money));
       alert = { event: check.holds === null ? 'unknown' : check.holds ? 'firing' : 'quiet', condition: r.condition, check, sources: sourceNames(read.page.doc) };
     }
     const { messages, pdfFailed } = await compose(
@@ -1083,12 +1083,15 @@ async function recordCheck(services: McpServices, id: string, holds: boolean | n
 
 /**
  * What the team's calendar says about the days a check found something on: a launch, a holiday or an incident
- * explains a move better than a guess, and is said next to it.
+ * explains a move better than a guess, and is said next to it. The dashboard's area's events too, as its page marks
+ * them for the reader (a test, sent to the person asking), or for everyone the alert reaches (reader null).
  */
-async function withEvents(services: McpServices, teamId: string, check: Check): Promise<Check> {
+async function withEvents(services: McpServices, teamId: string, slug: string, reader: Principal | null, check: Check): Promise<Check> {
   const days = [...new Set((check.findings ?? []).flatMap((f) => (f.fired && f.at && /^\d{4}-\d{2}-\d{2}/.test(f.at) ? [f.at.slice(0, 10)] : [])))].sort();
   if (!days.length) return check;
-  const events = await listEvents(services.db, teamId, { from: days[0], to: days.at(-1) }).catch(() => []);
+  const events = await dashboardScope(services.db, teamId, slug, reader)
+    .then((areas) => listEvents(services.db, teamId, { from: days[0], to: days.at(-1) }, areas))
+    .catch(() => []);
   if (!events.length) return check;
   return {
     ...check,
@@ -1216,7 +1219,7 @@ async function deliverOne(
     const read = await readPublished(services, who, r.slug, r.filters, { fresh: true, also: r.condition ? conditionSources(r.condition) : [], lane: 'background' });
     let alert: AlertMail | undefined;
     if (r.condition) {
-      const check = await withEvents(services, r.team_id, checkCondition(r.condition, read.result.data, read.money));
+      const check = await withEvents(services, r.team_id, r.slug, null, checkCondition(r.condition, read.result.data, read.money));
       await recordCheck(services, r.id, check.holds);
       if (check.holds === null) {
         // Nothing is known: the state stays as it was, and the next check tries again.

@@ -16,8 +16,18 @@ export interface TeamEvent {
   kind: EventKind;
 }
 
-/** An event as the calendar lists it: who wrote it, and its id to change it. */
+/** An area of the team, as the calendar names it: its slug (id) and its name. */
+export interface EventArea {
+  id: string;
+  name: string;
+}
+
+/**
+ * An event as the calendar lists it: who wrote it, its id to change it, and its area when it is one area's (its
+ * members and the team's leads read it, and the area's dashboards mark it); null when it is the whole team's.
+ */
 export interface CalendarEvent extends TeamEvent {
   id: string;
   created_by: string | null;
+  area: EventArea | null;
 }

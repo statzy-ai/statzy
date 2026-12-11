@@ -13,7 +13,7 @@ import { channelEvent } from './channel-queue.js';
 import { recordHealth, statusOf, WITHIN_HOURS, type Expectation, type Freshness, type HealthStatus } from './dataset-health.js';
 import { columnsOnly, compareColumns, recordSchema, type SchemaCheck, type SchemaStatus } from './dataset-schema.js';
 import { checksView, type ChecksStatus } from './dataset-checks.js';
-import { listEvents } from './team-events.js';
+import { listEvents, personScope } from './team-events.js';
 import { RESULT_BYTES, type ExportSink, type Lane, type QueryOptions, type QueryResult, type StreamResult } from './connectors/types.js';
 import { UserError } from './errors.js';
 import { listGuides } from './guides.js';
@@ -839,10 +839,13 @@ export class Workspace {
     return { column: d.expect.column, within_hours: d.expect.within_hours, status: found.status, newest: found.newest ?? null, rows: found.rows ?? null, checked_at: new Date().toISOString(), detail: found.detail ?? null };
   }
 
-  /** The team's calendar between two days: what happened then, as the team wrote it down. */
+  /** The team's calendar between two days: what happened then, as the team wrote it down; the person's areas' too. */
   async events(range: { from?: string | undefined; to?: string | undefined; kind?: string | undefined }) {
-    const events = await listEvents(this.#s.db, this.who.teamId, range);
-    return { events: events.map(({ day, end_day, label, kind }) => (end_day ? { day, end_day, label, kind } : { day, label, kind })), ...(events.length ? {} : { note: 'No events in the calendar for these days.' }) };
+    const events = await listEvents(this.#s.db, this.who.teamId, range, await personScope(this.#s.db, this.who));
+    return {
+      events: events.map(({ day, end_day, label, kind, area }) => ({ day, ...(end_day ? { end_day } : {}), label, kind, ...(area ? { area: area.name } : {}) })),
+      ...(events.length ? {} : { note: 'No events in the calendar for these days.' }),
+    };
   }
 
   /**

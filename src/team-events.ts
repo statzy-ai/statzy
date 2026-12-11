@@ -12,7 +12,10 @@ export { EVENT_KINDS, type CalendarEvent, type EventKind, type TeamEvent } from 
  * editor or a lead. Time charts that ask for it mark those days for the
  * team's members (never through a share link or an embed: the notes are the
  * team's own), and the assistant reads it before it explains a change, so the
- * first question about a spike, "what happened that day", has an answer.
+ * first question about a spike, "what happened that day", has an answer. An
+ * event may be one area's: its members and the team's leads read it, and only
+ * the charts of the area's dashboards mark it, so one area's campaign is not
+ * noise on another's charts.
  */
 
 /** Events a list gives at most: a page draws a year or two of them. */
@@ -33,7 +36,7 @@ export function dayOf(value: unknown): string | null {
 const iso = (v: string | Date | null): string | null => (v === null ? null : typeof v === 'string' ? v.slice(0, 10) : v.toISOString().slice(0, 10));
 
 /** An event as people wrote it, checked: its days, its words, its kind. */
-function eventOf(input: { day?: unknown; end_day?: unknown; label?: unknown; kind?: unknown }): TeamEvent {
+function eventOf(input: EventWrite): TeamEvent {
   const day = dayOf(input.day);
   if (!day) throw new UserError('Give the day as YYYY-MM-DD.', 'invalid', 'event.bad_day');
   const end = input.end_day === undefined || input.end_day === null || input.end_day === '' ? null : dayOf(input.end_day);
@@ -56,11 +59,53 @@ function writer(who: Principal) {
   if (who.role === 'viewer') throw new UserError('Viewers read the calendar: an editor or a lead writes it.', 'forbidden', 'event.viewer');
 }
 
+/** An area of the team: its row id, its slug (id, as dashboards name it) and its name. */
+export interface AreaOf {
+  uuid: string;
+  id: string;
+  name: string;
+}
+
+/**
+ * The areas a person reads the events of, by name: every area of the team for a lead, else those they belong to. An
+ * editor writes the events of these areas too, as the dashboards published for them.
+ */
+export async function areasOf(db: Db, who: Pick<Principal, 'teamId' | 'userId' | 'role'>): Promise<AreaOf[]> {
+  return db.query<AreaOf>(
+    `SELECT a.id AS uuid, a.slug AS id, a.name FROM areas a
+      WHERE a.team_id = $1 AND ($3::text = 'lead' OR EXISTS (SELECT 1 FROM area_members m WHERE m.area_id = a.id AND m.user_id = $2))
+      ORDER BY a.name, a.slug`,
+    [who.teamId, who.userId, who.role],
+  );
+}
+
+/** The areas (row ids) whose events a person reads, besides the whole team's. */
+export async function personScope(db: Db, who: Pick<Principal, 'teamId' | 'userId' | 'role'>): Promise<string[]> {
+  return (await areasOf(db, who)).map((a) => a.uuid);
+}
+
+/**
+ * The areas (row ids) whose events a dashboard's charts mark besides the whole team's: its own area's, or none. For a
+ * person reading the page, only when they read that area's events; for everyone a delivery or an alert reaches
+ * (reader null), only when the dashboard is published for its area, whose audience is that area.
+ */
+export async function dashboardScope(db: Db, teamId: string, slug: string, reader: Pick<Principal, 'userId' | 'role'> | null): Promise<string[]> {
+  const [d] = await db.query<{ area_id: string | null; visibility: string; in_area: boolean }>(
+    `SELECT d.area_id, d.visibility, EXISTS (SELECT 1 FROM area_members m WHERE m.area_id = d.area_id AND m.user_id = $3) AS in_area
+       FROM dashboards d WHERE d.team_id = $1 AND d.slug = $2`,
+    [teamId, slug, reader?.userId ?? null],
+  );
+  if (!d?.area_id) return [];
+  if (reader) return d.in_area || reader.role === 'lead' ? [d.area_id] : [];
+  return d.visibility === 'area' ? [d.area_id] : [];
+}
+
 /**
  * The team's events that touch a span of days (from and to, both included), in order of their day; at most
- * MAX_LISTED, the latest ones when there are more. kind: only those.
+ * MAX_LISTED, the latest ones when there are more. kind: only those. areas: the areas (row ids) whose events are
+ * read besides the whole team's (personScope, dashboardScope); an area's events are never read without it.
  */
-export async function listEvents(db: Db, teamId: string, range: { from?: unknown; to?: unknown; kind?: unknown } = {}): Promise<CalendarEvent[]> {
+export async function listEvents(db: Db, teamId: string, range: { from?: unknown; to?: unknown; kind?: unknown }, areas: readonly string[]): Promise<CalendarEvent[]> {
   const from = range.from === undefined || range.from === '' ? null : dayOf(range.from);
   const to = range.to === undefined || range.to === '' ? null : dayOf(range.to);
   if ((range.from !== undefined && range.from !== '' && !from) || (range.to !== undefined && range.to !== '' && !to)) {
@@ -68,57 +113,112 @@ export async function listEvents(db: Db, teamId: string, range: { from?: unknown
   }
   const kind = range.kind === undefined || range.kind === '' ? null : (EVENT_KINDS as readonly unknown[]).includes(range.kind) ? (range.kind as string) : undefined;
   if (kind === undefined) throw new UserError(`Choose what kind of event it is: ${EVENT_KINDS.join(', ')}.`, 'invalid', 'event.bad_kind', { p1: EVENT_KINDS.join(', ') });
-  const rows = await db.query<{ id: string; day: string | Date; end_day: string | Date | null; label: string; kind: EventKind; created_by: string | null }>(
+  const rows = await db.query<{
+    id: string;
+    day: string | Date;
+    end_day: string | Date | null;
+    label: string;
+    kind: EventKind;
+    created_by: string | null;
+    area_slug: string | null;
+    area_name: string | null;
+  }>(
     `SELECT * FROM (
-       SELECT e.id, e.day, e.end_day, e.label, e.kind, u.name AS created_by FROM team_events e LEFT JOIN users u ON u.id = e.created_by
-        WHERE e.team_id = $1 AND ($2::date IS NULL OR COALESCE(e.end_day, e.day) >= $2::date) AND ($3::date IS NULL OR e.day <= $3::date)
+       SELECT e.id, e.day, e.end_day, e.label, e.kind, u.name AS created_by, a.slug AS area_slug, a.name AS area_name
+         FROM team_events e LEFT JOIN users u ON u.id = e.created_by LEFT JOIN areas a ON a.id = e.area_id
+        WHERE e.team_id = $1 AND (e.area_id IS NULL OR e.area_id = ANY($5::uuid[]))
+          AND ($2::date IS NULL OR COALESCE(e.end_day, e.day) >= $2::date) AND ($3::date IS NULL OR e.day <= $3::date)
           AND ($4::text IS NULL OR e.kind = $4)
         ORDER BY e.day DESC, e.created_at DESC LIMIT ${MAX_LISTED}) x
      ORDER BY x.day, x.label`,
-    [teamId, from, to, kind],
+    [teamId, from, to, kind, [...areas]],
   );
-  return rows.map((r) => ({ id: r.id, day: iso(r.day)!, end_day: iso(r.end_day), label: r.label, kind: r.kind, created_by: r.created_by }));
+  return rows.map((r) => ({
+    id: r.id,
+    day: iso(r.day)!,
+    end_day: iso(r.end_day),
+    label: r.label,
+    kind: r.kind,
+    created_by: r.created_by,
+    area: r.area_slug ? { id: r.area_slug, name: r.area_name ?? r.area_slug } : null,
+  }));
 }
 
-/** Writes an event in the team's calendar. */
-export async function createEvent(db: Db, who: Principal, input: { day?: unknown; end_day?: unknown; label?: unknown; kind?: unknown }): Promise<CalendarEvent> {
+/** What a person writes an event with: its days, words and kind, and the area it is for (a slug; null: the whole team). */
+export interface EventWrite {
+  day?: unknown;
+  end_day?: unknown;
+  label?: unknown;
+  kind?: unknown;
+  area?: unknown;
+}
+
+/** The area an event is written for, by its slug: one whose events the writer reads; null for the whole team. */
+async function areaFor(db: Db, who: Principal, value: unknown): Promise<AreaOf | null> {
+  if (value === undefined || value === null || value === '') return null;
+  const found = typeof value === 'string' ? (await areasOf(db, who)).find((a) => a.id === value) : undefined;
+  if (!found) throw new UserError('Note it for the whole team or for one of your areas.', 'invalid', 'event.bad_area');
+  return found;
+}
+
+/** Writes an event in the team's calendar, for the whole team or for one of the writer's areas. */
+export async function createEvent(db: Db, who: Principal, input: EventWrite): Promise<CalendarEvent> {
   writer(who);
   const e = eventOf(input);
+  const area = await areaFor(db, who, input.area);
   const [count] = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM team_events WHERE team_id = $1', [who.teamId]);
   if ((count?.n ?? 0) >= MAX_EVENTS) {
     throw new UserError(`A team keeps ${MAX_EVENTS.toLocaleString('en-US')} events: delete old ones first.`, 'invalid', 'event.too_many', { p1: MAX_EVENTS });
   }
   const id = randomUUID();
-  await db.query('INSERT INTO team_events (id, team_id, day, end_day, label, kind, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
+  await db.query('INSERT INTO team_events (id, team_id, area_id, day, end_day, label, kind, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [
     id,
     who.teamId,
+    area?.uuid ?? null,
     e.day,
     e.end_day,
     e.label,
     e.kind,
     who.userId,
   ]);
-  return { id, ...e, created_by: who.userName };
+  return { id, ...e, created_by: who.userName, area: area ? { id: area.id, name: area.name } : null };
 }
 
-async function own(db: Db, teamId: string, id: string): Promise<void> {
-  const found = /^[0-9a-f-]{36}$/i.test(id) ? await db.query('SELECT 1 FROM team_events WHERE team_id = $1 AND id = $2', [teamId, id]) : [];
-  if (!found.length) throw new UserError('This event is not in the team’s calendar.', 'not_found', 'event.not_found');
+/** An event the person reads: the whole team's, or one of their areas'; its area's row id. Else not found. */
+async function own(db: Db, who: Principal, id: string): Promise<{ area_id: string | null }> {
+  const found = /^[0-9a-f-]{36}$/i.test(id)
+    ? await db.query<{ area_id: string | null }>('SELECT area_id FROM team_events WHERE team_id = $1 AND id = $2 AND (area_id IS NULL OR area_id = ANY($3::uuid[]))', [
+        who.teamId,
+        id,
+        await personScope(db, who),
+      ])
+    : [];
+  if (!found[0]) throw new UserError('This event is not in the team’s calendar.', 'not_found', 'event.not_found');
+  return found[0];
 }
 
-/** Changes an event: its days, words or kind. */
-export async function updateEvent(db: Db, who: Principal, id: string, input: { day?: unknown; end_day?: unknown; label?: unknown; kind?: unknown }): Promise<CalendarEvent> {
+/** Changes an event: its days, words or kind, and its area when one is given (null: the whole team). */
+export async function updateEvent(db: Db, who: Principal, id: string, input: EventWrite): Promise<CalendarEvent> {
   writer(who);
-  await own(db, who.teamId, id);
+  const was = await own(db, who, id);
   const e = eventOf(input);
-  await db.query('UPDATE team_events SET day = $3, end_day = $4, label = $5, kind = $6 WHERE team_id = $1 AND id = $2', [who.teamId, id, e.day, e.end_day, e.label, e.kind]);
-  return (await listEvents(db, who.teamId, { from: e.day, to: e.end_day ?? e.day })).find((x) => x.id === id)!;
+  const areaId = input.area === undefined ? was.area_id : ((await areaFor(db, who, input.area))?.uuid ?? null);
+  await db.query('UPDATE team_events SET day = $3, end_day = $4, label = $5, kind = $6, area_id = $7 WHERE team_id = $1 AND id = $2', [
+    who.teamId,
+    id,
+    e.day,
+    e.end_day,
+    e.label,
+    e.kind,
+    areaId,
+  ]);
+  return (await listEvents(db, who.teamId, { from: e.day, to: e.end_day ?? e.day }, areaId ? [areaId] : [])).find((x) => x.id === id)!;
 }
 
 /** Takes an event out of the calendar. */
 export async function deleteEvent(db: Db, who: Principal, id: string): Promise<void> {
   writer(who);
-  await own(db, who.teamId, id);
+  await own(db, who, id);
   await db.query('DELETE FROM team_events WHERE team_id = $1 AND id = $2', [who.teamId, id]);
 }
 

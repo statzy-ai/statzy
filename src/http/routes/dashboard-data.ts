@@ -5,7 +5,7 @@ import { editDashboardData } from '../../data-edits.js';
 import { body, memberOf, type ApiApp } from '../kit.js';
 import { CSV_START, csvLine, dataFileName } from '../../shared/csv.js';
 import { audit } from '../../audit.js';
-import { listEvents, spanOf } from '../../team-events.js';
+import { dashboardScope, listEvents, spanOf } from '../../team-events.js';
 import type { Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
 
@@ -26,8 +26,11 @@ export function dashboardDataRoutes(app: ApiApp, k: RouteContext) {
     const q = dataQuery(c);
     const result = await ctx.dashboards.data(c.req.param('name'), q.kind, q.values, c.req.raw.signal, { fresh: q.fresh, tab: q.tab });
     // The team's calendar for the days the page shows, for the time charts that mark it: to members only, never
-    // through a share link, an embed or a delivery, since its notes are the team's own.
-    const events = (await listEvents(db, memberOf(c).who.teamId, spanOf(result.filters))).map(({ day, end_day, label, kind }) => ({ day, end_day, label, kind }));
+    // through a share link, an embed or a delivery, since its notes are the team's own. Its area's too, for those who
+    // read that area's events; never another area's.
+    const { who } = memberOf(c);
+    const areas = await dashboardScope(db, who.teamId, c.req.param('name'), who);
+    const events = (await listEvents(db, who.teamId, spanOf(result.filters), areas)).map(({ day, end_day, label, kind }) => ({ day, end_day, label, kind }));
     return c.json(events.length ? { ...result, events } : result);
   });
 

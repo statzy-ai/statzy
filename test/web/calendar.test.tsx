@@ -13,14 +13,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const sale = { id: 'e1', day: '2026-12-02', end_day: '2026-12-04', label: 'Winter sale', kind: 'campaign', created_by: 'Ana' };
-const outage = { id: 'e2', day: '2026-12-08', end_day: null, label: 'Checkout outage', kind: 'incident', created_by: 'Eva' };
+const sale = { id: 'e1', day: '2026-12-02', end_day: '2026-12-04', label: 'Winter sale', kind: 'campaign', created_by: 'Ana', area: null };
+const outage = { id: 'e2', day: '2026-12-08', end_day: null, label: 'Checkout outage', kind: 'incident', created_by: 'Eva', area: null };
 
 describe('the calendar', () => {
   it('lists the newest first, and notes a day', async () => {
     const server = fakeServer({
-      'GET /api/events': () => ({ events: [sale, outage], can_edit: true }),
-      'POST /api/events': () => ({ event: { id: 'e3', day: '2026-12-10', end_day: null, label: 'App launch', kind: 'launch', created_by: 'Ana' } }),
+      'GET /api/events': () => ({ events: [sale, outage], can_edit: true, areas: [] }),
+      'POST /api/events': () => ({ event: { id: 'e3', day: '2026-12-10', end_day: null, label: 'App launch', kind: 'launch', created_by: 'Ana', area: null } }),
     });
     render(<CalendarPanel />);
     const table = await screen.findByRole('table', { name: t('cal.title') });
@@ -33,12 +33,15 @@ describe('the calendar', () => {
     await user.selectOptions(screen.getByLabelText(t('cal.kind')), 'launch');
     await user.type(screen.getByLabelText(t('cal.label')), ' App launch ');
     await user.click(screen.getByRole('button', { name: t('cal.addGo') }));
-    await waitFor(() => expect(server.to('POST /api/events')[0]?.body).toEqual({ day: '2026-12-10', end_day: null, label: 'App launch', kind: 'launch' }));
+    await waitFor(() => expect(server.to('POST /api/events')[0]?.body).toEqual({ day: '2026-12-10', end_day: null, label: 'App launch', kind: 'launch', area: null }));
+    // Without areas, nobody is asked who an event is for.
+    expect(screen.queryByLabelText(t('cal.area'))).toBeNull();
+    expect(within(table).queryByRole('columnheader', { name: t('cal.col.for') })).toBeNull();
   });
 
   it('changes an event in the same form, and deletes one once confirmed', async () => {
     const server = fakeServer({
-      'GET /api/events': () => ({ events: [sale], can_edit: true }),
+      'GET /api/events': () => ({ events: [sale], can_edit: true, areas: [] }),
       'PUT /api/events/e1': () => ({ event: sale }),
       'DELETE /api/events/e1': () => ({ ok: true }),
     });
@@ -56,15 +59,39 @@ describe('the calendar', () => {
     await user.clear(label);
     await user.type(label, 'Winter sale, week one');
     await user.click(screen.getByRole('button', { name: t('cal.save') }));
-    await waitFor(() => expect(server.to('PUT /api/events/e1')[0]?.body).toEqual({ day: '2026-12-02', end_day: '2026-12-04', label: 'Winter sale, week one', kind: 'campaign' }));
+    await waitFor(() => expect(server.to('PUT /api/events/e1')[0]?.body).toEqual({ day: '2026-12-02', end_day: '2026-12-04', label: 'Winter sale, week one', kind: 'campaign', area: null }));
     await user.click(await screen.findByRole('button', { name: t('cal.delete', { label: 'Winter sale' }) }));
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: t('common.delete') }));
     await waitFor(() => expect(server.to('DELETE /api/events/e1')).toHaveLength(1));
   });
 
+  it('says who each event is for, and notes one for an area of the person’s or moves it to the whole team', async () => {
+    const backlog = { ...outage, id: 'e4', label: 'Ticket backlog', area: { id: 'support', name: 'Support' } };
+    const server = fakeServer({
+      'GET /api/events': () => ({ events: [sale, backlog], can_edit: true, areas: [{ id: 'support', name: 'Support' }] }),
+      'POST /api/events': () => ({ event: { ...backlog, id: 'e5' } }),
+      'PUT /api/events/e4': () => ({ event: backlog }),
+    });
+    render(<CalendarPanel />);
+    const table = await screen.findByRole('table', { name: t('cal.title') });
+    expect(within(table).getByRole('columnheader', { name: t('cal.col.for') })).toBeTruthy();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows.map((r) => within(r).getAllByRole('cell')[2]!.textContent)).toEqual(['Support', t('cal.area.team')]);
+    const user = userEvent.setup({ delay: null });
+    await user.selectOptions(screen.getByLabelText(t('cal.area')), 'support');
+    await user.type(screen.getByLabelText(t('cal.label')), 'Ticket backlog');
+    await user.click(screen.getByRole('button', { name: t('cal.addGo') }));
+    await waitFor(() => expect(server.to('POST /api/events')[0]?.body).toMatchObject({ label: 'Ticket backlog', area: 'support' }));
+    await user.click(await screen.findByRole('button', { name: t('cal.edit', { label: 'Ticket backlog' }) }));
+    expect((screen.getByLabelText(t('cal.area')) as HTMLSelectElement).value).toBe('support');
+    await user.selectOptions(screen.getByLabelText(t('cal.area')), '');
+    await user.click(screen.getByRole('button', { name: t('cal.save') }));
+    await waitFor(() => expect(server.to('PUT /api/events/e4')[0]?.body).toMatchObject({ area: null }));
+  });
+
   it('lets viewers read it, without the form or the buttons', async () => {
-    fakeServer({ 'GET /api/events': () => ({ events: [outage], can_edit: false }) });
+    fakeServer({ 'GET /api/events': () => ({ events: [outage], can_edit: false, areas: [] }) });
     render(<CalendarPanel />);
     expect(await screen.findByText('Checkout outage')).toBeTruthy();
     expect(screen.queryByLabelText(t('cal.label'))).toBeNull();

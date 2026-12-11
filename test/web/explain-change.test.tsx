@@ -61,8 +61,38 @@ describe('noting a day of a chart', () => {
     await user.selectOptions(screen.getByLabelText(t('cal.kind')), 'incident');
     await user.click(screen.getByRole('button', { name: t('cal.addGo') }));
     await screen.findByRole('status');
-    expect(server.to('POST /api/events')[0]?.body).toEqual({ day: '2026-11-03', end_day: null, label: 'Server outage', kind: 'incident' });
+    expect(server.to('POST /api/events')[0]?.body).toEqual({ day: '2026-11-03', end_day: null, label: 'Server outage', kind: 'incident', area: null });
     expect(noted).toHaveBeenCalled();
+  });
+
+  it('on a dashboard of an area, notes it for that area when the person notes its events, or for the whole team', async () => {
+    const inArea = { ...board, area: { id: 'sales', name: 'Sales' } } as Dashboard;
+    const server = fakeServer({
+      'GET /api/events': () => ({ events: [], can_edit: true, areas: [{ id: 'sales', name: 'Sales' }] }),
+      'POST /api/events': (req) => ({ event: { id: 'e1', day: '2026-11-03', end_day: null, label: (req.body as { label: string }).label, kind: 'note', created_by: 'Eva', area: null } }),
+    });
+    const { unmount } = render(
+      <SelectionCard selection={point} dashboard={inArea} data={null} canAsk={false} onAsk={() => undefined} onNoteDay={() => undefined} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />,
+    );
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: /2026|Nov|11/ }));
+    const area = (await screen.findByLabelText(t('cal.area'))) as HTMLSelectElement;
+    await screen.findByDisplayValue('Sales');
+    expect([...area.options].map((o) => o.text)).toEqual([t('cal.area.team'), 'Sales']);
+    await user.type(screen.getByLabelText(t('cal.label')), 'Spring sale');
+    await user.click(screen.getByRole('button', { name: t('cal.addGo') }));
+    await screen.findByRole('status');
+    expect(server.to('POST /api/events')[0]?.body).toMatchObject({ label: 'Spring sale', area: 'sales' });
+    unmount();
+
+    // Someone outside the area notes it for the whole team, without being asked.
+    fakeServer({ 'GET /api/events': () => ({ events: [], can_edit: true, areas: [] }) });
+    render(
+      <SelectionCard selection={point} dashboard={inArea} data={null} canAsk={false} onAsk={() => undefined} onNoteDay={() => undefined} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />,
+    );
+    await user.click(screen.getByRole('button', { name: /2026|Nov|11/ }));
+    await screen.findByLabelText(t('cal.label'));
+    expect(screen.queryByLabelText(t('cal.area'))).toBeNull();
   });
 
   it('is not offered on a point whose x is not a day, nor to those who do not write the calendar', () => {

@@ -289,7 +289,7 @@ Results are capped; "truncated" means there were more rows: aggregate or filter 
     {
       title: "Read the team's calendar",
       description:
-        "What the team wrote down about days: launches, incidents, campaigns, holidays and notes, each with its day (and last day when it lasted several), between from and to (YYYY-MM-DD, both included). Read it before explaining a change over time: a spike or a drop on a day the team noted has that reason. Name an event only when it is here; never invent one.",
+        "What the team wrote down about days: launches, incidents, campaigns, holidays and notes, each with its day (and last day when it lasted several) and its area when one area noted it, between from and to (YYYY-MM-DD, both included). Read it before explaining a change over time: a spike or a drop on a day the team noted has that reason. Name an event only when it is here; never invent one.",
       inputSchema: z.object({
         from: z.string().optional().describe('First day, YYYY-MM-DD.'),
         to: z.string().optional().describe('Last day, YYYY-MM-DD.'),

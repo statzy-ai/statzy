@@ -3,6 +3,7 @@ import { api, errorText, EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type
 import { keptFor, t, type MessageKey } from '../i18n';
 import { ErrorText, formatDay, useAction } from '../ui';
 import { metricFigure, MetricStatusTag } from './metric-parts';
+import { AreaSelect } from './CalendarPanel';
 
 /**
  * What the person selected in the drawn dashboard and where it comes from:
@@ -202,18 +203,36 @@ export function dayOfPoint(s: FrameSelection): string | null {
   return m ? m[1]! : null;
 }
 
-/** Writes on the team's calendar what happened on the day of a point: its charts mark it, and the assistant reads it. */
-function NoteDay({ day, onNoted }: { day: string; onNoted: () => void }) {
+/**
+ * Writes on the team's calendar what happened on the day of a point: its charts mark it, and the assistant reads it.
+ * On a dashboard of an area, for that area when the person notes its events (they may choose the whole team instead).
+ */
+function NoteDay({ day, area, onNoted }: { day: string; area: Dashboard['area']; onNoted: () => void }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState('');
   const [kind, setKind] = useState<EventKind>('note');
+  // Whether the person notes the events of the dashboard's area, and the area chosen (null: the whole team).
+  const [inArea, setInArea] = useState(false);
+  const [forArea, setForArea] = useState<string | null>(null);
   const [done, setDone] = useState('');
   const action = useAction();
+  const start = () => {
+    setOpen(true);
+    if (!area) return;
+    void eventsApi.list(day, day).then(
+      (r) => {
+        const mine = r.areas.some((a) => a.id === area.id);
+        setInArea(mine);
+        setForArea(mine ? area.id : null);
+      },
+      () => undefined,
+    );
+  };
   const save = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      const made = await eventsApi.create({ day, end_day: null, label: label.trim(), kind });
+      const made = await eventsApi.create({ day, end_day: null, label: label.trim(), kind, area: forArea });
       setDone(t('sel.noted', { label: made.event.label, day: formatDay(day) }));
       setOpen(false);
       setLabel('');
@@ -223,7 +242,7 @@ function NoteDay({ day, onNoted }: { day: string; onNoted: () => void }) {
   if (!open) {
     return (
       <div className="stack-tight">
-        <button type="button" className="btn btn-small" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-small" onClick={start}>
           {t('sel.noteDay', { day: formatDay(day) })}
         </button>
         {done && (
@@ -253,6 +272,7 @@ function NoteDay({ day, onNoted }: { day: string; onNoted: () => void }) {
           ))}
         </select>
       </label>
+      {area && inArea && <AreaSelect areas={[area]} value={forArea} onChange={setForArea} />}
       <ErrorText small>{action.error}</ErrorText>
       <div className="row">
         <button type="submit" className="btn btn-small btn-primary" disabled={action.busy || !label.trim()}>
@@ -341,7 +361,7 @@ export function SelectionCard(props: {
           <Values row={row} />
         </>
       )}
-      {props.onNoteDay && dayOfPoint(s) && <NoteDay key={dayOfPoint(s)!} day={dayOfPoint(s)!} onNoted={props.onNoteDay} />}
+      {props.onNoteDay && dayOfPoint(s) && <NoteDay key={dayOfPoint(s)!} day={dayOfPoint(s)!} area={props.dashboard.area} onNoted={props.onNoteDay} />}
       {s.sources.length > 0 ? (
         <>
           <p className="subhead">{t('sel.sources')}</p>
