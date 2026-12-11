@@ -51,8 +51,12 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
     const embed =
       e && typeof e === 'object' && !Array.isArray(e)
         ? (() => {
-            const { sites, signed } = e as { sites?: unknown; signed?: unknown };
-            return { sites: Array.isArray(sites) && sites.every((x) => typeof x === 'string') ? (sites as string[]) : [], signed: signed === true };
+            const { sites, signed, clicks } = e as { sites?: unknown; signed?: unknown; clicks?: unknown };
+            return {
+              sites: Array.isArray(sites) && sites.every((x) => typeof x === 'string') ? (sites as string[]) : [],
+              signed: signed === true,
+              clicks: clicks === true,
+            };
           })()
         : undefined;
     const link = await createShareLink(
@@ -79,7 +83,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
         password: Boolean(str(b, 'password')?.trim()),
         label: str(b, 'label') ?? '',
         // The sites that may show it, named: the team's data goes to their pages.
-        ...(link.embed_sites.length ? { embed_sites: link.embed_sites, signed: Boolean(link.secret) } : {}),
+        ...(link.embed_sites.length ? { embed_sites: link.embed_sites, signed: Boolean(link.secret), clicks: link.clicks === true } : {}),
       },
     });
     return c.json({ ...link, url: `${options.publicUrl}/s/${link.token}`, ...(link.embed_sites.length ? { embed_url: `${options.publicUrl}/embed/${link.token}` } : {}) });
@@ -157,6 +161,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
     fixed?: FilterValues;
     /** A share link's start: the sites it may be embedded in may show its page's files too. */
     link?: string;
+    /** An embedding link that tells the site showing it what the viewer clicks. */
+    clicks?: boolean;
   }
 
   /**
@@ -231,6 +237,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
           frame_components: await s.dashboards.ownComponents('published', `${c.req.path}/components.js`),
           // Filters the view's token fixes: the page does not offer them.
           ...(fixed ? { fixed: fixed.names } : {}),
+          // Inside the sites the link names, the page tells them what the viewer clicks.
+          ...(s.clicks ? { clicks: true } : {}),
           // The images its page shows, as data: addresses.
           assets: await s.dashboards.assetsOf(s.slug, doc),
           // A page made outside the platform: where its files are, for this view only.
@@ -325,6 +333,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       team: s.opened.who.teamName,
       opened: () => countShareUse(db, s.opened.link.id),
       link: s.opened.link.prefix,
+      ...(s.opened.link.embed_clicks && s.opened.link.embed_sites.length ? { clicks: true } : {}),
       ...(s.fixed ? { fixed: s.fixed } : {}),
     };
   });

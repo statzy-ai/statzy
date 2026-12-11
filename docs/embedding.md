@@ -14,7 +14,8 @@ In the dashboard, open **Share › Share by link**:
 1. Check **Let other sites show it**.
 2. List the sites that may show it, one per line.
 3. For a portal, also check **Each view needs a token signed by the site's server**.
-4. Click **Create link**.
+4. For a site that acts on clicks, also check **Tell the site what the viewer clicks** (see [Clicks](#clicks)).
+5. Click **Create link**.
 
 The panel then shows the code for the site, and a signed link's secret. **Copy them right away: they are not shown again.**
 
@@ -56,10 +57,11 @@ The browser enforces the list. The link's page and the dashboard's frame inside 
 | `onReady(state)` | Called once the dashboard is drawn, with its filters: `{ filters }`. |
 | `onFilters(filters)` | Called each time the viewer changes a filter. |
 | `onHeight(px)` | Called each time its height changes. |
+| `onClick(click)` | Called each time the viewer clicks a data point, when the link tells the site about clicks (see [Clicks](#clicks)). |
 
 It returns `{ element, setFilters(values), reload(), destroy() }`. `setFilters` changes the dashboard's filters from the site, for example from the site's own customer picker. Filters a signed view's token fixes are never changed this way, and the site is not told their values.
 
-Between the frame and the site the script uses these messages, posted to the site's window: `pt-embed-ready` and `pt-embed-filters` (`{ type, filters }`) and `pt-embed-height` (`{ type, height }`); the site may post `pt-embed-set-filters` (`{ type, filters }`) to the frame. A site that does not load the script can listen to them itself:
+Between the frame and the site the script uses these messages, posted to the site's window: `pt-embed-ready` and `pt-embed-filters` (`{ type, filters }`), `pt-embed-height` (`{ type, height }`) and `pt-embed-click` (`{ type, block, component, label, column, row }`); the site may post `pt-embed-set-filters` (`{ type, filters }`) to the frame. A site that does not load the script can listen to them itself:
 
 ```html
 <iframe src="https://dashboards.example.org/embed/sl_…" title="Sales" style="width:100%;border:0" height="600" loading="lazy"></iframe>
@@ -82,6 +84,31 @@ Between the frame and the site the script uses these messages, posted to the sit
 | `theme=light` or `theme=dark` | Chooses the theme. Left out, it follows the viewer's device. |
 | `lang=en`, `lang=es`, `lang=pt` or `lang=fr` | Chooses the language of the interface. |
 | Filter values, such as `period=last_7_days` or `channel=Web` | Opens the dashboard with those filters set, as in any link. |
+
+## Clicks
+
+A link made with **Tell the site what the viewer clicks** tells the site's page each click on a data point: a bar, a slice, a point of a line, a cell of a table. The click still does what it does in the dashboard (a detail list, a filter); the site hears it besides. Without that option the site hears no clicks.
+
+```js
+Statzy.embed("#dashboard", {
+  url: "https://dashboards.example.org/embed/sl_…",
+  onClick: function (click) {
+    if (click.row.customer_id) location.href = "/customers/" + encodeURIComponent(click.row.customer_id);
+  },
+});
+```
+
+`click` carries:
+
+| Field | What it is |
+| --- | --- |
+| `block` | The block clicked in. |
+| `component` | The component, such as `pt-bar` or `pt-table`. |
+| `label` | What the point shows: a bar's category, a cell's text. Left out when the point has none. |
+| `column` | The column the point stands for, when it is one (a table's cell). |
+| `row` | The row of data behind the point: up to 30 columns, plain values. |
+
+**What the site may learn.** The row may hold columns the page does not show. They are the same rows the viewer's browser receives, so a site that shows the link learns nothing its viewers could not see. Still, turn the option on only for sites that need it. Only a click the viewer made is passed on: the page's own code cannot make one up.
 
 ## Signed views
 

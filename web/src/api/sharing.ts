@@ -22,6 +22,8 @@ export interface ShareLink {
   embed_sites: string[];
   /** Each view needs a token the site's server signs with the link's secret. */
   signed: boolean;
+  /** The sites that show it hear what the viewer clicks. */
+  clicks?: boolean;
 }
 
 /** A link just created: its addresses and, for a signed one, its secret, shown this once. */
@@ -102,6 +104,8 @@ export interface SharedDashboard {
   frame_components?: FrameComponents | null;
   /** Filters a signed view's token fixes: not offered to the viewer. */
   fixed?: string[];
+  /** Embedded: the page tells the site that shows it what the viewer clicks (pt-embed-click). */
+  clicks?: boolean;
   /** A page made outside the platform draws it. */
   page?: OutsidePage | null;
   /** Formats plugins add to download data in, besides CSV. */
@@ -110,7 +114,7 @@ export interface SharedDashboard {
 
 export const sharing = {
   links: (name: string) => request<{ enabled: boolean; links: ShareLink[]; url_base: string; embed_base: string }>('GET', `/api/dashboards/${enc(name)}/links`),
-  create: (name: string, input: { expires_days: number; password?: string; label?: string; embed?: { sites: string[]; signed: boolean } }) =>
+  create: (name: string, input: { expires_days: number; password?: string; label?: string; embed?: { sites: string[]; signed: boolean; clicks?: boolean } }) =>
     request<CreatedLink>('POST', `/api/dashboards/${enc(name)}/links`, input),
   revoke: (name: string, prefix: string) => request<{ ok: true }>('DELETE', `/api/dashboards/${enc(name)}/links/${enc(prefix)}`),
   open: (token: string, key?: string) => getJson<SharedDashboard>(`/api/shared/${enc(token)}`, key),

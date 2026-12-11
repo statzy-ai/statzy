@@ -64,6 +64,25 @@ export interface RenderMessage {
    * the rings and tabs drawn around them (changed, picked) are not cut off at the frame's edges.
    */
   bleed?: boolean;
+  /**
+   * The host passes on what the viewer clicks (an embedding link that tells its site): a click on a data point (a
+   * chart's mark, a table's cell) is reported as a "click" message, besides whatever the click does in the page.
+   */
+  clicks?: boolean;
+}
+
+/** A click on a data point, as the frame reports it when its host asked (RenderMessage.clicks). */
+export interface FrameClick {
+  /** The block clicked in. */
+  block: string;
+  /** The component, such as pt-bar. */
+  component: string;
+  /** What the point shows: a bar's category, a cell's text. */
+  label?: string;
+  /** The column the point stands for, when it is one. */
+  column?: string;
+  /** The row of data behind the point, plain values only. */
+  row?: Record<string, unknown>;
 }
 
 /** Messages the frame sends to its page. */
@@ -87,6 +106,7 @@ export const FROM_FRAME = [
   'edit-key',
   'data-edit',
   'snapshot',
+  'click',
 ] as const;
 export type FromFrameType = (typeof FROM_FRAME)[number];
 

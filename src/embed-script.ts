@@ -1,8 +1,9 @@
 /**
  * The embed script (/embed.js): what a site loads to show a dashboard of an embedding link, in one call instead of
  * a frame and hand-written message code. Statzy.embed(element, { url, jwt?, filters?, theme?, lang?, title?,
- * showFilters?, height?, label?, onReady?, onHeight?, onFilters? }) puts the frame in the element, fits its height
- * as it changes, tells the site when the page is ready and what the viewer filters, and returns { element,
+ * showFilters?, height?, label?, onReady?, onHeight?, onFilters?, onClick? }) puts the frame in the element, fits its
+ * height as it changes, tells the site when the page is ready, what the viewer filters and (when the link says so)
+ * what the viewer clicks, and returns { element,
  * setFilters(values), reload(), destroy() }. A view's signed token keeps fixing its filters: the page refuses to
  * change those. Plain JavaScript, no dependency, sent as it is.
  */
@@ -48,6 +49,9 @@ export const EMBED_SCRIPT = `(function () {
         call(o.onHeight, d.height);
       } else if (d.type === 'pt-embed-ready') call(o.onReady, { filters: d.filters || {} });
       else if (d.type === 'pt-embed-filters') call(o.onFilters, d.filters || {});
+      else if (d.type === 'pt-embed-click') {
+        call(o.onClick, { block: d.block || '', component: d.component || '', label: d.label, column: d.column, row: d.row || {} });
+      }
     };
     addEventListener('message', listen);
     return {

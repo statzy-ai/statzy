@@ -244,7 +244,25 @@ describe('a link other sites show, unsigned', () => {
     const opened = await req('GET', `/api/shared/${embedded}`);
     expect(opened.status).toBe(200);
     expect(opened.json.fixed).toBeUndefined();
+    // It does not tell its sites what the viewer clicks: that is asked for when the link is made.
+    expect(opened.json.clicks).toBeUndefined();
     const data = await req('GET', `/api/shared/${embedded}/data?country=campaign_5`);
     expect(data.json.filters.country).toEqual(['campaign_5']);
+  });
+});
+
+describe('a link that tells its sites what the viewer clicks', () => {
+  it('says so when it is made, in the list and the activity log, and to the page it opens', async () => {
+    const created = await req('POST', '/api/dashboards/sales/links', { expires_days: 30, embed: { sites: [SITE], clicks: true } }, ana);
+    expect(created.json).toMatchObject({ embed_sites: [SITE], clicks: true });
+    const list = await req('GET', '/api/dashboards/sales/links', undefined, ana);
+    expect(list.json.links.find((l: { prefix: string }) => l.prefix === created.json.prefix)).toMatchObject({ clicks: true, signed: false });
+    const logged = await world.db.query<{ details: Record<string, unknown> }>("SELECT details FROM audit_log WHERE action = 'share.create' ORDER BY id DESC LIMIT 1");
+    expect(logged[0]!.details).toMatchObject({ embed_sites: [SITE], clicks: true });
+    const opened = await req('GET', `/api/shared/${tokenOf(created.json.embed_url)}`);
+    expect(opened.json.clicks).toBe(true);
+    // Only a link for other sites has clicks to tell: on a plain link the choice is not there to make.
+    const plainOne = await req('POST', '/api/dashboards/sales/links', { expires_days: 30, clicks: true }, ana);
+    expect((await req('GET', `/api/shared/${tokenOf(plainOne.json.url)}`)).json.clicks).toBeUndefined();
   });
 });

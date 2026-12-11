@@ -82,6 +82,7 @@ export function SharePanel({
   const [embed, setEmbed] = useState(false);
   const [sites, setSites] = useState('');
   const [signed, setSigned] = useState(false);
+  const [clicks, setClicks] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -115,7 +116,7 @@ export function SharePanel({
         expires_days: expires,
         ...(password && withPassword ? { password } : {}),
         ...(label.trim() ? { label: label.trim() } : {}),
-        ...(embed ? { embed: { sites: sitesIn(sites), signed } } : {}),
+        ...(embed ? { embed: { sites: sitesIn(sites), signed, ...(clicks ? { clicks } : {}) } } : {}),
       });
       onCreated(r);
       setPassword('');
@@ -123,6 +124,7 @@ export function SharePanel({
       setSites('');
       setEmbed(false);
       setSigned(false);
+      setClicks(false);
       await load();
     } catch (err) {
       setError(errorText(err));
@@ -298,6 +300,11 @@ export function SharePanel({
                 {t('share.signed')}
               </label>
               <span className="muted small hint">{t('share.signedHint')}</span>
+              <label className="check">
+                <input type="checkbox" checked={clicks} onChange={(e) => setClicks(e.target.checked)} />
+                {t('share.clicks')}
+              </label>
+              <span className="muted small hint">{t('share.clicksHint')}</span>
             </div>
           )}
           <div className="row">
@@ -321,6 +328,7 @@ export function SharePanel({
                   </span>
                   {l.password && <span className="tag">{t('share.withPassword')}</span>}
                   {l.signed && <span className="tag">{t('share.signedTag')}</span>}
+                  {l.clicks && <span className="tag">{t('share.clicksTag')}</span>}
                 </span>
                 {l.embed_sites.length > 0 && <span className="muted small">{t('share.embeddedIn', { sites: l.embed_sites.join(', ') })}</span>}
                 <span className="muted small">

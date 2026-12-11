@@ -661,6 +661,26 @@ describe('pt-table', () => {
     expect(sent('select')[0]!['selection']).toMatchObject({ node: 9, text: '0', point: { column: 'leads', label: 'Leads', row: { campaign: 'Beta', leads: 0 } } });
   });
 
+  it('tells the host the cell clicked, with its row, only when the host asks and not while selecting', () => {
+    const html = '<pt-table data="camp" columns="campaign,leads" headers="Campaign,Leads" data-pt-node="9"></pt-table>';
+    let el = show(html, { camp }, { clicks: true });
+    click(el.querySelectorAll('tbody td')[3]);
+    expect(sent('click')).toHaveLength(1);
+    expect(sent('click')[0]!['click']).toMatchObject({ block: 'b', component: 'pt-table', label: 'Leads', column: 'leads', row: { campaign: 'Beta', leads: 0 } });
+    // A header is not a data point.
+    click(el.querySelector('thead th'));
+    expect(sent('click')).toHaveLength(1);
+    // Selecting, a click selects and is not passed on.
+    send({ type: 'select-mode', on: true });
+    click(el.querySelectorAll('tbody td')[3]);
+    expect(sent('click')).toHaveLength(1);
+    send({ type: 'select-mode', on: false });
+    // A host that does not ask hears nothing.
+    el = show(html, { camp });
+    click(el.querySelectorAll('tbody td')[3]);
+    expect(sent('click')).toHaveLength(1);
+  });
+
   it('says when it has no rows, and when its data was cut off', () => {
     const empty = show('<pt-table data="e" columns="a,b"></pt-table>', { e: source({ a: 'String', b: 'Int32' }, []) });
     const td = empty.querySelector('tbody td')!;

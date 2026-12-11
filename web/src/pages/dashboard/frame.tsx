@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FrameSelection, TouchEdit } from '../../api';
-import { FRAME_MAX_HEIGHT } from '../../../../src/shared/frame-protocol';
+import { FRAME_MAX_HEIGHT, type FrameClick } from '../../../../src/shared/frame-protocol';
 import { answerScriptRequest } from '../../frameScripts';
 import { t } from '../../i18n';
 import type { FramePayload } from './payload';
@@ -128,6 +128,31 @@ function frameEdit(value: unknown): TouchEdit | null {
 export const DRILL_INPUT_MAX = 4000;
 
 /** A detail list, a download or filters a frame asked for, checked: what it sends is never taken as is. */
+/**
+ * A click the frame reports (a "click" message), with what it carries checked and cut to size: the block, the
+ * component, the point's label and column, and up to 30 plain values of its row. Null when it is not one.
+ */
+export function frameClick(msg: unknown): FrameClick | null {
+  const c = msg && typeof msg === 'object' ? (msg as { click?: unknown }).click : undefined;
+  if (!c || typeof c !== 'object') return null;
+  const v = c as Record<string, unknown>;
+  const component = clip(v['component'], 60);
+  if (!/^[a-z][a-z0-9-]*$/.test(component)) return null;
+  const row: Record<string, unknown> = {};
+  if (v['row'] && typeof v['row'] === 'object' && !Array.isArray(v['row'])) {
+    for (const [k, x] of Object.entries(v['row'] as Record<string, unknown>).slice(0, 30)) {
+      row[k.slice(0, 200)] = typeof x === 'string' ? x.slice(0, 1000) : x === null || typeof x === 'number' || typeof x === 'boolean' ? x : String(x).slice(0, 1000);
+    }
+  }
+  return {
+    block: clip(v['block'], 100),
+    component,
+    ...(typeof v['label'] === 'string' ? { label: clip(v['label'], 300) } : {}),
+    ...(typeof v['column'] === 'string' ? { column: clip(v['column'], 200) } : {}),
+    ...(Object.keys(row).length ? { row } : {}),
+  };
+}
+
 export function frameRequest(msg: unknown): FrameRequest | null {
   if (!msg || typeof msg !== 'object') return null;
   const m = msg as Record<string, unknown>;
@@ -242,6 +267,7 @@ export function DashboardFrame({
   onSnapshot,
   onError,
   embed,
+  onPointClick,
 }: {
   plugins: string[];
   /** Inside a link embedded in another site: the link's start. */
@@ -269,6 +295,8 @@ export function DashboardFrame({
   onError?: ((message: string | null) => void) | undefined;
   /** Saves a change of data the page lets the person make; settles when saved, fails with the reason. */
   onDataEdit?: ((edit: FrameDataEdit) => Promise<void>) | undefined;
+  /** Hears each click on a data point (a chart's mark, a table's cell); given, the frame reports them. */
+  onPointClick?: ((click: FrameClick) => void) | undefined;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const [ready, setReady] = useState(false);
@@ -285,6 +313,9 @@ export function DashboardFrame({
   failed.current = onError;
   const dataEdit = useRef(onDataEdit);
   dataEdit.current = onDataEdit;
+  const pointClick = useRef(onPointClick);
+  pointClick.current = onPointClick;
+  const clicks = Boolean(onPointClick);
   const drawnPayload = useRef(payload);
   drawnPayload.current = payload;
   const modes = useRef({ selecting, selected, editing });
@@ -356,6 +387,10 @@ export function DashboardFrame({
           () => reply(true),
           (err: unknown) => reply(false, err instanceof Error && err.message ? err.message : t('app.error')),
         );
+      } else if (type === 'click') {
+        // Only a click the person made: the page's code cannot make one up.
+        const click = frameClick(msg);
+        if (click && pointClick.current && userActed()) pointClick.current(click);
       } else if (type === 'error') failed.current?.(clip(msg['message'], 300) || t('dash.frameError.unknown'));
       else if (type === 'rendered') failed.current?.(null);
       else {
@@ -375,8 +410,8 @@ export function DashboardFrame({
     // The frame has an opaque origin, so the target origin cannot be named;
     // the message goes to this frame's window only.
     // bleed: the frame keeps 8 px around its blocks, which .dash-frame takes back, for the rings drawn around them.
-    if (ready && payload) ref.current?.contentWindow?.postMessage({ type: 'render', bleed: true, ...payload }, '*');
-  }, [ready, payload]);
+    if (ready && payload) ref.current?.contentWindow?.postMessage({ type: 'render', bleed: true, ...payload, ...(clicks ? { clicks: true } : {}) }, '*');
+  }, [ready, payload, clicks]);
 
   useEffect(() => {
     if (ready) ref.current?.contentWindow?.postMessage({ type: 'select-mode', on: selecting }, '*');

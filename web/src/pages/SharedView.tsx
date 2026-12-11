@@ -475,6 +475,12 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
               onRequest={onRequest}
               selecting={false}
               editing={false}
+              // An embedding link that tells its site what the viewer clicks: through the embed script, its onClick.
+              onPointClick={
+                embed && dash.clicks && window.parent !== window
+                  ? (click) => window.parent.postMessage({ type: 'pt-embed-click', ...click }, '*')
+                  : undefined
+              }
               command={command}
               onError={setFrameError}
               onSnapshot={(url, reason) => {

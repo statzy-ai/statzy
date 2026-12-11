@@ -65,6 +65,8 @@ export interface ShareLinkRow {
   embed_sites: string[];
   /** Sealed: the secret a site signs each view's token with. */
   embed_secret: string | null;
+  /** The sites that show it hear what the viewer clicks. */
+  embed_clicks: boolean;
 }
 
 const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
@@ -95,6 +97,7 @@ export function linkView(r: ShareLinkRow & { created_by_name?: string | null; cr
     status: r.revoked_at !== null ? ('revoked' as const) : expired ? ('expired' as const) : r.creator_edits === false ? ('stopped' as const) : ('active' as const),
     embed_sites: r.embed_sites ?? [],
     signed: r.embed_secret !== null,
+    clicks: r.embed_clicks === true,
   };
 }
 
@@ -148,7 +151,7 @@ export async function createShareLink(
   db: Db,
   who: Principal,
   dashboardId: string,
-  input: { expiresDays: number; password?: string | undefined; label?: string | undefined; embed?: { sites: string[]; signed: boolean } | undefined },
+  input: { expiresDays: number; password?: string | undefined; label?: string | undefined; embed?: { sites: string[]; signed: boolean; clicks?: boolean | undefined } | undefined },
   box?: SecretBox,
 ) {
   if (!(await shareLinksEnabled(db, who.organizationId))) {
@@ -167,6 +170,7 @@ export async function createShareLink(
   }
   const sites = input.embed ? embedSites(input.embed.sites) : [];
   const signed = input.embed?.signed === true;
+  const clicks = input.embed?.clicks === true;
   // Each view of a signed link is let in by its token: a password would only stand in the way.
   if (signed && password !== undefined) {
     throw new UserError('A signed link has no password: the token of each view lets it in.', 'invalid', 'share.signed_password');
@@ -178,8 +182,8 @@ export async function createShareLink(
   const id = randomUUID();
   const expires = input.expiresDays ? new Date(Date.now() + input.expiresDays * 86_400_000) : null;
   await db.query(
-    `INSERT INTO share_links (id, prefix, token_hash, dashboard_id, team_id, created_by, label, password_hash, expires_at, embed_sites, embed_secret)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    `INSERT INTO share_links (id, prefix, token_hash, dashboard_id, team_id, created_by, label, password_hash, expires_at, embed_sites, embed_secret, embed_clicks)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
     [
       id,
       prefix,
@@ -192,10 +196,11 @@ export async function createShareLink(
       expires,
       sites,
       secret ? box!.seal(secret) : null,
+      clicks,
     ],
   );
   // The secret, like the token, is in this answer only.
-  return { token, prefix, expires_at: expires ? expires.toISOString() : null, embed_sites: sites, ...(secret ? { secret } : {}) };
+  return { token, prefix, expires_at: expires ? expires.toISOString() : null, embed_sites: sites, ...(secret ? { secret } : {}), ...(clicks ? { clicks } : {}) };
 }
 
 /**

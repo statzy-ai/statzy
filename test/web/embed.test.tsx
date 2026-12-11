@@ -115,6 +115,7 @@ describe('SharePanel, for other sites', () => {
             status: 'active',
             embed_sites: ['https://portal.example.com'],
             signed: true,
+            clicks: true,
           },
         ],
       }),
@@ -131,6 +132,7 @@ describe('SharePanel, for other sites', () => {
     const user = userEvent.setup({ delay: null });
     await screen.findByText(t('share.embeddedIn', { sites: 'https://portal.example.com' }));
     expect(screen.getByText(t('share.signedTag'))).toBeTruthy();
+    expect(screen.getByText(t('share.clicksTag'))).toBeTruthy();
 
     await user.click(screen.getByRole('checkbox', { name: t('share.embed') }));
     await user.type(screen.getByRole('textbox', { name: t('share.embedSites') }), 'https://portal.example.com\nhttps://*.example.com');
@@ -139,12 +141,13 @@ describe('SharePanel, for other sites', () => {
     // A signed link has no password.
     expect(screen.queryByLabelText(t('share.password'))).toBeNull();
     expect(screen.getByText(t('share.signedNoPassword'))).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: t('share.clicks') }));
     await user.click(screen.getByRole('button', { name: t('share.create') }));
 
     const code = (await screen.findByRole('textbox', { name: t('share.embedCode') })) as HTMLTextAreaElement;
     expect(server.to('POST /api/dashboards/sales/links')[0]!.body).toEqual({
       expires_days: 30,
-      embed: { sites: ['https://portal.example.com', 'https://*.example.com'], signed: true },
+      embed: { sites: ['https://portal.example.com', 'https://*.example.com'], signed: true, clicks: true },
     });
     expect(code.value).toContain('<script src="https://dash.example.org/embed.js"></script>');
     expect(code.value).toContain(`Statzy.embed("#dashboard", { url: "https://dash.example.org/embed/${TOKEN}", label: "Sales \\"2026\\"", jwt: "TOKEN" });`);
@@ -226,6 +229,7 @@ describe('the embed script', () => {
       onReady: (r: unknown) => heard.push(['ready', r]),
       onHeight: (h: unknown) => heard.push(['height', h]),
       onFilters: (f: unknown) => heard.push(['filters', f]),
+      onClick: (c: unknown) => heard.push(['click', c]),
     });
     const frame = embedded.element;
     expect(host.querySelector('iframe')).toBe(frame);
@@ -235,6 +239,7 @@ describe('the embed script', () => {
     from({ type: 'pt-embed-ready', filters: { period: 'last_7_days' } });
     from({ type: 'pt-embed-height', height: 812 });
     from({ type: 'pt-embed-filters', filters: { period: 'this_month' } });
+    from({ type: 'pt-embed-click', block: 'a', component: 'pt-bar-chart', label: 'Spain', row: { country: 'ES', sales: 12 } });
     // Another origin, or another window, is not heard.
     from({ type: 'pt-embed-height', height: 1 }, 'https://elsewhere.example.com');
     from({ type: 'pt-embed-height', height: 2 }, 'https://dash.example.org', window);
@@ -242,6 +247,7 @@ describe('the embed script', () => {
       ['ready', { filters: { period: 'last_7_days' } }],
       ['height', 812],
       ['filters', { period: 'this_month' }],
+      ['click', { block: 'a', component: 'pt-bar-chart', label: 'Spain', column: undefined, row: { country: 'ES', sales: 12 } }],
     ]);
     expect(frame.style.height).toBe('812px');
     const posted = vi.spyOn(frame.contentWindow!, 'postMessage');
@@ -276,5 +282,50 @@ describe('an embedded dashboard and its site', () => {
     } finally {
       Object.defineProperty(window, 'parent', { value: window, configurable: true });
     }
+  });
+});
+
+describe('clicks in an embedded dashboard', () => {
+  /** Renders the embedded page inside a stand-in site; returns what the page told the site, and the dashboard's frame. */
+  async function embedded(clicks: boolean) {
+    history.replaceState(null, '', `/embed/${TOKEN}`);
+    fakeServer({
+      [`GET /api/shared/${TOKEN}`]: () => ({ ...shared, ...(clicks ? { clicks: true } : {}) }),
+      [`GET /api/shared/${TOKEN}/data`]: data,
+    });
+    const site = document.body.appendChild(document.createElement('iframe')).contentWindow!;
+    const toSite = vi.spyOn(site, 'postMessage').mockImplementation(() => undefined);
+    Object.defineProperty(window, 'parent', { value: site, configurable: true });
+    const view = render(<SharedView source={{ kind: 'link', token: TOKEN }} theme="light" embed={{ title: true, filters: true }} />);
+    await screen.findByRole('combobox', { name: 'Period' });
+    const frame = await waitFor(() => {
+      const f = view.container.querySelector('iframe');
+      if (!f?.contentWindow) throw new Error('no frame yet');
+      return f.contentWindow;
+    });
+    const click = (data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source: frame }));
+    const told = () => toSite.mock.calls.map(([m]) => m as { type: string }).filter((m) => m.type === 'pt-embed-click');
+    return { click, told };
+  }
+
+  afterEach(() => {
+    Object.defineProperty(window, 'parent', { value: window, configurable: true });
+  });
+
+  it('tells the site the point clicked, its row cut to plain values, when the link says so', async () => {
+    const { click, told } = await embedded(true);
+    click({ type: 'click', click: { block: 'a', component: 'pt-table', label: 'Spain', column: 'country', row: { country: 'ES', sales: 12, when: { d: 1 } } } });
+    await waitFor(() => expect(told()).toHaveLength(1));
+    expect(told()[0]).toEqual({ type: 'pt-embed-click', block: 'a', component: 'pt-table', label: 'Spain', column: 'country', row: { country: 'ES', sales: 12, when: '[object Object]' } });
+    // Not a component's name: dropped.
+    click({ type: 'click', click: { block: 'a', component: '<script>', row: {} } });
+    expect(told()).toHaveLength(1);
+  });
+
+  it('tells the site nothing when the link does not say so', async () => {
+    const { click, told } = await embedded(false);
+    click({ type: 'click', click: { block: 'a', component: 'pt-table', label: 'Spain' } });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(told()).toEqual([]);
   });
 });

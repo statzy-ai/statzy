@@ -284,6 +284,8 @@ let locale = 'en-US';
 let language = 'en';
 /** What the person looking may change (see RenderMessage.edits). */
 let edits: Record<string, EditableTable> = {};
+/** The host passes on what the viewer clicks (RenderMessage.clicks): a click on a data point is reported. */
+let reportClicks = false;
 /** Changes asked of the parent, by their number, waiting for its answer. */
 const editsWaiting = new Map<number, { resolve: () => void; reject: (err: Error) => void }>();
 let editCount = 0;
@@ -1119,6 +1121,29 @@ document.addEventListener(
   true,
 );
 
+// An embedding link that tells its site what the viewer clicks: the data point under a click (a chart's mark, a
+// table's cell) with its row, besides whatever the click does in the page (a detail list, a filter).
+document.addEventListener(
+  'click',
+  (e) => {
+    if (!reportClicks || selecting || editing) return;
+    const found = pick(e.target);
+    if (!found?.point) return;
+    const { label, column, row } = found.point;
+    toParent({
+      type: 'click',
+      click: {
+        block: found.el.closest('[data-block]')?.getAttribute('data-block') ?? '',
+        component: (found.el.closest(`.${COMPONENT_CLASS}`) ?? found.el).tagName.toLowerCase(),
+        ...(typeof label === 'string' ? { label: label.slice(0, 300) } : {}),
+        ...(typeof column === 'string' ? { column: column.slice(0, 200) } : {}),
+        ...(row ? { row: plainRow(row) } : {}),
+      },
+    });
+  },
+  true,
+);
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && selecting) {
     setSelecting(false);
@@ -1653,6 +1678,7 @@ function render(msg: RenderMessage) {
   document.documentElement.classList.toggle('pt-bleed', msg.bleed === true);
   currency = isCurrency(msg.currency) ? msg.currency : DEFAULT_CURRENCY;
   edits = editsOf(msg.edits);
+  reportClicks = msg.clicks === true;
   // Bindings read a date filter's fields; a list's choices or a search's text ride along under their names.
   filters = (msg.filters ?? {}) as typeof filters;
   // Only images, as data: addresses: the frame loads nothing from anywhere.
