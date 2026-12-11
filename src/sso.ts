@@ -34,6 +34,24 @@ export const SSO_STATE_MINUTES = 10;
 /** The cookie that ties a sign-in under way to its browser. */
 export const SSO_BROWSER_COOKIE = 'pt_sso';
 export const SSO_CALLBACK_PATH = '/api/auth/sso/callback';
+/** The cookie that keeps where the person was when the sign-in started, to go back there after it. */
+export const SSO_BACK_COOKIE = 'pt_sso_back';
+
+/**
+ * Where a sign-in may go back to: a path of this site. Never another site's address (//host, /\host,
+ * anything a browser would read as one), the API, or the sign-in page; null sends the person home.
+ */
+export function backPath(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 2000 || !value.startsWith('/') || value.startsWith('//')) return null;
+  if (/[\u0000-\u001f\u007f\\]/.test(value) || /^\/(?:api|login)(?:[/?#]|$)/.test(value)) return null;
+  try {
+    if (new URL(value, 'http://here.invalid').host !== 'here.invalid') return null;
+  } catch {
+    return null;
+  }
+  return value;
+}
+
 const MAX_RULES = 50;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_DOCUMENT_BYTES = 1_000_000;

@@ -141,7 +141,7 @@ function Installation() {
         {(link || reset.error) && (
           <div className="set-row">
             {link && (
-              <Notice>
+              <Notice onClose={() => setLink(null)}>
                 <p>{t('admin.resetLink.done', { email: link.email, date: formatDate(link.expires_at) })}</p>
                 <div className="code-row">
                   <code>{link.url}</code>
@@ -203,7 +203,12 @@ function Installation() {
                     className="btn btn-small"
                     aria-label={t('app.actionOn', { action: t('admin.resetLink'), item: p.email })}
                     disabled={reset.busy}
-                    onClick={() => void reset.run(async () => setLink(await admin.resetLink(p.email)))}
+                    // A new link ends the person's earlier ones, an emailed one too: asked first, naming them.
+                    onClick={() =>
+                      void reset.confirmRun(t('admin.resetLink.confirm', { name: p.name, email: p.email }), { confirm: t('admin.resetLink') }, async () => {
+                        setLink(await admin.resetLink(p.email));
+                      })
+                    }
                   >
                     {t('admin.resetLink')}
                   </button>

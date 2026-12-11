@@ -58,7 +58,7 @@ describe('signing in', () => {
     await user.type(await screen.findByLabelText(t('login.email')), 'luis@demo.com');
     await user.type(screen.getByLabelText(t('login.password')), 'a password');
     await user.click(screen.getByRole('button', { name: t('login.submit') }));
-    await screen.findByText(t('tf.enroll.required'));
+    await screen.findByText(t('tf.enroll.required', { minutes: 5 }));
     const qr = (await screen.findByRole('img', { name: t('tf.enroll.qrAlt') })) as HTMLImageElement;
     expect(qr.src).toBe(`data:image/svg+xml;base64,${btoa(SVG)}`);
     // The key in groups of four, to type in an app on this computer.
@@ -104,6 +104,44 @@ describe('SecurityPage', () => {
     await user.click(screen.getByRole('button', { name: t('tf.page.turnOff') }));
     await screen.findByText(t('tf.page.off'));
     expect(server.to('POST /api/me/two-factor/off')[0]!.body).toEqual({ code: '111111' });
+  });
+
+  it('reads the open sessions again after turning it on or changing the password, which end some', async () => {
+    let status: TwoFactorStatus = { enabled: false, enabled_at: null, required: false, recovery_left: 0 };
+    const session = (id: string, current = false) => ({ id, current, device: `Browser ${id}`, address: null, created_at: '2026-12-01T00:00:00Z', last_seen_at: '2026-12-10T00:00:00Z' });
+    let sessions = [session('a', true), session('b')];
+    const server = fakeServer({
+      'GET /api/me/two-factor': () => status,
+      'POST /api/me/two-factor/setup': () => setup,
+      'POST /api/me/two-factor/confirm': () => {
+        status = { enabled: true, enabled_at: new Date().toISOString(), required: false, recovery_left: 10 };
+        sessions = [session('a', true)];
+        return { recovery_codes: codes };
+      },
+      'GET /api/me/password': () => ({ has_password: true, allowed: true }),
+      'POST /api/me/password': () => {
+        sessions = [session('c', true)];
+        return { ok: true };
+      },
+      'GET /api/me/sessions': () => ({ sessions }),
+    });
+    render(<SecurityPage />);
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('Browser b');
+    await user.click(await screen.findByRole('button', { name: t('tf.page.turnOn') }));
+    await user.type(await screen.findByLabelText(t('tf.codeApp')), '654321');
+    await user.click(screen.getByRole('button', { name: t('tf.enroll.confirm') }));
+    await user.click(await screen.findByRole('button', { name: t('tf.recovery.done') }));
+    await waitFor(() => expect(screen.queryByText('Browser b')).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('password.change') }));
+    await user.type(screen.getByLabelText(t('password.current')), 'old password');
+    await user.type(screen.getByLabelText(t('reset.password')), 'a long password');
+    await user.type(screen.getByLabelText(t('reset.repeat')), 'a long password');
+    await user.click(screen.getByRole('button', { name: t('password.change') }));
+    // The session this browser had ended with the new password: its new one is "this one" now.
+    await screen.findByText('Browser c');
+    expect(screen.queryByText('Browser a')).toBeNull();
+    expect(server.to('GET /api/me/sessions').length).toBeGreaterThanOrEqual(3);
   });
 
   it('offers to read again what could not be read, and clears the error once it reads', async () => {

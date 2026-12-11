@@ -19,7 +19,7 @@ import {
   Trash2,
   type LucideIcon,
 } from 'lucide-react';
-import { admin, downloadFile, type GuideImport, type GuideSuggestion, type TeamAdmin, type TeamGuideSummary } from '../api';
+import { admin, downloadFile, saveBlob, type GuideImport, type GuideSuggestion, type TeamAdmin, type TeamGuideSummary } from '../api';
 import { compactSize, guideUrl, tokensOf } from '../guideReader';
 import { currentLanguage, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
@@ -60,12 +60,7 @@ const AGENT_SKILLS_URL = 'https://agentskills.io';
 
 /** Saves text as a file in the person's downloads. */
 export function saveFile(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(new Blob([text], { type }), name);
 }
 
 const number = (n: number) => n.toLocaleString(currentLanguage());

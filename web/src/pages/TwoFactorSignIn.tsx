@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { account, errorText, type TwoFactorSetup } from '../api';
+import { account, errorText, saveBlob, type TwoFactorSetup } from '../api';
 import { t } from '../i18n';
 import { CopyButton, ErrorText } from '../ui';
+import { SIGN_IN_TICKET_MINUTES } from '../../../src/shared/limits';
 
 /**
  * Two-step sign-in where a person signs in: the code box, setting it up with
@@ -42,13 +43,7 @@ export function CodeField({ value, onChange, recovery = true }: { value: string;
 /** The recovery codes, shown once: to copy or save before going on. */
 export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const text = codes.join('\n');
-  const save = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/plain' }));
-    a.download = 'recovery-codes.txt';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const save = () => saveBlob(new Blob([`${text}\n`], { type: 'text/plain;charset=utf-8' }), 'recovery-codes.txt');
   return (
     <div className="stack tf-recovery">
       <p>{t('tf.recovery.intro')}</p>
@@ -157,7 +152,7 @@ export function SecondStepCard({ step, ticket, onSignedIn, onRestart }: { step: 
     return (
       <div className="auth-card">
         <h1 className="auth-title">{t('tf.enroll.title')}</h1>
-        <p className="auth-lead">{t('tf.enroll.required')}</p>
+        <p className="auth-lead">{t('tf.enroll.required', { minutes: SIGN_IN_TICKET_MINUTES })}</p>
         <TwoFactorEnroll start={start} confirm={confirm} onDone={onSignedIn} onCancel={onRestart} />
       </div>
     );

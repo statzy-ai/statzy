@@ -7,7 +7,7 @@ import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import { acceptInvitation, addOrganizationAdmin, createInvitation } from '../src/access.js';
 import { createOrganization, createTeam, createUser, setMember } from '../src/admin.js';
 import { createApp } from '../src/app.js';
-import { forgetProviders, personOf, teamsFor } from '../src/sso.js';
+import { backPath, forgetProviders, personOf, teamsFor } from '../src/sso.js';
 import { addDomain, useTxtLookup, verifyDomain } from '../src/domains.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 
@@ -123,9 +123,9 @@ async function signInWithPassword(email: string) {
 }
 
 /** Starts a sign-in, has the provider sign this person in, and comes back. */
-async function sso(claims: JWTPayload, o: { email?: string; browser?: Browser; nonce?: string; badKey?: boolean; otherBrowser?: boolean } = {}) {
+async function sso(claims: JWTPayload, o: { email?: string; back?: string; browser?: Browser; nonce?: string; badKey?: boolean; otherBrowser?: boolean } = {}) {
   const b = o.browser ?? new Browser();
-  const start = await b.req('POST', '/api/auth/sso/start', o.email ? { email: o.email } : {});
+  const start = await b.req('POST', '/api/auth/sso/start', { ...(o.email ? { email: o.email } : {}), ...(o.back !== undefined ? { back: o.back } : {}) });
   if (start.status !== 200) return { browser: b, start, back: null };
   const url = new URL(start.json.url);
   const code = `code-${Math.random()}`;
@@ -332,6 +332,17 @@ describe('signing in with the provider', () => {
     await world.db.query('DELETE FROM scim_users WHERE user_id = $1', [omar]);
   });
 
+  it('goes back to the page the sign-in started from, a page of this site only, once', async () => {
+    const r = await sso({ sub: 'u-luis', email: 'luis@demo.com', groups: [] }, { back: '/d/sales?tab=north' });
+    expect(r.back!.location).toBe('/d/sales?tab=north');
+    // The page is forgotten with the sign-in: the next one, started without it, goes home.
+    expect(r.browser.cookies.has('pt_sso_back')).toBe(false);
+    expect((await sso({ sub: 'u-luis', email: 'luis@demo.com', groups: [] }, { browser: r.browser })).back!.location).toBe('/');
+    for (const elsewhere of ['https://evil.example/x', '//evil.example/x', '/\\evil.example', '/api/me', '/login?sso=x']) {
+      expect((await sso({ sub: 'u-luis', email: 'luis@demo.com', groups: [] }, { back: elsewhere })).back!.location).toBe('/');
+    }
+  });
+
   it('finds the provider by the email’s domain when an installation has several', async () => {
     await world.db.query(
       `INSERT INTO organization_sso (organization_id, issuer, client_id, client_secret, label, domains)
@@ -450,6 +461,30 @@ describe('signing in with the provider', () => {
     // Luis works in demo only: an organization he is not in has no say in how he signs in.
     expect((await signInWithPassword('luis@demo.com')).status).toBe(200);
     await world.db.query("DELETE FROM organization_sso WHERE organization_id = (SELECT id FROM organizations WHERE slug = 'squatter')");
+  });
+});
+
+describe('where a sign-in goes back to', () => {
+  it('is a path of this site, never another site, the API or the sign-in page', () => {
+    for (const ok of ['/', '/d/sales', '/d/sales?tab=north#top', '/invite/tok-1', '/data?tab=files', '/loginsights']) expect(backPath(ok)).toBe(ok);
+    for (const no of [
+      undefined,
+      42,
+      '',
+      'd/sales',
+      'https://evil.example/',
+      '//evil.example/',
+      '/\\evil.example',
+      '/\tevil',
+      '/a\nb',
+      '/api/me',
+      '/api',
+      '/login',
+      '/login?sso=sso.failed',
+      `/${'a'.repeat(2001)}`,
+    ]) {
+      expect(backPath(no)).toBeNull();
+    }
   });
 });
 

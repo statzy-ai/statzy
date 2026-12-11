@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 /** There once, whatever the tabs: the shell's skip-link target, its menu and search list; #apps is an address's anchor. */
 const ONCE = new Set(['main', 'app-menu', 'palette-list', 'apps']);
 
-const TIES = ['id', 'htmlFor', 'aria-describedby', 'aria-labelledby', 'aria-controls', 'labelledBy', 'describedBy'];
+const TIES = ['id', 'htmlFor', 'list', 'aria-describedby', 'aria-labelledby', 'aria-controls', 'labelledBy', 'describedBy', 'idPrefix'];
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -30,6 +30,8 @@ describe('ids in the web app', () => {
     const fixed: string[] = [];
     for (const file of files(root)) {
       const text = readFileSync(file, 'utf8');
+      // An id kept in a variable first, then given as id={id}: `plugin-${name}` with no useId prefix.
+      for (const m of text.matchAll(/\bconst (\w*(?:id|Id|hint|Hint)) = `([a-z][\w-]*-)\$\{/g)) fixed.push(`${relative(root, file)}: ${m[1]} = \`${m[2]}…\``);
       for (const attr of TIES) {
         const plain = new RegExp(`\\s${attr}="([a-z][\\w-]*)"`, 'g');
         for (const m of text.matchAll(plain)) if (!ONCE.has(m[1]!)) fixed.push(`${relative(root, file)}: ${attr}="${m[1]}"`);

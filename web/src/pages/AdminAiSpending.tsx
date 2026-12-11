@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { admin, isAiRole, type AiSpending as Spending } from '../api';
+import { admin, isAiRole, saveBlob, type AiSpending as Spending } from '../api';
 import { currentLanguage, plural, t, usualLocale } from '../i18n';
 import { toCsv } from '../../../src/shared/csv';
 import { formatUsd, Icon, LoadFailed, SettingsSection, useLoad } from '../ui';
@@ -39,12 +39,7 @@ export function csvOf(data: Spending, locale: string): string {
 }
 
 function download(data: Spending) {
-  const url = URL.createObjectURL(new Blob([csvOf(data, usualLocale())], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `assistant-spending-${data.month}.csv`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(new Blob([csvOf(data, usualLocale())], { type: 'text/csv;charset=utf-8' }), `assistant-spending-${data.month}.csv`);
 }
 
 function Breakdown({ title, rows }: { title: string; rows: { key: string; name: string; usd: number }[] }) {

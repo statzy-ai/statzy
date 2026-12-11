@@ -1,4 +1,4 @@
-import type { AnalysisAnswer } from '../../api';
+import { saveBlob, type AnalysisAnswer } from '../../api';
 import { t } from '../../i18n';
 
 /** Rows as CSV, as every other download writes them: the locale's separator, a byte order mark, formulas kept as text. */
@@ -50,12 +50,5 @@ export function fileName(title: string, extension: string): string {
 
 /** Saves text as a file through the browser. */
 export function downloadText(text: string, name: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveBlob(new Blob([text], { type: `${type};charset=utf-8` }), name);
 }

@@ -7,9 +7,11 @@ import { confirmAction, ErrorText, formatDate, Icon, Notice, RetryError, useActi
 /**
  * Where the person is signed in: each browser, from which address, since when
  * and when it was last used. They end one they do not recognise, or every
- * one but this. A session unused for a week ends by itself.
+ * one but this. A session unused for a week ends by itself. `changed` goes
+ * up when something else on the page ended sessions (a new password, turning
+ * on two-step sign-in): the list is read again.
  */
-export function SessionsSection() {
+export function SessionsSection({ changed = 0 }: { changed?: number }) {
   const [sessions, setSessions] = useState<OpenSession[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
@@ -25,7 +27,7 @@ export function SessionsSection() {
   }, []);
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, changed]);
 
   const end = async (which: string) => {
     if (which === 'others' && !(await confirmAction(t('sessions.confirmOthers'), { danger: true, confirm: t('sessions.endOthers') }))) return;

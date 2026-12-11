@@ -126,9 +126,85 @@ describe('the team’s people', () => {
     await user.click(screen.getByRole('checkbox', { name: t('people.select', { name: 'Luis' }) }));
     await user.click(screen.getByRole('checkbox', { name: t('people.select', { name: 'Marta' }) }));
     await user.selectOptions(screen.getByRole('combobox', { name: t('people.bulk.role') }), 'editor');
-    expect(confirm).toHaveBeenCalledWith(t('people.bulk.confirmRole', { n: 2, role: t('role.editor').toLowerCase() }));
+    expect(confirm).toHaveBeenCalledWith(t('people.bulk.confirmRole', { role: t('role.editor').toLowerCase(), list: 'Luis and Marta' }));
     expect(await screen.findByText(new RegExp(t('people.bulk.done.one', { n: 1 })))).toBeTruthy();
     expect(screen.getByText(/Marta \(Not now\.\)/)).toBeTruthy();
+  });
+
+  it('acts only on the people shown, and the box of all shown adds them to those picked', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const server = fakeServer({ [`DELETE ${BASE}/members/luis%40acme.com`]: () => ({ ok: true }) });
+    render(<Members team={TEAM} data={data} me={me} reload={async () => undefined} />);
+    const user = userEvent.setup({ delay: null });
+    const search = screen.getByRole('searchbox', { name: t('people.search') });
+    await user.click(screen.getByRole('checkbox', { name: t('people.select', { name: 'Ana' }) }));
+    await user.type(search, 'luis');
+    await user.click(screen.getByRole('checkbox', { name: t('people.selectShown.one', { n: 1 }) }));
+    // Ana is picked but hidden by the search: only Luis is acted on.
+    const bar = screen.getByRole('group', { name: t('people.selected.one', { n: 1 }) });
+    await user.click(within(bar).getByRole('button', { name: t('people.bulk.remove') }));
+    expect(confirm).toHaveBeenCalledWith(t('people.bulk.confirmRemove', { team: 'Sales', list: 'Luis' }));
+    await waitFor(() => expect(server.requests.filter((r) => r.method === 'DELETE').map((r) => r.path)).toEqual([`${BASE}/members/luis%40acme.com`]));
+  });
+
+  it('names the leads a new role takes the lead from', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fakeServer({});
+    const twoLeads = { ...data, members: [...data.members, person('bea@acme.com', 'Bea', 'lead')] } as TeamAdmin;
+    render(<Members team={TEAM} data={twoLeads} me={me} reload={async () => undefined} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('checkbox', { name: t('people.select', { name: 'Bea' }) }));
+    await user.click(screen.getByRole('checkbox', { name: t('people.select', { name: 'Luis' }) }));
+    await user.selectOptions(screen.getByRole('combobox', { name: t('people.bulk.role') }), 'editor');
+    expect(confirm).toHaveBeenCalledWith(t('people.bulk.confirmLeads', { role: t('role.editor').toLowerCase(), list: 'Bea and Luis', leads: 'Bea', team: 'Sales' }));
+  });
+
+  it('sends a few changes at a time, not one after another', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => person(`p${i}@acme.com`, `P${i}`, 'viewer'));
+    const crowd = { ...data, members: [person('me@acme.com', 'Me', 'lead'), ...many], invitations: [] } as unknown as TeamAdmin;
+    let open = 0;
+    let most = 0;
+    const releases: (() => void)[] = [];
+    fakeServer(
+      Object.fromEntries(
+        many.map((p) => [
+          `PUT ${BASE}/areas/south/members/${encodeURIComponent(p.email)}`,
+          () =>
+            new Promise((done) => {
+              open++;
+              most = Math.max(most, open);
+              releases.push(() => {
+                open--;
+                done({ ok: true });
+              });
+            }),
+        ]),
+      ),
+    );
+    const reload = vi.fn(async () => undefined);
+    render(<Members team={TEAM} data={crowd} me={me} reload={reload} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('checkbox', { name: t('people.selectShown.other', { n: 8 }) }));
+    await user.selectOptions(screen.getByRole('combobox', { name: t('people.bulk.toArea') }), 'south');
+    // Answered as they come: never more than four waiting at once, and all eight in the end.
+    while (releases.length || open) {
+      await waitFor(() => expect(releases.length).toBeGreaterThan(0));
+      releases.shift()!();
+    }
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(most).toBe(4);
+    expect(await screen.findByText(t('people.bulk.done.other', { n: 8 }))).toBeTruthy();
+  });
+
+  it('shows everyone again when the last pending invitation goes, with the Pending filter on', async () => {
+    fakeServer({});
+    const { rerender } = render(<Members team={TEAM} data={data} me={me} reload={async () => undefined} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${t('people.filter.pending')}`) }));
+    expect(names()).toEqual([]);
+    rerender(<Members team={TEAM} data={{ ...data, invitations: [] }} me={me} reload={async () => undefined} />);
+    expect(names()).toEqual(['Me', 'Ana', 'Luis', 'Marta']);
+    expect(screen.getByRole('button', { name: new RegExp(`^${t('people.filter.all')}`) }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('asks before taking several people out of an area with database access of its own', async () => {

@@ -14,6 +14,12 @@ export function ssoErrorText(code: string): string {
   return Object.hasOwn(en, key) ? t(key as MessageKey) : t('sso.error.sso.failed');
 }
 
+/** The page the person is on, to come back to after signing in with the organization's provider; none at home. */
+export function here(): string | undefined {
+  const path = window.location.pathname + window.location.search + window.location.hash;
+  return path === '/' ? undefined : path;
+}
+
 export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const uid = useId();
   const [email, setEmail] = useState('');
@@ -31,6 +37,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   /** Which fields the error is about: both for a wrong email or password, the email for a single sign-on without it. */
   const [wrong, setWrong] = useState<'both' | 'email' | null>(null);
   const passwordField = useRef<HTMLInputElement>(null);
+  const passwordWrong = wrong === 'both';
   const emailField = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -83,7 +90,8 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     }
     setBusy(true);
     try {
-      const { url } = await account.ssoStart(sso === 'discover' ? email.trim() : undefined);
+      // Back to this page after the provider, as after a password: a session that ended on a dashboard opens it again.
+      const { url } = await account.ssoStart(sso === 'discover' ? email.trim() : undefined, here());
       window.location.assign(url);
     } catch (err) {
       setError(errorText(err));
@@ -139,8 +147,8 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
             ref={passwordField}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            aria-invalid={wrong === 'both' ? true : undefined}
-            aria-describedby={wrong === `${uid}-both` ? `${uid}-login-error` : undefined}
+            aria-invalid={passwordWrong ? true : undefined}
+            aria-describedby={passwordWrong ? `${uid}-login-error` : undefined}
           />
         </label>
         <ErrorText id={`${uid}-login-error`}>{error}</ErrorText>

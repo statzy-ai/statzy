@@ -4,6 +4,7 @@ import { hashToken, type SecretBox } from './crypto.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { Limiter } from './limiter.js';
+import { SIGN_IN_TICKET_MINUTES } from './shared/limits.js';
 
 /**
  * Two-step sign-in: after the password, a code from an authenticator app
@@ -25,7 +26,7 @@ const DIGITS = 6;
 const DRIFT = 1;
 export const RECOVERY_CODES = 10;
 /** How long a sign-in halfway (the password was right) waits for its code. */
-export const TICKET_MINUTES = 5;
+export const TICKET_MINUTES = SIGN_IN_TICKET_MINUTES;
 /** Codes tried on one sign-in halfway before it is refused. */
 export const MAX_ATTEMPTS = 5;
 /**

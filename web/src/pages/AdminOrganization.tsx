@@ -3,7 +3,7 @@ import { admin, RETENTION_CHOICES, SESSION_IDLE_CHOICES, TOKEN_MAX_CHOICES, type
 import { plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
-import { Breadcrumbs, DeliveryNote, ErrorText, Icon, ListTable, SavedMark, useAction, useLoad, useSavedMark, confirmAction, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
+import { Breadcrumbs, DeliveryNote, ErrorText, Icon, InfoTip, ListTable, SavedMark, useAction, useLoad, useSavedMark, confirmAction, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
 import { Archive, History, Palette, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react';
 import { InvitationActions, InvitationName } from './TeamPeople';
 import { AssistantSettings } from './AdminAssistant';
@@ -317,7 +317,8 @@ const ORG_TABS: { tab: OrgTab; icon: LucideIcon }[] = [
 type AdminRow = { kind: 'admin'; a: OrganizationAdmin['admins'][number] } | { kind: 'invite'; inv: Invitation };
 type OrgTab = 'general' | 'assistant' | 'security' | 'privacy' | 'appearance' | 'activity';
 
-export function AdminOrganization({ org, onChanged }: { org: string; onChanged: () => Promise<void> }) {
+/** me: the email of the person looking, so removing themselves as an admin asks more plainly. */
+export function AdminOrganization({ org, me, onChanged }: { org: string; me?: string; onChanged: () => Promise<void> }) {
   const uid = useId();
   const { query } = useLocation();
   const asked = query.get('tab');
@@ -330,13 +331,16 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
   const [delivery, setDelivery] = useState<Delivery | null>(null);
   const [teamName, setTeamName] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string; newId: string } | null>(null);
-  const action = useAction();
+  // One per section: what failed is said beside it, and only there.
+  const teamsAction = useAction();
+  const adminsAction = useAction();
 
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;
+  const lastAdmin = data.admins.length === 1;
 
   const invite = (e: FormEvent) => {
     e.preventDefault();
-    void action.run(async () => {
+    void adminsAction.run(async () => {
       setDelivery(await admin.inviteAdmin(org, email));
       setEmail('');
       await reload();
@@ -345,7 +349,7 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
 
   const createTeam = (e: FormEvent) => {
     e.preventDefault();
-    void action.run(async () => {
+    void teamsAction.run(async () => {
       await admin.createTeam(org, teamName);
       setTeamName('');
       await reload();
@@ -356,7 +360,7 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
   const saveRename = (e: FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    void action.run(async () => {
+    void teamsAction.run(async () => {
       await admin.renameTeam(org, editing.id, { name: editing.name, ...(editing.newId !== editing.id ? { id: editing.newId } : {}) });
       setEditing(null);
       await reload();
@@ -374,7 +378,6 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
         </div>
       </div>
       {error && <StaleNotice error={error} retry={reload} />}
-      <ErrorText>{action.error}</ErrorText>
 
       <div className="settings-frame">
       <div className="settings-layout">
@@ -452,7 +455,7 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
                       aria-describedby={`${uid}-team-id-hint`}
                     />
                   </label>
-                  <button type="submit" className="btn btn-primary field-button" disabled={action.busy}>
+                  <button type="submit" className="btn btn-primary field-button" disabled={teamsAction.busy}>
                     {t('common.save')}
                   </button>
                   <button type="button" className="btn btn-ghost field-button" onClick={() => setEditing(null)}>
@@ -472,12 +475,17 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
           control={
             <form className="row" onSubmit={createTeam}>
               <input id={`${uid}-team-new`} className="set-input" required maxLength={120} value={teamName} onChange={(e) => setTeamName(e.target.value)} />
-              <button type="submit" className="btn btn-small btn-primary" disabled={action.busy}>
+              <button type="submit" className="btn btn-small btn-primary" disabled={teamsAction.busy}>
                 {t('common.create')}
               </button>
             </form>
           }
         />
+        {teamsAction.error && (
+          <div className="set-row">
+            <ErrorText>{teamsAction.error}</ErrorText>
+          </div>
+        )}
       </SettingsSection>
 
       <SettingsSection wide title={t('org.admins')}>
@@ -508,14 +516,20 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
               title: t('common.actions'),
               quietTitle: true,
               cell: (r) =>
-                r.kind === 'admin' ? (
+                // The organization keeps one admin: instead of a button that would fail, an ⓘ says why.
+                r.kind === 'admin' && lastAdmin ? (
+                  <InfoTip text={t('org.lastAdmin')} about={r.a.name} />
+                ) : r.kind === 'admin' ? (
                   <button
                     type="button"
                     className="btn btn-small btn-ghost btn-danger-quiet"
-                    disabled={action.busy}
+                    disabled={adminsAction.busy}
                     aria-label={`${t('common.remove')} ${r.a.name}`}
                     onClick={() => {
-                      void action.confirmRun(t('org.confirmRemoveAdmin', { name: r.a.name, organization: data.name }), { danger: true, confirm: t('common.remove') }, async () => {
+                      // Removing oneself ends one's own access to these settings at once: said plainly.
+                      const self = Boolean(me) && r.a.email.toLowerCase() === me!.toLowerCase();
+                      const question = self ? t('org.confirmRemoveSelf', { organization: data.name }) : t('org.confirmRemoveAdmin', { name: r.a.name, organization: data.name });
+                      void adminsAction.confirmRun(question, { danger: true, confirm: t('common.remove') }, async () => {
                         await admin.removeAdmin(org, r.a.email);
                         await reload();
                         await onChanged();
@@ -527,16 +541,16 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
                 ) : (
                   <InvitationActions
                     email={r.inv.email}
-                    busy={action.busy}
+                    busy={adminsAction.busy}
                     mail={data.mail}
                     onRenew={() =>
-                      void action.run(async () => {
+                      void adminsAction.run(async () => {
                         setDelivery(await admin.renewAdminInvitation(org, r.inv.id));
                         await reload();
                       })
                     }
                     onWithdraw={() =>
-                      void action.run(async () => {
+                      void adminsAction.run(async () => {
                         await admin.withdrawAdminInvitation(org, r.inv.id);
                         await reload();
                       })
@@ -552,7 +566,7 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
           control={
             <form className="row" onSubmit={invite}>
               <input id={`${uid}-admin-invite`} className="set-input wide" type="email" required placeholder={t('common.emailPlaceholder')} value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button type="submit" className="btn btn-small btn-primary" disabled={action.busy}>
+              <button type="submit" className="btn btn-small btn-primary" disabled={adminsAction.busy}>
                 {data.mail ? t('invite.send') : t('invite.createLink')}
               </button>
             </form>
@@ -560,6 +574,11 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
         >
           {delivery && <DeliveryNote delivery={delivery} onClose={() => setDelivery(null)} />}
         </SettingRow>
+        {adminsAction.error && (
+          <div className="set-row">
+            <ErrorText>{adminsAction.error}</ErrorText>
+          </div>
+        )}
       </SettingsSection>
       </>
       )}

@@ -50,6 +50,9 @@ export function SecurityPage() {
   const [doing, setDoing] = useState<'enroll' | 'recovery' | 'off' | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [notice, setNotice] = useState('');
+  // A new password, or two-step sign-in turned on, ends sessions: the list of them is read again.
+  const [sessionsChanged, setSessionsChanged] = useState(0);
+  const sessionsEnded = useCallback(() => setSessionsChanged((n) => n + 1), []);
 
   // A failed read says so with a way to try again; one that works clears it.
   const load = useCallback(() => {
@@ -74,7 +77,7 @@ export function SecurityPage() {
   return (
     <div className="page narrow security-page">
       <h1>{t('tf.page.title')}</h1>
-      <PasswordSection />
+      <PasswordSection onChanged={sessionsEnded} />
       <section className="panel stack">
         <h2 className="row">
           <Icon icon={ShieldCheck} />
@@ -98,6 +101,7 @@ export function SecurityPage() {
             onDone={() => {
               setNotice(t('tf.page.turnedOn'));
               done();
+              sessionsEnded();
             }}
             onCancel={() => setDoing(null)}
           />
@@ -166,7 +170,7 @@ export function SecurityPage() {
           </div>
         )}
       </section>
-      <SessionsSection />
+      <SessionsSection changed={sessionsChanged} />
       <ConnectedAppsSection />
       <MyAppsSection />
       <MyDeliveries />

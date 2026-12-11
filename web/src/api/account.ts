@@ -41,7 +41,8 @@ export const account = {
    */
   options: () => request<{ mail: boolean; locale: string; language?: string | null; sso?: { label: string } | 'discover' | null }>('GET', '/api/auth/options'),
   /** Starts a single sign-on: where to go to sign in with the provider. */
-  ssoStart: (email?: string) => request<{ url: string }>('POST', '/api/auth/sso/start', email ? { email } : {}),
+  /** `back`: the page to come back to after signing in (a path of this site; the server checks it). */
+  ssoStart: (email?: string, back?: string) => request<{ url: string }>('POST', '/api/auth/sso/start', { ...(email ? { email } : {}), ...(back ? { back } : {}) }),
   forgot: (email: string) => request<{ ok: true; mail: boolean }>('POST', '/api/auth/forgot', { email }),
   reset: (token: string) => request<{ email: string }>('GET', `/api/auth/reset/${enc(token)}`),
   setPassword: (token: string, password: string) => request<{ ok: true; email: string }>('POST', '/api/auth/reset', { token, password }),

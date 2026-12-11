@@ -2,12 +2,26 @@ import { auditPerson } from '../../audit.js';
 import { log } from '../../log.js';
 import { isUserError, UserError } from '../../errors.js';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import type { Context } from 'hono';
 import { acceptInvitation, allowResetRequest, createPasswordReset, readInvitation, readPasswordReset, resetPassword } from '../../access.js';
 import { chosenLanguages, resetMail, trySend } from '../../mail.js';
 import { openSession, SESSION_COOKIE, signIn, signOut } from '../../sessions.js';
 import { enrollTicket, finishEnrollment, finishWithCode, issueTicket, secondStep } from '../../two-factor.js';
 import { addressKey, Limiter } from '../../limiter.js';
-import { finishSaml, finishSso, keepSamlResponse, passwordAllowed, restartSaml, SSO_BROWSER_COOKIE, SSO_CALLBACK_PATH, SSO_STATE_MINUTES, ssoOption, startSso } from '../../sso.js';
+import {
+  backPath,
+  finishSaml,
+  finishSso,
+  keepSamlResponse,
+  passwordAllowed,
+  restartSaml,
+  SSO_BACK_COOKIE,
+  SSO_BROWSER_COOKIE,
+  SSO_CALLBACK_PATH,
+  SSO_STATE_MINUTES,
+  ssoOption,
+  startSso,
+} from '../../sso.js';
 import { MAX_RESPONSE_BYTES, SAML_ACS_PATH, SAML_FINISH_PATH, SAML_METADATA_PATH, serviceProviderMetadata } from '../../saml.js';
 import { body, setSessionCookie, str, type ApiApp } from '../kit.js';
 import type { RouteContext } from './context.js';
@@ -18,6 +32,13 @@ const SSO_STARTS = new Limiter('sso-start', 30, 15 * 60_000);
 /** Signing in and out: password, two-step codes, single sign-on, SAML, a forgotten password and invitations. */
 export function authRoutes(app: ApiApp, k: RouteContext) {
   const { services, options, db, secure, addressOf, from, signedIn, codeFailed, codeOf } = k;
+  const ssoCookie = { httpOnly: true, sameSite: 'Lax', secure, path: '/api/auth/sso', maxAge: SSO_STATE_MINUTES * 60 } as const;
+  /** Where a finished sign-in goes: the page it started from, once. */
+  const backFrom = (c: Context) => {
+    const back = backPath(getCookie(c, SSO_BACK_COOKIE)) ?? '/';
+    deleteCookie(c, SSO_BACK_COOKIE, { path: '/api/auth/sso', secure });
+    return back;
+  };
 
   app.post('/api/auth/login', async (c) => {
     const b = await body(c);
@@ -75,7 +96,8 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
   /**
    * Starts a single sign-on: the address of the organization's provider, for
    * the page to go to, and a cookie that ties the sign-in to this browser.
-   * With an email, the provider of its domain.
+   * With an email, the provider of its domain. With `back`, a path of this
+   * site, the person goes back there after signing in, not home.
    */
   app.post('/api/auth/sso/start', async (c) => {
     const from = addressOf(c);
@@ -83,21 +105,25 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     if (wait !== null) {
       return c.json({ error: 'Too many sign-ins started from here. Wait a few minutes.', code: 'sso.too_many' }, 429, { 'retry-after': String(wait) });
     }
-    const email = str(await body(c), 'email');
-    const started = await startSso(db, { email, publicUrl: options.publicUrl });
-    setCookie(c, SSO_BROWSER_COOKIE, started.browser, { httpOnly: true, sameSite: 'Lax', secure, path: '/api/auth/sso', maxAge: SSO_STATE_MINUTES * 60 });
+    const b = await body(c);
+    const started = await startSso(db, { email: str(b, 'email'), publicUrl: options.publicUrl });
+    setCookie(c, SSO_BROWSER_COOKIE, started.browser, ssoCookie);
+    const back = backPath(b['back']);
+    if (back) setCookie(c, SSO_BACK_COOKIE, back, ssoCookie);
+    else deleteCookie(c, SSO_BACK_COOKIE, { path: '/api/auth/sso', secure });
     return c.json({ url: started.url });
   });
 
   /**
    * Where the provider sends people back. A good sign-in opens a session and
-   * goes home; anything else goes back to the sign-in page, which says why
+   * goes back to the page it started from, or home; anything else goes back to the sign-in page, which says why
    * (by the error's code), so nothing of the provider's answer is shown raw.
    */
   app.get(SSO_CALLBACK_PATH, async (c) => {
     const back = (code: string) => c.redirect(`/login?sso=${encodeURIComponent(code)}`, 303);
     const browser = getCookie(c, SSO_BROWSER_COOKIE) ?? '';
     deleteCookie(c, SSO_BROWSER_COOKIE, { path: '/api/auth/sso', secure });
+    const page = backFrom(c);
     c.header('referrer-policy', 'no-referrer');
     c.header('cache-control', 'no-store');
     // The person said no, or the provider could not sign them in.
@@ -111,7 +137,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
       });
       setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
       await signedIn(c, done.userId, 'sso');
-      return c.redirect('/', 303);
+      return c.redirect(page, 303);
     } catch (err) {
       if (isUserError(err)) return back(err.code ?? 'sso.failed');
       log.error('sso', 'Single sign-on failed', err);
@@ -141,7 +167,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
       if (!(await SSO_STARTS.take(db, from ? (addressKey(from) ?? 'unknown') : 'unknown'))) return back('sso.too_many');
       const started = await restartSaml(db, { response, publicUrl: options.publicUrl });
       if (!started) return back('sso.expired');
-      setCookie(c, SSO_BROWSER_COOKIE, started.browser, { httpOnly: true, sameSite: 'Lax', secure, path: '/api/auth/sso', maxAge: SSO_STATE_MINUTES * 60 });
+      setCookie(c, SSO_BROWSER_COOKIE, started.browser, ssoCookie);
       return c.redirect(started.url, 303);
     } catch (err) {
       if (isUserError(err)) return back(err.code ?? 'sso.failed');
@@ -155,13 +181,14 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     const back = (code: string) => c.redirect(`/login?sso=${encodeURIComponent(code)}`, 303);
     const browser = getCookie(c, SSO_BROWSER_COOKIE) ?? '';
     deleteCookie(c, SSO_BROWSER_COOKIE, { path: '/api/auth/sso', secure });
+    const page = backFrom(c);
     c.header('referrer-policy', 'no-referrer');
     c.header('cache-control', 'no-store');
     try {
       const done = await finishSaml(db, { state: c.req.query('state') ?? '', browser, publicUrl: options.publicUrl });
       setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
       await signedIn(c, done.userId, 'saml');
-      return c.redirect('/', 303);
+      return c.redirect(page, 303);
     } catch (err) {
       if (isUserError(err)) return back(err.code ?? 'sso.failed');
       log.error('sso', 'Single sign-on failed', err);

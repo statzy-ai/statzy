@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode, useId
 import { account, api, errorText, isApiError, type InvitationView } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { Link, navigate } from '../router';
-import { ErrorText, formatDate, Notice, useAction, PageLoading } from '../ui';
+import { KeyRound } from 'lucide-react';
+import { ErrorText, formatDate, Icon, Notice, useAction, PageLoading } from '../ui';
 import { AuthFrame } from './AuthFrame';
+import { here } from './Login';
 import { SecondStepCard } from './TwoFactorSignIn';
 import { MIN_PASSWORD_LENGTH } from '../../../src/shared/limits';
 
@@ -355,7 +357,20 @@ function SignInToAccept({
   onSecondStep: (step: 'code' | 'enroll', ticket: string) => void;
 }) {
   const [password, setPassword] = useState('');
+  const [sso, setSso] = useState(false);
   const action = useAction();
+  // An account the organization's provider made has no password, and an organization may take only its provider:
+  // its button is here too, and the provider sends the person back to this page to accept.
+  useEffect(() => {
+    account.options().then(
+      (o) => setSso(Boolean(o.sso)),
+      () => undefined,
+    );
+  }, []);
+  const single = () =>
+    void action.run(async () => {
+      location.assign((await account.ssoStart(email, here())).url);
+    });
   const send = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
@@ -388,6 +403,18 @@ function SignInToAccept({
       <Link href="/forgot" className="small">
         {t('login.forgotLink')}
       </Link>
+      {sso && (
+        <>
+          <p className="auth-or">
+            <span>{t('login.or')}</span>
+          </p>
+          <p className="muted small">{t('invite.ssoInstead')}</p>
+          <button type="button" className="btn btn-sso" disabled={action.busy} onClick={single}>
+            <Icon icon={KeyRound} />
+            {t('login.sso.discover')}
+          </button>
+        </>
+      )}
     </form>
   );
 }

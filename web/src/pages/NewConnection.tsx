@@ -77,8 +77,8 @@ export function DatabasePicker({
 export type Limits = { timeout_s: string; max_rows: string; max_concurrent: string };
 
 /** A connection's limits: time and rows per query, and how many of its queries run at the same time. */
-export function LimitFields({ values, onChange, idPrefix }: { values: Limits; onChange: (key: keyof Limits, value: string) => void; idPrefix: string }) {
-  const hint = `${idPrefix}-at-once-hint`;
+export function LimitFields({ values, onChange }: { values: Limits; onChange: (key: keyof Limits, value: string) => void }) {
+  const hint = `${useId()}-at-once-hint`;
   return (
     <>
       <div className="row">
@@ -224,7 +224,7 @@ export function NewConnection({
               <p>{t('team.conn.extraWarn', { dbs: found.filter((d) => !chosen.includes(d)).join(', ') })}</p>
             </Notice>
           )}
-          <LimitFields values={form} onChange={(key, value) => set(key)({ target: { value } })} idPrefix="new-conn" />
+          <LimitFields values={form} onChange={(key, value) => set(key)({ target: { value } })} />
         </>
       )}
       <ErrorText>{action.error}</ErrorText>

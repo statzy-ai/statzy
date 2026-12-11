@@ -7,6 +7,9 @@
 /** Characters a password needs at least. */
 export const MIN_PASSWORD_LENGTH = 10;
 
+/** How long a sign-in halfway (the password was right) waits for its code, or for two-step sign-in to be set up. */
+export const SIGN_IN_TICKET_MINUTES = 5;
+
 /** Invitations one person may make or renew in an hour. */
 export const INVITATIONS_PER_HOUR = 50;
 

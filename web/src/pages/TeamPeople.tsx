@@ -1,7 +1,7 @@
 import { useState, type FormEvent, useId } from 'react';
 import { Search, Trash2, UserPlus, X } from 'lucide-react';
 import { admin, type Delivery, type Invitation, type Me, type Role, type TeamAdmin } from '../api';
-import { plural, t, type MessageKey } from '../i18n';
+import { currentLanguage, plural, t, type MessageKey } from '../i18n';
 import { confirmAction, CopyButton, DeliveryNote, ErrorText, formatDate, Icon, InfoTip, ListTable, Notice, SavedMark, SettingRow, SettingsSection, useAction, useSavedMark, WarnTag, type ListColumn } from '../ui';
 import { matches } from '../lib/text';
 
@@ -88,6 +88,32 @@ export function InvitationActions(props: { email: string; busy: boolean; mail: b
   );
 }
 
+/** How many of a bulk action's requests run at the same time: quick for a few hundred people, without flooding the server. */
+const AT_ONCE = 4;
+
+/** Does the work for each item, a few at a time, and calls back with each as it ends: its result, or why it failed. */
+async function eachFew<T>(items: readonly T[], work: (item: T) => Promise<unknown>, ended: (item: T, error?: unknown) => void): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const item = items[next++]!;
+      try {
+        await work(item);
+        ended(item);
+      } catch (err) {
+        ended(item, err ?? new Error('failed'));
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
+}
+
+/** Names for a question: all of a few, or the first ones and how many more. */
+function someNames(names: string[]): string {
+  const list = new Intl.ListFormat(currentLanguage(), { type: 'conjunction' });
+  return names.length <= 5 ? list.format(names) : t('people.bulk.more', { list: names.slice(0, 4).join(', '), n: names.length - 4 });
+}
+
 /** What inviting each address gave: sent, a link to pass on (no email here), or why not. */
 interface InviteResult {
   email: string;
@@ -111,15 +137,17 @@ export function BulkInvite(props: { team: string; mail: boolean; onDone: () => P
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      const done: InviteResult[] = [];
-      for (const email of emails) {
-        try {
-          done.push({ email, delivery: await admin.invite(props.team, email, role) });
-        } catch (err) {
-          done.push({ email, error: failure(err) });
-        }
-        setResults([...done]);
-      }
+      // A few at a time; each shows as it ends, in the order the addresses were written.
+      const done = new Map<string, InviteResult>();
+      const deliveries = new Map<string, Delivery>();
+      await eachFew(
+        emails,
+        async (email) => deliveries.set(email, await admin.invite(props.team, email, role)),
+        (email, err) => {
+          done.set(email, err ? { email, error: failure(err) } : { email, delivery: deliveries.get(email)! });
+          setResults(emails.filter((e) => done.has(e)).map((e) => done.get(e)!));
+        },
+      );
       setText('');
       await props.onDone();
     });
@@ -208,7 +236,7 @@ const NO_AREA = ' none';
 export function Members({ team, data, me, reload }: { team: string; data: TeamAdmin; me: Me; reload: () => Promise<void> }) {
   const uid = useId();
   const [query, setQuery] = useState('');
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all');
+  const [chosenFilter, setRoleFilter] = useState<RoleFilter>('all');
   const [areaFilter, setAreaFilter] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [inviting, setInviting] = useState(false);
@@ -221,6 +249,8 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
   const leads = data.members.filter((m) => m.role === 'lead').length;
   /** The team's only lead: neither removed nor made something else, or the team would have nobody to run it. */
   const lastLead = (m: Member) => m.role === 'lead' && leads === 1;
+  // Pending with no invitation left (the last one withdrawn) has no button any more: everyone shows instead.
+  const roleFilter: RoleFilter = chosenFilter === 'pending' && !data.invitations.length ? 'all' : chosenFilter;
 
   const found = (text: string) => matches(text, query);
   const shown = roleFilter === 'pending' ? [] : data.members.filter(
@@ -233,8 +263,10 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
   const invitations = (roleFilter === 'all' || roleFilter === 'pending') && areaFilter === '' ? data.invitations.filter((i) => found(i.email)) : [];
   // One's own role is changed one by one, asked first: not among the people acted on together.
   const selectable = shown.filter((m) => m.email !== me.user.email);
-  const picked = selected.filter((email) => data.members.some((m) => m.email === email));
+  // Only the people shown are acted on: someone the search or a filter hides is not changed unseen.
+  const picked = selected.filter((email) => selectable.some((m) => m.email === email));
   const allShown = selectable.length > 0 && selectable.every((m) => picked.includes(m.email));
+  const shownEmails = selectable.map((m) => m.email);
   const toggle = (email: string) => setSelected((now) => (now.includes(email) ? now.filter((e) => e !== email) : [...now, email]));
   const count = (r: RoleFilter) => (r === 'all' ? data.members.length : r === 'pending' ? data.invitations.length : data.members.filter((m) => m.role === r).length);
 
@@ -244,14 +276,10 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
       setNotice(null);
       const failed: string[] = [];
       let done = 0;
-      for (const email of picked) {
-        try {
-          await work(email);
-          done++;
-        } catch (err) {
-          failed.push(`${nameOf(email)} (${failure(err)})`);
-        }
-      }
+      await eachFew(picked, work, (email, err) => {
+        if (err) failed.push(`${nameOf(email)} (${failure(err)})`);
+        else done++;
+      });
       setSelected([]);
       await reload();
       setNotice({
@@ -264,7 +292,13 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
 
   const bulkRole = async (role: Role) => {
     const roleName = t(`role.${role}` as MessageKey).toLowerCase();
-    if (!(await confirmAction(t('people.bulk.confirmRole', { n: picked.length, role: roleName }), { confirm: t('team.role.change') }))) return;
+    // Taking leads' role away is asked as the single row asks it: naming them, as a danger.
+    const demoted = role === 'lead' ? [] : picked.filter((email) => data.members.find((m) => m.email === email)?.role === 'lead');
+    const list = someNames(picked.map(nameOf));
+    const question = demoted.length
+      ? t('people.bulk.confirmLeads', { role: roleName, list, leads: someNames(demoted.map(nameOf)), team: data.name })
+      : t('people.bulk.confirmRole', { role: roleName, list });
+    if (!(await confirmAction(question, { danger: demoted.length > 0, confirm: t('team.role.change') }))) return;
     together((email) => admin.setRole(team, email, role), 'people.bulk.done');
   };
   const bulkToArea = (area: string) => together((email) => (data.areas.find((a) => a.id === area)?.members.includes(email) ? Promise.resolve() : admin.addToArea(team, area, email)), 'people.bulk.done');
@@ -275,7 +309,7 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
     together((email) => (data.areas.find((a) => a.id === area)?.members.includes(email) ? admin.removeFromArea(team, area, email) : Promise.resolve()), 'people.bulk.done');
   };
   const bulkRemove = async () => {
-    if (!(await confirmAction(t('people.bulk.confirmRemove', { n: picked.length, team: data.name }), { danger: true, confirm: t('common.remove') }))) return;
+    if (!(await confirmAction(t('people.bulk.confirmRemove', { team: data.name, list: someNames(picked.map(nameOf)) }), { danger: true, confirm: t('common.remove') }))) return;
     together((email) => admin.removeMember(team, email), 'people.bulk.done');
   };
 
@@ -312,7 +346,8 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
           aria-label={plural(selectable.length, 'people.selectShown.one', 'people.selectShown.other')}
           checked={allShown}
           disabled={selectable.length === 0}
-          onChange={() => setSelected(allShown ? [] : selectable.map((m) => m.email))}
+          // Adds the people shown to those picked, or takes them out: as the boxes of the rows do.
+          onChange={() => setSelected((now) => (allShown ? now.filter((e) => !shownEmails.includes(e)) : [...new Set([...now, ...shownEmails])]))}
         />
       ),
       // One's own row has no box: one's own role is changed alone, asked first.
@@ -692,13 +727,13 @@ export function Areas({ team, data, reload }: { team: string; data: TeamAdmin; r
   const addPeople = (area: TeamAdmin['areas'][number], emails: string[]) =>
     void action.run(async () => {
       const failed: string[] = [];
-      for (const email of emails) {
-        try {
-          await admin.addToArea(team, area.id, email);
-        } catch (err) {
-          failed.push(`${personName(email)} (${failure(err)})`);
-        }
-      }
+      await eachFew(
+        emails,
+        (email) => admin.addToArea(team, area.id, email),
+        (email, err) => {
+          if (err) failed.push(`${personName(email)} (${failure(err)})`);
+        },
+      );
       setAdding(null);
       await reload();
       setNotice(failed.length ? t('people.bulk.failed', { list: failed.join('; ') }) : plural(emails.length, 'people.picker.added.one', 'people.picker.added.other', { area: area.name }));

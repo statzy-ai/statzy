@@ -61,7 +61,7 @@ function localeName(code: string): string {
 }
 
 /** Where the team works: the currency of its money, its "today" and how its numbers and dates read. */
-function TeamRegionForm({ team, data, reload }: { team: string; data: TeamAdmin; reload: () => Promise<void> | void }) {
+export function TeamRegionForm({ team, data, reload }: { team: string; data: TeamAdmin; reload: () => Promise<void> | void }) {
   const uid = useId();
   const [currency, setCurrency] = useState(data.region.currency ?? '');
   const [timeZone, setTimeZone] = useState(data.region.time_zone ?? '');
@@ -83,7 +83,11 @@ function TeamRegionForm({ team, data, reload }: { team: string; data: TeamAdmin;
     setError('');
     setSaved(false);
     try {
-      await admin.setTeamRegion(team, wanted);
+      // The fields show what was kept: es-co is kept as es-CO, and Save is off again.
+      const kept = await admin.setTeamRegion(team, wanted);
+      setCurrency(kept.currency ?? '');
+      setTimeZone(kept.time_zone ?? '');
+      setLocale(kept.locale ?? '');
       await reload();
       setSaved(true);
     } catch (err) {
@@ -101,19 +105,19 @@ function TeamRegionForm({ team, data, reload }: { team: string; data: TeamAdmin;
           id={`${uid}-region-currency`}
           label={t('team.currency.label')}
           description={empty(d.currency)}
-          control={<input id={`${uid}-region-currency`} className="set-input narrow code" aria-describedby={`${uid}-region-currency-desc`} value={currency} onChange={edit(setCurrency)} list="team-currencies" maxLength={3} placeholder={d.currency} />}
+          control={<input id={`${uid}-region-currency`} className="set-input narrow code" aria-describedby={`${uid}-region-currency-desc`} value={currency} onChange={edit(setCurrency)} list={`${uid}-team-currencies`} maxLength={3} placeholder={d.currency} />}
         />
         <SettingRow
           id={`${uid}-region-time-zone`}
           label={t('team.region.timeZone')}
           description={empty(d.time_zone)}
-          control={<input id={`${uid}-region-time-zone`} className="set-input" aria-describedby={`${uid}-region-time-zone-desc`} value={timeZone} onChange={edit(setTimeZone)} list="team-time-zones" placeholder={d.time_zone} />}
+          control={<input id={`${uid}-region-time-zone`} className="set-input" aria-describedby={`${uid}-region-time-zone-desc`} value={timeZone} onChange={edit(setTimeZone)} list={`${uid}-team-time-zones`} placeholder={d.time_zone} />}
         />
         <SettingRow
           id={`${uid}-region-locale`}
           label={t('team.region.locale')}
           description={empty(`${localeName(d.locale)} (${d.locale})`)}
-          control={<input id={`${uid}-region-locale`} className="set-input" aria-describedby={`${uid}-region-locale-desc`} value={locale} onChange={edit(setLocale)} list="team-locales" placeholder={d.locale} />}
+          control={<input id={`${uid}-region-locale`} className="set-input" aria-describedby={`${uid}-region-locale-desc`} value={locale} onChange={edit(setLocale)} list={`${uid}-team-locales`} placeholder={d.locale} />}
         />
         <div className="set-foot">
           <div className="set-foot-start">
@@ -698,11 +702,7 @@ export function ConnectionCard({
             );
           }}
         >
-          <LimitFields
-            values={limits}
-            onChange={(key, value) => setLimits({ ...limits, [key]: value })}
-            idPrefix={`conn-${conn.name}`}
-          />
+          <LimitFields values={limits} onChange={(key, value) => setLimits({ ...limits, [key]: value })} />
           <div className="row">
             <button type="submit" className="btn btn-primary" disabled={action.busy}>
               {action.busy ? t('team.conn.checking') : t('common.save')}
@@ -721,6 +721,7 @@ export function ConnectionCard({
 // ------------------------------------------------------------------ plugins
 
 function Plugins({ team, data, reload }: { team: string; data: TeamAdmin; reload: () => Promise<void> }) {
+  const uid = useId();
   const action = useAction();
   const saved = useSavedMark();
   return (
@@ -737,7 +738,7 @@ function Plugins({ team, data, reload }: { team: string; data: TeamAdmin; reload
           (p.connectors?.length ?? 0) > 0 ? t('team.plugins.connectors', { list: p.connectors!.join(', ') }) : '',
           (p.formats?.length ?? 0) > 0 ? t('team.plugins.formats', { list: p.formats!.join(', ') }) : '',
         ].filter(Boolean);
-        const id = `plugin-${p.name}`;
+        const id = `${uid}-plugin-${p.name}`;
         // Built in, or only themes, connectors and formats (for every team): nothing to turn on here.
         const fixed = p.builtin || !p.components.length;
         return (

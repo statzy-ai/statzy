@@ -193,10 +193,19 @@ export async function fetchFile(path: string, fallbackName: string, signal?: Abo
 }
 
 async function saveResponse(res: Response, fallbackName: string) {
-  const url = URL.createObjectURL(await res.blob());
+  saveBlob(await res.blob(), fileName(res, fallbackName));
+}
+
+/**
+ * Saves a file made in the browser in the person's downloads. The link is in the page while it is
+ * clicked (some browsers ignore a click on a detached one), and its address lives on for a while:
+ * a slow disk or a save dialog still reads it after the click.
+ */
+export function saveBlob(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName(res, fallbackName);
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -275,7 +275,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       const { path, query } = loc;
       const parts = path.split('/').filter(Boolean).map(safeDecode);
       if (parts[0] === 'admin' && canAdmin) {
-        if (parts[1] === 'o' && parts[2]) return <AdminOrganization key={parts[2]} org={parts[2]} onChanged={load} />;
+        if (parts[1] === 'o' && parts[2]) return <AdminOrganization key={parts[2]} org={parts[2]} me={me.user.email} onChanged={load} />;
         if (parts[1] === 't' && parts[2] && parts[3]) {
           const ref = `${parts[2]}/${parts[3]}`;
           return <AdminTeam key={ref} team={ref} me={me} onChanged={load} />;

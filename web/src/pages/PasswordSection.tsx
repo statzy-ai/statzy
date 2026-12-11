@@ -10,7 +10,7 @@ import { MIN_PASSWORD_LENGTH } from '../../../src/shared/limits';
  * Changing one's own password while signed in, with the current one: no need to sign out and ask for a
  * link. Someone who signs in only with the organization's provider has no password here, and is told so.
  */
-export function PasswordSection() {
+export function PasswordSection({ onChanged }: { onChanged?: () => void }) {
   const uid = useId();
   const [state, setState] = useState<{ has_password: boolean; allowed: boolean } | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -51,6 +51,8 @@ export function PasswordSection() {
       await security.changePassword(current, password);
       close();
       setDone(true);
+      // The server ended every session and opened a new one for this browser.
+      onChanged?.();
     });
   };
 
