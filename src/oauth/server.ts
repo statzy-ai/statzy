@@ -256,9 +256,16 @@ export async function requestView(db: Db, id: string, userId: string) {
 
 /**
  * The person's answer. Denied, the client hears so. Allowed, for one of their teams, a permission is made and the
- * client gets a code for it. The request is used once either way.
+ * client gets a code for it; readOnly: its tokens are offered only the tools that read. The request is used once
+ * either way.
  */
-export async function decide(db: Db, id: string, userId: string, answer: { allow: boolean; team?: string | undefined }, publicUrl: string): Promise<{ redirect: string } | null> {
+export async function decide(
+  db: Db,
+  id: string,
+  userId: string,
+  answer: { allow: boolean; team?: string | undefined; readOnly?: boolean | undefined },
+  publicUrl: string,
+): Promise<{ redirect: string } | null> {
   const r = await pending(db, id);
   if (!r) return null;
   const taken = await db.query('DELETE FROM oauth_requests WHERE id = $1 RETURNING id', [id]);
@@ -276,9 +283,9 @@ export async function decide(db: Db, id: string, userId: string, answer: { allow
   const code = random(32);
   await db.transaction(async (tx) => {
     await tx.query(
-      `INSERT INTO oauth_grants (id, client_id, user_id, team_id, expires_at, ends_at)
-       VALUES ($1, $2, $3, $4, now() + make_interval(days => $5), CASE WHEN $6::int IS NULL THEN NULL ELSE now() + make_interval(days => $6::int) END)`,
-      [grantId, r.client_id, userId, team.id, GRANT_IDLE_DAYS, max],
+      `INSERT INTO oauth_grants (id, client_id, user_id, team_id, expires_at, ends_at, read_only)
+       VALUES ($1, $2, $3, $4, now() + make_interval(days => $5), CASE WHEN $6::int IS NULL THEN NULL ELSE now() + make_interval(days => $6::int) END, $7)`,
+      [grantId, r.client_id, userId, team.id, GRANT_IDLE_DAYS, max, Boolean(answer.readOnly)],
     );
     await tx.query('INSERT INTO oauth_codes (code_hash, grant_id, redirect_uri, code_challenge, resource) VALUES ($1, $2, $3, $4, $5)', [
       hashToken(code),
@@ -288,7 +295,7 @@ export async function decide(db: Db, id: string, userId: string, answer: { allow
       r.resource,
     ]);
   });
-  await audit(db, { organizationId: team.organization_id, teamId: team.id, actorId: userId, action: 'oauth.grant', target: r.client_name, details: { client: r.client_id } });
+  await audit(db, { organizationId: team.organization_id, teamId: team.id, actorId: userId, action: 'oauth.grant', target: r.client_name, details: { client: r.client_id, ...(answer.readOnly ? { read_only: true } : {}) } });
   return { redirect: back(r.redirect_uri, { code, state: r.state, iss }) };
 }
 
@@ -305,6 +312,7 @@ interface GrantRow {
   user_id: string;
   team_id: string;
   ends_at: Date | string | null;
+  read_only: boolean;
 }
 
 /**
@@ -323,16 +331,16 @@ async function issue(db: Db, g: GrantRow, was: string | null) {
     );
     if (!rotated.length) throw new OAuthError('invalid_grant', 'The refresh token was used at the same time by another request.');
     await tx.query(
-      `INSERT INTO api_tokens (id, user_id, team_id, name, prefix, token_hash, expires_at, scope, grant_id)
-       VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), 'mcp', $8)`,
-      [randomUUID(), g.user_id, g.team_id, g.client_name.slice(0, 80), access.prefix, access.hash, ACCESS_SECONDS, g.id],
+      `INSERT INTO api_tokens (id, user_id, team_id, name, prefix, token_hash, expires_at, scope, grant_id, read_only)
+       VALUES ($1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7), 'mcp', $8, $9)`,
+      [randomUUID(), g.user_id, g.team_id, g.client_name.slice(0, 80), access.prefix, access.hash, ACCESS_SECONDS, g.id, g.read_only],
     );
     await tx.query('UPDATE oauth_clients SET last_used_at = now() WHERE id = $1', [g.client_id]);
   });
   return { access_token: access.token, token_type: 'Bearer', expires_in: ACCESS_SECONDS, refresh_token: refresh, scope: SCOPE };
 }
 
-const GRANT_SELECT = `SELECT g.id, g.client_id, c.name AS client_name, g.user_id, g.team_id, g.ends_at
+const GRANT_SELECT = `SELECT g.id, g.client_id, c.name AS client_name, g.user_id, g.team_id, g.ends_at, g.read_only
                         FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id`;
 
 const live = `g.revoked_at IS NULL AND g.expires_at > now() AND (g.ends_at IS NULL OR g.ends_at > now())`;
@@ -373,7 +381,7 @@ export async function token(db: Db, publicUrl: string, form: Record<string, stri
     if (!refresh) throw new OAuthError('invalid_request', 'refresh_token is required.');
     const hash = hashToken(refresh);
     const [g] = await db.query<GrantRow & { usable: boolean }>(
-      `SELECT g.id, g.client_id, c.name AS client_name, g.user_id, g.team_id, g.ends_at, (${live}) AS usable
+      `SELECT g.id, g.client_id, c.name AS client_name, g.user_id, g.team_id, g.ends_at, g.read_only, (${live}) AS usable
          FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE g.refresh_hash = $1`,
       [hash],
     );
@@ -405,8 +413,17 @@ export async function revokeToken(db: Db, form: Record<string, string | undefine
 
 /** The applications a person connected, in each of their teams, that still work. */
 export async function connectedApps(db: Db, userId: string) {
-  const rows = await db.query<{ id: string; client: string; client_uri: string | null; team: string; team_name: string; created_at: Date | string; last_used_at: Date | string | null }>(
-    `SELECT g.id, c.name AS client, c.client_uri, o.slug || '/' || t.slug AS team, t.name AS team_name, g.created_at, g.last_used_at
+  const rows = await db.query<{
+    id: string;
+    client: string;
+    client_uri: string | null;
+    team: string;
+    team_name: string;
+    created_at: Date | string;
+    last_used_at: Date | string | null;
+    read_only: boolean;
+  }>(
+    `SELECT g.id, c.name AS client, c.client_uri, o.slug || '/' || t.slug AS team, t.name AS team_name, g.created_at, g.last_used_at, g.read_only
        FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN teams t ON t.id = g.team_id JOIN organizations o ON o.id = t.organization_id
       WHERE g.user_id = $1 AND g.refresh_hash IS NOT NULL AND ${live}
       ORDER BY g.created_at DESC`,

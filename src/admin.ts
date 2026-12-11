@@ -347,10 +347,10 @@ export async function addAreaMember(db: Db, input: { team: string; area: string;
   await db.query('INSERT INTO area_members (area_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [areas[0].id, userId]);
 }
 
-export async function createToken(db: Db, input: { team: string; email: string; name?: string }) {
+export async function createToken(db: Db, input: { team: string; email: string; name?: string; readOnly?: boolean }) {
   const team = await findTeam(db, input.team);
   const userId = await findMemberId(db, team.id, input.team, input.email);
-  return issueToken(db, { userId, teamId: team.id, name: input.name });
+  return issueToken(db, { userId, teamId: team.id, name: input.name, readOnly: input.readOnly });
 }
 
 /** Days a personal token may last; 0: until it is revoked. */
@@ -360,9 +360,13 @@ export const TOKEN_EXPIRY_DAYS = [30, 90, 365, 0] as const;
  * Creates a personal token. The token itself is returned once and never
  * stored. With expiresDays (30, 90 or 365) it stops working by itself then;
  * with 0 it works until revoked. Without, it lasts as long as the
- * organization allows: until revoked, unless it sets a limit.
+ * organization allows: until revoked, unless it sets a limit. readOnly: the
+ * assistant's tools that save or change anything are not offered to it.
  */
-export async function issueToken(db: Db, input: { userId: string; teamId: string; name?: string | undefined; expiresDays?: number | undefined; scope?: TokenScope | undefined }) {
+export async function issueToken(
+  db: Db,
+  input: { userId: string; teamId: string; name?: string | undefined; expiresDays?: number | undefined; scope?: TokenScope | undefined; readOnly?: boolean | undefined },
+) {
   const max = await tokenMaxDays(db, input.teamId);
   const days = input.expiresDays ?? max ?? 0;
   if (!(TOKEN_EXPIRY_DAYS as readonly number[]).includes(days)) {
@@ -374,15 +378,15 @@ export async function issueToken(db: Db, input: { userId: string; teamId: string
   const { token, prefix, hash } = newToken();
   const expiresAt = days ? new Date(Date.now() + days * 86_400_000) : null;
   await db.query(
-    'INSERT INTO api_tokens (id, user_id, team_id, name, prefix, token_hash, expires_at, scope) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
-    [randomUUID(), input.userId, input.teamId, input.name?.trim().slice(0, 80) || 'Personal token', prefix, hash, expiresAt, input.scope ?? 'mcp'],
+    'INSERT INTO api_tokens (id, user_id, team_id, name, prefix, token_hash, expires_at, scope, read_only) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+    [randomUUID(), input.userId, input.teamId, input.name?.trim().slice(0, 80) || 'Personal token', prefix, hash, expiresAt, input.scope ?? 'mcp', Boolean(input.readOnly)],
   );
-  return { token, prefix, expires_at: expiresAt ? expiresAt.toISOString() : null, scope: input.scope ?? 'mcp' };
+  return { token, prefix, expires_at: expiresAt ? expiresAt.toISOString() : null, scope: input.scope ?? 'mcp', read_only: Boolean(input.readOnly) };
 }
 
 export async function listTokens(db: Db, input: { userId: string; teamId: string }) {
-  return db.query<{ prefix: string; name: string; created_at: Date; last_used_at: Date | null; expires_at: Date | null; scope: TokenScope }>(
-    `SELECT prefix, name, created_at, last_used_at, expires_at, scope FROM api_tokens
+  return db.query<{ prefix: string; name: string; created_at: Date; last_used_at: Date | null; expires_at: Date | null; scope: TokenScope; read_only: boolean }>(
+    `SELECT prefix, name, created_at, last_used_at, expires_at, scope, read_only FROM api_tokens
       WHERE user_id = $1 AND team_id = $2 AND revoked_at IS NULL AND grant_id IS NULL ORDER BY created_at DESC`,
     [input.userId, input.teamId],
   );

@@ -491,13 +491,19 @@ export const api = {
   tokens: () =>
     request<{
       max_days: number | null;
-      tokens: { prefix: string; name: string; created_at: string; last_used_at: string | null; expires_at: string | null; scope?: 'mcp' | 'api' }[];
+      tokens: { prefix: string; name: string; created_at: string; last_used_at: string | null; expires_at: string | null; scope?: 'mcp' | 'api'; read_only?: boolean }[];
     }>(
       'GET',
       '/api/tokens',
     ),
   /** A personal token that lasts expiresDays (30, 90 or 365), or until revoked (0): for the assistant (mcp), or for scripts and spreadsheets (api). */
-  createToken: (name: string, expiresDays: number, scope: 'mcp' | 'api' = 'mcp') =>
-    request<{ token: string; prefix: string; expires_at: string | null; mcp_url: string; api_url?: string }>('POST', '/api/tokens', { name, expires_days: expiresDays, scope }),
+  /** readOnly: an assistant's token offered only the tools that read. */
+  createToken: (name: string, expiresDays: number, scope: 'mcp' | 'api' = 'mcp', readOnly = false) =>
+    request<{ token: string; prefix: string; expires_at: string | null; mcp_url: string; api_url?: string }>('POST', '/api/tokens', {
+      name,
+      expires_days: expiresDays,
+      scope,
+      ...(readOnly ? { read_only: true } : {}),
+    }),
   revokeToken: (prefix: string) => request<{ ok: true }>('DELETE', `/api/tokens/${encodeURIComponent(prefix)}`),
 };

@@ -59,6 +59,7 @@ export function ConnectedAppsSection() {
                   <span className="muted small">
                     {[
                       t('oauth.apps.team', { team: a.team_name }),
+                      a.read_only ? t('oauth.apps.readOnly') : null,
                       a.last_used_at ? t('sessions.lastUsed', { when: relativeTime(a.last_used_at) }) : null,
                       t('oauth.apps.since', { date: formatDate(a.created_at) }),
                     ]

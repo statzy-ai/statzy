@@ -41,6 +41,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
   const [client, setClient] = useState<Client>('code');
   const [name, setName] = useState('Claude Code');
   const [days, setDays] = useState<number>(90);
+  const [readOnly, setReadOnly] = useState(false);
   const [created, setCreated] = useState<{ token: string; mcp_url: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [maxDays, setMaxDays] = useState<number | null>(null);
@@ -63,7 +64,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
   const create = (e: FormEvent) => {
     e.preventDefault();
     void creating.run(async () => {
-      const r = await api.createToken(name, days);
+      const r = await api.createToken(name, days, 'mcp', readOnly);
       setCreated({ token: r.token, mcp_url: r.mcp_url });
       await tokens.reload();
     });
@@ -112,24 +113,30 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
           <h2>{t('connect.step1', { team: team.name })}</h2>
           {!created ? (
             <>
-              <form className="row" onSubmit={create}>
-                <label className="field grow">
-                  <span>{t('connect.tokenName')}</span>
-                  <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
+              <form className="stack-tight" onSubmit={create}>
+                <div className="row">
+                  <label className="field grow">
+                    <span>{t('connect.tokenName')}</span>
+                    <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
+                  </label>
+                  <label className="field">
+                    <span>{t('connect.expiry')}</span>
+                    <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                      {choices.map((d) => (
+                        <option key={d} value={d}>
+                          {t(`connect.expiry.${d}` as MessageKey)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="submit" className="btn btn-primary field-button" disabled={creating.busy}>
+                    {creating.busy ? t('connect.creating') : t('connect.create')}
+                  </button>
+                </div>
+                <label className="check">
+                  <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+                  <span>{t('connect.readOnly')}</span>
                 </label>
-                <label className="field">
-                  <span>{t('connect.expiry')}</span>
-                  <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
-                    {choices.map((d) => (
-                      <option key={d} value={d}>
-                        {t(`connect.expiry.${d}` as MessageKey)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button type="submit" className="btn btn-primary field-button" disabled={creating.busy}>
-                  {creating.busy ? t('connect.creating') : t('connect.create')}
-                </button>
               </form>
               {maxDays !== null && <p className="muted small">{t('connect.expiryLimited', { days: maxDays })}</p>}
             </>
@@ -213,6 +220,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
                 <span>
                   <strong>{tk.name}</strong> <span className="muted small">{tk.prefix}…</span>{' '}
                   <span className="tag">{t(tk.scope === 'api' ? 'connect.kind.api' : 'connect.kind.mcp')}</span>
+                  {tk.read_only && <span className="tag">{t('connect.readOnlyTag')}</span>}
                 </span>
                 <span className="muted small">
                   {tk.last_used_at ? t('connect.lastUsed', { when: relativeTime(tk.last_used_at) }) : t('connect.neverUsed')} ·{' '}

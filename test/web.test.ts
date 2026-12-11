@@ -168,6 +168,19 @@ describe('dashboards in the web app', () => {
     expect(await authenticate(world.db, created.json.token)).toBeNull();
   });
 
+  it('makes an assistant’s token that only reads, when asked; the read API’s are not told so', async () => {
+    const eva = new Browser();
+    await eva.login('eva@demo.com');
+    const reader = await eva.req('POST', '/api/tokens', { name: 'Reader', read_only: true });
+    expect(reader.json.read_only).toBe(true);
+    expect(await authenticate(world.db, reader.json.token)).toMatchObject({ readOnly: true });
+    const api = await eva.req('POST', '/api/tokens', { name: 'Sheet', scope: 'api', read_only: true });
+    expect(api.json.read_only).toBe(false);
+    const list = (await eva.req('GET', '/api/tokens')).json.tokens as { name: string; read_only: boolean }[];
+    expect(list.find((t) => t.name === 'Reader')?.read_only).toBe(true);
+    expect(list.find((t) => t.name === 'Sheet')?.read_only).toBe(false);
+  });
+
   it('gives a token the days it lasts, after which it stops working', async () => {
     const eva = new Browser();
     await eva.login('eva@demo.com');

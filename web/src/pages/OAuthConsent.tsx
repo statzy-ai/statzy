@@ -14,6 +14,7 @@ export function OAuthConsent({ request, go = (url) => window.location.assign(url
   const uid = useId();
   const [view, setView] = useState<ConnectRequest | null>(null);
   const [team, setTeam] = useState('');
+  const [readOnly, setReadOnly] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +32,7 @@ export function OAuthConsent({ request, go = (url) => window.location.assign(url
     setBusy(true);
     setError('');
     try {
-      const { redirect } = await oauthApi.answer(request, allow ? { allow: true, team } : { allow: false });
+      const { redirect } = await oauthApi.answer(request, allow ? { allow: true, team, ...(readOnly ? { read_only: true } : {}) } : { allow: false });
       // Back to the application, with its code or the refusal.
       go(redirect);
     } catch (err) {
@@ -73,9 +74,13 @@ export function OAuthConsent({ request, go = (url) => window.location.assign(url
                 </select>
               </label>
             )}
+            <label className="check">
+              <input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />
+              <span>{t('oauth.consent.readOnly')}</span>
+            </label>
             <ul className="oauth-may small">
               <li>{t('oauth.consent.may.read')}</li>
-              <li>{t('oauth.consent.may.write')}</li>
+              {!readOnly && <li>{t('oauth.consent.may.write')}</li>}
               <li>{t('oauth.consent.may.never')}</li>
             </ul>
             <p className="muted small">{t('oauth.consent.end')}</p>

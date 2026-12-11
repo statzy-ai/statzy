@@ -350,6 +350,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
         last_used_at: t.last_used_at ? new Date(t.last_used_at).toISOString() : null,
         expires_at: t.expires_at ? new Date(t.expires_at).toISOString() : null,
         scope: t.scope,
+        read_only: t.read_only,
       })),
     });
   });
@@ -363,9 +364,18 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     const days = b['expires_days'] === undefined ? undefined : typeof b['expires_days'] === 'number' ? b['expires_days'] : Number.NaN;
     // For the assistant (MCP), or for scripts and spreadsheets (the read API): one never opens the other.
     const scope = b['scope'] === 'api' ? 'api' : 'mcp';
-    const t = await issueToken(db, { userId: p.userId, teamId: p.teamId, name: typeof name === 'string' ? name : undefined, expiresDays: days, scope });
-    await audit(db, { organizationId: p.organizationId, teamId: p.teamId, actorId: p.userId, action: 'token.create', target: t.prefix, details: { expires_at: t.expires_at, scope } });
-    return c.json({ token: t.token, prefix: t.prefix, expires_at: t.expires_at, scope, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` });
+    // An assistant's token that only reads: the read API reads only anyway.
+    const readOnly = scope === 'mcp' && b['read_only'] === true;
+    const t = await issueToken(db, { userId: p.userId, teamId: p.teamId, name: typeof name === 'string' ? name : undefined, expiresDays: days, scope, readOnly });
+    await audit(db, {
+      organizationId: p.organizationId,
+      teamId: p.teamId,
+      actorId: p.userId,
+      action: 'token.create',
+      target: t.prefix,
+      details: { expires_at: t.expires_at, scope, ...(readOnly ? { read_only: true } : {}) },
+    });
+    return c.json({ token: t.token, prefix: t.prefix, expires_at: t.expires_at, scope, read_only: readOnly, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` });
   });
 
   app.delete('/api/tokens/:prefix', async (c) => {

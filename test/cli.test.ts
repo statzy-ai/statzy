@@ -29,7 +29,7 @@ const entries = async (action: string) =>
 describe('the command line', () => {
   it("refuses an option its command does not take, instead of ignoring it", () => {
     expect(() => parseCommandLine(['token', 'create', '--team', 'demo/spain', '--email', 'ana@demo.com', '--role', 'lead'])).toThrow(
-      '--role does not go with token create. It takes --team, --email, --name.',
+      '--role does not go with token create. It takes --team, --email, --name, --read-only.',
     );
     expect(() => parseCommandLine(['show', '--force'])).toThrow('--force does not go with show. It takes no options.');
     expect(parseCommandLine(['backup', 'verify', 'copies/monday'])).toEqual({ command: 'backup', action: 'verify', target: 'copies/monday', flags: {} });

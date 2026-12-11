@@ -51,12 +51,12 @@ const tokenCall = async (form: Record<string, string>) => {
 };
 
 /** The whole way to tokens: registered, asked, allowed by Ana for a team, the code exchanged. */
-async function connect(team = 'demo/spain', redirect = CALLBACK) {
+async function connect(team = 'demo/spain', redirect = CALLBACK, readOnly = false) {
   const client = (await register({ client_name: 'Example Assistant', redirect_uris: [redirect] })).json;
   const { verifier, challenge } = pkce();
   const asked = await authorize({ response_type: 'code', client_id: client['client_id'], redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz', resource: `${BASE}/mcp` });
   const request = new URL(asked.location!, 'http://localhost').searchParams.get('request')!;
-  const answer = await ana.req('POST', `/api/oauth/requests/${request}`, { allow: true, team });
+  const answer = await ana.req('POST', `/api/oauth/requests/${request}`, { allow: true, team, ...(readOnly ? { read_only: true } : {}) });
   const back = new URL(answer.json.redirect);
   const tokens = await tokenCall({ grant_type: 'authorization_code', code: back.searchParams.get('code')!, redirect_uri: redirect, client_id: client['client_id'], code_verifier: verifier });
   return { client: client['client_id'] as string, back, tokens: tokens.json, verifier };
@@ -193,6 +193,19 @@ describe('tokens', () => {
     expect((await listTokens(world.db, { userId: who!.userId, teamId: who!.teamId })).map((t) => t.prefix)).not.toContain(tokens['access_token'].slice(0, 11));
     const [granted] = await world.db.query<{ action: string; target: string }>("SELECT action, target FROM audit_log WHERE action = 'oauth.grant' ORDER BY id DESC LIMIT 1");
     expect(granted).toEqual({ action: 'oauth.grant', target: 'Example Assistant' });
+  });
+
+  it('a permission that only reads gives tokens that only read, refreshed or not, and says so', async () => {
+    const { client, tokens } = await connect('demo/spain', CALLBACK, true);
+    expect(await authenticate(world.db, tokens['access_token'])).toMatchObject({ email: 'ana@demo.com', readOnly: true });
+    const again = await tokenCall({ grant_type: 'refresh_token', refresh_token: tokens['refresh_token'], client_id: client });
+    expect(await authenticate(world.db, again.json['access_token'])).toMatchObject({ readOnly: true });
+    const apps = (await ana.req('GET', '/api/me/connected-apps')).json.apps as { read_only: boolean }[];
+    expect(apps.some((a) => a.read_only)).toBe(true);
+    const [granted] = await world.db.query<{ details: { read_only?: boolean } }>("SELECT details FROM audit_log WHERE action = 'oauth.grant' ORDER BY id DESC LIMIT 1");
+    expect(granted?.details.read_only).toBe(true);
+    // Allowed in full, it is not.
+    expect(await authenticate(world.db, (await connect()).tokens['access_token'])).not.toHaveProperty('readOnly');
   });
 
   it('a code goes with its verifier, its address and its client, once; used twice it ends the permission', async () => {

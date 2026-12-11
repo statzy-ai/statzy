@@ -76,6 +76,25 @@ describe('authentication', () => {
     );
     expect(tools.some((t) => t.name.includes('publish'))).toBe(false);
   });
+
+  it('offers a token that only reads the tools that say so, and refuses the others', async () => {
+    const all = (await (await connect(world.tokens.anaSpain)).listTools()).tools;
+    const reading = all.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name);
+    // A tool that saves, proposes or edits never says it only reads.
+    expect(reading.filter((n) => /^(save|propose|edit|replace|document|remember)_/.test(n))).toEqual([]);
+    const { token } = await createToken(world.db, { team: 'demo/spain', email: 'ana@demo.com', name: 'Reader', readOnly: true });
+    const reader = await connect(token);
+    expect((await reader.listTools()).tools.map((t) => t.name).sort()).toEqual([...reading].sort());
+    expect((await call(reader, 'get_workspace')).data.read_only).toMatch(/only reads/);
+    const refused = await reader.callTool({ name: 'save_dataset', arguments: { name: 'x', connection: 'replica', sql: 'SELECT 1' } }).then(
+      (r) => r as { isError?: boolean; content: { text: string }[] },
+      (err: Error) => ({ isError: true, content: [{ text: err.message }] }),
+    );
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toMatch(/disabled|not found/i);
+    const kept = await world.db.query<{ read_only: boolean }>("SELECT read_only FROM api_tokens WHERE name = 'Reader'");
+    expect(kept).toEqual([{ read_only: true }]);
+  });
 });
 
 describe('team isolation', () => {

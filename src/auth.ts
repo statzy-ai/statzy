@@ -6,6 +6,8 @@ import type { Role } from './admin.js';
 export interface Principal {
   /** Set when the request came with a personal token (MCP). */
   tokenId?: string;
+  /** Set when that token only reads: the assistant's tools that save or change anything are not offered to it. */
+  readOnly?: true;
   userId: string;
   email: string;
   userName: string;
@@ -37,8 +39,9 @@ export async function authenticate(db: Db, token: string, scope: TokenScope = 'm
     organization_id: string;
     organization_slug: string;
     role: Role;
+    read_only: boolean;
   }>(
-    `SELECT k.id AS token_id, u.id AS user_id, u.email, u.name AS user_name,
+    `SELECT k.id AS token_id, k.read_only, u.id AS user_id, u.email, u.name AS user_name,
             t.id AS team_id, t.slug AS team_slug, t.name AS team_name,
             o.id AS organization_id, o.slug AS organization_slug, m.role
        FROM api_tokens k
@@ -67,6 +70,7 @@ export async function authenticate(db: Db, token: string, scope: TokenScope = 'm
     organizationId: r.organization_id,
     organizationSlug: r.organization_slug,
     role: r.role,
+    ...(r.read_only ? { readOnly: true as const } : {}),
   };
 }
 

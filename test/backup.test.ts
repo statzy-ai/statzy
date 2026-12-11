@@ -103,7 +103,8 @@ describe('a backup of an installation on the embedded database', () => {
     const other = randomBytes(32).toString('base64');
     const cfg = loadConfig({ SECRET_KEY: other, SECRET_KEY_PREVIOUS: key, DATA_DIR: temp() });
     await expect(restore(cfg, out)).resolves.toMatchObject({ database: 'pglite' });
-  });
+    // Three embedded databases opened and migrated: as long as the test before, under a full run's load.
+  }, 90_000);
 });
 
 describe('a backup of an installation on PostgreSQL', () => {

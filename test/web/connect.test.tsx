@@ -37,6 +37,20 @@ describe('connecting Claude', () => {
     expect(await screen.findByText('pt_new')).toBeTruthy();
   });
 
+  it('makes a token that only reads when asked, and says which ones do', async () => {
+    const server = fakeServer({
+      'GET /api/tokens': () => ({ tokens: [{ prefix: 'pt_rrrrrrr', name: 'Reader', created_at: before, last_used_at: null, expires_at: later, scope: 'mcp', read_only: true }] }),
+      'POST /api/tokens': () => ({ token: 'pt_new', prefix: 'pt_new', expires_at: later, read_only: true, mcp_url: 'https://dash.acme.com/mcp' }),
+    });
+    render(<Connect team={team} mcpUrl="https://dash.acme.com/mcp" />);
+    const reader = (await screen.findByText('Reader')).closest('li')!;
+    expect(reader.textContent).toContain(t('connect.readOnlyTag'));
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByLabelText(t('connect.readOnly')));
+    await user.click(screen.getByRole('button', { name: t('connect.create') }));
+    await waitFor(() => expect(server.to('POST /api/tokens')[0]!.body).toEqual({ name: 'Claude Code', expires_days: 90, scope: 'mcp', read_only: true }));
+  });
+
   it('offers only the lengths the organization allows, and says its limit', async () => {
     fakeServer({ 'GET /api/tokens': () => ({ max_days: 30, tokens: [] }) });
     render(<Connect team={team} mcpUrl="https://dash.acme.com/mcp" />);

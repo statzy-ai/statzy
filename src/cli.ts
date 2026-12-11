@@ -72,7 +72,7 @@ Usage: pnpm run cli <command> [options]
   member remove --team <org/team> --email <email>
   area create --team <org/team> --name <text> [--id <id>]
   area add --team <org/team> --area <id> --email <email>
-  token create --team <org/team> --email <email> [--name <text>]
+  token create --team <org/team> --email <email> [--name <text>] [--read-only]
   token revoke --prefix <pt_...>
   connection create --team <org/team> --name <id> --url <http://host:8123 | postgres://host:5432/db | mysql://host:3306 | a plugin's> --user <user>
                     [--databases <db1,db2>] [--timeout <seconds>] [--rows <n>] [--at-once <n>]
@@ -124,7 +124,7 @@ Database agent, run in the network of databases the platform cannot reach (no da
 With the embedded database, stop the server before running these commands.`;
 
 type Flags = Record<string, string | undefined>;
-type Switches = { upgrade?: boolean; force?: boolean; draft?: boolean; 'dry-run'?: boolean };
+type Switches = { upgrade?: boolean; force?: boolean; draft?: boolean; 'dry-run'?: boolean; 'read-only'?: boolean };
 
 /** The options each command takes: one it does not take is refused, never silently ignored. */
 export const OPTIONS: Record<string, readonly string[]> = {
@@ -144,7 +144,7 @@ export const OPTIONS: Record<string, readonly string[]> = {
   'member remove': ['team', 'email'],
   'area create': ['team', 'name', 'id'],
   'area add': ['team', 'area', 'email'],
-  'token create': ['team', 'email', 'name'],
+  'token create': ['team', 'email', 'name', 'read-only'],
   'token revoke': ['prefix'],
   'connection create': ['team', 'name', 'url', 'user', 'databases', 'timeout', 'rows', 'at-once'],
   'connection databases': ['team', 'name', 'databases'],
@@ -171,7 +171,7 @@ export const OPTIONS: Record<string, readonly string[]> = {
 };
 
 /** Options that are switches: present or not, with no value. */
-const SWITCHES = new Set(['upgrade', 'force', 'draft', 'dry-run']);
+const SWITCHES = new Set(['upgrade', 'force', 'draft', 'dry-run', 'read-only']);
 
 /** Reads a command line: the command, its action and what follows, and its options, each checked against the command. */
 export function parseCommandLine(argv: string[]): { command?: string; action?: string; target?: string; flags: Flags & Switches } {
@@ -462,9 +462,10 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       return;
     }
     case 'token create': {
-      const t = await createToken(rt.db, { team: need(flags, 'team'), email: need(flags, 'email'), ...(flags.name ? { name: flags.name } : {}) });
-      await recorded(rt.db, 'token.create', t.prefix, { team: need(flags, 'team') }, { email: need(flags, 'email'), expires_at: t.expires_at, scope: t.scope });
-      console.log('Token created. Copy it now: it is not shown again.\n');
+      const readOnly = Boolean((flags as Switches)['read-only']);
+      const t = await createToken(rt.db, { team: need(flags, 'team'), email: need(flags, 'email'), ...(flags.name ? { name: flags.name } : {}), readOnly });
+      await recorded(rt.db, 'token.create', t.prefix, { team: need(flags, 'team') }, { email: need(flags, 'email'), expires_at: t.expires_at, scope: t.scope, ...(readOnly ? { read_only: true } : {}) });
+      console.log(`Token created${readOnly ? ', reading only' : ''}. Copy it now: it is not shown again.\n`);
       console.log(`  ${t.token}\n`);
       console.log('To connect Claude Code:');
       console.log(`  claude mcp add --transport http statzy ${rt.config.publicUrl}/mcp --header "Authorization: Bearer ${t.token}"`);

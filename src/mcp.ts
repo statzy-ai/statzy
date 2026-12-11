@@ -105,6 +105,16 @@ export function buildMcpServer(services: McpServices, who: Principal, options: {
   const ws = new Workspace(services, who);
   const boards = new Dashboards(services, who);
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
+  if (who.readOnly) {
+    // A token that only reads is offered the tools that say they only read; the others are there, disabled: they are
+    // not listed, and a call to one is refused.
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => { disable: () => void };
+    server.registerTool = ((...args: unknown[]) => {
+      const tool = register(...args);
+      if ((args[1] as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint !== true) tool.disable();
+      return tool;
+    }) as typeof server.registerTool;
+  }
   const read = { readOnlyHint: true, openWorldHint: false } as const;
   const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
   const link = (name: string, version: 'draft' | 'published' | number) =>
@@ -126,6 +136,7 @@ export function buildMcpServer(services: McpServices, who: Principal, options: {
         // In short, before the guides: the words the team agreed on, each with where its figure comes from.
         return {
           ...info,
+          ...(who.readOnly ? { read_only: 'This token only reads: the tools that save or change anything are not offered to it.' } : {}),
           ...(metrics.length ? { metrics: metrics.map((m) => ({ name: m.name, title: m.title, dataset: m.dataset, certified: m.status === 'certified' })) } : {}),
         };
       }),
