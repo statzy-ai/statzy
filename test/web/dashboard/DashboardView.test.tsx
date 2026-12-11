@@ -172,6 +172,38 @@ describe('DashboardView', () => {
     expect(new URLSearchParams(location.search).get('tab')).toBe('person');
   });
 
+  it('clears the filters that follow one a click in the page changes', async () => {
+    history.replaceState(null, '', '/d/sales?country=ES&city=Madrid&period=this_month');
+    fakeServer({
+      'GET /api/ai/status': () => ({ enabled: false, used_usd: 0, limit_usd: 10, default_limit: true }),
+      'GET /api/dashboards/sales': () =>
+        dashboard({
+          published: true,
+          published_version: 2,
+          unpublished_changes: false,
+          version: { kind: 'published', number: 2 },
+          filter_deps: { city: ['country'] },
+          doc: {
+            filters: [
+              { name: 'period', type: 'date_range', default: 'last_7_days' },
+              { name: 'country', type: 'list', options: { data: 'totals', column: 'sales' } },
+              { name: 'city', type: 'list', options: { data: 'totals', column: 'sales' } },
+            ],
+          },
+        }),
+      'GET /api/dashboards/sales/data': () => pageData(),
+    });
+    const view = render(<DashboardView name="sales" me={me} team={team} theme="light" />);
+    await screen.findByRole('heading', { name: 'Sales', level: 1 });
+    const frame = view.container.querySelector('iframe')!.contentWindow!;
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'filter', values: { country: 'CO' } }, source: frame }));
+    await waitFor(() => expect(new URLSearchParams(location.search).getAll('country')).toEqual(['CO']));
+    const query = new URLSearchParams(location.search);
+    // Madrid was a city of the country before: it goes with it.
+    expect(query.has('city')).toBe(false);
+    expect(query.get('period')).toBe('this_month');
+  });
+
   it('says when there is no such dashboard', async () => {
     history.replaceState(null, '', '/d/nope');
     fakeServer({

@@ -17,6 +17,16 @@ export interface PanelTab {
   count?: number;
 }
 
+/** Inputs that take no typing: Escape on them is not about what is in them. */
+const PRESSED = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
+
+/** A field the person types or picks in. */
+function typingIn(el: Element | null): boolean {
+  if (!el) return false;
+  if (el instanceof HTMLInputElement) return !PRESSED.has(el.type);
+  return el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || el.closest('[contenteditable]:not([contenteditable="false"])') !== null;
+}
+
 /** The panels this person has on this page now: the studio's while editing, the others while reading. */
 export function inspectorPanels(o: {
   studio: boolean;
@@ -71,12 +81,16 @@ export function Inspector(props: {
   const covers = useMedia(MEDIA.covered) && !props.studio && Boolean(shown);
   const aside = useRef<HTMLElement>(null);
   useDialogFocus(aside, covers);
-  // Escape closes it, docked or not, unless something inside used the key (a thread being written, a menu).
+  // Escape closes it, docked or not, unless something inside used the key (a thread being written, a menu), or
+  // the focus is in one of its fields: settings typed and not applied yet are not lost to a key pressed there.
   useEffect(() => {
     if (!shown) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (!covers && !aside.current?.contains(document.activeElement)) return;
+      const focused = document.activeElement;
+      const inside = Boolean(aside.current?.contains(focused));
+      if (!covers && !inside) return;
+      if (inside && typingIn(focused)) return;
       onShow(null);
     };
     window.addEventListener('keydown', onKey);

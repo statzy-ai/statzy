@@ -6,7 +6,7 @@ import type { BlockInsert } from '../../../web/src/pages/dashboard/BlockLibrary'
 /** The studio's Text tile: a box to write a text in, with the marks of a chat, added as a block of the page. */
 
 function outline(names: string[] = ['Sales']) {
-  const onInsert = vi.fn<(insert: BlockInsert) => void>();
+  const onInsert = vi.fn<(insert: BlockInsert) => Promise<string | null>>(() => Promise.resolve(null));
   render(
     <StudioOutline
       blocks={[]}

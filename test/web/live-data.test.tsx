@@ -4,7 +4,7 @@ import type { Dashboard, DashboardData } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { updatedText } from '../../web/src/pages/dashboard/filters';
 import { useDashboardData } from '../../web/src/pages/dashboard/useDashboardData';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** Live data (kept a minute or less on the server): the page reads it again by itself while it shows. */
 
@@ -38,6 +38,35 @@ describe('a page with live data', () => {
     expect(reads()).toBe(2);
     setVisible(true);
     await waitFor(() => expect(reads()).toBe(3));
+  });
+
+  it('keeps trying after a read that fails, waiting twice as long each time, and goes back to its pace once it reads', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let fail = false;
+    const server = fakeServer({ 'GET /api/dashboards/live/data': () => (fail ? new Fail(503, 'The database is not answering.') : answer(10)) });
+    const reads = () => server.to('GET /api/dashboards/live/data').length;
+    const { result } = renderHook(() => useDashboardData({ name: 'live', dash, values: {}, activeTab: undefined }));
+    await waitFor(() => expect(reads()).toBe(1));
+    fail = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await waitFor(() => expect(result.current.error).toBe('The database is not answering.'));
+    expect(reads()).toBe(2);
+    // 20 s after the first failure…
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(reads()).toBe(2);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await waitFor(() => expect(reads()).toBe(3));
+    // …40 s after the second, which it reads.
+    fail = false;
+    await vi.advanceTimersByTimeAsync(37_000);
+    expect(reads()).toBe(3);
+    await vi.advanceTimersByTimeAsync(4_000);
+    await waitFor(() => expect(reads()).toBe(4));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe('');
+    // Then every 10 s again.
+    await vi.advanceTimersByTimeAsync(11_000);
+    await waitFor(() => expect(reads()).toBe(5));
   });
 
   it('does not, when none of its data is live', async () => {

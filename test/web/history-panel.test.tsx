@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { t } from '../../web/src/i18n';
 import { HistoryPanel } from '../../web/src/pages/HistoryPanel';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The versions of a dashboard: a page at a time, and what each changed. */
 
@@ -21,6 +21,33 @@ const version = (number: number, changes: Record<string, unknown> = {}) => ({
 });
 
 describe('the history panel', () => {
+  it('views a version, and brings back an earlier one, but not the draft itself', async () => {
+    fakeServer({ 'GET /api/dashboards/sales/versions': () => ({ draft: 4, published: 3, more: false, versions: [version(4), version(3)] }) });
+    const onView = vi.fn();
+    const onRestore = vi.fn();
+    render(<HistoryPanel name="sales" shown={3} reloadKey={0} busy={false} onView={onView} onRestore={onRestore} />);
+    await screen.findByText(t('hist.version', { n: 4 }));
+    const user = userEvent.setup({ delay: null });
+    // The draft is the latest: viewed, never brought back over itself.
+    expect(screen.getAllByRole('button', { name: t('hist.restore') })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: t('hist.view') }));
+    expect(onView).toHaveBeenCalledWith(4, true);
+    await user.click(screen.getByRole('button', { name: t('hist.restore') }));
+    expect(onRestore).toHaveBeenCalledWith(3);
+  });
+
+  it('forgets a read that failed once the list is read again', async () => {
+    let fail = true;
+    fakeServer({ 'GET /api/dashboards/sales/versions': () => (fail ? new Fail(500, 'The versions could not be read.') : { draft: 4, published: null, more: false, versions: [version(4)] }) });
+    const panel = (reloadKey: number) => <HistoryPanel name="sales" shown={4} reloadKey={reloadKey} busy={false} onView={() => undefined} onRestore={() => undefined} />;
+    const view = render(panel(0));
+    expect(await screen.findByText('The versions could not be read.')).toBeTruthy();
+    fail = false;
+    view.rerender(panel(1));
+    expect(await screen.findByText(t('hist.version', { n: 4 }))).toBeTruthy();
+    expect(screen.queryByText('The versions could not be read.')).toBeNull();
+  });
+
   it('shows older versions on request, below the ones listed, and says what moved or changed the look', async () => {
     const server = fakeServer({
       'GET /api/dashboards/sales/versions': (req) =>

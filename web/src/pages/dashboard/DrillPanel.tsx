@@ -33,6 +33,8 @@ export function DrillPanel(props: {
   const params = new URLSearchParams(props.params);
   for (const [k, v] of Object.entries(request.inputs)) params.set(`in.${k}`, v);
   const qs = params.toString();
+  // Inputs too long to send: the list is not read for other rows than the ones the page asked for.
+  const tooLong = (request.tooLong ?? []).join(', ');
 
   // Another list, or other filters: from its first page.
   useEffect(() => {
@@ -40,6 +42,10 @@ export function DrillPanel(props: {
     setRows(null);
   }, [base, request.name, qs]);
   useEffect(() => {
+    if (tooLong) {
+      setError(t('drill.tooLong', { names: tooLong }));
+      return;
+    }
     const controller = new AbortController();
     setError('');
     getJson<DrillRows>(dataPaths(base).drill(request.name, qs, { offset, limit: PAGE }), shareKey, controller.signal).then(
@@ -47,7 +53,7 @@ export function DrillPanel(props: {
       (err: unknown) => !controller.signal.aborted && setError(errorText(err)),
     );
     return () => controller.abort();
-  }, [base, request.name, qs, shareKey, offset]);
+  }, [base, request.name, qs, shareKey, offset, tooLong]);
 
 
   const number = new Intl.NumberFormat(props.locale, { maximumFractionDigits: 2 });
@@ -71,7 +77,9 @@ export function DrillPanel(props: {
                   ? rows.truncated
                     ? t('drill.truncated', { n: count.format(rows.total) })
                     : plural(rows.total, 'drill.rows.one', 'drill.rows.other', { n: count.format(rows.total) })
-                  : t('app.loading')}
+                  : error
+                    ? ''
+                    : t('app.loading')}
               </span>
             </div>
             <div className="row">

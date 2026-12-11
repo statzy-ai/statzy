@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentSpec } from '../../../web/src/api';
 import { t } from '../../../web/src/i18n';
-import { changedAttributes, ComponentControls, componentsIn, type ControlContext } from '../../../web/src/pages/dashboard/ComponentControls';
+import { api } from '../../../web/src/api';
+import { changedAttributes, ComponentControls, componentsIn, useComponentSpecs, type ControlContext } from '../../../web/src/pages/dashboard/ComponentControls';
 import { attributeLabel, valueLabel } from '../../../web/src/pages/dashboard/attributeLabels';
 
 /** Setting a component by hand in the studio, with controls made from its manifest. */
@@ -49,6 +50,8 @@ describe('the components of a block', () => {
     expect(componentsIn(PAGE, 'Other').map((c) => c.node)).toEqual([5]);
     expect(componentsIn(PAGE, 'Nope')).toEqual([]);
     expect(componentsIn('<section data-block="X"><img src="x" onerror="window.__ran = true"><pt-kpi data-pt-node="9"></pt-kpi></section>', 'X')).toHaveLength(1);
+    // One the numbering skipped is not node 0.
+    expect(componentsIn('<section data-block="X"><pt-kpi></pt-kpi><pt-kpi data-pt-node=""></pt-kpi><pt-kpi data-pt-node="4"></pt-kpi></section>', 'X').map((c) => c.node)).toEqual([4]);
     expect((window as unknown as { __ran?: boolean }).__ran).toBeUndefined();
   });
 
@@ -129,6 +132,19 @@ describe('ComponentControls', () => {
     await user.click(screen.getByRole('button', { name: t('ctrl.discard') }));
     expect((screen.getByRole('combobox', { name: attributeLabel('x') }) as HTMLSelectElement).value).toBe('region');
     expect(screen.queryByText(t('ctrl.change', { n: 1 }))).toBeNull();
+  });
+
+  it('asks for the manifests again when the studio opens again after they failed, and forgets the failure', async () => {
+    const components = vi.spyOn(api, 'components').mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ components: [BAR] } as never);
+    const hook = renderHook((p: { active: boolean }) => useComponentSpecs(p.active), { initialProps: { active: true } });
+    await waitFor(() => expect(hook.result.current.failed).toBe(true));
+    act(() => hook.rerender({ active: false }));
+    act(() => hook.rerender({ active: true }));
+    expect(hook.result.current.failed).toBe(false);
+    await waitFor(() => expect(hook.result.current.specs).toEqual([BAR]));
+    expect(hook.result.current.failed).toBe(false);
+    expect(components).toHaveBeenCalledTimes(2);
+    components.mockRestore();
   });
 
   it('writes columns by hand while the data has not loaded, and waits for the manifests', () => {

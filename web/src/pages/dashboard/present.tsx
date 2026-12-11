@@ -117,7 +117,20 @@ export function usePresentation(
 }
 
 /** The line over a presented dashboard: its title, the time, how fresh the data is, full screen and a way out. */
-export function PresentBar({ title, dataAsOf, locale, exit }: { title: string; dataAsOf: string; locale: string; exit?: string | undefined }) {
+export function PresentBar({
+  title,
+  dataAsOf,
+  detail,
+  locale,
+  exit,
+}: {
+  title: string;
+  dataAsOf: string;
+  /** Shown after dataAsOf and never read out (the seconds spent waiting). */
+  detail?: string | undefined;
+  locale: string;
+  exit?: string | undefined;
+}) {
   const [now, setNow] = useState(() => new Date());
   const [full, setFull] = useState(() => Boolean(document.fullscreenElement));
   useEffect(() => {
@@ -139,8 +152,9 @@ export function PresentBar({ title, dataAsOf, locale, exit }: { title: string; d
       <span className="present-clock" aria-label={t('present.time')}>
         {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(now)}
       </span>
-      <span className="muted small present-fresh" role="status">
-        {dataAsOf}
+      <span className="muted small present-fresh">
+        <span role="status">{dataAsOf}</span>
+        {detail && <span aria-hidden="true">{` · ${detail}`}</span>}
       </span>
       <span className="present-actions">
         <button type="button" className="btn btn-icon btn-ghost btn-small" onClick={toggle} aria-label={t(full ? 'present.exitFull' : 'present.full')} title={t(full ? 'present.exitFull' : 'present.full')}>

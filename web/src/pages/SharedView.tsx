@@ -8,7 +8,7 @@ import { useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Description } from './dashboard/DashboardHeader';
 import { DrillPanel } from './dashboard/DrillPanel';
-import { clickedFilters, dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
+import { changeFilters, clickedFilters, dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { DashboardFrame, openLink, type FrameCommand, type FrameRequest } from './dashboard/frame';
 import { LateNotice } from './dashboard/LateNotice';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
@@ -281,7 +281,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     } else if (r.type === 'link') void openLink(r.url);
     else {
       const updates = clickedFilters(dash.doc.filters, r.values);
-      if (Object.keys(updates).length) setValues((now) => ({ ...now, ...updates }));
+      if (Object.keys(updates).length) setValues((now) => changeFilters(now, { ...now, ...updates }, dash.filter_deps));
       if (r.tab && tabs.some((x) => x.id === r.tab)) setTab(r.tab);
     }
   };

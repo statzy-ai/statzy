@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { DashboardData, DashboardFilter, FilterValues } from '../../../web/src/api';
 import { t } from '../../../web/src/i18n';
 import {
+  changeFilters,
   clickedFilters,
   dataValues,
   DateRangeFilter,
@@ -275,6 +276,27 @@ describe('filters that follow others', () => {
     );
     fireEvent.click(screen.getAllByRole('button', { name: 'CO' })[0]!);
     expect(onChange).toHaveBeenLastCalledWith({ country: ['ES', 'CO'], period: 'this_month' });
+  });
+
+  it('are cleared the same way whatever changes the filter, unless the change sets them too', () => {
+    const deps = { city: ['country'], district: ['city'] };
+    const now = { country: ['ES'], city: ['Madrid'], district: ['Centro'], period: 'this_month' };
+    expect(changeFilters(now, { ...now, country: ['CO'] }, deps)).toEqual({ country: ['CO'], period: 'this_month' });
+    expect(changeFilters(now, { ...now, country: ['CO'], city: ['Bogotá'] }, deps)).toEqual({ country: ['CO'], city: ['Bogotá'], period: 'this_month' });
+    // The same choice again changes nothing, so nothing is cleared.
+    expect(changeFilters(now, { ...now, country: 'ES' }, deps)).toEqual({ ...now, country: 'ES' });
+  });
+});
+
+describe('the data line', () => {
+  it('shows the seconds waited beside the status, outside what is read out', () => {
+    render(
+      <FilterBar filters={[]} values={{}} data={null} locale="en-US" onChange={vi.fn()} sources={{}} status={t('dash.loading')} statusDetail="3 s" loading onCsv={() => undefined} imageBusy={false} />,
+    );
+    expect(screen.getByRole('status').textContent).toBe(t('dash.loading'));
+    const waited = screen.getByText('· 3 s');
+    expect(waited.closest('[aria-hidden="true"]')).toBe(waited);
+    expect(waited.closest('[role="status"]')).toBeNull();
   });
 });
 

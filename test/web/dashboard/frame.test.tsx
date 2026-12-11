@@ -44,7 +44,7 @@ function setup(props: Partial<Props> = {}) {
     view.rerender(<DashboardFrame {...all} />);
   };
   const sentToFrame = () => toFrame.mock.calls.map((c) => c[0] as Record<string, unknown>);
-  return { iframe, win, events, ...handlers, fromFrame, rerender, sentToFrame, toFrame };
+  return { iframe, win, events, ...handlers, fromFrame, rerender, sentToFrame, toFrame, unmount: () => view.unmount() };
 }
 
 afterEach(() => {
@@ -222,12 +222,15 @@ describe('DashboardFrame', () => {
     f.fromFrame({ type: 'download', source: 'sales' });
     f.fromFrame({ type: 'download', source: 7 });
     f.fromFrame({ type: 'drill', name: 'orders', inputs: { day: '2026-11-05', n: 3, long: 'q'.repeat(600) }, title: 't'.repeat(250) });
+    // A value too long to send is named, never cut: a list cut short would show other rows than the ones asked for.
+    f.fromFrame({ type: 'drill', name: 'orders', inputs: { ids: 'q'.repeat(4001), day: '2026-11-05' } });
     f.fromFrame({ type: 'drill', name: 'orders', inputs: 'all' });
     f.fromFrame({ type: 'drill' });
     f.fromFrame({ type: 'navigate', to: '/admin' });
     expect(f.onRequest.mock.calls).toEqual([
       [{ type: 'download', source: 'sales' }],
-      [{ type: 'drill', name: 'orders', inputs: { day: '2026-11-05', long: 'q'.repeat(500) }, title: 't'.repeat(200) }],
+      [{ type: 'drill', name: 'orders', inputs: { day: '2026-11-05', long: 'q'.repeat(600) }, title: 't'.repeat(200) }],
+      [{ type: 'drill', name: 'orders', inputs: { day: '2026-11-05' }, tooLong: ['ids'] }],
       [{ type: 'drill', name: 'orders', inputs: {} }],
     ]);
     // Without a click just before, the page cannot start a download on its own. (jsdom has no user
@@ -238,7 +241,7 @@ describe('DashboardFrame', () => {
     } finally {
       delete (navigator as { userActivation?: unknown }).userActivation;
     }
-    expect(f.onRequest).toHaveBeenCalledTimes(3);
+    expect(f.onRequest).toHaveBeenCalledTimes(4);
   });
 
   it('saves a change of data only as the page lets it, right after a click, and answers the frame', async () => {
@@ -371,6 +374,30 @@ describe('DashboardFrame', () => {
     });
     expect(f.onSnapshot).toHaveBeenLastCalledWith(null);
     expect(f.onSnapshot).toHaveBeenCalledTimes(3);
+  });
+
+  it('ends a picture asked of a page that never got ready, and one pending when the frame goes', () => {
+    vi.useFakeTimers();
+    const f = setup();
+    // The page is still loading: its time runs all the same, and the download button stops waiting.
+    f.rerender({ command: { seq: 1, msg: { type: 'snapshot' } } });
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(f.onSnapshot.mock.calls).toEqual([[null]]);
+    // Ready afterwards, the page is not asked for a picture nobody waits for.
+    f.fromFrame({ type: 'ready' });
+    expect(f.sentToFrame().some((m) => m['type'] === 'snapshot')).toBe(false);
+
+    f.rerender({ command: { seq: 2, msg: { type: 'snapshot' } } });
+    expect(f.sentToFrame().at(-1)).toEqual({ type: 'snapshot' });
+    // The frame goes (the page drawn anew) before it answers.
+    f.unmount();
+    expect(f.onSnapshot.mock.calls).toEqual([[null], [null]]);
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(f.onSnapshot).toHaveBeenCalledTimes(2);
   });
 });
 

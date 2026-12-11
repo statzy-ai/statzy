@@ -32,6 +32,7 @@ export function HistoryPanel(props: {
     const oldest = data?.versions.at(-1)?.number;
     if (!oldest) return;
     setLoadingOlder(true);
+    setError('');
     api.versions(props.name, oldest).then(
       (d) => {
         // Below whatever is listed by then: the list may have been read again meanwhile.
@@ -51,8 +52,13 @@ export function HistoryPanel(props: {
 
   useEffect(() => {
     let live = true;
+    // A list read again says nothing of an earlier read that failed.
     api.versions(props.name).then(
-      (d) => live && setData(d),
+      (d) => {
+        if (!live) return;
+        setData(d);
+        setError('');
+      },
       (err: unknown) => live && setError(errorText(err)),
     );
     return () => {

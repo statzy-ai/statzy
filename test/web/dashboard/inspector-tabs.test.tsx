@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { Inspector, type Panel, type PanelTab } from '../../../web/src/pages/dashboard/Inspector';
+import { t } from '../../../web/src/i18n';
+import { AssumptionsBody, BlockProperties, Inspector, type Panel, type PanelTab } from '../../../web/src/pages/dashboard/Inspector';
+import type { OutlineBlock } from '../../../web/src/pages/dashboard/outline';
 
 /*
  * The side panel's tabs: those that do not fit its width go into a «More» menu,
@@ -79,9 +81,64 @@ describe('Inspector tabs', () => {
     expect(screen.queryByRole('button', { name: 'More panels' })).toBeNull();
   });
 
+  it('closes on Escape, but not from a field where settings are being typed', () => {
+    const onShow = vi.fn();
+    render(
+      <Inspector panels={panels} shown="selection" studio={false} onShow={onShow} chat={null}>
+        <input aria-label="Title" />
+        <input type="checkbox" aria-label="Show totals" />
+        <button type="button">Apply</button>
+      </Inspector>,
+    );
+    screen.getByRole('textbox', { name: 'Title' }).focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onShow).not.toHaveBeenCalled();
+    screen.getByRole('checkbox', { name: 'Show totals' }).focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onShow).toHaveBeenCalledWith(null);
+    onShow.mockClear();
+    screen.getByRole('button', { name: 'Apply' }).focus();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onShow).toHaveBeenCalledWith(null);
+  });
+
   it('moves with the arrow keys through every panel, those in «More» too', () => {
     const { onShow } = draw('comments');
     fireEvent.keyDown(screen.getByRole('tab', { name: 'Comments' }), { key: 'ArrowRight' });
     expect(onShow).toHaveBeenCalledWith('share');
+  });
+});
+
+describe('the picked block', () => {
+  const block = (name: string): OutlineBlock => ({ name, label: name, kind: 'Chart', width: 'half', tab: null, description: null });
+  const blocks = [block('First'), block('Middle'), block('Last')];
+
+  it('moves before the one above or after the one below, duplicates or goes, each as one edit', () => {
+    const onEdit = vi.fn();
+    const view = render(<BlockProperties block={blocks[1]!} index={1} blocks={blocks} busy={false} canAsk={false} onEdit={onEdit} onAsk={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: t('studio.up') }));
+    fireEvent.click(screen.getByRole('button', { name: t('studio.down') }));
+    fireEvent.click(screen.getByRole('button', { name: t('studio.duplicate') }));
+    fireEvent.click(screen.getByRole('button', { name: t('studio.remove') }));
+    expect(onEdit.mock.calls.map((c) => c[0])).toEqual([
+      { op: 'move', block: 'Middle', target: 'First', place: 'before' },
+      { op: 'move', block: 'Middle', target: 'Last', place: 'after' },
+      { op: 'duplicate', block: 'Middle' },
+      { op: 'remove', block: 'Middle' },
+    ]);
+    // The first goes no higher; while a change saves, nothing moves.
+    view.rerender(<BlockProperties block={blocks[0]!} index={0} blocks={blocks} busy={false} canAsk={false} onEdit={onEdit} onAsk={() => undefined} />);
+    expect((screen.getByRole('button', { name: t('studio.up') }) as HTMLButtonElement).disabled).toBe(true);
+    view.rerender(<BlockProperties block={blocks[0]!} index={0} blocks={blocks} busy canAsk={false} onEdit={onEdit} onAsk={() => undefined} />);
+    expect((screen.getByRole('button', { name: t('studio.remove') }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the assumptions of a draft', () => {
+  it('keeps those not checked yet when one is checked', () => {
+    const onChecked = vi.fn();
+    render(<AssumptionsBody assumptions={['Sales count paid orders only.', 'Spend is in euros.']} busy={false} onChecked={onChecked} />);
+    fireEvent.click(screen.getAllByRole('button', { name: t('assume.checked') })[0]!);
+    expect(onChecked).toHaveBeenCalledWith(['Spend is in euros.']);
   });
 });

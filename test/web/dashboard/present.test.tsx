@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { presentAddress, presentOptions, presentParams, usePresentation, type PresentOptions } from '../../../web/src/pages/dashboard/present';
+import { PresentBar, presentAddress, presentOptions, presentParams, usePresentation, type PresentOptions } from '../../../web/src/pages/dashboard/present';
 
 /** A dashboard on a wall screen: what its address asks for, and what presenting does over time. */
 
@@ -45,5 +45,14 @@ describe('presenting a dashboard', () => {
     expect(reread).toHaveBeenCalledTimes(1);
     unmount();
     expect(document.documentElement.dataset['present']).toBeUndefined();
+  });
+});
+
+describe('the presentation bar', () => {
+  it('reads out when the data was read, not the seconds spent waiting for it', () => {
+    const view = render(<PresentBar title="Sales" dataAsOf="Loading…" detail="3 s" locale="en-US" />);
+    const status = view.container.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Loading…');
+    expect(view.container.querySelector('.present-fresh [aria-hidden="true"]')!.textContent).toBe(' · 3 s');
   });
 });

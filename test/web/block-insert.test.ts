@@ -48,6 +48,13 @@ describe('a block added by hand', () => {
     expect(blockContent(spark, 'leads', COLUMNS, 'Leads')).toMatch(/^<div class="kpis"><pt-sparkline [^>]*data="leads"[^>]*><\/pt-sparkline><\/div>$/);
   });
 
+  it('takes texts for a sankey’s stages and a heatmap’s rows, though other components measure from, to and y', () => {
+    const sankey = core.components.find((c) => c.tag === 'pt-sankey')!;
+    expect(blockContent(sankey, 'leads', COLUMNS, 'Flow')).toContain('from="campaign" to="channel" value="leads"');
+    const heatmap = core.components.find((c) => c.tag === 'pt-heatmap')!;
+    expect(blockContent(heatmap, 'leads', COLUMNS, 'Grid')).toContain('x="campaign" y="channel" value="leads"');
+  });
+
   it('names a block and a data source without taking one the page has', () => {
     expect(freeName('Sales', ['Sales', 'Sales 2'])).toBe('Sales 3');
     expect(freeName('  New   block ', [])).toBe('New block');

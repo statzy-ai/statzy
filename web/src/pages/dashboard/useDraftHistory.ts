@@ -100,19 +100,21 @@ export function useDraftHistory(o: {
   /**
    * Runs one change against the latest draft, after the ones before it. base is the draft
    * version it applies to: the one the frame drew for a text typed over it, else the newest known.
+   * Settles once it is done: with why it failed, or null (saved, or someone else's change kept).
    */
   const change = (
     run: (base: number) => Promise<{ version: number }>,
     on: { saved?: (base: number, saved: number) => void; failed?: (stale: boolean) => void },
     drawnOn?: number,
-  ) => {
-    if (o.draftVersion === null) return;
+  ): Promise<string | null> => {
+    if (o.draftVersion === null) return Promise.resolve(null);
     const fallback = o.draftVersion;
     // What the page does afterwards, as it was when the change was made.
     const settled = o.settled;
     pendingRef.current += 1;
     setPending(pendingRef.current);
     setStatus({ kind: 'saving', text: t('edit.saving') });
+    let failure: string | null = null;
     queue.current = queue.current.then(async () => {
       // Changes always apply to the latest draft, even when an earlier version is on screen.
       const base = drawnOn ?? latest.current ?? fallback;
@@ -140,22 +142,25 @@ export function useDraftHistory(o: {
           setStack({ undo: [], redo: [] });
         }
         on.failed?.(stale);
-        setStatus({ kind: 'error', text: errorText(err) });
+        failure = errorText(err);
+        setStatus({ kind: 'error', text: failure });
       } finally {
         pendingRef.current -= 1;
         setPending(pendingRef.current);
         settled();
       }
     });
+    return queue.current.then(() => failure);
   };
 
   /**
    * An edit made by touching the page. A text, a component's attributes and a rule name an element
    * by its number in the page drawn: they are made on that version. When someone saved a newer draft
    * meanwhile, the server makes the edit on it if it touches nothing they changed; if it does, the
-   * person chooses whose change stays.
+   * person chooses whose change stays. Settles with why it failed, or null: for a caller that waits
+   * for it (the library, open until its block is added).
    */
-  const applyEdit = (edit: TouchEdit, drawnOn?: number) =>
+  const saveEdit = (edit: TouchEdit, drawnOn?: number) =>
     change(
       async (base) => {
         try {
@@ -240,7 +245,9 @@ export function useDraftHistory(o: {
     reconcile,
     recordAssistant,
     latestDraft,
-    applyEdit,
+    /** An edit made by touching the page; what came of it shows in the status. */
+    applyEdit: (edit: TouchEdit, drawnOn?: number): void => void saveEdit(edit, drawnOn),
+    saveEdit,
     undo,
     redo,
     restore,

@@ -9,7 +9,8 @@ import { ErrorText, Icon, Popover } from '../../ui';
  * publishes the draft the person reviewed: if a newer one was saved meanwhile,
  * nothing is published and the newer draft opens to be reviewed first. Shown
  * only on a draft that this person may publish; the visibility picked stays
- * while the page is open.
+ * while the page is open, until the draft is published (then it is the
+ * dashboard's own).
  */
 export function PublishPopover(props: {
   name: string;

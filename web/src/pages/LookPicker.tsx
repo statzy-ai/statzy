@@ -4,7 +4,10 @@ import { ACCENT_NAMES, ACCENTS, DENSITIES, PAGE_FORMATS, PAGE_WIDTHS, type Look,
 import { api, type DesignChoices, type DesignSystemInfo } from '../api';
 import { t, type MessageKey } from '../i18n';
 
-/** The design systems a team's dashboards can pick, loaded once while active; null until they come (or if they cannot). */
+/**
+ * The design systems a team's dashboards can pick, loaded once while active; null until they come. Ones that
+ * could not be read are asked for again the next time it turns active (the studio or the step opened again).
+ */
 export function useDesignChoices(active: boolean): DesignChoices | null {
   const [choices, setChoices] = useState<DesignChoices | null>(null);
   useEffect(() => {
@@ -48,8 +51,10 @@ export function LookPicker(props: {
   const width = look.width ?? 'full';
   const system = designOf(look, designs);
   const systemColors = system ? themeColors(system.tokens, theme) : null;
-  // Under a design system, its own accent is the default; else emerald.
-  const accent = look.accent ?? (system ? null : 'emerald');
+  // Under a design system, its own accent is the default; else emerald. Until the team's systems are known, so is
+  // not which: no accent shows as chosen.
+  const unknown = !designs && look.design !== PLATFORM_SYSTEM;
+  const accent = look.accent ?? (system || unknown ? null : 'emerald');
   const [accentColor, accentSoft] = look.accent ? ACCENTS[look.accent][theme] : systemColors ? [systemColors.accent, systemColors.accentSoft] : ACCENTS.emerald[theme];
   const teamDefault = designs?.default ? designs.systems.find((s) => s.id === designs.default) : undefined;
 

@@ -6,6 +6,9 @@ import type { PageData } from './payload';
 /** How long a filter waits for the next one before asking for data: picking several chips asks once. */
 const DATA_DEBOUNCE = 250;
 
+/** The longest live data waits to be read again after reads that failed, in seconds. */
+const RETRY_MAX = 300;
+
 /** The version a data request is for: draft, published, or an earlier one by number. */
 export function versionQuery(dash: Dashboard): string {
   return dash.version.kind === 'history' ? String(dash.version.number) : dash.version.kind;
@@ -33,6 +36,8 @@ export function useDashboardData(o: { name: string; dash: Dashboard | null; valu
   // Seconds spent waiting for the data, shown after a moment.
   const [waited, setWaited] = useState(0);
   const prefetched = useRef(new Set<string>());
+  /** Reads that failed in a row: live data waits longer before each new try. */
+  const failures = useRef(0);
   const shownVersion = shownVersionOf(dash);
   const valuesKey = JSON.stringify(values);
 
@@ -54,10 +59,14 @@ export function useDashboardData(o: { name: string; dash: Dashboard | null; valu
           .data(name, params, controller.signal)
           .then((d) => {
             // The frame shows the tab its data belongs to, so switching never draws a tab without its data.
-            if (!controller.signal.aborted) setData({ ...d, tab: forTab, version: forVersion });
+            if (controller.signal.aborted) return;
+            failures.current = 0;
+            setData({ ...d, tab: forTab, version: forVersion });
           })
           .catch((err: unknown) => {
-            if (!controller.signal.aborted) setError(errorText(err));
+            if (controller.signal.aborted) return;
+            failures.current += 1;
+            setError(errorText(err));
           })
           .finally(() => {
             if (!controller.signal.aborted) setLoading(false);
@@ -105,12 +114,14 @@ export function useDashboardData(o: { name: string; dash: Dashboard | null; valu
 
   // Live data (kept a minute or less on the server) is read again by itself, while the page is on screen:
   // from the server's cache, so many people looking at once ask the database (or the application) once.
+  // A read that failed is tried again, each time waiting twice as long, up to five minutes.
   const every = data?.refresh_seconds ?? null;
   useEffect(() => {
-    if (!every || loading || error) return;
+    if (!every || loading) return;
+    const wait = error ? Math.min(every * 2 ** failures.current, RETRY_MAX) : every;
     const timer = setTimeout(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') setReload((n) => n + 1);
-    }, every * 1000);
+    }, wait * 1000);
     return () => clearTimeout(timer);
   }, [every, loading, error, data]);
   // A page hidden while it was due is read again as soon as it shows.

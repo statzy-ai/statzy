@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { Dashboard, FilterValues, TouchEdit } from '../../../web/src/api';
 import { useFramePayload, type FramePage, type PageData } from '../../../web/src/pages/dashboard/payload';
 import { useDashboardData } from '../../../web/src/pages/dashboard/useDashboardData';
@@ -8,7 +8,9 @@ import { useDraftHistory } from '../../../web/src/pages/dashboard/useDraftHistor
 import { useDraftPresence } from '../../../web/src/pages/dashboard/useDraftPresence';
 import { useFilterAddress } from '../../../web/src/pages/dashboard/useFilterAddress';
 import { useFrameSelection } from '../../../web/src/pages/dashboard/useFrameSelection';
+import { t } from '../../../web/src/i18n';
 import { recentDashboards } from '../../../web/src/shell';
+import { ConfirmHost } from '../../../web/src/ui';
 import { Fail, fakeServer, type Request } from '../fake-server';
 import { dashboard, pageData } from './fixtures';
 
@@ -238,6 +240,40 @@ describe('useDraftHistory', () => {
       { from: 4, to: 5 },
       { from: 5, to: 6 },
     ]);
+  });
+
+  it('makes an edit over the other change when the person keeps theirs, and drops it when they keep the other', async () => {
+    const server = drafts({ edit: (r) => (body(r)['force'] ? { version: 5 } : new Fail(400, 'Luis changed “a” meanwhile.', 'dashboard.conflict')) });
+    render(<ConfirmHost />);
+    const { result } = mount();
+    act(() => result.current.applyEdit(remove('a')));
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Luis changed “a” meanwhile.');
+    fireEvent.click(screen.getByRole('button', { name: t('live.keepMine') }));
+    await idle(result);
+    expect(server.to('POST /api/dashboards/sales/edit').map((r) => body(r)['force'] ?? false)).toEqual([false, true]);
+    expect(result.current.status).toEqual({ kind: 'saved', text: t('edit.saved', { n: 5 }) });
+    act(() => result.current.applyEdit(remove('b')));
+    fireEvent.click(await screen.findByRole('button', { name: t('live.keepTheirs') }));
+    await idle(result);
+    expect(result.current.status).toEqual({ kind: 'saved', text: t('live.keptTheirs') });
+    expect(server.to('POST /api/dashboards/sales/edit')).toHaveLength(3);
+  });
+
+  it('tells a caller that waits for an edit how it went', async () => {
+    let refuse = false;
+    drafts({ edit: (r) => (refuse ? new Fail(400, 'The name is used on another tab.') : { version: Number(body(r)['base_version']) + 1 }) });
+    const { result } = mount();
+    let outcome: string | null | undefined;
+    await act(async () => {
+      outcome = await result.current.saveEdit(remove('a'));
+    });
+    expect(outcome).toBeNull();
+    refuse = true;
+    await act(async () => {
+      outcome = await result.current.saveEdit(remove('b'));
+    });
+    expect(outcome).toBe('The name is used on another tab.');
+    expect(result.current.status).toEqual({ kind: 'error', text: 'The name is used on another tab.' });
   });
 
   it('puts the assistant changes on the stack too, but not the first draft of a new dashboard', async () => {

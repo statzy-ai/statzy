@@ -29,7 +29,7 @@ function downloadView(value: unknown): DownloadView | undefined {
 }
 
 export type FrameRequest =
-  | { type: 'drill'; name: string; inputs: Record<string, string>; title?: string }
+  | { type: 'drill'; name: string; inputs: Record<string, string>; title?: string; tooLong?: string[] }
   /** A data source to download: whole, or as a component shows it (view). */
   | { type: 'download'; source: string; view?: DownloadView }
   /** Set the page's filters to these values (by filter name) and, with a tab, open it. */
@@ -124,6 +124,9 @@ function frameEdit(value: unknown): TouchEdit | null {
   }
 }
 
+/** The longest value a detail list's input takes: a list of ids, one per line, fits; longer is refused, never cut. */
+export const DRILL_INPUT_MAX = 4000;
+
 /** A detail list, a download or filters a frame asked for, checked: what it sends is never taken as is. */
 export function frameRequest(msg: unknown): FrameRequest | null {
   if (!msg || typeof msg !== 'object') return null;
@@ -134,10 +137,22 @@ export function frameRequest(msg: unknown): FrameRequest | null {
   }
   if (m['type'] === 'drill' && typeof m['name'] === 'string') {
     const inputs: Record<string, string> = {};
+    // A value cut short would list other rows than the ones asked for: an input too long is named, not sent.
+    const tooLong: string[] = [];
     if (m['inputs'] && typeof m['inputs'] === 'object') {
-      for (const [k, v] of Object.entries(m['inputs'] as Record<string, unknown>)) if (typeof v === 'string') inputs[k] = v.slice(0, 500);
+      for (const [k, v] of Object.entries(m['inputs'] as Record<string, unknown>)) {
+        if (typeof v !== 'string') continue;
+        if (v.length > DRILL_INPUT_MAX) tooLong.push(k.slice(0, 60));
+        else inputs[k] = v;
+      }
     }
-    return { type: 'drill', name: m['name'], inputs, ...(typeof m['title'] === 'string' ? { title: m['title'].slice(0, 200) } : {}) };
+    return {
+      type: 'drill',
+      name: m['name'],
+      inputs,
+      ...(typeof m['title'] === 'string' ? { title: m['title'].slice(0, 200) } : {}),
+      ...(tooLong.length ? { tooLong } : {}),
+    };
   }
   if (m['type'] === 'open-link' && typeof m['url'] === 'string') {
     const url = linkTarget(m['url']);
@@ -276,6 +291,7 @@ export function DashboardFrame({
   modes.current = { selecting, selected, editing };
   // Commands given before this frame existed are not for it (a picture asked of the frame before it).
   const sent = useRef(command?.seq ?? 0);
+  const timed = useRef(command?.seq ?? 0);
   /** A picture was asked for and not answered yet: its timer. */
   const snapshotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -375,17 +391,34 @@ export function DashboardFrame({
     if (ready) ref.current?.contentWindow?.postMessage({ type: 'presence', others: JSON.parse(othersKey) as unknown }, '*');
   }, [ready, othersKey]);
 
+  // A picture's time runs from when it is asked for, drawn page or not: a page that never answers, or never
+  // finishes loading, does not leave the download button spinning.
+  useEffect(() => {
+    if (!command || command.seq <= timed.current) return;
+    timed.current = command.seq;
+    if (command.msg['type'] !== 'snapshot') return;
+    if (snapshotTimer.current) clearTimeout(snapshotTimer.current);
+    snapshotTimer.current = setTimeout(() => {
+      snapshotTimer.current = null;
+      snap.current?.(null);
+    }, SNAPSHOT_TIMEOUT);
+  }, [command]);
+  // A frame that goes (another set of plugins draws the page anew) with a picture pending says it was not drawn.
+  useEffect(
+    () => () => {
+      if (!snapshotTimer.current) return;
+      clearTimeout(snapshotTimer.current);
+      snapshotTimer.current = null;
+      snap.current?.(null);
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!ready || !command || command.seq <= sent.current) return;
     sent.current = command.seq;
-    if (command.msg['type'] === 'snapshot') {
-      if (snapshotTimer.current) clearTimeout(snapshotTimer.current);
-      // A page that never answers does not leave the download button spinning.
-      snapshotTimer.current = setTimeout(() => {
-        snapshotTimer.current = null;
-        snap.current?.(null);
-      }, SNAPSHOT_TIMEOUT);
-    }
+    // A picture whose time ran out before the page was ready is not drawn for nobody.
+    if (command.msg['type'] === 'snapshot' && !snapshotTimer.current) return;
     ref.current?.contentWindow?.postMessage(command.msg, '*');
   }, [ready, command]);
 

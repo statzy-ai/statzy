@@ -39,6 +39,11 @@ describe('reading a page', () => {
     ]);
   });
 
+  it('names only the rules of elements the page numbered', () => {
+    const [block] = readingOf('<section data-block="A" data-pt-node="1"><p data-if="sales.total > 1">Up</p><p data-pt-node="3" data-when="sales.total > 2">Up</p></section>');
+    expect(block!.rules.map((r) => r.node)).toEqual([3]);
+  });
+
   it('says rules in words', () => {
     expect(conditionWords('r.sales >= 30')).toBe('sales ≥ 30');
     expect(conditionWords("r.status != 'won'")).toBe("status ≠ 'won'");

@@ -26,7 +26,8 @@ export function StudioOutline(props: {
   /** Opens the assistant with a request ready to finish and send. */
   onPrepare: (text: string) => void;
   /** Adds a block by hand: after the one picked, or last. */
-  onInsert: (insert: BlockInsert) => void;
+  /** Saves a block added by hand; settles with why it was not added, or null. */
+  onInsert: (insert: BlockInsert) => Promise<string | null>;
   /** The page's data sources and every block's name (of all its tabs), for a new block to read and to be named. */
   sources: Record<string, { dataset: string }>;
   names: string[];

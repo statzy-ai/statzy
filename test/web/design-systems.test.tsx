@@ -126,6 +126,16 @@ describe("a dashboard's look", () => {
     expect(onChange).toHaveBeenLastCalledWith({});
   });
 
+  it('shows no accent as chosen until the team’s systems are known', () => {
+    const view = render(<LookPicker look={{}} onChange={vi.fn()} theme="light" designs={null} />);
+    const accents = within(screen.getByRole('radiogroup', { name: t('look.accent') })).getAllByRole('radio');
+    expect(accents.filter((r) => r.getAttribute('aria-checked') === 'true')).toEqual([]);
+    expect(screen.getByRole('radio', { name: t('look.accent.emerald') }).getAttribute('aria-checked')).toBe('false');
+    // The platform's look named: emerald, whatever the team's.
+    view.rerender(<LookPicker look={{ design: 'platform' }} onChange={vi.fn()} theme="light" designs={null} />);
+    expect(screen.getByRole('radio', { name: t('look.accent.emerald') }).getAttribute('aria-checked')).toBe('true');
+  });
+
   it('offers no design system where the organization has none', () => {
     render(<LookPicker look={{}} onChange={vi.fn()} theme="light" designs={{ default: null, systems: [] }} />);
     expect(screen.queryByRole('combobox', { name: t('look.design') })).toBeNull();

@@ -61,6 +61,19 @@ export function followers(changed: string[], deps: Record<string, string[]> | un
   return out;
 }
 
+/**
+ * The filters after a change: every filter whose value changed clears the filters that follow it (and those that
+ * follow them), unless the change sets those too. Going from a list's default (left out) to all ('') or back is a
+ * change, though neither lists a choice.
+ */
+export function changeFilters(values: FilterValues, next: FilterValues, deps: Record<string, string[]> | undefined): FilterValues {
+  const norm = (v: string | string[] | undefined) => (v === undefined ? null : v === '' ? '' : many(v));
+  const changed = Object.keys({ ...values, ...next }).filter((k) => JSON.stringify(norm(values[k])) !== JSON.stringify(norm(next[k])));
+  const out = { ...next };
+  for (const name of followers(changed, deps)) if (!changed.includes(name)) delete out[name];
+  return out;
+}
+
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const many = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []);
 
@@ -632,7 +645,10 @@ export function FilterBar(props: {
   onChange: (next: FilterValues) => void;
   /** The page's data sources with their labels, for the downloads. */
   sources: Record<string, { label?: string | undefined }> | undefined;
+  /** What the data line says: loading, or when the data was read. Read out when it changes. */
   status: string;
+  /** Shown after the status and never read out (the seconds spent waiting, which change every second). */
+  statusDetail?: string | undefined;
   loading: boolean;
   /** Reads the data again, skipping the cache. Without it, no refresh button. */
   onRefresh?: (() => void) | undefined;
@@ -653,14 +669,7 @@ export function FilterBar(props: {
 }) {
   const { data, values, locale, deps } = props;
   // A filter that changes clears the choices that follow it, and those that follow them.
-  const onChange = (next: FilterValues) => {
-    // Going from a list's default (left out) to all ('') or back is a change too, though neither lists a choice.
-    const norm = (v: string | string[] | undefined) => (v === undefined ? null : v === '' ? '' : many(v));
-    const changed = Object.keys({ ...values, ...next }).filter((k) => JSON.stringify(norm(values[k])) !== JSON.stringify(norm(next[k])));
-    const out = { ...next };
-    for (const name of followers(changed, deps)) if (!changed.includes(name)) delete out[name];
-    props.onChange(out);
-  };
+  const onChange = (next: FilterValues) => props.onChange(changeFilters(values, next, deps));
   const loaded = Object.keys(data?.data ?? {}).filter((s) => !('error' in (data?.data[s] ?? {})));
   // On a phone the filters fold behind a line that says what they are set to; opened, they show as always.
   const [open, setOpen] = useState(false);
@@ -713,8 +722,9 @@ export function FilterBar(props: {
       </div>
       <div className="dash-data">
         {props.views}
-        <span className="muted small" role="status">
-          {props.status}
+        <span className="muted small">
+          <span role="status">{props.status}</span>
+          {props.statusDetail && <span aria-hidden="true">{` · ${props.statusDetail}`}</span>}
         </span>
         {props.onRefresh && (
           <button type="button" className="btn btn-icon btn-ghost" title={t('dash.refresh')} aria-label={t('dash.refresh')} onClick={props.onRefresh} disabled={props.loading}>

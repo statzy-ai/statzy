@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import { t } from '../../../web/src/i18n';
 import { DrillPanel } from '../../../web/src/pages/dashboard/DrillPanel';
 
 /*
@@ -47,6 +48,24 @@ function open(formats?: { id: string; title: string; extension: string }[]) {
 }
 
 describe('DrillPanel', () => {
+  it('reads nothing for a value too long to send, and says which', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <DrillPanel
+        base="/api/dashboards/sales"
+        request={{ type: 'drill', name: 'sales', inputs: {}, tooLong: ['ids'] }}
+        label="Sales"
+        params={new URLSearchParams('period=this_month')}
+        locale="es-ES"
+        onClose={() => undefined}
+      />,
+    );
+    expect((await screen.findByRole('alert')).textContent).toBe(t('drill.tooLong', { names: 'ids' }));
+    expect(screen.queryByText(t('app.loading'))).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('shows ids as written, other numbers in the page’s language, and leaves out empty columns', async () => {
     const fetchMock = open();
     await waitFor(() => expect(screen.getByText('845992')).toBeTruthy());

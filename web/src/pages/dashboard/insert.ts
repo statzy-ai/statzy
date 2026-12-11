@@ -25,6 +25,8 @@ const kindOf = (type: string): Kind => (TIME.test(type) ? 'time' : NUMBER.test(t
 /** Attributes that take a measure, a moment, whatever the component. */
 const MEASURES = new Set(['value', 'y', 'bars', 'lines', 'size', 'goal', 'compare', 'compare-value', 'from', 'to', 'visitors', 'conversions', 'amount', 'target']);
 const MOMENTS = new Set(['date', 'day', 'start', 'end', 'time', 'at']);
+/** Attributes that name a category in one component, whatever they take elsewhere: a sankey's stages, a heatmap's rows. */
+const CATEGORIES: Readonly<Record<string, ReadonlySet<string>>> = { 'pt-sankey': new Set(['from', 'to']), 'pt-heatmap': new Set(['y']) };
 /** Attributes that list columns to show side by side, as a table's. */
 const LISTS = new Set(['columns', 'fields']);
 /** Components whose x is time, and those whose x is a measure. */
@@ -36,6 +38,7 @@ const SMALL = new Set(['pt-kpi', 'pt-sparkline', 'pt-progress', 'pt-pace']);
 
 /** What kind of column an attribute of a component expects. */
 function wanted(tag: string, name: string): Kind {
+  if (CATEGORIES[tag]?.has(name)) return 'text';
   if (MEASURES.has(name)) return 'number';
   if (MOMENTS.has(name)) return 'time';
   if (name === 'x') return TIME_X.has(tag) ? 'time' : NUMBER_X.has(tag) ? 'number' : 'text';
@@ -122,7 +125,7 @@ export function blockContent(spec: ComponentSpec & { example: string }, source: 
     if (attr.type === 'data') {
       if (attr.required || fromExample !== null) attrs.push([name, source]);
     } else if (attr.type === 'column') {
-      // A column the component needs, or one its example shows (a chart's series stays out: it splits it in lines).
+      // Only a column the component needs: one it may take (a chart's series) would change what it shows, as splitting it in lines.
       if (!attr.required) continue;
       const column = pick(columns, wanted(spec.tag, name), used);
       if (column) attrs.push([name, column]);

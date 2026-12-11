@@ -20,7 +20,7 @@ import { chooseDataFormat, confirmAction, copyText, ErrorText, Icon, scrollToPoi
 import { DashboardHeader, DashboardTitle } from './dashboard/DashboardHeader';
 import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
-import { clickedFilters, dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
+import { changeFilters, clickedFilters, dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { ViewsMenu } from './dashboard/ViewsMenu';
 import { SendToMe } from './dashboard/SendToMe';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
@@ -491,7 +491,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     else {
       // A click in the page: the filters it names that the page has, and the tab, if it is one.
       const updates = clickedFilters(dash.doc.filters, r.values);
-      if (Object.keys(updates).length) address.setValues({ ...values, ...updates });
+      if (Object.keys(updates).length) address.setValues(changeFilters(values, { ...values, ...updates }, dash.filter_deps));
       if (r.tab && tabs.some((x) => x.id === r.tab) && r.tab !== activeTab) {
         address.setTab(r.tab);
         document.querySelector('.dash-tabs')?.scrollIntoView({ block: 'nearest' });
@@ -533,12 +533,14 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
   const filters = (dash.doc.filters ?? []).filter((f) => !f.tabs || !activeTab || f.tabs.includes(activeTab));
   const dataStatus = loading
-    ? `${
-        data && tabs.length > 1 && data.tab !== activeTab ? t('dash.loadingTab', { tab: tabs.find((x) => x.id === activeTab)?.label ?? '' }) : t('dash.loading')
-      }${waited >= 2 ? ` · ${t('dash.waited', { n: waited })}` : ''}`
+    ? data && tabs.length > 1 && data.tab !== activeTab
+      ? t('dash.loadingTab', { tab: tabs.find((x) => x.id === activeTab)?.label ?? '' })
+      : t('dash.loading')
     : data
       ? updatedText(data, dash.locale)
       : '';
+  // The seconds spent waiting are shown beside the status, but not read out every second.
+  const dataWaited = loading && waited >= 2 ? t('dash.waited', { n: waited }) : '';
 
   // The body of the side panel open (the assistant has its own place, kept alive behind the others).
   let body: ReactNode = null;
@@ -683,8 +685,8 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   /** A block added by hand: after the one picked (or the tab's last), then picked, its settings open beside it. */
   const insert = (block: BlockInsert) => {
     const after = picked && pageBlocks.some((b) => b.name === picked) ? picked : (pageBlocks.at(-1)?.name ?? null);
-    drafts.applyEdit({ op: 'insert', ...block, after, ...(after === null && activeTab ? { tab: activeTab } : {}) });
     setInserted(block.block);
+    return drafts.saveEdit({ op: 'insert', ...block, after, ...(after === null && activeTab ? { tab: activeTab } : {}) });
   };
 
   const outlinePanel = (
@@ -710,7 +712,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
       {sendToMe && <SendToMe name={name} title={dash.doc.title} onClose={() => setSendToMe(false)} />}
       {presenting && <PresentDialog name={name} tabs={tabs.length} onClose={() => setPresenting(false)} />}
       <div className="dash-main">
-        {wall && <PresentBar title={dash.doc.title} dataAsOf={dataStatus} locale={dash.locale} exit={`/d/${encodeURIComponent(name)}`} />}
+        {wall && <PresentBar title={dash.doc.title} dataAsOf={dataStatus} detail={dataWaited} locale={dash.locale} exit={`/d/${encodeURIComponent(name)}`} />}
         <DashboardHeader
           dash={dash}
           editing={editing}
@@ -816,6 +818,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
             deps={dash.filter_deps}
             sources={dash.doc.data}
             status={dataStatus}
+            statusDetail={dataWaited}
             loading={loading}
             onRefresh={refresh}
             onCsv={download}

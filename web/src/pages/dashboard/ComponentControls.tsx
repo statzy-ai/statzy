@@ -31,8 +31,10 @@ export function componentsIn(frameHtml: string, block: string): PageComponent[] 
   const out: PageComponent[] = [];
   for (const el of Array.from(section.querySelectorAll('*'))) {
     const tag = el.tagName.toLowerCase();
-    const node = Number(el.getAttribute('data-pt-node') ?? '');
-    if (!tag.startsWith('pt-') || !Number.isInteger(node) || el.getAttribute('data-pt-node') === '') continue;
+    // An element without its number (one the numbering skipped) is not one to change: never node 0.
+    const raw = el.getAttribute('data-pt-node');
+    const node = Number(raw);
+    if (!tag.startsWith('pt-') || !raw || !Number.isInteger(node)) continue;
     const attributes: Record<string, string> = {};
     for (const a of Array.from(el.attributes)) if (a.name !== 'data-pt-node') attributes[a.name] = a.value;
     out.push({ node, tag, attributes });
@@ -50,13 +52,14 @@ export function changedAttributes(before: Record<string, string>, values: Record
   return out;
 }
 
-/** The components the team's dashboards can use, loaded once while the studio is open. */
+/** The components the team's dashboards can use, loaded once while the studio is open; asked again when it opens again after failing. */
 export function useComponentSpecs(active: boolean): { specs: ComponentSpec[] | null; failed: boolean } {
   const [specs, setSpecs] = useState<ComponentSpec[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!active || specs) return;
     let live = true;
+    setFailed(false);
     api.components().then(
       (r) => live && setSpecs(r.components),
       () => live && setFailed(true),

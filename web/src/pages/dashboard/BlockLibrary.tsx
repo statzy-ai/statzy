@@ -3,7 +3,8 @@ import { LayoutGrid, Plus, Search, Sparkles } from 'lucide-react';
 import { api, datasets, errorText, type ComponentExample, type FrameComponents } from '../../api';
 import { currentLanguage, t, type MessageKey } from '../../i18n';
 import { matches } from '../../lib/text';
-import { ErrorText, Icon, OnTop, useDialogFocus } from '../../ui';
+import { useTabActive } from '../../tabs';
+import { Dialog, ErrorText, Icon } from '../../ui';
 import { frameAddress } from './frame';
 import { useFrameHost } from './useFrameHost';
 import { blockContent, freeName, sourceName, widthFor } from './insert';
@@ -61,17 +62,19 @@ export function BlockLibrary(props: {
   locale: string;
   canAsk: boolean;
   onPrepare: (text: string) => void;
-  onInsert: (insert: BlockInsert) => void;
+  /** Saves the block; settles with why it was not added, or null once it is. */
+  onInsert: (insert: BlockInsert) => Promise<string | null>;
   onClose: () => void;
 }) {
   const uid = useId();
+  const active = useTabActive();
   const [specs, setSpecs] = useState<ComponentExample[] | null>(null);
-  const [teamDatasets, setTeamDatasets] = useState<string[]>([]);
+  /** The team's datasets; null until they are read. */
+  const [teamDatasets, setTeamDatasets] = useState<string[] | null>(null);
+  const [teamError, setTeamError] = useState('');
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState<string | null>(props.start ?? null);
-  const box = useRef<HTMLDivElement>(null);
-  useDialogFocus(box, true);
   useEffect(() => {
     api.componentExamples().then(
       (r) => setSpecs(r.components),
@@ -79,14 +82,9 @@ export function BlockLibrary(props: {
     );
     api.teamData().then(
       (r) => setTeamDatasets(r.datasets.map((d) => d.name)),
-      () => setTeamDatasets([]),
+      (err: unknown) => setTeamError(errorText(err)),
     );
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && props.onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [props]);
 
   const groups = useMemo(() => {
     if (!specs) return [];
@@ -101,72 +99,73 @@ export function BlockLibrary(props: {
   const focused = specs?.find((s) => s.tag === focus) ?? groups[0]?.items[0] ?? null;
 
   return (
-    <OnTop>
-      <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && props.onClose()}>
-        <div className="modal block-library" role="dialog" aria-modal="true" aria-labelledby={`${uid}-block-library-title`} ref={box}>
-          <div className="modal-head">
-            <div className="stack-tight">
-              <h2 id={`${uid}-block-library-title`}>{t('lib.title')}</h2>
-              <span className="muted small">{t('lib.intro')}</span>
-            </div>
-            <button type="button" className="btn" onClick={props.onClose}>
-              {t('drill.close')}
-            </button>
-          </div>
-          <label className="search-field">
-            <Icon icon={Search} />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('lib.search')} aria-label={t('lib.search')} data-autofocus />
-          </label>
-          <ErrorText>{error}</ErrorText>
-          <div className="modal-body block-library-body">
-            <div className="block-library-index">
-              {specs && !groups.length && <p className="muted">{t('lib.none')}</p>}
-              {groups.map((g) => (
-                <section key={g.id} className="block-library-group" aria-labelledby={`${uid}-lib-${g.id}`}>
-                  <h3 id={`${uid}-lib-${g.id}`} className="nav-label">
-                    {g.label}
-                  </h3>
-                  <ul className="block-library-list">
-                    {g.items.map((spec) => (
-                      <li key={spec.tag}>
-                        <button type="button" className="block-library-item" aria-pressed={focused?.tag === spec.tag} onClick={() => setFocus(spec.tag)}>
-                          <span className="block-library-title">
-                            <Icon icon={LayoutGrid} />
-                            {spec.title}
-                          </span>
-                          <span className="muted small block-library-text">{firstSentence(spec.description)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-            {focused && (
-              <LibraryEntry
-                key={focused.tag}
-                spec={focused}
-                sources={props.sources}
-                teamDatasets={teamDatasets}
-                blocks={props.blocks}
-                plugins={props.plugins}
-                components={props.components}
-                locale={props.locale}
-                canAsk={props.canAsk}
-                onAsk={() => {
-                  props.onPrepare(t('lib.prompt', { title: focused.title, tag: focused.tag }));
-                  props.onClose();
-                }}
-                onInsert={(insert) => {
-                  props.onInsert(insert);
-                  props.onClose();
-                }}
-              />
-            )}
-          </div>
+    <Dialog onClose={props.onClose} labelledBy={`${uid}-block-library-title`} active={active} className="block-library">
+      <div className="modal-head">
+        <div className="stack-tight">
+          <h2 id={`${uid}-block-library-title`}>{t('lib.title')}</h2>
+          <span className="muted small">{t('lib.intro')}</span>
         </div>
+        <button type="button" className="btn" onClick={props.onClose}>
+          {t('drill.close')}
+        </button>
       </div>
-    </OnTop>
+      <label className="search-field">
+        <Icon icon={Search} />
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('lib.search')} aria-label={t('lib.search')} data-autofocus />
+      </label>
+      <ErrorText>{error}</ErrorText>
+      <div className="modal-body block-library-body">
+        <div className="block-library-index">
+          {!specs && !error && <p className="muted">{t('app.loading')}</p>}
+          {specs && !groups.length && <p className="muted">{t('lib.none')}</p>}
+          {groups.map((g) => (
+            <section key={g.id} className="block-library-group" aria-labelledby={`${uid}-lib-${g.id}`}>
+              <h3 id={`${uid}-lib-${g.id}`} className="nav-label">
+                {g.label}
+              </h3>
+              <ul className="block-library-list">
+                {g.items.map((spec) => (
+                  <li key={spec.tag}>
+                    <button type="button" className="block-library-item" aria-pressed={focused?.tag === spec.tag} onClick={() => setFocus(spec.tag)}>
+                      <span className="block-library-title">
+                        <Icon icon={LayoutGrid} />
+                        {spec.title}
+                      </span>
+                      <span className="muted small block-library-text">{firstSentence(spec.description)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+        {focused && (
+          <LibraryEntry
+            key={focused.tag}
+            spec={focused}
+            sources={props.sources}
+            teamDatasets={teamDatasets}
+            teamError={teamError}
+            blocks={props.blocks}
+            plugins={props.plugins}
+            components={props.components}
+            locale={props.locale}
+            canAsk={props.canAsk}
+            onAsk={() => {
+              props.onPrepare(t('lib.prompt', { title: focused.title, tag: focused.tag }));
+              props.onClose();
+            }}
+            onInsert={(insert) =>
+              // Open until the block is saved: one refused (its name taken on another tab) keeps what was chosen.
+              props.onInsert(insert).then((failed) => {
+                if (!failed) props.onClose();
+                return failed;
+              })
+            }
+          />
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -174,20 +173,24 @@ export function BlockLibrary(props: {
 function LibraryEntry(props: {
   spec: ComponentExample;
   sources: Record<string, { dataset: string }>;
-  teamDatasets: string[];
+  /** The team's datasets; null until they are read. */
+  teamDatasets: string[] | null;
+  /** Why the team's datasets could not be read. */
+  teamError: string;
   blocks: string[];
   plugins: string[];
   components?: FrameComponents | null | undefined;
   locale: string;
   canAsk: boolean;
   onAsk: () => void;
-  onInsert: (insert: BlockInsert) => void;
+  /** Settles with why the block was not added, or null. */
+  onInsert: (insert: BlockInsert) => Promise<string | null>;
 }) {
   const { spec } = props;
   const pageSources = Object.entries(props.sources);
   // A dataset the page reads already is chosen through its source.
   const read = new Set(pageSources.map(([, s]) => s.dataset));
-  const others = props.teamDatasets.filter((d) => !read.has(d));
+  const others = (props.teamDatasets ?? []).filter((d) => !read.has(d));
   const [name, setName] = useState(() => freeName(spec.title, props.blocks));
   const [width, setWidth] = useState<Width>(() => widthFor(spec.tag));
   const [data, setData] = useState(() => (pageSources[0] ? `source:${pageSources[0][0]}` : others[0] ? `dataset:${others[0]}` : ''));
@@ -201,11 +204,24 @@ function LibraryEntry(props: {
   // A component that reads no data (an image) goes in as it is: no source to choose.
   const readsData = Object.values(spec.attributes).some((a) => a.type === 'data');
 
+  // The name as the server keeps it (spaces folded), so the block added is the one picked afterwards.
+  const blockName = name.replace(/\s+/g, ' ').trim() || spec.title;
+  const send = (insert: BlockInsert) => {
+    setBusy(true);
+    setError('');
+    void props.onInsert(insert).then((failed) => {
+      // Added, the library closes; refused, it stays with the reason.
+      if (!failed) return;
+      setBusy(false);
+      setError(failed);
+    });
+  };
+
   const add = (e: FormEvent) => {
     e.preventDefault();
     if (!readsData) {
-      const html = blockContent(spec, '', [], name.trim() || spec.title);
-      if (html) props.onInsert({ block: name.trim() || spec.title, width, html });
+      const html = blockContent(spec, '', [], blockName);
+      if (html) send({ block: blockName, width, html });
       else setError(t('lib.noExample'));
       return;
     }
@@ -217,13 +233,13 @@ function LibraryEntry(props: {
     setError('');
     datasets.get(dataset).then(
       (detail) => {
-        setBusy(false);
-        const html = blockContent(spec, source, detail.columns, name.trim() || spec.title);
+        const html = blockContent(spec, source, detail.columns, blockName);
         if (!html) {
+          setBusy(false);
           setError(t('lib.noExample'));
           return;
         }
-        props.onInsert({ block: name.trim() || spec.title, width, html, ...(kind === 'dataset' ? { source: { name: source, dataset } } : {}) });
+        send({ block: blockName, width, html, ...(kind === 'dataset' ? { source: { name: source, dataset } } : {}) });
       },
       (err: unknown) => {
         setBusy(false);
@@ -233,6 +249,8 @@ function LibraryEntry(props: {
   };
 
   const nothing = readsData && !pageSources.length && !others.length;
+  // The team's datasets still being read: "no data" is not known yet.
+  const waiting = props.teamDatasets === null && !props.teamError;
   return (
     <div className="block-library-entry">
       <ExampleFrame spec={spec} plugins={props.plugins} components={props.components} locale={props.locale} />
@@ -241,7 +259,13 @@ function LibraryEntry(props: {
         <span className="muted small">{spec.description}</span>
       </div>
       {nothing ? (
-        <p className="muted small">{t('lib.noData')}</p>
+        waiting ? (
+          <p className="muted small">{t('app.loading')}</p>
+        ) : props.teamError ? (
+          <ErrorText small>{props.teamError}</ErrorText>
+        ) : (
+          <p className="muted small">{t('lib.noData')}</p>
+        )
       ) : (
         <form className="block-library-form" onSubmit={add}>
           <label className="field">
@@ -298,7 +322,7 @@ function LibraryEntry(props: {
           <ErrorText>{error}</ErrorText>
         </form>
       )}
-      {nothing && props.canAsk && (
+      {nothing && !waiting && props.canAsk && (
         <button type="button" className="btn btn-ghost" onClick={props.onAsk}>
           <Icon icon={Sparkles} />
           {t('lib.ask')}

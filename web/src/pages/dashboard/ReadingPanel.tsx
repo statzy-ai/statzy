@@ -55,8 +55,10 @@ export function readingOf(frameHtml: string): ReadingBlock[] {
     const rules: PageRule[] = [];
     const elements = [section, ...Array.from(section.querySelectorAll(RULE_ATTRS.map((a) => `[${a}]`).join(',')))];
     for (const el of elements) {
-      const node = Number(el.getAttribute('data-pt-node') ?? '');
-      if (!Number.isInteger(node) || el.getAttribute('data-pt-node') === '') continue;
+      // An element without its number (one the numbering skipped) is not one to name: never node 0.
+      const raw = el.getAttribute('data-pt-node');
+      const node = Number(raw);
+      if (!raw || !Number.isInteger(node)) continue;
       for (const rule of ['if', 'when'] as const) {
         const on = el.getAttribute(`data-${rule}`);
         const off = el.getAttribute(`data-${rule}-off`);

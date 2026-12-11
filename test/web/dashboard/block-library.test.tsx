@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BlockLibrary } from '../../../web/src/pages/dashboard/BlockLibrary';
 import { api, datasets } from '../../../web/src/api';
@@ -43,7 +43,7 @@ const detail = (name: string) =>
   }) as never;
 
 const open = (over: Partial<Parameters<typeof BlockLibrary>[0]> = {}) => {
-  const props = { sources: {}, blocks: ['Summary'], plugins: ['core'], locale: 'en-US', canAsk: false, onPrepare: vi.fn(), onInsert: vi.fn(), onClose: vi.fn(), ...over };
+  const props = { sources: {}, blocks: ['Summary'], plugins: ['core'], locale: 'en-US', canAsk: false, onPrepare: vi.fn(), onInsert: vi.fn(async () => null as string | null), onClose: vi.fn(), ...over };
   render(<BlockLibrary {...props} />);
   return props;
 };
@@ -95,6 +95,58 @@ describe('the block library', () => {
     await userEvent.click(screen.getByRole('button', { name: t('lib.add') }));
     await waitFor(() => expect(props.onInsert).toHaveBeenCalled());
     expect(props.onInsert).toHaveBeenCalledWith(expect.objectContaining({ source: { name: 'leads_by_day', dataset: 'leads_by_day' }, html: '<pt-kpi label="Key figure" data="leads_by_day" value="sales"></pt-kpi>' }));
+  });
+
+  it('says it is loading while the components come', async () => {
+    vi.spyOn(api, 'componentExamples').mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(api, 'teamData').mockResolvedValue(team([]) as never);
+    open({ start: 'pt-kpi' });
+    const dialog = await screen.findByRole('dialog', { name: 'Components' });
+    expect(within(dialog).getByText(t('app.loading'))).toBeTruthy();
+  });
+
+  it('says it is loading, or why the team’s datasets could not be read, rather than that there are none', async () => {
+    vi.spyOn(api, 'componentExamples').mockResolvedValue({ components: specs as never });
+    let refuse: (err: unknown) => void = () => undefined;
+    vi.spyOn(api, 'teamData').mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    open({ start: 'pt-kpi' });
+    const dialog = await screen.findByRole('dialog', { name: 'Components' });
+    await within(dialog).findByRole('heading', { name: 'Key figures' });
+    expect(within(dialog).getByText(t('app.loading'))).toBeTruthy();
+    expect(within(dialog).queryByText(t('lib.noData'))).toBeNull();
+    refuse(new Error('The team’s data could not be read.'));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('The team’s data could not be read.');
+    expect(within(dialog).queryByText(t('lib.noData'))).toBeNull();
+  });
+
+  it('stays open with the reason when the block is refused, and closes once it is added, its name as the server keeps it', async () => {
+    vi.spyOn(api, 'componentExamples').mockResolvedValue({ components: specs as never });
+    vi.spyOn(api, 'teamData').mockResolvedValue(team([]) as never);
+    vi.spyOn(datasets, 'get').mockImplementation(async (name) => detail(name));
+    const outcomes = ['The name “Sales by store” is used on another tab.', null];
+    const props = open({ start: 'pt-kpi', sources: { sales: { dataset: 'sales_by_campaign' } }, onInsert: vi.fn(async () => outcomes.shift() ?? null) });
+    const name = await screen.findByRole('textbox', { name: t('lib.name') });
+    await userEvent.clear(name);
+    await userEvent.type(name, '  Sales  by   store ');
+    await userEvent.click(screen.getByRole('button', { name: t('lib.add') }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The name “Sales by store” is used on another tab.');
+    expect(props.onInsert).toHaveBeenLastCalledWith(expect.objectContaining({ block: 'Sales by store' }));
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect((name as HTMLInputElement).value).toBe('  Sales  by   store ');
+    await userEvent.click(screen.getByRole('button', { name: t('lib.add') }));
+    await waitFor(() => expect(props.onClose).toHaveBeenCalled());
+  });
+
+  it('closes on a press of the backdrop, not on a click that started inside (selecting the search)', async () => {
+    vi.spyOn(api, 'componentExamples').mockResolvedValue({ components: specs as never });
+    vi.spyOn(api, 'teamData').mockResolvedValue(team([]) as never);
+    const props = open();
+    await screen.findByRole('dialog', { name: 'Components' });
+    const backdrop = document.querySelector('.modal-backdrop')!;
+    fireEvent.click(backdrop);
+    expect(props.onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(backdrop);
+    expect(props.onClose).toHaveBeenCalledTimes(1);
   });
 
   it('adds a component that reads no data (an image) as it is, without asking for data, even on a page with none', async () => {
