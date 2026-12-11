@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useId } from 'react';
 import { FORMATS } from '../../../../src/shared/template';
 import { api, errorText, type AssetInfo, type ComponentAttribute, type ComponentSpec, type DashboardData, type TouchEdit } from '../../api';
 import { ASSET_TYPES, MAX_ASSET_BYTES } from '../../../../src/shared/assets';
-import { ErrorText } from '../../ui';
+import { ErrorText, useAction } from '../../ui';
 import { plural, t } from '../../i18n';
 import { kindOf } from '../SelectionCard';
 import { attributeLabel, formatLabel, valueLabel } from './attributeLabels';
@@ -356,6 +356,14 @@ function AssetField(props: { id: string; label: string; hint: string; value: str
   };
   const shown = value && props.context.assets && Object.hasOwn(props.context.assets, value) ? props.context.assets[value] : undefined;
   const choices = (assets ?? []).map((a) => ({ value: a.id, label: a.name }));
+  const [managing, setManaging] = useState(false);
+  const removing = useAction();
+  // The one picked here counts as shown too: Apply has not saved it yet, and taking it away would empty the field.
+  const remove = (a: AssetInfo) =>
+    void removing.confirmRun(t('asset.removeConfirm', { name: a.name }), { confirm: t('asset.remove') }, async () => {
+      await api.removeAsset(dashboard, a.id);
+      setAssets((now) => (now ?? []).filter((x) => x.id !== a.id));
+    });
   return (
     <div className="field ctrl-asset" title={props.hint}>
       <label htmlFor={props.id}>{props.label}</label>
@@ -391,6 +399,35 @@ function AssetField(props: { id: string; label: string; hint: string; value: str
       </span>
       <span className="muted small">{t('asset.hint', { mb: MAX_ASSET_BYTES / 1024 / 1024 })}</span>
       <ErrorText small>{error}</ErrorText>
+      {assets !== null && assets.length > 0 && (
+        <>
+          <button type="button" className="btn btn-small btn-ghost ctrl-asset-manage" aria-expanded={managing} onClick={() => setManaging(!managing)}>
+            {t('asset.manage', { n: assets.length })}
+          </button>
+          {managing && (
+            <ul className="ctrl-asset-list">
+              {assets.map((a) => (
+                <li key={a.id}>
+                  <span className="ctrl-asset-name" title={a.name}>
+                    {a.name}
+                  </span>
+                  <span className="muted small">{Math.max(1, Math.round(a.size / 1024))} KB</span>
+                  {a.used || a.id === value ? (
+                    <span className="tag" title={t('asset.inUseHint')}>
+                      {t('asset.inUse')}
+                    </span>
+                  ) : (
+                    <button type="button" className="btn btn-small btn-ghost" disabled={removing.busy} aria-label={t('asset.removeLabel', { name: a.name })} onClick={() => remove(a)}>
+                      {t('asset.remove')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <ErrorText small>{removing.error}</ErrorText>
+        </>
+      )}
     </div>
   );
 }

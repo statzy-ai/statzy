@@ -1321,7 +1321,17 @@ export class Dashboards {
   /** The images uploaded to a dashboard, for those who may change it. */
   async assets(slug: string): Promise<AssetInfo[]> {
     const d = await this.#editable(slug);
-    return listAssets(this.#s.db, d.id);
+    const used = await this.#assetsInUse(d);
+    return (await listAssets(this.#s.db, d.id)).map((a) => ({ ...a, used: used.has(a.id) }));
+  }
+
+  /** The images the latest draft or the published version shows: taking one away would leave its place empty. */
+  async #assetsInUse(d: { id: string; draft_version: number; published_version: number | null }): Promise<Set<string>> {
+    const rows = await this.#s.db.query<{ html: string | null }>(
+      "SELECT doc->>'html' AS html FROM dashboard_versions WHERE dashboard_id = $1 AND version = ANY($2::int[])",
+      [d.id, [d.draft_version, ...(d.published_version === null ? [] : [d.published_version])]],
+    );
+    return new Set(rows.flatMap((r) => assetIdsIn(r.html ?? '')));
   }
 
   /** Keeps an image for a dashboard the person may change; the same image again is the one it has. */
@@ -1331,9 +1341,15 @@ export class Dashboards {
     return addAsset(this.#s.db, d.id, this.#who.userId, fileName, bytes);
   }
 
-  /** Takes an image away. A page that still shows it draws its place empty, with a note for its editors. */
+  /**
+   * Takes an image away. Not one the latest draft or the published version shows: take it off the page first. An
+   * earlier version brought back that showed it draws its place empty, with a note for its editors.
+   */
   async removeAsset(slug: string, id: string): Promise<{ removed: boolean }> {
     const d = await this.#editable(slug);
+    if ((await this.#assetsInUse(d)).has(id)) {
+      throw new UserError('The page shows this image (its draft or its published version): take it off the page first.', 'invalid', 'asset.in_use');
+    }
     return { removed: await removeAsset(this.#s.db, d.id, id) };
   }
 

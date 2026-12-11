@@ -86,6 +86,21 @@ describe('a dashboard’s images', () => {
     expect((await boards('ana').assets('sales')).length).toBe(kept.length);
   });
 
+  it('cannot be taken away while the draft or the published page shows them, and say so', async () => {
+    const logo = await boards('ana').addAsset('sales', 'logo.png', png(11));
+    const spare = await boards('ana').addAsset('sales', 'spare.png', png(12));
+    const withLogo = { ...sampleDashboard(), html: `<section data-block="Logo"><pt-image src="${logo.id}" alt="Logo"></pt-image></section>` };
+    const saved = await boards('ana').save({ name: 'sales', doc: withLogo, source: 'web' });
+    const used = (await boards('ana').assets('sales')).filter((a) => a.used).map((a) => a.id);
+    expect(used).toEqual([logo.id]);
+    await expect(boards('ana').removeAsset('sales', logo.id)).rejects.toMatchObject({ code: 'asset.in_use' });
+    // Published, then off the draft: the published page still shows it.
+    await boards('ana').publish('sales', 'team', saved.version);
+    await boards('ana').save({ name: 'sales', doc: sampleDashboard(), source: 'web' });
+    await expect(boards('ana').removeAsset('sales', logo.id)).rejects.toMatchObject({ code: 'asset.in_use' });
+    expect(await boards('ana').removeAsset('sales', spare.id)).toEqual({ removed: true });
+  });
+
   it('are uploaded over HTTP as the file itself, and the page comes with those it shows', async () => {
     const app = createApp(world.services, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
     let cookie = '';
@@ -110,6 +125,9 @@ describe('a dashboard’s images', () => {
     expect(page.json['assets']).toEqual({ [id]: `data:image/png;base64,${Buffer.from(png(9)).toString('base64')}` });
     const list = await req('GET', '/api/dashboards/sales/assets');
     expect((list.json['assets'] as { id: string }[]).some((a) => a.id === id)).toBe(true);
+    // The draft shows it: taken off the page first, then away.
+    expect((await req('DELETE', `/api/dashboards/sales/assets/${id}`)).json['code']).toBe('asset.in_use');
+    await boards('ana').save({ name: 'sales', doc: sampleDashboard(), source: 'web' });
     expect((await req('DELETE', `/api/dashboards/sales/assets/${id}`)).json).toEqual({ removed: true });
     expect((await req('POST', '/api/dashboards/sales/assets?name=x.txt', 'hello', 'text/plain')).json['code']).toBe('asset.type');
   });

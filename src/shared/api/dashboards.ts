@@ -15,6 +15,8 @@ export interface AssetInfo {
   mime: string;
   size: number;
   created_at: string;
+  /** The latest draft or the published version shows it: it cannot be taken away until the page stops showing it. */
+  used?: boolean;
 }
 
 /** A block of a template's page, as its picture in the gallery draws it: no data. */

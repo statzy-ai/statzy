@@ -203,4 +203,33 @@ describe('an image of the dashboard', () => {
     expect(onEdit).toHaveBeenCalledWith({ op: 'attrs', node: 1, attrs: { src: 'bbbbbbbbbbbbbbbb' } });
     vi.unstubAllGlobals();
   });
+
+  it('lists the dashboard’s images, and takes away one the page does not show, after asking', async () => {
+    const { fakeServer } = await import('../fake-server');
+    const { ConfirmHost } = await import('../../../web/src/ui');
+    const server = fakeServer({
+      'GET /api/dashboards/sales/assets': () => ({
+        assets: [
+          { id: 'aaaaaaaaaaaaaaaa', name: 'old-logo.png', mime: 'image/png', size: 2048, created_at: '2026-12-10T10:00:00Z', used: true },
+          { id: 'cccccccccccccccc', name: 'banner.png', mime: 'image/png', size: 4096, created_at: '2026-12-10T10:00:00Z', used: false },
+        ],
+      }),
+      'DELETE /api/dashboards/sales/assets/cccccccccccccccc': () => ({ removed: true }),
+    });
+    render(
+      <>
+        <ComponentControls block="Logo" frameHtml={page} specs={[IMAGE]} failed={false} context={{ ...context, dashboard: 'sales', assets: {} }} busy={false} onEdit={vi.fn()} />
+        <ConfirmHost />
+      </>,
+    );
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('asset.manage', { n: 2 }) }));
+    expect(screen.getByText(t('asset.inUse'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('asset.removeLabel', { name: 'old-logo.png' }) })).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('asset.removeLabel', { name: 'banner.png' }) }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('asset.remove') }));
+    await vi.waitFor(() => expect(server.to('DELETE /api/dashboards/sales/assets/cccccccccccccccc')).toHaveLength(1));
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: t('asset.manage', { n: 1 }) })).toBeTruthy());
+    vi.unstubAllGlobals();
+  });
 });
