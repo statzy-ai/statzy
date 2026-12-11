@@ -1,7 +1,7 @@
 import type { Migration } from './types.js';
 
 export default {
-  version: 109,
+  version: 110,
   sql: `
 -- The team's channels a scheduled question's answer is posted to, besides the people it is emailed to.
 CREATE TABLE analysis_schedule_channels (
