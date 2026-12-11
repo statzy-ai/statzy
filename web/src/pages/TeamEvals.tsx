@@ -1,6 +1,6 @@
 import { useEffect, useState, useId } from 'react';
-import { admin, type TeamEvalRun } from '../api';
-import { formatDate, formatUsd, ErrorText, Icon, LoadFailed, SettingRow, SettingsSection, useAction, useLoad, WarnTag } from '../ui';
+import { admin, type MonthlyChecks, type TeamEvalRun } from '../api';
+import { formatDate, formatUsd, ErrorText, Icon, LoadFailed, SettingRow, SettingsSection, Switch, useAction, useLoad, WarnTag } from '../ui';
 import { currentLanguage, plural, t } from '../i18n';
 import { TriangleAlert } from 'lucide-react';
 import { Link } from '../router';
@@ -99,6 +99,19 @@ export function TeamEvals({ team }: { team: string }) {
         )}
       </SettingsSection>
 
+      {data.cases > 0 && data.monthly && (
+        <SettingsSection title={t('guideChecks.title')}>
+          <MonthlyRow
+            team={team}
+            monthly={data.monthly}
+            verified={data.verified ?? 0}
+            model={data.models.find((m) => m.id === data.analysis_model)?.label ?? ''}
+            maxUsd={(data.verified ?? 0) * data.max_usd_per_question}
+            onChange={() => void reload()}
+          />
+        </SettingsSection>
+      )}
+
       {data.runs.length > 0 && (
         <SettingsSection wide title={t('eval.runs')}>
           <div className="table-wrap">
@@ -127,6 +140,44 @@ export function TeamEvals({ team }: { team: string }) {
   );
 }
 
+/**
+ * The monthly check: on the first of each month the verified answers are asked again with the model the team's
+ * analyses use, as whoever turned it on; it needs a verified answer to ask.
+ */
+function MonthlyRow(props: { team: string; monthly: MonthlyChecks; verified: number; model: string; maxUsd: number; onChange: () => void }) {
+  const uid = useId();
+  const action = useAction();
+  const { monthly } = props;
+  const toggle = (on: boolean) =>
+    void action.run(async () => {
+      await admin.setMonthlyChecks(props.team, on);
+      props.onChange();
+    });
+  return (
+    <SettingRow
+      id={`${uid}-monthly`}
+      label={t('eval.monthly')}
+      description={
+        <>
+          {props.verified === 0 && !monthly.on ? t('eval.monthlyNone') : t('eval.monthlyDesc', { verified: props.verified, model: props.model || '—', max: formatUsd(props.maxUsd) })}
+          {monthly.on && monthly.by && <> {t('eval.monthlyBy', { name: monthly.by })}</>}
+        </>
+      }
+      control={
+        <Switch
+          id={`${uid}-monthly`}
+          checked={monthly.on}
+          disabled={action.busy || (props.verified === 0 && !monthly.on)}
+          describedBy={`${uid}-monthly-desc`}
+          onChange={toggle}
+        />
+      }
+    >
+      {action.error && <ErrorText>{action.error}</ErrorText>}
+    </SettingRow>
+  );
+}
+
 function RunRows({ run, open, onToggle }: { run: TeamEvalRun; open: boolean; onToggle: () => void }) {
   const total = run.cases * run.repeats;
   const figures = run.results.filter((x) => x.figures !== null);
@@ -137,7 +188,8 @@ function RunRows({ run, open, onToggle }: { run: TeamEvalRun; open: boolean; onT
         <td>{run.label}</td>
         <td>{formatDate(run.started_at)}</td>
         <td>
-          {run.reason === 'guide' && <span className="tag">{t('eval.afterGuide')}</span>}{' '}
+          {run.reason === 'guide' && <span className="tag">{t('eval.afterGuide')}</span>}
+          {run.reason === 'monthly' && <span className="tag">{t('eval.monthlyTag')}</span>}{' '}
           {run.verified ? (
             // Verified answers first: the figures the team approved, given again or not.
             <span className={run.unchanged === run.verified ? '' : 'warn-text'}>

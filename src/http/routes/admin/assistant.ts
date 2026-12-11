@@ -9,6 +9,7 @@ import { isServerKind, type ServerKind } from '../../../shared/ai.js';
 import { probeModel } from '../../../ai/probe.js';
 import { ANALYSIS_BUDGET } from '../../../ai/analysis.js';
 import { MAX_EVAL_REPEATS, referenceCounts, startEval, teamEvals } from '../../../evals.js';
+import { monthlyChecks, setMonthlyChecks } from '../../../eval-monthly.js';
 import { addModel, addProvider, aiCredentials, modelChoices, modelsOf, modelToProbe, providerFor, saveProbe, readAiSettings, removeAiKey, removeModel, removeProvider, saveAiSettings, setRoles, setTeamModels, updateModel, updateProvider } from '../../../ai/registry.js';
 import { UserError } from '../../../errors.js';
 import { body, str, type ApiApp } from '../../kit.js';
@@ -268,7 +269,20 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         models: await modelsOf(db, team.organizationId),
         max_usd_per_question: ANALYSIS_BUDGET.usd,
         max_repeats: MAX_EVAL_REPEATS,
+        // The verified answers asked again on the first of each month, when the team turned it on.
+        monthly: await monthlyChecks(db, team.id),
       });
+    }),
+  );
+
+  /** Turns the monthly check of the verified answers on (to run as this person) or off: { on }. */
+  app.put(
+    '/api/admin/teams/:org/:team/evals/monthly',
+    audited('eval.monthly'),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const on = (await body(c))['on'] === true;
+      return c.json({ monthly: await setMonthlyChecks(db, { teamId: team.id, userId: s.userId, on }) });
     }),
   );
 
@@ -281,7 +295,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const who = await principalFor(db, s.userId, team.id);
       if (!who) throw new UserError('Only a member of the team can ask its questions again: they run with your access to its data.', 'invalid', 'eval.not_member');
       const b = await body(c);
-      const started = await startEval(services, who, { modelId: b['model_id'], repeats: b['repeats'], reason: b['reason'] }, { model: options.model });
+      const started = await startEval(services, who, { modelId: b['model_id'], repeats: b['repeats'], reason: b['reason'] === 'guide' ? 'guide' : 'model' }, { model: options.model });
       return c.json({ id: started.id, cases: started.cases, max_usd: started.max_usd });
     }),
   );

@@ -411,6 +411,13 @@ export interface AiSpending {
   tokens: { input: number; output: number; cache_read: number; cache_write: number };
 }
 
+/** The monthly check of a team's verified answers: on or off, who it runs as, and when it last ran. */
+export interface MonthlyChecks {
+  on: boolean;
+  by: string | null;
+  last_run_at: string | null;
+}
+
 /** A team's reference questions asked again with a model. */
 export interface TeamEvalRun {
   id: string;
@@ -424,8 +431,8 @@ export interface TeamEvalRun {
   stopped?: boolean;
   passed: number;
   usd: number;
-  /** Why it ran: to try a model, or to check the answers after the team's guides changed. */
-  reason?: 'model' | 'guide';
+  /** Why it ran: to try a model, to check the answers after the team's guides changed, or the monthly check. */
+  reason?: 'model' | 'guide' | 'monthly';
   /** Of the verified answers asked again, how many, and how many gave the same figures. */
   verified?: number;
   unchanged?: number;
@@ -898,10 +905,13 @@ export const admin = {
       models: { id: string; label: string; provider: string }[];
       max_usd_per_question: number;
       max_repeats: number;
+      /** The verified answers asked again on the first of each month: on or off, and as whom. */
+      monthly?: MonthlyChecks;
     }>(
       'GET',
       `${teamPath(team)}/evals`,
     ),
+  setMonthlyChecks: (team: string, on: boolean) => request<{ monthly: MonthlyChecks }>('PUT', `${teamPath(team)}/evals/monthly`, { on }),
   /** Notes for the team's guides proposed in conversations: those waiting for a lead, and the last 90 days'. */
   guideSuggestions: (team: string) => request<{ pending: GuideSuggestion[]; recent: GuideSuggestion[] }>('GET', `${teamPath(team)}/guide-suggestions`),
   /** Adds a suggestion to a guide (as it is, or with text changed) or rejects it. */

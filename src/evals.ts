@@ -159,11 +159,13 @@ export async function startEval(
     throw new UserError("The team has used this month's assistant budget, so no question could be answered. An organization admin can raise it.", 'invalid', 'eval.no_budget');
   }
   await closeStale(services.db, who.teamId);
-  const cases = await referenceCases(services.db, who.teamId);
-  if (!cases.length) throw new UserError('The team has no reference questions yet. A lead marks shared investigations as reference questions in Analysis.', 'invalid', 'eval.no_cases');
+  // After the team's guides changed, the monthly check (its verified answers only), or to try a model.
+  const reason = input.reason === 'guide' || input.reason === 'monthly' ? input.reason : 'model';
+  const all = await referenceCases(services.db, who.teamId);
+  if (!all.length) throw new UserError('The team has no reference questions yet. A lead marks shared investigations as reference questions in Analysis.', 'invalid', 'eval.no_cases');
+  const cases = reason === 'monthly' ? all.filter((c) => c.expected) : all;
+  if (!cases.length) throw new UserError('The team has no verified answers yet: a lead verifies one in Analysis, on a reference question.', 'invalid', 'eval.no_verified');
   const id = randomUUID();
-  // After the team's guides changed, or to try a model.
-  const reason = input.reason === 'guide' ? 'guide' : 'model';
   await services.db.query('INSERT INTO eval_runs (id, team_id, started_by, model_id, model, label, repeats, cases, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
     id,
     who.teamId,
@@ -320,7 +322,7 @@ export async function teamEvals(db: Db, teamId: string) {
     stopped: boolean;
     passed: number;
     usd: number;
-    reason: 'model' | 'guide';
+    reason: 'model' | 'guide' | 'monthly';
   }>('SELECT id, model, label, repeats, cases, started_at, finished_at, stopped, passed, usd, reason FROM eval_runs WHERE team_id = $1 ORDER BY started_at DESC LIMIT 20', [teamId]);
   const results = runs.length
     ? await db.query<{

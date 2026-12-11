@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { t } from '../../web/src/i18n';
 import { TeamEvals } from '../../web/src/pages/TeamEvals';
+import { notificationText } from '../../web/src/Bell';
 import { ConfirmHost } from '../../web/src/ui';
 import { fakeServer } from './fake-server';
 
@@ -136,5 +137,50 @@ describe('TeamEvals', () => {
     const lines = screen.getAllByRole('listitem').map((li) => li.textContent);
     expect(lines).toContain(`Revenue: ${t('eval.expected', { value: '1,250.5', tolerance: '0.5' })} → ${t('eval.notFound')}`);
     expect(lines).toContain(`Sales: ${t('eval.expected', { value: '60', tolerance: '1' })} → 60`);
+  });
+});
+
+describe('the monthly check', () => {
+  const view = (verified: number, monthly: { on: boolean; by: string | null; last_run_at: string | null }) => ({
+    cases: 2,
+    verified,
+    analysis_model: 'm1',
+    max_usd_per_question: 0.5,
+    max_repeats: 3,
+    models: [{ id: 'm1', label: 'Claude Opus 5.5', provider: 'Anthropic' }],
+    runs: [],
+    monthly,
+  });
+
+  it('turns on with what it asks, with which model and what it may cost a month', async () => {
+    let on = false;
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/spain/evals': () => view(2, { on, by: on ? 'Ana' : null, last_run_at: null }),
+      'PUT /api/admin/teams/demo/spain/evals/monthly': (req) => {
+        on = (req.body as { on: boolean }).on;
+        return { monthly: { on, by: 'Ana', last_run_at: null } };
+      },
+    });
+    render(<TeamEvals team="demo/spain" />);
+    const user = userEvent.setup({ delay: null });
+    const toggle = await screen.findByRole('switch', { name: t('eval.monthly') });
+    expect(screen.getByText(t('eval.monthlyDesc', { verified: 2, model: 'Claude Opus 5.5', max: '$1.00' }))).toBeTruthy();
+    await user.click(toggle);
+    await waitFor(() => expect(server.to('PUT /api/admin/teams/demo/spain/evals/monthly')[0]?.body).toEqual({ on: true }));
+    await screen.findByText(t('eval.monthlyBy', { name: 'Ana' }), { exact: false });
+    expect(screen.getByRole('switch', { name: t('eval.monthly') }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('waits for a verified answer', async () => {
+    fakeServer({ 'GET /api/admin/teams/demo/spain/evals': () => view(0, { on: false, by: null, last_run_at: null }) });
+    render(<TeamEvals team="demo/spain" />);
+    expect((await screen.findByRole('switch', { name: t('eval.monthly') })).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText(t('eval.monthlyNone'))).toBeTruthy();
+  });
+
+  it('is told in the bell: how the answers came back, or why it did not run', () => {
+    const subject = { href: '/admin/t/demo/spain?tab=evals', model: 'Claude Opus 5.5', unchanged: '3', verified: '4' };
+    expect(notificationText({ kind: 'assistant.checks', subject: { ...subject, state: 'differs' } })).toBe(t('notif.assistant.checks.differs', subject));
+    expect(notificationText({ kind: 'assistant.checks', subject: { href: subject.href, state: 'budget' } })).toBe(t('notif.assistant.checks.budget'));
   });
 });

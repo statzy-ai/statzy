@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, MessageSquare, Settings2, Share2, Sigma } from 'lucide-react';
+import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, Sigma } from 'lucide-react';
 import { api, errorText } from './api';
 import type { NotificationItem, NotificationKind, NotificationPref } from './api/dashboards';
 import { relativeTime, t, type MessageKey } from './i18n';
@@ -25,6 +25,7 @@ const ICONS: Record<NotificationKind, typeof BellIcon> = {
   'dataset.schema_changed': Columns3,
   'guide.suggestion': BookOpen,
   'metric.proposed': Sigma,
+  'assistant.checks': ListChecks,
 };
 
 /** How often the count may be read again when the window comes back, at most. */
@@ -38,6 +39,8 @@ export function notificationText(n: Pick<NotificationItem, 'kind' | 'subject'>):
   if (n.kind === 'schedule.paused' || n.kind === 'schedule.failing') vars['what'] = t(s['what'] === 'investigation' ? 'notif.what.question' : 'notif.what.delivery');
   // A dataset that stopped running, or that lost columns, or only changed their types.
   if (n.kind === 'dataset.schema_changed') return t(s['failed'] ? 'notif.dataset.schema_failed' : s['missing'] ? 'notif.dataset.schema_changed' : 'notif.dataset.schema_types', vars);
+  // The monthly check of the assistant: how its verified answers came back, or why it did not run.
+  if (n.kind === 'assistant.checks') return t(`notif.assistant.checks.${s['state'] ?? 'failed'}` as MessageKey, vars);
   return t(`notif.${n.kind}` as MessageKey, vars);
 }
 
