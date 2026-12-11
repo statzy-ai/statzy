@@ -15,6 +15,25 @@ export const CHANNEL_KINDS = ['slack', 'teams', 'webhook'] as const;
 /** Where a channel posts: a Slack incoming webhook, a Microsoft Teams Workflows webhook, or a signed JSON post. */
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
+/**
+ * What happens in a team that a channel can hear of on its own, besides the deliveries and alerts that pick it.
+ * Those about a dashboard (published, a comment, an alert) only when it is published for the whole team.
+ */
+export const CHANNEL_EVENTS = [
+  'dashboard.published',
+  'comment.created',
+  'alert.firing',
+  'alert.resolved',
+  'schedule.paused',
+  'schedule.failing',
+  'dataset.late',
+  'dataset.schema_changed',
+  'dataset.checks_failed',
+  'file.refresh_failed',
+  'component.review',
+] as const;
+export type ChannelEvent = (typeof CHANNEL_EVENTS)[number];
+
 /** A team's Google service account, for sheets shared with no one but it: its email, never its key. */
 export interface GoogleAccountView {
   email: string;
@@ -33,6 +52,8 @@ export interface TeamChannel {
   created_by: string | null;
   last_ok_at: string | null;
   last_error: string | null;
+  /** What it hears of on its own (CHANNEL_EVENTS). */
+  events: ChannelEvent[];
 }
 
 /** append: each run's rows added with its time (a history); replace: the table is the last run (a copy). */

@@ -14,12 +14,13 @@ import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './
 import { type Delivery } from './schedules';
 import { type PendingPage } from './sharing';
 import type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
-import type { AiProvider, AuditSinkStatus, ChannelKind, GoogleAccountView, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
 export type { DashboardReadership, Readership } from '../../../src/shared/api/readership';
 export type { PluginConnectionKind } from '../../../src/shared/api/session';
-export type { AiProvider, AuditSinkStatus, ChannelKind, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+export { CHANNEL_EVENTS } from '../../../src/shared/api/admin';
 export type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
 
 export interface Invitation {
@@ -758,11 +759,11 @@ export const admin = {
   setChannelsAllowed: (org: string, allowed: boolean) => request<{ allowed: boolean }>('PUT', `/api/admin/orgs/${enc(org)}/channels`, { allowed }),
   /** The team's channels outside the platform, and whether its organization allows them. */
   channels: (team: string) => request<{ allowed: boolean; channels: TeamChannel[] }>('GET', `${teamPath(team)}/channels`),
-  createChannel: (team: string, input: { name: string; kind: ChannelKind; url: string }) =>
-    request<{ id: string; name: string; kind: ChannelKind; host: string; signing_key?: string }>('POST', `${teamPath(team)}/channels`, input),
-  /** A new name, address or signing key, keeping the channel; a new key comes back this once. */
-  updateChannel: (team: string, id: string, input: { name?: string; url?: string; new_key?: boolean }) =>
-    request<{ id: string; name: string; kind: ChannelKind; host: string; signing_key?: string }>('PUT', `${teamPath(team)}/channels/${enc(id)}`, input),
+  createChannel: (team: string, input: { name: string; kind: ChannelKind; url: string; events?: ChannelEvent[] }) =>
+    request<{ id: string; name: string; kind: ChannelKind; host: string; events: ChannelEvent[]; signing_key?: string }>('POST', `${teamPath(team)}/channels`, input),
+  /** A new name, address, signing key or events, keeping the channel; a new key comes back this once. */
+  updateChannel: (team: string, id: string, input: { name?: string; url?: string; new_key?: boolean; events?: ChannelEvent[] }) =>
+    request<{ id: string; name: string; kind: ChannelKind; host: string; events: ChannelEvent[]; signing_key?: string }>('PUT', `${teamPath(team)}/channels/${enc(id)}`, input),
   deleteChannel: (team: string, id: string) => request<{ id: string }>('DELETE', `${teamPath(team)}/channels/${enc(id)}`),
   testChannel: (team: string, id: string) => request<{ ok: boolean; error?: string | null }>('POST', `${teamPath(team)}/channels/${enc(id)}/test`, {}),
   /** The team's Google service account for private sheets: its email, never its key. */

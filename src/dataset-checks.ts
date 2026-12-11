@@ -4,6 +4,7 @@ import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { log } from './log.js';
 import { notify } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 import { CHECK_KINDS, MAX_CHECKS, type CheckResult, type CheckRule, type ChecksStatus, type DatasetChecks } from './shared/api/datasets.js';
 import type { SqlDialect } from './sql-guard.js';
 import { dialectOf, Workspace, type Services } from './workspace.js';
@@ -191,15 +192,17 @@ export async function runChecks(db: Db, ws: Workspace, name: string, signal?: Ab
     found = { status: 'error', detail: err instanceof Error ? err.message : String(err) };
   }
   await record(db, d.id, found);
-  // Told once when a rule turns false, to whoever set the rules, unless they are the one looking now.
-  if (found.status === 'failed' && was?.status !== 'failed' && !(options.asked && ws.who.userId === d.checks.set_by)) {
-    const failed = found.results!.filter((r) => !r.passed).length;
-    await notify(db, {
-      userIds: [d.checks.set_by],
-      teamId: ws.who.teamId,
-      kind: 'dataset.checks_failed',
-      subject: { href: `/data/dataset/${encodeURIComponent(name)}`, dataset: name, failed: String(failed) },
-    }).catch((err: unknown) => log.error('dataset-checks', 'Could not tell of a failed check', err));
+  // Told once when a rule turns false: to whoever set the rules, unless they are the one looking now, and to the
+  // team's channels that hear of it.
+  if (found.status === 'failed' && was?.status !== 'failed') {
+    const failed = String(found.results!.filter((r) => !r.passed).length);
+    const href = `/data/dataset/${encodeURIComponent(name)}`;
+    if (!(options.asked && ws.who.userId === d.checks.set_by)) {
+      await notify(db, { userIds: [d.checks.set_by], teamId: ws.who.teamId, kind: 'dataset.checks_failed', subject: { href, dataset: name, failed } }).catch((err: unknown) =>
+        log.error('dataset-checks', 'Could not tell of a failed check', err),
+      );
+    }
+    await channelEvent(db, { teamId: ws.who.teamId, event: 'dataset.checks_failed', href, subject: { dataset: name, failed } });
   }
   return (await checksView(db, d.id))!;
 }

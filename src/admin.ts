@@ -29,6 +29,7 @@ export { MIN_PASSWORD_LENGTH } from './shared/limits.js';
 import { MIN_PASSWORD_LENGTH } from './shared/limits.js';
 import type { Role } from './shared/api/access.js';
 import { notify, teamLeads } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 export type { Role } from './shared/api/access.js';
 /** Longest name of a person, organization, team or area. */
 export const MAX_NAME_LENGTH = 120;
@@ -262,7 +263,7 @@ export async function removeMember(db: Db, input: { team: string; email: string;
   const team = await findTeam(db, input.team);
   const userId = await findMemberId(db, team.id, input.team, input.email);
   /** What they scheduled that was running and stops now: the team's leads are told, as the runner would. */
-  const stopped: { what: 'delivery' | 'investigation'; title: string }[] = [];
+  const stopped: { what: 'delivery' | 'investigation'; title: string; slug?: string; personal?: boolean }[] = [];
   await db.transaction(async (tx) => {
     // The directory deactivating someone (force) takes them out even as the team's last lead: access ends first.
     if (!input.force) await keepOneLead(tx, team.id, userId);
@@ -277,12 +278,12 @@ export async function removeMember(db: Db, input: { team: string; email: string;
           AND schedule_id IN (SELECT s.id FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE d.team_id = $2)`,
       [userId, team.id],
     );
-    const deliveries = await tx.query<{ title: string; was: boolean }>(
-      `WITH mine AS (SELECT s.id, s.paused AS was, d.title FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE s.created_by = $1 AND d.team_id = $2)
-       UPDATE dashboard_schedules s SET paused = true, last_status = 'failed', last_error = 'owner_left' FROM mine WHERE s.id = mine.id RETURNING mine.title, mine.was`,
+    const deliveries = await tx.query<{ title: string; was: boolean; slug: string; personal: boolean }>(
+      `WITH mine AS (SELECT s.id, s.paused AS was, d.title, d.slug, s.personal FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE s.created_by = $1 AND d.team_id = $2)
+       UPDATE dashboard_schedules s SET paused = true, last_status = 'failed', last_error = 'owner_left' FROM mine WHERE s.id = mine.id RETURNING mine.title, mine.was, mine.slug, mine.personal`,
       [userId, team.id],
     );
-    for (const d of deliveries) if (!d.was) stopped.push({ what: 'delivery', title: d.title });
+    for (const d of deliveries) if (!d.was) stopped.push({ what: 'delivery', title: d.title, slug: d.slug, personal: d.personal });
     // The same for the questions they scheduled for the assistant, and the results of the team's they received;
     // their extracts read data as them too.
     await tx.query('DELETE FROM analysis_schedule_recipients WHERE user_id = $1 AND schedule_id IN (SELECT id FROM analysis_schedules WHERE team_id = $2)', [userId, team.id]);
@@ -311,6 +312,17 @@ export async function removeMember(db: Db, input: { team: string; email: string;
     const leads = await teamLeads(db, team.id);
     const href = `/admin/t/${team.organizationSlug}/${team.slug}?tab=scheduled`;
     for (const x of stopped) await notify(db, { userIds: leads, teamId: team.id, kind: 'schedule.paused', subject: { href, what: x.what, title: x.title } });
+    // The team's channels that hear of it too, but not of someone's own delivery.
+    for (const x of stopped) {
+      if (x.personal) continue;
+      await channelEvent(db, {
+        teamId: team.id,
+        event: 'schedule.paused',
+        href: x.slug ? `/d/${encodeURIComponent(x.slug)}` : '/analysis',
+        subject: { what: x.what, title: x.title, error: 'owner_left' },
+        ...(x.slug ? { dashboard: x.slug } : {}),
+      });
+    }
   }
 }
 

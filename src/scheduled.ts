@@ -7,6 +7,7 @@ import { nextRun, type When } from './schedules/when.js';
 import type { Language } from './shared/languages.js';
 import { teamRegion } from './workspace.js';
 import { notify, teamLeads } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 
 /**
  * What a team has scheduled, in one place: deliveries and alerts of its
@@ -156,6 +157,16 @@ const TEXT: Record<Language, Record<string, string>> = {
 
 const fill = (text: string, vars: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_m, k: string) => String(vars[k] ?? ''));
 
+/** What a schedule that stopped or keeps failing says, in a language: its heading and its sentence, with why. */
+export function scheduleNoticeText(lang: Language, kind: ScheduledKind, notice: Notice, name: string, error: string | null): { title: string; line: string } {
+  const T = TEXT[lang];
+  const reason = T[error ?? 'failed'] ?? T['failed']!;
+  return {
+    title: fill(T[notice === 'paused' ? 'pausedSubject' : 'failingSubject']!, { name }),
+    line: `${fill(T[kind]!, { name })} ${fill(T[notice]!, { reason, n: FAILING_AFTER })}.`,
+  };
+}
+
 /**
  * Tells the author of a schedule that it stopped or keeps failing, or the
  * team's leads when the author is no longer in the team. Each in their language.
@@ -201,6 +212,16 @@ export async function sendNotice(
     kind: o.notice === 'paused' ? 'schedule.paused' : 'schedule.failing',
     subject: { href, what: o.kind, title: row.name },
   });
+  // And to the team's channels that hear of it: never someone's own delivery, which is theirs alone.
+  if (!row.personal) {
+    await channelEvent(db, {
+      teamId: row.team_id,
+      event: o.notice === 'paused' ? 'schedule.paused' : 'schedule.failing',
+      href: row.slug !== null ? `/d/${encodeURIComponent(row.slug)}` : '/analysis',
+      subject: { what: o.kind, title: row.name, error: o.error ?? 'failed' },
+      ...(row.slug !== null ? { dashboard: row.slug } : {}),
+    });
+  }
   if (!mailer) return;
   const to = toLeads
     ? (await db.query<{ email: string }>("SELECT u.email FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND m.role = 'lead'", [row.team_id])).map((r) => r.email)
@@ -209,11 +230,8 @@ export async function sendNotice(
   const url = `${services.publicUrl}${href}`;
   for (const email of to) {
     const T = TEXT[languages.get(email.toLowerCase()) ?? 'en'];
-    const reason = T[o.error ?? 'failed'] ?? T['failed']!;
-    const what = fill(T[o.kind]!, { name: row.name });
-    const state = fill(T[o.notice]!, { reason, n: FAILING_AFTER });
-    const subject = fill(T[o.notice === 'paused' ? 'pausedSubject' : 'failingSubject']!, { name: row.name });
-    const lines = [`${what} ${state}.`, ...(toLeads ? [T['leads']!] : [])];
+    const { title: subject, line } = scheduleNoticeText(languages.get(email.toLowerCase()) ?? 'en', o.kind, o.notice, row.name, o.error);
+    const lines = [line, ...(toLeads ? [T['leads']!] : [])];
     const open = T[toLeads ? 'open' : 'openOwn']!;
     await trySend(mailer, {
       to: email,

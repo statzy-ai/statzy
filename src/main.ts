@@ -15,6 +15,7 @@ import { startSchemaChecks } from './dataset-schema.js';
 import { startDatasetChecks } from './dataset-checks.js';
 import { startMonthlyChecks } from './eval-monthly.js';
 import { startPush } from './push.js';
+import { startChannelEvents } from './channel-events.js';
 import { startFileRefreshes } from './file-sources.js';
 import { releaseProcessTurns } from './turns.js';
 import { setOutboundPolicy } from './outbound.js';
@@ -138,6 +139,8 @@ if (config.background) {
   timers.push(startMonthlyChecks(services));
   // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come.
   timers.push(startPush(services, config.locale));
+  // What happens in a team, posted to the channels that hear of it, as soon as it happens.
+  timers.push(startChannelEvents(services));
 }
 
 let stopping = false;

@@ -10,6 +10,7 @@ import { columnNames, importTable, type ImportWarning } from './imports.js';
 import { enqueue, runNextJob, type JobHandler } from './jobs.js';
 import { metrics } from './metrics.js';
 import { notify } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 import { outboundFetch } from './outbound.js';
 import { FILE_REFRESH_EVERY } from './shared/limits.js';
 import { readSheetWithAccount, sheetExport, sheetLink, teamServiceKey } from './google-sheets.js';
@@ -394,6 +395,10 @@ async function refreshRow(
       await notify(db, { userIds: [row.source_by], teamId: row.team_id, kind: 'file.refresh_failed', subject: { href: '/data?tab=files', table: row.name, host: row.source_host } }).catch(
         () => undefined,
       );
+    }
+    // The team's channels that hear of it, once when it turns, whoever asked.
+    if (error && row.refresh_status !== 'failed') {
+      await channelEvent(db, { teamId: row.team_id, event: 'file.refresh_failed', href: '/data?tab=files', subject: { table: row.name, host: row.source_host ?? '' } });
     }
     // Null when the address was stopped meanwhile.
     return { source: (await fileSources(db, row.team_id)).get(row.name) ?? null, imported, error };

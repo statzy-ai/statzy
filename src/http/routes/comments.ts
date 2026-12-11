@@ -2,6 +2,7 @@ import { DashboardComments, type CommentNotice } from '../../dashboards/comments
 import { commentMail } from '../../dashboards/comment-mail.js';
 import { chosenLanguages, trySend } from '../../mail.js';
 import { emailsTurnedOff, notifyByEmail } from '../../notifications.js';
+import { channelEvent } from '../../channel-queue.js';
 import { body, type ApiApp, type Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
 
@@ -10,9 +11,21 @@ export function commentRoutes(app: ApiApp, k: RouteContext) {
   const { services, options, db, withTeam } = k;
 
   /** Emails about a comment: to the people mentioned, and to those who wrote in its thread before. */
-  const tellAbout = async (slug: string, title: string, author: string, block: string, body: string, threadId: string, notices: CommentNotice[], who: { teamId: string; userId: string }) => {
+  const tellAbout = async (
+    slug: string,
+    title: string,
+    author: string,
+    block: string,
+    body: string,
+    threadId: string,
+    notices: CommentNotice[],
+    who: { teamId: string; userId: string },
+    isNew = true,
+  ) => {
     // In the bell first, whatever the mail does.
     const href = `/d/${encodeURIComponent(slug)}?comments=${threadId}`;
+    // A new comment (not an edit) is told to the team's channels that hear of it, on a dashboard the whole team reads.
+    if (isNew) await channelEvent(db, { teamId: who.teamId, event: 'comment.created', href, subject: { who: author, title, block }, dashboard: slug });
     for (const why of ['mention', 'reply'] as const) {
       const to = notices.filter((n) => n.why === why).map((n) => n.to);
       if (to.length) await notifyByEmail(db, { emails: to, teamId: who.teamId, kind: `comment.${why}`, by: who.userId, subject: { href, who: author, title, block } });
@@ -82,7 +95,7 @@ export function commentRoutes(app: ApiApp, k: RouteContext) {
     const { thread, notices, title } = await ctx.comments.edit(name, c.req.param('comment'), { body: b['body'], mentions: b['mentions'] });
     // Those it names for the first time hear of it as of a new comment.
     const edited = thread.comments.find((m) => m.id === c.req.param('comment'));
-    void tellAbout(name, title, ctx.who.userName, thread.block, edited?.body ?? '', thread.id, notices, ctx.who).catch(() => undefined);
+    void tellAbout(name, title, ctx.who.userName, thread.block, edited?.body ?? '', thread.id, notices, ctx.who, false).catch(() => undefined);
     return c.json({ thread });
   });
 

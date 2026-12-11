@@ -1,17 +1,27 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Hash, Pencil, Send, Trash2, TriangleAlert, Webhook } from 'lucide-react';
-import { admin, type ChannelKind, type TeamChannel } from '../api';
+import { admin, CHANNEL_EVENTS, type ChannelEvent, type ChannelKind, type TeamChannel } from '../api';
 import { plural, relativeTime, t } from '../i18n';
 import { CopyButton, Dialog, ErrorText, Icon, ListTable, LoadFailed, Notice, PageLoading, SettingsSection, useAction, useLoad } from '../ui';
 
 const KINDS: ChannelKind[] = ['slack', 'teams', 'webhook'];
 
+/** The events a channel can hear of on its own, as a lead reads them: by what they are about. */
+const EVENT_GROUPS: { key: 'dashboards' | 'scheduled' | 'data' | 'components'; events: ChannelEvent[] }[] = [
+  { key: 'dashboards', events: ['dashboard.published', 'comment.created', 'alert.firing', 'alert.resolved'] },
+  { key: 'scheduled', events: ['schedule.paused', 'schedule.failing'] },
+  { key: 'data', events: ['dataset.late', 'dataset.schema_changed', 'dataset.checks_failed', 'file.refresh_failed'] },
+  { key: 'components', events: ['component.review'] },
+];
+
 /**
  * A team's channels outside the platform: Slack, Microsoft Teams (a Workflows
  * webhook) or any address that takes a signed post. Deliveries and alerts can
- * be posted there too, with their key figures and a link, never their files.
- * Their addresses are secrets: kept sealed, shown as their host only. Its
- * organization turns them on.
+ * be posted there too, with their key figures and a link, never their files;
+ * and each channel can hear of what happens in the team on its own (a
+ * dashboard published, a dataset late…), as its lead picks. Their addresses
+ * are secrets: kept sealed, shown as their host only. Its organization turns
+ * them on.
  */
 export function Channels({ team }: { team: string }) {
   const { data, error, reload } = useLoad(() => admin.channels(team), [team]);
@@ -90,6 +100,13 @@ export function Channels({ team }: { team: string }) {
                   </span>
                 </>
               ),
+            },
+            {
+              key: 'events',
+              kind: 'text',
+              width: 'minmax(0, 1fr)',
+              title: t('channels.col.events'),
+              cell: (c) => (c.events.length ? plural(c.events.length, 'channels.events.count.one', 'channels.events.count.other') : <span className="muted">{t('channels.events.none')}</span>),
             },
             {
               key: 'state',
@@ -190,10 +207,23 @@ function EditChannel({ team, channel, onClose, onSaved }: { team: string; channe
   const [name, setName] = useState(channel.name);
   const [url, setUrl] = useState('');
   const [newKey, setNewKey] = useState(false);
+  const [events, setEvents] = useState<ReadonlySet<ChannelEvent>>(() => new Set(channel.events));
+  const toggle = (event: ChannelEvent, on: boolean) =>
+    setEvents((was) => {
+      const next = new Set(was);
+      if (on) next.add(event);
+      else next.delete(event);
+      return next;
+    });
   const save = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      const made = await admin.updateChannel(team, channel.id, { name: name.trim(), ...(url.trim() ? { url: url.trim() } : {}), ...(newKey ? { new_key: true } : {}) });
+      const made = await admin.updateChannel(team, channel.id, {
+        name: name.trim(),
+        ...(url.trim() ? { url: url.trim() } : {}),
+        ...(newKey ? { new_key: true } : {}),
+        events: CHANNEL_EVENTS.filter((ev) => events.has(ev)),
+      });
       await onSaved(made);
     });
   };
@@ -225,6 +255,21 @@ function EditChannel({ team, channel, onClose, onSaved }: { team: string; channe
               <span>{t('channels.newKey')}</span>
             </label>
           )}
+          <div className="stack channel-events">
+            <h3 className="small">{t('channels.events')}</h3>
+            <p className="muted small">{t('channels.eventsHint')}</p>
+            {EVENT_GROUPS.map((g) => (
+              <fieldset key={g.key} className="check-grid">
+                <legend>{t(`channels.events.group.${g.key}`)}</legend>
+                {g.events.map((ev) => (
+                  <label key={ev} className="check">
+                    <input type="checkbox" checked={events.has(ev)} onChange={(e) => toggle(ev, e.target.checked)} />
+                    <span>{t(`channels.event.${ev}`)}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ))}
+          </div>
           <div className="row">
             <button type="submit" className="btn btn-primary" disabled={action.busy || !name.trim()}>
               {t('common.save')}

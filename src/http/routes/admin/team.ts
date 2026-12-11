@@ -623,22 +623,22 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
   // Its address is a credential: the activity log keeps its kind and host, never the address.
   app.post(
     '/api/admin/teams/:org/:team/channels',
-    audited('channel.create', (r) => ({ details: { kind: r['kind'], host: r['host'] } })),
+    audited('channel.create', (r) => ({ details: { kind: r['kind'], host: r['host'], events: r['events'] } })),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await createChannel(services, team.id, s.userId, { name: b['name'], kind: b['kind'], url: b['url'] }));
+      return c.json(await createChannel(services, team.id, s.userId, { name: b['name'], kind: b['kind'], url: b['url'], events: b['events'] }));
     }),
   );
 
   // A new address or key, keeping the channel: the log keeps its host and whether its key changed, never either.
   app.put(
     '/api/admin/teams/:org/:team/channels/:id',
-    audited('channel.update', (r) => ({ details: { host: r['host'], new_key: Boolean(r['signing_key']) } })),
+    audited('channel.update', (r) => ({ details: { host: r['host'], new_key: Boolean(r['signing_key']), events: r['events'] } })),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await updateChannel(services, team.id, c.req.param('id') ?? '', { name: b['name'], url: b['url'], new_key: b['new_key'] }));
+      return c.json(await updateChannel(services, team.id, c.req.param('id') ?? '', { name: b['name'], url: b['url'], new_key: b['new_key'], events: b['events'] }));
     }),
   );
 

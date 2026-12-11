@@ -81,6 +81,7 @@ import {
 } from './validate.js';
 import { recordOpen } from '../dashboard-opens.js';
 import { notify } from '../notifications.js';
+import { channelEvent } from '../channel-queue.js';
 import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
 import type { ExportSink, Lane } from '../connectors/types.js';
 import { dashboardReadership } from '../readership.js';
@@ -1554,6 +1555,16 @@ export class Dashboards {
       const now = await this.#find(name);
       if (now) this.#assertActive(now);
       throw this.#stale(name, now?.draft_version ?? d.draft_version, version);
+    }
+    // The team's channels that hear of it: only what the whole team may read.
+    if (visibility === 'team') {
+      await channelEvent(this.#s.db, {
+        teamId: this.#who.teamId,
+        event: 'dashboard.published',
+        href: `/d/${encodeURIComponent(d.slug)}`,
+        subject: { who: this.#who.userName, title: d.title, version: String(rows[0].published_version) },
+        dashboard: d.slug,
+      });
     }
     return { name, visibility, version: rows[0].published_version };
   }

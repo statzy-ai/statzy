@@ -9,6 +9,7 @@ import type { Principal } from './auth.js';
 import { cancelled, type ConnectorPool } from './connectors/pool.js';
 import type { FileStore } from './connectors/files.js';
 import { notify, teamLeads } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 import { recordHealth, statusOf, WITHIN_HOURS, type Expectation, type Freshness, type HealthStatus } from './dataset-health.js';
 import { columnsOnly, compareColumns, recordSchema, type SchemaCheck, type SchemaStatus } from './dataset-schema.js';
 import { checksView, type ChecksStatus } from './dataset-checks.js';
@@ -833,6 +834,7 @@ export class Workspace {
     // Told once when it turns late, to whoever asked for the check.
     if (found.status === 'late' && was?.status !== 'late') {
       await notify(this.#s.db, { userIds: [d.expect.set_by], teamId: this.who.teamId, kind: 'dataset.late', subject: { href: `/data/dataset/${encodeURIComponent(name)}`, dataset: name, newest: found.newest ?? '' } });
+      await channelEvent(this.#s.db, { teamId: this.who.teamId, event: 'dataset.late', href: `/data/dataset/${encodeURIComponent(name)}`, subject: { dataset: name, newest: found.newest ?? '' } });
     }
     return { column: d.expect.column, within_hours: d.expect.within_hours, status: found.status, newest: found.newest ?? null, rows: found.rows ?? null, checked_at: new Date().toISOString(), detail: found.detail ?? null };
   }
@@ -882,6 +884,12 @@ export class Workspace {
         subject: { href: `/data/dataset/${encodeURIComponent(name)}`, dataset: name, missing: (found.missing ?? []).join(', '), failed: found.status === 'failed' ? '1' : '' },
         // Whoever asked for the check sees what it found: the others are told.
         by: options.asked ? this.who.userId : undefined,
+      });
+      await channelEvent(this.#s.db, {
+        teamId: this.who.teamId,
+        event: 'dataset.schema_changed',
+        href: `/data/dataset/${encodeURIComponent(name)}`,
+        subject: { dataset: name, missing: (found.missing ?? []).join(', '), failed: found.status === 'failed' ? '1' : '' },
       });
     }
     return {

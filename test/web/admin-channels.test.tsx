@@ -25,7 +25,7 @@ describe('a team’s channels', () => {
     const server = fakeServer({
       'GET /api/admin/teams/demo/spain/channels': () => ({ allowed: true, channels }),
       'POST /api/admin/teams/demo/spain/channels': () => {
-        channels = [{ id: 'c1', name: 'Automation', kind: 'webhook', host: 'hooks.example.com', created_by: 'Ana', last_ok_at: null, last_error: null }];
+        channels = [{ id: 'c1', name: 'Automation', kind: 'webhook', host: 'hooks.example.com', created_by: 'Ana', last_ok_at: null, last_error: null, events: [] }];
         return { id: 'c1', name: 'Automation', kind: 'webhook', host: 'hooks.example.com', signing_key: 'k'.repeat(43) };
       },
       'POST /api/admin/teams/demo/spain/channels/c1/test': () => ({ ok: false, error: 'answered 404' }),
@@ -44,7 +44,7 @@ describe('a team’s channels', () => {
   });
 
   it('change a channel’s name, address and signing key, keeping it, and show a new key once', async () => {
-    const channel = { id: 'c1', name: 'Automation', kind: 'webhook', host: 'hooks.example.com', created_by: 'Ana', last_ok_at: null, last_error: 'answered 404' };
+    const channel = { id: 'c1', name: 'Automation', kind: 'webhook', host: 'hooks.example.com', created_by: 'Ana', last_ok_at: null, last_error: 'answered 404', events: [] };
     let channels: unknown[] = [channel];
     const server = fakeServer({
       'GET /api/admin/teams/demo/spain/channels': () => ({ allowed: true, channels }),
@@ -67,7 +67,7 @@ describe('a team’s channels', () => {
     await user.click(within(dialog).getByRole('button', { name: t('common.save') }));
     expect(await screen.findByText('n'.repeat(43))).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(server.requests.find((r) => r.method === 'PUT')!.body).toEqual({ name: 'Flows', url: 'https://flows.example.com/in', new_key: true });
+    expect(server.requests.find((r) => r.method === 'PUT')!.body).toEqual({ name: 'Flows', url: 'https://flows.example.com/in', new_key: true, events: [] });
     expect(await screen.findByText(`${t('channels.kind.webhook')} · flows.example.com`)).toBeTruthy();
   });
 
@@ -75,15 +75,43 @@ describe('a team’s channels', () => {
     fakeServer({
       'GET /api/admin/teams/demo/spain/channels': () => ({
         allowed: true,
-        channels: [{ id: 'c2', name: 'Sales', kind: 'slack', host: 'hooks.slack.com', created_by: 'Ana', last_ok_at: null, last_error: null }],
+        channels: [{ id: 'c2', name: 'Sales', kind: 'slack', host: 'hooks.slack.com', created_by: 'Ana', last_ok_at: null, last_error: null, events: [] }],
       }),
     });
     render(<Channels team="demo/spain" />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: `${t('channels.edit')} Sales` }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    expect(within(dialog).queryByRole('checkbox', { name: t('channels.newKey') })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: t('common.cancel') }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('pick what a channel hears of on its own, grouped by what it is about, and count them in the list', async () => {
+    let channels: unknown[] = [{ id: 'c3', name: 'Ops', kind: 'webhook', host: 'hooks.example.com', created_by: 'Ana', last_ok_at: null, last_error: null, events: ['dataset.late'] }];
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/spain/channels': () => ({ allowed: true, channels }),
+      'PUT /api/admin/teams/demo/spain/channels/c3': (req) => {
+        const events = (req.body as { events: string[] }).events;
+        channels = [{ ...(channels[0] as object), events }];
+        return { id: 'c3', name: 'Ops', kind: 'webhook', host: 'hooks.example.com', events };
+      },
+    });
+    render(<Channels team="demo/spain" />);
+    const user = userEvent.setup();
+    expect(await screen.findByText(t('channels.events.count.one', { n: 1 }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: `${t('channels.edit')} Ops` }));
+    const dialog = await screen.findByRole('dialog');
+    const data = within(dialog).getByRole('group', { name: t('channels.events.group.data') });
+    expect((within(data).getByRole('checkbox', { name: t('channels.event.dataset.late') }) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(data).getByRole('checkbox', { name: t('channels.event.dataset.late') }));
+    const boards = within(dialog).getByRole('group', { name: t('channels.events.group.dashboards') });
+    await user.click(within(boards).getByRole('checkbox', { name: t('channels.event.alert.firing') }));
+    await user.click(within(boards).getByRole('checkbox', { name: t('channels.event.dashboard.published') }));
+    await user.click(within(dialog).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // In the order the platform lists them, whatever order they were ticked in.
+    expect(server.requests.find((r) => r.method === 'PUT')!.body).toEqual({ name: 'Ops', events: ['dashboard.published', 'alert.firing'] });
+    expect(await screen.findByText(t('channels.events.count.other', { n: 2 }))).toBeTruthy();
   });
 });

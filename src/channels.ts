@@ -2,10 +2,12 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import type { McpServices } from './mcp.js';
+import type { ChannelNotice } from './channel-queue.js';
 import { outboundFetch } from './outbound.js';
-import { CHANNEL_KINDS, type ChannelKind, type TeamChannel } from './shared/api/admin.js';
-export { CHANNEL_KINDS } from './shared/api/admin.js';
-export type { ChannelKind, TeamChannel } from './shared/api/admin.js';
+import { CHANNEL_EVENTS, CHANNEL_KINDS, type ChannelEvent, type ChannelKind, type TeamChannel } from './shared/api/admin.js';
+export { CHANNEL_EVENTS, CHANNEL_KINDS } from './shared/api/admin.js';
+export type { ChannelEvent, ChannelKind, TeamChannel } from './shared/api/admin.js';
+export type { ChannelNotice } from './channel-queue.js';
 
 /**
  * A team's channels: places outside the platform where its deliveries and
@@ -22,22 +24,6 @@ export type { ChannelKind, TeamChannel } from './shared/api/admin.js';
 export const MAX_CHANNELS = 20;
 const TRIES = 3;
 const TIMEOUT_MS = 10_000;
-
-/** What a channel gets: a title, its lines, the key figures and a link, in the team's language. */
-export interface ChannelNotice {
-  event: 'delivery' | 'alert.firing' | 'alert.resolved' | 'alert' | 'test';
-  title: string;
-  lines: string[];
-  figures: { label: string; value: string; change?: string }[];
-  url: string;
-  open: string;
-  footer: string;
-  /** The team's reference, organization/team: it stays when the team is renamed. */
-  team: string;
-  /** The team's name, as people read it. */
-  team_name: string;
-  dashboard?: string;
-}
 
 interface Sealed {
   url: string;
@@ -71,16 +57,27 @@ export async function channelsAllowed(db: Db, teamId: string): Promise<boolean> 
 }
 
 export async function listChannels(db: Db, teamId: string): Promise<TeamChannel[]> {
-  const rows = await db.query<{ id: string; name: string; kind: ChannelKind; host: string; created_by: string | null; last_ok_at: Date | string | null; last_error: string | null }>(
-    `SELECT c.id, c.name, c.kind, c.host, u.name AS created_by, c.last_ok_at, c.last_error
+  const rows = await db.query<{ id: string; name: string; kind: ChannelKind; host: string; created_by: string | null; last_ok_at: Date | string | null; last_error: string | null; events: ChannelEvent[] }>(
+    `SELECT c.id, c.name, c.kind, c.host, u.name AS created_by, c.last_ok_at, c.last_error, c.events
        FROM team_channels c LEFT JOIN users u ON u.id = c.created_by WHERE c.team_id = $1 ORDER BY lower(c.name)`,
     [teamId],
   );
-  return rows.map((r) => ({ ...r, last_ok_at: r.last_ok_at ? new Date(r.last_ok_at).toISOString() : null }));
+  return rows.map((r) => ({ ...r, last_ok_at: r.last_ok_at ? new Date(r.last_ok_at).toISOString() : null, events: knownEvents(r.events) }));
+}
+
+/** The events of a channel's row that this version knows, in their order: one a later version added is left out. */
+const knownEvents = (events: readonly string[] | null) => CHANNEL_EVENTS.filter((e) => events?.includes(e));
+
+/** The events a channel is to hear of, checked. */
+function channelEvents(value: unknown): ChannelEvent[] {
+  if (!Array.isArray(value) || !value.every((e) => typeof e === 'string' && (CHANNEL_EVENTS as readonly string[]).includes(e))) {
+    throw new UserError(`events lists what the channel hears of: ${CHANNEL_EVENTS.join(', ')}.`, 'invalid', 'channel.events', { p1: CHANNEL_EVENTS.join(', ') });
+  }
+  return knownEvents(value as string[]);
 }
 
 /** A new channel; a webhook's signing key comes in this answer only. */
-export async function createChannel(services: McpServices, teamId: string, userId: string, input: { name?: unknown; kind?: unknown; url?: unknown }) {
+export async function createChannel(services: McpServices, teamId: string, userId: string, input: { name?: unknown; kind?: unknown; url?: unknown; events?: unknown }) {
   if (!(await channelsAllowed(services.db, teamId))) {
     throw new UserError('This organization does not let teams post outside the platform. An organization admin turns it on.', 'forbidden', 'channel.not_allowed');
   }
@@ -88,6 +85,7 @@ export async function createChannel(services: McpServices, teamId: string, userI
   if (typeof kind !== 'string' || !(CHANNEL_KINDS as readonly string[]).includes(kind)) throw new UserError('A channel is slack, teams or webhook.', 'invalid', 'channel.kind');
   const name = cleanName(input.name);
   const url = checkUrl(kind as ChannelKind, input.url);
+  const events = input.events === undefined ? [] : channelEvents(input.events);
   const key = kind === 'webhook' ? randomBytes(32).toString('base64url') : undefined;
   const sealed: Sealed = { url: url.toString(), ...(key ? { key } : {}) };
   const id = randomUUID();
@@ -96,7 +94,7 @@ export async function createChannel(services: McpServices, teamId: string, userI
     if (count!.n >= MAX_CHANNELS) throw new UserError(`A team keeps ${MAX_CHANNELS} channels at most.`, 'invalid', 'channel.too_many', { p1: MAX_CHANNELS });
     const taken = await tx.query('SELECT 1 FROM team_channels WHERE team_id = $1 AND lower(name) = lower($2)', [teamId, name]);
     if (taken.length) throw new UserError(`There is a channel "${name}" already.`, 'invalid', 'channel.taken', { p1: name });
-    await tx.query('INSERT INTO team_channels (id, team_id, name, kind, host, secret, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7)', [
+    await tx.query('INSERT INTO team_channels (id, team_id, name, kind, host, secret, created_by, events) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[])', [
       id,
       teamId,
       name,
@@ -104,9 +102,10 @@ export async function createChannel(services: McpServices, teamId: string, userI
       url.hostname,
       services.pool.box.seal(JSON.stringify(sealed)),
       userId,
+      events,
     ]);
   });
-  return { id, name, kind: kind as ChannelKind, host: url.hostname, ...(key ? { signing_key: key } : {}) };
+  return { id, name, kind: kind as ChannelKind, host: url.hostname, events, ...(key ? { signing_key: key } : {}) };
 }
 
 /** A channel's sealed address and key; null when it can no longer be opened (the installation's key changed). */
@@ -120,20 +119,21 @@ function openSealed(services: McpServices, secret: string): Sealed | null {
 }
 
 /**
- * A channel's new name, new address or new signing key, keeping its id: the
- * deliveries that post to it carry on. A new key comes in this answer only;
- * the old one stops working at once.
+ * A channel's new name, new address, new signing key or the events it hears
+ * of, keeping its id: the deliveries that post to it carry on. A new key comes
+ * in this answer only; the old one stops working at once.
  */
-export async function updateChannel(services: McpServices, teamId: string, id: string, input: { name?: unknown; url?: unknown; new_key?: unknown }) {
+export async function updateChannel(services: McpServices, teamId: string, id: string, input: { name?: unknown; url?: unknown; new_key?: unknown; events?: unknown }) {
   if (!(await channelsAllowed(services.db, teamId))) {
     throw new UserError('This organization does not let teams post outside the platform. An organization admin turns it on.', 'forbidden', 'channel.not_allowed');
   }
   const [row] = /^[0-9a-f-]{36}$/i.test(id)
-    ? await services.db.query<{ name: string; kind: ChannelKind; host: string; secret: string }>('SELECT name, kind, host, secret FROM team_channels WHERE id = $1 AND team_id = $2', [id, teamId])
+    ? await services.db.query<{ name: string; kind: ChannelKind; host: string; secret: string; events: ChannelEvent[] }>('SELECT name, kind, host, secret, events FROM team_channels WHERE id = $1 AND team_id = $2', [id, teamId])
     : [];
   if (!row) throw new UserError('There is no such channel in this team.', 'not_found', 'channel.not_found');
   const name = input.name === undefined ? row.name : cleanName(input.name);
   const url = input.url === undefined || input.url === '' ? null : checkUrl(row.kind, input.url);
+  const events = input.events === undefined ? knownEvents(row.events) : channelEvents(input.events);
   const newKey = input.new_key === true;
   if (newKey && row.kind !== 'webhook') throw new UserError('Only a webhook channel has a signing key.', 'invalid', 'channel.no_key');
   const old = openSealed(services, row.secret);
@@ -147,12 +147,12 @@ export async function updateChannel(services: McpServices, teamId: string, id: s
     if (taken.length) throw new UserError(`There is a channel "${name}" already.`, 'invalid', 'channel.taken', { p1: name });
     // A new address has not been tried yet: how the old one went no longer says anything.
     await tx.query(
-      `UPDATE team_channels SET name = $3, host = $4, secret = $5${url ? ', last_ok_at = NULL, last_error = NULL' : ''} WHERE id = $1 AND team_id = $2`,
-      [id, teamId, name, host, services.pool.box.seal(JSON.stringify(sealed))],
+      `UPDATE team_channels SET name = $3, host = $4, secret = $5, events = $6::text[]${url ? ', last_ok_at = NULL, last_error = NULL' : ''} WHERE id = $1 AND team_id = $2`,
+      [id, teamId, name, host, services.pool.box.seal(JSON.stringify(sealed)), events],
     );
   });
   const shown = key && key !== old?.key;
-  return { id, name, kind: row.kind, host, ...(shown ? { signing_key: key } : {}) };
+  return { id, name, kind: row.kind, host, events, ...(shown ? { signing_key: key } : {}) };
 }
 
 export async function removeChannel(db: Db, teamId: string, id: string) {
@@ -221,7 +221,18 @@ function teamsBody(n: ChannelNotice) {
 
 /** A webhook's body: the notice as JSON, with what it is about. */
 function webhookBody(n: ChannelNotice) {
-  return { event: n.event, team: n.team, team_name: n.team_name, ...(n.dashboard ? { dashboard: n.dashboard } : {}), title: n.title, lines: n.lines, figures: n.figures, url: n.url, sent_at: new Date().toISOString() };
+  return {
+    event: n.event,
+    team: n.team,
+    team_name: n.team_name,
+    ...(n.dashboard ? { dashboard: n.dashboard } : {}),
+    title: n.title,
+    lines: n.lines,
+    figures: n.figures,
+    url: n.url,
+    ...(n.data ? { data: n.data } : {}),
+    sent_at: new Date().toISOString(),
+  };
 }
 
 /** The signature of a webhook's body: HMAC-SHA256 of "timestamp.body" with the channel's key, as t=…,v1=…. */

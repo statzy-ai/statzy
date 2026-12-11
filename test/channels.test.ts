@@ -273,7 +273,7 @@ describe('changing a channel', () => {
     expect((await ana.req('PUT', path(slack), { new_key: true })).json.code).toBe('channel.no_key');
     expect((await ana.req('PUT', path('00000000-0000-0000-0000-000000000000'), { name: 'X' })).status).toBe(404);
     const changed = await ana.req('PUT', path(slack), { name: 'Sales floor', url: 'https://hooks.slack.com/services/T/B/other' });
-    expect(changed.json).toEqual({ id: slack, name: 'Sales floor', kind: 'slack', host: 'hooks.slack.com' });
+    expect(changed.json).toEqual({ id: slack, name: 'Sales floor', kind: 'slack', host: 'hooks.slack.com', events: [] });
     const listed = (await ana.req('GET', '/api/admin/teams/demo/spain/channels')).json.channels.find((c: { id: string }) => c.id === slack);
     expect(listed).toMatchObject({ name: 'Sales floor', last_error: null, last_ok_at: null });
     expect(await postToChannel(world.services, slack, sample)).toBe(true);

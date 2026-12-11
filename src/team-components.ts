@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Role } from './admin.js';
 import { audit } from './audit.js';
 import { notify, teamLeads } from './notifications.js';
+import { channelEvent } from './channel-queue.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { componentProblems, ComponentSpecSchema, type AttributeSpec, type ComponentSpec, type PluginRegistry } from './plugins.js';
@@ -331,6 +332,12 @@ export class TeamComponents {
       kind: 'component.review',
       by: who.userId,
       subject: { href: `/admin/t/${team[0]?.path ?? ''}?tab=components`, component: p.title, tag: p.tag },
+    });
+    await channelEvent(this.#db, {
+      teamId: this.#teamId,
+      event: 'component.review',
+      href: `/admin/t/${team[0]?.path ?? ''}?tab=components`,
+      subject: { component: p.title, tag: p.tag },
     });
     return { tag: p.tag, version, status: 'pending', warnings };
   }

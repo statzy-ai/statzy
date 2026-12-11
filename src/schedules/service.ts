@@ -33,6 +33,7 @@ import type { CheckMark } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
 import { conditionSentence, deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
 import { notify } from '../notifications.js';
+import { channelEvent } from '../channel-queue.js';
 import { deliveryDomains, domainOf, isEmail } from './outside.js';
 import { nextRun, parseWhen, type Frequency, type When } from './when.js';
 import type { ScheduleError } from '../shared/api/schedules.js';
@@ -1284,6 +1285,19 @@ async function deliverOne(
         kind: 'alert.fired',
         subject: { href: `/d/${encodeURIComponent(r.slug)}`, title: read.page.doc.title, sentence },
       }).catch((err: unknown) => log.error('schedules', 'An alert could not be put in the bell', err, { schedule: r.id }));
+    }
+    // And to the team's channels that hear of alerts on their own, besides those it posted to: the same words,
+    // for an alert of the team's (never someone's own).
+    if (alert && !r.personal && (alert.event === 'firing' || alert.event === 'resolved')) {
+      await channelEvent(services.db, {
+        teamId: r.team_id,
+        event: alert.event === 'firing' ? 'alert.firing' : 'alert.resolved',
+        href: `/d/${encodeURIComponent(r.slug)}`,
+        subject: { title: read.page.doc.title, sentence: conditionSentence(alert, { locale: read.region.locale, timeZone: read.region.timeZone }) },
+        dashboard: r.slug,
+        notice,
+        skip: channels,
+      });
     }
     await record(
       services,

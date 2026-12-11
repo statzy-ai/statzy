@@ -2609,6 +2609,9 @@ html[data-present] .edit-tips { display: none !important; }
 
 /* A team's channels: the form to add one on one line where there is room. */
 .channel-form { align-items: flex-end; flex-wrap: wrap; gap: var(--space-3); }
+.channel-events { gap: var(--space-2); }
+.channel-events h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.channel-events p { margin: 0; }
 
 /* The bell in the top bar: a count over it while something is unread, and its panel of notifications by day. */
 .bell { position: relative; }
