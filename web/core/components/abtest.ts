@@ -151,7 +151,12 @@ define('pt-abtest', {
     ctx.el.appendChild(says);
     const few = groups.filter(function (g) { return g.few; }).map(function (g) { return g.name; });
     if (few.length) note(ctx, ctx.t('abtest.few', { list: few.join(', ') }));
-    note(ctx, ctx.t('abtest.key', { level: level }));
+    // What the intervals leave out: the control's own uncertainty in a lift, and that several variants are several tests.
+    note(ctx, [
+      ctx.t('abtest.key', { level: level }),
+      relative ? ctx.t('abtest.keyLift') : '',
+      tests.size > 1 ? ctx.t('abtest.keyMany', { n: tests.size }) : '',
+    ].filter(Boolean).join(' '));
     truncatedNote(ctx, table, true);
   },
 });

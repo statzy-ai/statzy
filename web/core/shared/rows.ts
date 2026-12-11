@@ -96,11 +96,15 @@ export function niceStep(size) {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * power;
 }
 
-/** The first rows, and "Other" with the sum of the rest, past a limit. */
+/**
+ * Past a limit, the largest items in the order they came, and "Other" last with the sum of the rest: the smallest,
+ * wherever they were (items in the order of the rows, such as stages, keep that order).
+ */
 export function keepLargest(ctx, items, limit) {
   if (items.length <= limit) return items;
-  const kept = items.slice(0, limit - 1);
-  const rest = items.slice(limit - 1).reduce(function (acc, item) { return acc + item.value; }, 0);
+  const largest = new Set(items.slice().sort(function (a, b) { return b.value - a.value; }).slice(0, limit - 1));
+  const kept = items.filter(function (item) { return largest.has(item); });
+  const rest = items.reduce(function (acc, item) { return largest.has(item) ? acc : acc + item.value; }, 0);
   kept.push({ name: ctx.t('chart.other'), value: rest, other: true });
   return kept;
 }

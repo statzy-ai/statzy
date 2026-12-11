@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { ENV_NAMES } from '../src/config.js';
 
 /**
  * Starts the platform for the end-to-end suite: on a data folder of its own
@@ -31,10 +32,13 @@ function freePort(): Promise<number> {
   });
 }
 
-/** The environment of the server: this one, without any of the platform's own settings, plus the suite's. */
-function serverEnv(dataDir: string, port: number): NodeJS.ProcessEnv {
+/**
+ * The environment of the server: this one, without any setting the platform reads (PDF_BROWSER=off or a
+ * LOG_LEVEL in the developer's shell would change what the tests see), plus the suite's.
+ */
+export function serverEnv(dataDir: string, port: number): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const name of ['DATABASE_URL', 'PGPASSWORD', 'SECRET_KEY', 'PUBLIC_URL', 'ALLOWED_HOSTS', 'SMTP_URL', 'MAIL_FROM', 'ADMIN_NAME']) delete env[name];
+  for (const name of [...ENV_NAMES, 'PGPASSWORD']) delete env[name];
   return {
     ...env,
     NODE_ENV: 'test',

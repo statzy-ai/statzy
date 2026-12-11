@@ -103,7 +103,9 @@ define('pt-breakdown', {
     drawing.setAttribute('role', 'img');
     drawing.setAttribute('aria-label', ctx.t('chart.breakdown') + (title ? ': ' + title : '') + '. ' + ctx.t('chart.largest', {
       n: parts.length,
-      list: parts.slice(0, 3).map(function (p) { return p.name + ' ' + shareOfTotal(p); }).join(', '),
+      // In the order of the rows, the largest are not the first.
+      list: parts.filter(function (p) { return !p.other; }).sort(function (a, b) { return b.value - a.value; }).slice(0, 3)
+        .map(function (p) { return p.name + ' ' + shareOfTotal(p); }).join(', '),
     }) + '.');
     const tip = function (p) { return p.name + ': ' + ctx.format(p.value, format, p.rows || table.rows) + ' · ' + shareOfTotal(p); };
     if (shape === 'donut') {

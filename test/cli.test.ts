@@ -70,6 +70,48 @@ describe('the command line', () => {
     expect(JSON.stringify(await world.db.query('SELECT details, target FROM audit_log'))).not.toContain(token);
   });
 
+  it('runs each family of commands: teams, areas, connections, plugins and the overview', async () => {
+    rt.serverPlugins ??= { kinds: [], formats: [] } as unknown as Runtime['serverPlugins'];
+    out.length = 0;
+    await run(rt, 'team', 'create', { org: 'demo', name: 'Mexico' });
+    await run(rt, 'team', 'rename', { team: 'demo/mexico', name: 'México', id: 'mx' });
+    await run(rt, 'area', 'create', { team: 'demo/spain', name: 'North' });
+    await run(rt, 'area', 'add', { team: 'demo/spain', area: 'north', email: 'luis@demo.com' });
+    // The connection the world made: the stand-in lists sales_es and hr with Spain's password.
+    await run(rt, 'connection', 'databases', { team: 'demo/spain', name: 'replica', databases: 'sales_es,hr' });
+    await run(rt, 'connection', 'limits', { team: 'demo/spain', name: 'replica', timeout: '20', rows: '500', 'at-once': '2' });
+    await run(rt, 'connection', 'test', { team: 'demo/spain', name: 'replica' });
+    await run(rt, 'plugin', 'disable', { team: 'demo/spain', plugin: 'maps' });
+    await run(rt, 'plugin', 'list', {});
+    await run(rt, 'show', '', {});
+    const said = out.join('\n');
+    for (const line of [
+      'Team created: Mexico (demo/mexico)',
+      'Team renamed: México (demo/mx)',
+      'Area created: North (north)',
+      'Added to the area.',
+      'Team demo/spain will use: sales_es, hr.',
+      'Connection "replica": 20 s and 500 rows per query, 2 at once.',
+      'Connection works. Tables visible to the team: 2.',
+      'Plugin maps disabled for demo/spain.',
+    ]) expect(said).toContain(line);
+    expect(said).toMatch(/^maps \S+: /m);
+    expect(said).toContain('  Team México (demo/mx)');
+    expect(said).toContain('    Area North (north): 1 member(s)');
+    expect(said).toMatch(/Connection replica: clickhouse http:\/\/ch\.local:8123 as reader_es; databases: sales_es, hr/);
+    // What changed is in the activity log too.
+    const updates = (await entries('connection.update')).map((e) => e.details);
+    expect(updates).toHaveLength(2);
+    expect(updates).toEqual(
+      expect.arrayContaining([
+        { databases: ['sales_es', 'hr'], via: 'cli' },
+        { timeout_ms: 20_000, max_rows: 500, at_once: 2, via: 'cli' },
+      ]),
+    );
+    // A command that needs an option says which.
+    await expect(run(rt, 'team', 'rename', { team: 'demo/mx' })).rejects.toThrow('Give a new --id, a new --name, or both.');
+  });
+
   it('says so when the command is unknown', async () => {
     await expect(run(rt, 'member', 'promote', {})).rejects.toThrow(/Unknown command: member promote/);
   });

@@ -1,12 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { crc32, deflateRawSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
+import { afterAll } from 'vitest';
 import { join, resolve } from 'node:path';
 import { FileStore, fileConnector } from '../src/connectors/files.js';
 import { PGlite } from '@electric-sql/pglite';
 import { openDb, pgliteDb, type Db } from '../src/db.js';
 import { migrate } from '../src/migrations.js';
+import { defaultSharing, sharedState } from '../src/runtime.js';
 import { freshDatabase, TEST_DATABASE } from './support/pg.js';
 import { SecretBox } from '../src/crypto.js';
 import { ConnectorPool } from '../src/connectors/pool.js';
@@ -85,6 +87,25 @@ export interface World {
   files: FileStore;
 }
 
+/**
+ * The folder the worlds of this test file keep their imported files in, one inside it per world, removed when the
+ * file's tests are done. A file still open there (a world whose database a test left open) stays for the system.
+ */
+let filesRoot: string | undefined;
+function worldFilesDir(): string {
+  filesRoot ??= mkdtempSync(join(tmpdir(), 'platform-files-'));
+  return mkdtempSync(join(filesRoot, 'world-'));
+}
+afterAll(() => {
+  if (!filesRoot) return;
+  try {
+    rmSync(filesRoot, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    // Left for the system's temporary folder.
+  }
+  filesRoot = undefined;
+});
+
 /** An embedded database migrated once per test file: each world is a copy of it, not 80-odd migrations again. */
 let template: Promise<PGlite> | undefined;
 function migratedTemplate(): Promise<PGlite> {
@@ -129,8 +150,10 @@ export async function buildWorld(options: { rows?: (sql: string) => unknown[][] 
   const box = new SecretBox(randomBytes(32));
   const calls: Call[] = [];
   // Imported files live in a real file store, in a folder of its own for each world.
-  const files = new FileStore(mkdtempSync(join(tmpdir(), 'platform-files-')));
-  const pool = new ConnectorPool({ clickhouse: fakeFactory(calls, options.rows), files: (settings) => fileConnector(files, settings) }, box);
+  const files = new FileStore(worldFilesDir());
+  // On PostgreSQL, results, query slots and the agents' relay are kept in the database, as the platform keeps them there.
+  const { results, slots, relay } = sharedState(db, defaultSharing(db), box);
+  const pool = new ConnectorPool({ clickhouse: fakeFactory(calls, options.rows), files: (settings) => fileConnector(files, settings) }, box, { slots, relay });
   const plugins = PluginRegistry.load(resolve('plugins'), () => undefined);
 
   await createOrganization(db, { name: 'Demo Company', slug: 'demo' });
@@ -165,7 +188,7 @@ export async function buildWorld(options: { rows?: (sql: string) => unknown[][] 
     calls,
     tokens,
     files,
-    services: { db, pool, files, plugins, timeZone: 'Europe/Madrid', publicUrl: 'http://127.0.0.1:4000' },
+    services: { db, pool, files, plugins, timeZone: 'Europe/Madrid', publicUrl: 'http://127.0.0.1:4000', ...(results ? { results } : {}) },
   };
 }
 

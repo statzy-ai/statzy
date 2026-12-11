@@ -1,6 +1,9 @@
 # Checks every push and pull request: types, lint, tests (also against a real
-# ClickHouse and a real PostgreSQL), the web build, the end-to-end suite in a
-# real browser and the Docker image.
+# ClickHouse, on each version a team may run), the web build, the end-to-end
+# suite in a real browser and the Docker image, started on a real PostgreSQL.
+# The suites against PostgreSQL, MySQL, MariaDB, SQL Server and BigQuery, and
+# the tests on a PostgreSQL instead of the embedded database, run by hand
+# (docs/development.md).
 name: CI
 
 on:
@@ -82,7 +85,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx vitest run test/clickhouse-queries.test.ts test/clickhouse.test.ts test/guard.test.ts
+      - run: npx vitest run test/clickhouse-queries.test.ts test/clickhouse.test.ts test/guard.test.ts test/clickhouse-explain.test.ts
         env:
           CLICKHOUSE_TEST_URL: http://127.0.0.1:18123
           CLICKHOUSE_TEST_USER: admin

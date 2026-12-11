@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -9,13 +9,17 @@ import { describe, expect, it } from 'vitest';
  * that brings them back fails here.
  */
 
-/** The modules a file imports statically (not `import type`, not `import()`), resolved to files. */
+/**
+ * The modules a file imports or re-exports statically (not `import type`, not `import()`), resolved to files: '../api'
+ * is web/src/api.ts, not the folder web/src/api beside it.
+ */
 function imports(file: string): string[] {
   const text = readFileSync(file, 'utf8');
   const out: string[] = [];
-  for (const m of text.matchAll(/^import\s+(?!type\b)[^'"]*?from\s+'(\.[^']+)';?$/gm)) {
+  // Only names, braces and commas between the keyword and from: never across a statement.
+  for (const m of text.matchAll(/^(?:import|export)\s+(?!type\b)[\w\s{},*$]*?from\s+'(\.[^']+)';?$/gm)) {
     const base = join(dirname(file), m[1]!);
-    const found = [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts'), join(base, 'index.tsx')].find((p) => existsSync(p) && !p.endsWith(dirname(p)));
+    const found = [`${base}.ts`, `${base}.tsx`, base, join(base, 'index.ts'), join(base, 'index.tsx')].find((p) => existsSync(p) && statSync(p).isFile());
     if (found && /\.(ts|tsx)$/.test(found)) out.push(found);
   }
   return out;
@@ -60,9 +64,17 @@ describe('what the most visited pages load', () => {
       expect(mods.has(`pages/${tab}.tsx`), tab).toBe(false);
   });
 
-    it('the sign-in page: not the security page', () => {
+  it('the sign-in page: not the security page', () => {
     const mods = page('Login.tsx');
     expect(mods.has('pages/TwoFactor.tsx')).toBe(false);
     expect(settings(mods)).toEqual([]);
+  });
+
+  it('follows every static path: a file beside a folder of its name, re-exports, imports over several lines', () => {
+    const mods = page('Home.tsx');
+    expect(mods.has('api.ts')).toBe(true);
+    // web/src/api.ts only re-exports its parts.
+    expect(mods.has('api/client.ts')).toBe(true);
+    expect([...mods].filter((m) => !/\.(ts|tsx)$/.test(m))).toEqual([]);
   });
 });

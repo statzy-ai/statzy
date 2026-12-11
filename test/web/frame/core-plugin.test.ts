@@ -508,6 +508,52 @@ describe('pt-table', () => {
     expect(plain.querySelector('.pt-editable')).toBeNull();
   });
 
+  it('gives an editable cell back what it shows beside its value when its box closes', async () => {
+    const people = source({ ext: 'Int64', hours: 'Float64', hours_prev: 'Float64', note: 'String' }, [
+      [1001, 8, 6, 'late'],
+      [1002, 4, 4, null],
+    ]);
+    // An edit of its own: the test before leaves a box open in "schedules" for the next drawing.
+    const edits = { shifts: { key: ['ext'], columns: ['hours'] } };
+    const el = show(
+      '<pt-table data="people" columns="ext,hours" edit="shifts" compare="hours:hours_prev:up" details="hours:note" lights="hours:up:6:4" bars="hours"></pt-table>',
+      { people },
+      { edits },
+    );
+    const cell = () => el.querySelector('tbody tr')!.children[1] as HTMLElement;
+    const parts = () => ['.pt-light', '.pt-bar-cell', '.pt-cell-sub', '.pt-edit-value'].map((s) => cell().querySelector(s) !== null);
+    expect(parts()).toEqual([true, true, true, true]);
+    const shown = text(cell());
+
+    // Escape: the cell is as it was, light, bar, change and detail included.
+    click(cell());
+    expect(cell().querySelector('.pt-light')).toBeNull();
+    key(cell().querySelector('input')!, { key: 'Escape' });
+    expect(parts()).toEqual([true, true, true, true]);
+    expect(text(cell())).toBe(shown);
+    expect(document.activeElement).toBe(cell().querySelector('.pt-edit-value'));
+
+    // Saved: the new value in its place, the rest still there until the page's data comes again.
+    click(cell());
+    const input = cell().querySelector('input')!;
+    input.value = '9';
+    key(input, { key: 'Enter' });
+    const asked = sent('data-edit').at(-1)!;
+    expect(asked['values']).toEqual({ hours: '9' });
+    send({ type: 'data-edit-done', id: asked['id'], ok: true });
+    await vi.waitFor(() => expect(cell().querySelector('input')).toBeNull());
+    expect(parts()).toEqual([true, true, true, true]);
+    expect(text(cell().querySelector('.pt-edit-value'))).toBe('9');
+  });
+
+  it('counts one row as one in the total row', () => {
+    const one = source({ k: 'String', v: 'Int32' }, [['a', 3]]);
+    const el = show('<pt-table data="one" columns="k,v" totals="v"></pt-table>', { one });
+    expect(text(el.querySelector('tfoot td'))).toBe('Total (1 row)');
+    const own = show('<pt-table data="one" columns="k,v" totals="v" totals-label="All {n}"></pt-table>', { one });
+    expect(text(own.querySelector('tfoot td'))).toBe('All 1');
+  });
+
   it('makes the cells of one column links that set the filters of the page from their row', () => {
     const el = show('<pt-table data="camp" columns="campaign, source, leads" click-filters="person:campaign_id, channel:source" click-tab="person"></pt-table>', { camp });
     const links = Array.from(el.querySelectorAll<HTMLElement>('tbody .pt-filter-link'));
@@ -694,6 +740,11 @@ describe('pt-table', () => {
     expect(error('compare="spend:spend_prev:sideways"')).toMatch(/^compare: "spend:spend_prev:sideways" is not valid/);
     expect(error('compare="spend"')).toMatch(/^compare: "spend" is not valid/);
     expect(error('drill="x" drill-row="nope"')).toBe('drill-row: "nope" is not a column of the data source.');
+    // A column the dataset no longer has is said, not drawn as a column of "–"; a ratio's name is computed.
+    for (const attribute of ['columns', 'chips', 'bars', 'totals']) {
+      expect(error(`${attribute}="campaign, gone"`)).toBe(`${attribute}: "gone" is not a column of the data source.`);
+    }
+    expect(show('<pt-table data="camp" columns="campaign, cpc" totals="spend, clicks" ratios="cpc=spend/clicks"></pt-table>', { camp }).querySelector('.pt-error')).toBeNull();
   });
 
   it('leaves alone a format for a column its data does not have: tables often share one list of formats', () => {
@@ -838,6 +889,39 @@ describe('pt-tree', () => {
     expect(text(empty.querySelector('.pt-empty'))).toBe('No data for this selection.');
     const cut = show('<pt-tree data="l" levels="stage" value="leads"></pt-tree>', { l: { ...levels, truncated: true } });
     expect(text(cut.querySelector('.pt-truncated'))).toBe('Computed from the first 4 rows only; the data source returned more.');
+  });
+
+  it('draws its bars against the whole even when the whole is below one', () => {
+    const shares = source({ k: 'String', v: 'Float64' }, [['a', 0.3], ['b', 0.1]]);
+    const el = show('<pt-tree data="s" levels="k" value="v"></pt-tree>', { s: shares });
+    expect(Array.from(el.querySelectorAll<HTMLElement>('.pt-tree-fill')).map((f) => f.style.width)).toEqual(['75%', '25%']);
+  });
+
+  it('opens fewer levels of a large tree, and draws a thousand rows at most', () => {
+    // 10 regions × 30 cities × 5 shops: 10, 310 and 1,810 rows with one, two and three levels open.
+    const rows: (string | number)[][] = [];
+    for (let r = 0; r < 10; r++) for (let c = 0; c < 30; c++) for (let s = 0; s < 5; s++) rows.push([`R${r}`, `C${r}-${c}`, `S${s}`, 1]);
+    const columns = { region: 'String', city: 'String', shop: 'String', n: 'Int32' };
+    const big = source(columns, rows);
+    const html = (more = '') => `<pt-tree data="big" levels="region,city,shop" value="n" ${more}></pt-tree>`;
+    const el = show(html(), { big });
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(10);
+    expect(el.querySelector<HTMLElement>('.pt-tree .pt-chart-note')!.hidden).toBe(true);
+    // Everything open: the first thousand, and a note of the rest.
+    click(el.querySelector('.pt-tree-tools button')!);
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(1000);
+    const capNote = el.querySelector<HTMLElement>('.pt-tree .pt-chart-note')!;
+    expect(capNote.hidden).toBe(false);
+    expect(text(capNote)).toBe('Showing the first 1,000 of 1,810 rows. Collapse a branch to see the others.');
+    // Folding a branch makes room.
+    click(el.querySelector('tbody .pt-tree-toggle')!);
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(1000);
+    expect(text(capNote)).toBe('Showing the first 1,000 of 1,630 rows. Collapse a branch to see the others.');
+    // The page's own open-levels is kept.
+    expect(show(html('open-levels="2"'), { big }).querySelectorAll('tbody tr')).toHaveLength(310);
+    // A small tree still opens every level.
+    // A small tree still opens every level: 1 region, 4 cities, 20 shops.
+    expect(show(html(), { big: source(columns, rows.slice(0, 20)) }).querySelectorAll('tbody tr')).toHaveLength(25);
   });
 });
 

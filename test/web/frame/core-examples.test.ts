@@ -86,7 +86,7 @@ describe('a component whose data is not what the page says', () => {
     expect(text(page()!.querySelector('.pt-missing'))).toBe('No hay ninguna fuente de datos «nope» cargada.');
   });
 
-  // pt-table's columns may name ratios it computes from others: it checks its own (core-plugin.test.ts).
+  // pt-table checks its own as it reads them (core-plugin.test.ts).
   const checked = manifest.components.filter((c) => c.tag !== 'pt-table');
   it.each(checked.flatMap((c) => columnAttributes(c).map((a) => [c.tag, a, c] as const)))(
     '%s names its %s attribute when it is not a column of the data',

@@ -173,6 +173,19 @@ describe('pt-breakdown', () => {
     expect(parts(show('<pt-breakdown data="sales" group="channel" value="revenue" sort="none"></pt-breakdown>', { sales })).map((p) => p[0])).toEqual(['Web', 'Store', 'Phone']);
     const ratings = source({ stars: 'String', n: 'Int32' }, [['1', 5], ['2', 10], ['3', 85]]);
     expect(parts(show('<pt-breakdown data="ratings" group="stars" value="n" sort="none"></pt-breakdown>', { ratings })).map((p) => p[0])).toEqual(['1', '2', '3']);
+    // Past the limit, the smallest go into Other, not the last rows; the rest keep their order, and the drawing
+    // names the largest.
+    const el = show('<pt-breakdown data="ratings" group="stars" value="n" sort="none" limit="2"></pt-breakdown>', { ratings });
+    expect(parts(el)).toEqual([
+      ['3', '85', '85.0%'],
+      ['Other', '15', '15.0%'],
+    ]);
+    const stages = source({ stage: 'String', n: 'Int32' }, [['Lead', 40], ['Call', 5], ['Offer', 30], ['Sale', 25]]);
+    const funnel = show('<pt-breakdown data="stages" group="stage" value="n" sort="none" limit="3"></pt-breakdown>', { stages });
+    expect(parts(funnel).map((p) => p[0])).toEqual(['Lead', 'Offer', 'Other']);
+    expect(funnel.querySelector('.pt-breakdown-bar')!.getAttribute('aria-label')).toBe('Parts of a whole. 3 groups; the largest: Lead 40.0%, Offer 30.0%.');
+    const all4 = show('<pt-breakdown data="stages" group="stage" value="n" sort="none"></pt-breakdown>', { stages });
+    expect(all4.querySelector('.pt-breakdown-bar')!.getAttribute('aria-label')).toBe('Parts of a whole. 4 groups; the largest: Lead 40.0%, Offer 30.0%, Sale 25.0%.');
   });
 
   it('draws a ring with the total in its middle', () => {
@@ -454,6 +467,19 @@ describe('pt-status', () => {
     expect(el.querySelector('.chip')!.className).toBe('chip pt-plain');
     expect(el.querySelector('.pt-status-share')).toBeNull();
   });
+
+  it('dates a status older than its strip instead of showing it as the status now', () => {
+    const old = source({ service: 'String', day: 'Date', status: 'String' }, [
+      ['Web', '2026-12-20', 'Up'],
+      ['Mail', '2026-12-01', 'Up'],
+    ]);
+    const el = show('<pt-status data="old" name="service" date="day" status="status" tones="Up:good" days="7"></pt-status>', { old });
+    expect(rows(el).map((r) => [part(r, '.chip'), r.querySelector('.chip')!.className])).toEqual([
+      ['Up', 'chip good'],
+      ['Up on Dec 1', 'chip pt-plain'],
+    ]);
+    expect(cells(rows(el)[1]!).every((c) => c === 'is-none')).toBe(true);
+  });
 });
 
 describe('pt-cohort', () => {
@@ -606,6 +632,22 @@ describe('pt-pace', () => {
     expect(text(show(html(''), { april }))).toContain(FAILED);
     const withGoal = source({ day: 'Date', revenue: 'Int32', goal: 'Int32' }, april.rows.map((r) => [...r, 2500]));
     expect(says(show('<pt-pace data="withGoal" x="day" value="revenue" goal="goal"></pt-pace>', { withGoal }))).toMatch(/reaches the target on Apr 25/);
+    // A goal joined to some days only: the first there is, not the first row's.
+    const someDays = source({ day: 'Date', revenue: 'Int32', goal: 'Int32' }, april.rows.map((r, i) => [...r, i < 3 ? null : 2500]));
+    expect(says(show('<pt-pace data="someDays" x="day" value="revenue" goal="goal"></pt-pace>', { someDays }))).toMatch(/reaches the target on Apr 25/);
+    // A goal column with nothing in it says so, not that goal is missing.
+    const noGoal = source({ day: 'Date', revenue: 'Int32', goal: 'Int32' }, april.rows.map((r) => [...r, null]));
+    expect(text(show('<pt-pace data="noGoal" x="day" value="revenue" goal="goal"></pt-pace>', { noGoal }))).toContain('goal: the column "goal" has no value above zero.');
+  });
+
+  it('takes a quarter or a year as its period', () => {
+    // Apr 1 – Jun 30: 91 days at 100.
+    expect(figures(show(html('target="10000" period="quarter"'), { april }))[1]).toBe('At this pace 9,100 by Jun 30');
+    // Jan 1 – Apr 10 is 100 days: 10 a day over 365.
+    const year = show(html('target="5000" period="year"'), { april });
+    expect(figures(year)[1]).toBe('At this pace 3,650 by Dec 31');
+    expect(lastChart().option.xAxis.data).toHaveLength(365);
+    expect(part(year, '.pt-chart-note')).toBe('');
   });
 });
 
@@ -890,6 +932,17 @@ describe('pt-abtest', () => {
     expect(rows(show(html('confidence="99"'), { test }))[1]![2]).toBe('+50.0% +12.0% to +88.0%');
   });
 
+  it('says what its intervals leave out', () => {
+    const key = (el: Element) => all(el, '.pt-chart-note').map(text).at(-1);
+    const lift = 'As a share of the control, the interval takes the control’s rate as exact: it is a little narrower than it should be.';
+    const many = 'Each of the 2 variants is compared with the control on its own: the more there are, the likelier one looks different by chance.';
+    const plain = 'Each bar is the 95 % interval of the change against the control: when it does not cross the middle line, the difference is unlikely to be chance.';
+    expect(key(show(html(), { test }))).toBe(`${plain} ${lift} ${many}`);
+    // In points, against the control alone, neither applies.
+    const two = source({ variant: 'String', visitors: 'UInt32', signups: 'UInt32' }, [['A', 1000, 100], ['B', 1000, 150]]);
+    expect(key(show('<pt-abtest data="two" variant="variant" visitors="visitors" conversions="signups" show="difference"></pt-abtest>', { two }))).toBe(plain);
+  });
+
   it('compares means with their spread, and names a control', () => {
     const orders = source({ variant: 'String', n: 'UInt32', avg: 'Float64', sd: 'Float64' }, [
       ['New', 100, 53, 10],
@@ -983,6 +1036,13 @@ describe('pt-leaderboard as a podium', () => {
     expect(all(list, '.pt-leader-row').map((r) => [part(r, '.pt-leader-rank'), part(r, '.pt-leader-name')])).toEqual([
       ['4', 'D'],
       ['5', 'E'],
+    ]);
+    // When the least is best, the first is still on the tallest step.
+    const least = all(show('<pt-leaderboard data="runners" name="who" value="points" shape="podium" sort="asc"></pt-leaderboard>', { runners }), '.pt-podium-place');
+    expect(least.map((p) => [part(p, '.pt-podium-name'), p.querySelector<HTMLElement>('.pt-podium-step')!.style.height])).toEqual([
+      ['E', '100px'],
+      ['D', '68px'],
+      ['C', '49px'],
     ]);
     // In the order of the rows there is no podium.
     expect(show('<pt-leaderboard data="runners" name="who" value="points" shape="podium" sort="none"></pt-leaderboard>', { runners }).querySelector('.pt-podium')).toBeNull();
@@ -1186,6 +1246,10 @@ describe('pt-pace on working days', () => {
     expect(figures(year)[1]).toBe('At this pace 2,625 by Apr 30');
     expect(part(year, '.pt-pace-days')).toBe('Counts Monday to Friday. Leaves out 1 holiday.');
     expect(text(show(html('target="3800" holidays="Easter"'), { april }))).toContain('holidays: "Easter" is not a day.');
+    // Monday to Saturday: Apr 1–10 has 9 of them (the 5th is a Sunday), the rest of April 17.
+    const monSat = show(html('target="3800" days="mon-sat"'), { april });
+    expect(figures(monSat)[1]).toBe('At this pace 2,888.89 by Apr 30');
+    expect(part(monSat, '.pt-pace-days')).toBe('Counts Monday to Saturday.');
     // Every day counts by default, as before.
     expect(show(html('target="3800"'), { april }).querySelector('.pt-pace-days')).toBeNull();
   });

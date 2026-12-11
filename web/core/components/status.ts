@@ -80,7 +80,11 @@ define('pt-status', {
         share.title = ctx.t('status.share', { statuses: goodOnes.join(', ') });
         share.appendChild(spoken(' ' + share.title));
       }
-      const li = join(make('li', 'pt-status-row'), [make('span', 'pt-status-name', name), statusTag(latest.status, tones.get(latest.status)), strip, share]);
+      // A latest day before the strip's days is not its status now: it says its day, without the status's colour.
+      const tag = latest.day < first
+        ? statusTag(ctx.t('status.stale', { status: latest.status, date: dayText(latest.day) }), '')
+        : statusTag(latest.status, tones.get(latest.status));
+      const li = join(make('li', 'pt-status-row'), [make('span', 'pt-status-name', name), tag, strip, share]);
       if (ctx.mark) ctx.mark(li, { label: name, column: statusCol, row: latest.row });
       list.appendChild(li);
     });

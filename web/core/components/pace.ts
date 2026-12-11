@@ -43,7 +43,13 @@ define('pt-pace', {
     if (!byDay.size) return empty(ctx);
     const format = fixFormat(ctx, ctx.attr('format'), table.rows);
     if (format === null) return mixedCurrencies(ctx);
-    const target = goalCol ? ctx.toNumber(table.rows[0][goalCol]) : ctx.number('target', NaN);
+    // The goal is on every row, or on some (a goal by month joined to the days): the first above zero.
+    let target = ctx.number('target', NaN);
+    if (goalCol) {
+      const goals = table.rows.map(function (r) { return ctx.toNumber(r[goalCol]); }).filter(function (g) { return g !== null && g > 0; });
+      if (!goals.length) fail(ctx, 'pace.goalEmpty', { column: goalCol });
+      target = goals[0];
+    }
     if (!(target > 0)) fail(ctx, 'progress.noGoal');
     // The period is the one the latest day falls in, unless the page names its first and last day.
     const latest = Math.max.apply(null, Array.from(byDay.keys()));

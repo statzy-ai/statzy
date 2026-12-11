@@ -43,7 +43,7 @@ docker run -d --name ch-test -p 127.0.0.1:18123:8123 -e CLICKHOUSE_USER=admin -e
 CLICKHOUSE_TEST_URL=http://127.0.0.1:18123 CLICKHOUSE_TEST_USER=admin CLICKHOUSE_TEST_PASSWORD=admin npm test
 ```
 
-The ClickHouse tests also run queries as dashboards write them, and ways out of a team's databases, through the real connector; they pass on ClickHouse 23.8, 24.8, 25.3, 25.8 and 26.11.
+The ClickHouse tests also run queries as dashboards write them, and ways out of a team's databases, through the real connector; they pass on ClickHouse 23.8, 24.8, 25.3, 25.8 and the latest release (26.11 when this was written), as CI runs them, `test/clickhouse-explain.test.ts` included.
 
 The check of the tree ClickHouse parses is the second line behind the text checks: `test/clickhouse-explain.test.ts` gives it some fifty ways out of a team's databases and wants each one refused by that check alone. It only asks the server `EXPLAIN AST`, which reads nothing, so it is safe on any server, a production replica with a read-only user too:
 
@@ -79,7 +79,7 @@ TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCerti
 
 `pnpm test` also runs the unit tests of the web app, the frame and the plugins (`test/web/`), in a browser-like document (jsdom) with the API answered by the test: no browser and no server, a few seconds.
 
-`pnpm run test:coverage` runs the tests with coverage of `src/`, `web/` and `plugins/` (report in `coverage/`). `pnpm lint` runs ESLint. `pnpm run typecheck` checks the server, the web app, the end-to-end suite and the core plugin's sources (`web/core`, against the components' contract). `.github/workflows/ci.yml` runs all of it on every push: types, lint, tests, the ClickHouse tests on each of those versions, the end-to-end suite and a Docker build.
+`pnpm run test:coverage` runs the tests with coverage of `src/`, `web/` and `plugins/` (report in `coverage/`). `pnpm lint` runs ESLint. `pnpm run typecheck` checks the server, the web app, the end-to-end suite and the core plugin's sources (`web/core`, against the components' contract). `.github/workflows/ci.yml` runs on every push: types, lint, the tests (against a real ClickHouse), the ClickHouse tests on each of those versions, the end-to-end suite and a Docker build, started on a real PostgreSQL. The suites against PostgreSQL, MySQL, MariaDB, SQL Server and BigQuery, and the run on a PostgreSQL instead of the embedded database, are run by hand, as above.
 
 Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run test:e2e` for web changes.
 

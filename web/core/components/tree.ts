@@ -5,6 +5,11 @@ import { drillable, scrollable } from '../shared/interact';
 
 // ---- pt-tree -------------------------------------------------------------
 
+/** Rows a tree opens with when the page does not say how many levels: past it, fewer levels are open. */
+const TREE_OPEN = 200;
+/** Rows drawn at most, however many are open: the others wait for a branch to fold. */
+const TREE_CAP = 1000;
+
 define('pt-tree', {
   render: function (ctx) {
     const table = ctx.data();
@@ -13,7 +18,8 @@ define('pt-tree', {
     const format = ctx.attr('format') || 'num';
     const rootLabel = ctx.attr('root');
     const headers = ctx.list('headers');
-    const openLevels = ctx.number('open-levels', 99);
+    const levelsSet = Boolean(ctx.attr('open-levels'));
+    let openLevels = ctx.number('open-levels', 99);
     const drill = ctx.attr('drill');
     /** The values of each level from the top down to a node: the inputs of its detail list. */
     function pathOf(node) {
@@ -62,6 +68,22 @@ define('pt-tree', {
       return branches.get(b.key);
     }
 
+    // Without open-levels, a large tree opens only as many levels as keep it to a page or two of rows.
+    if (!levelsSet) {
+      const byDepth = [];
+      (function count(node) {
+        byDepth[node.depth] = (byDepth[node.depth] || 0) + 1;
+        node.children.forEach(count);
+      })(root);
+      let shown = byDepth[1] || 0;
+      for (let depth = 2; depth < byDepth.length; depth++) {
+        shown += byDepth[depth];
+        if (shown > TREE_OPEN) {
+          openLevels = Math.max(1, depth - 1);
+          break;
+        }
+      }
+    }
     const collapsed = new Set();
     function setDefault(node) {
       if (node.depth >= openLevels && node.children.length) collapsed.add(node.key);
@@ -106,7 +128,8 @@ define('pt-tree', {
     ctx.el.appendChild(wrap);
 
     const total = root.value;
-    const max = Math.max(total, 1);
+    // Bars against the whole, even when it is below one (shares, small amounts).
+    const max = total > 0 ? total : 1;
     const mixedCache = new Map();
     function isMixed(node) {
       if (!mixedCache.has(node.key)) mixedCache.set(node.key, currenciesOf(ctx, format, node.rows).length > 1);
@@ -122,10 +145,24 @@ define('pt-tree', {
       const again = toggles.get(key);
       if (again) again.focus();
     }
+    const capNote = document.createElement('div');
+    capNote.className = 'pt-chart-note';
+    capNote.hidden = true;
+    wrap.appendChild(capNote);
     function draw() {
       tbody.textContent = '';
       toggles.clear();
+      let drawn = 0;
+      let open = 0;
       function addRow(node, depth) {
+        open++;
+        if (drawn < TREE_CAP) {
+          drawn++;
+          tbody.appendChild(rowOf(node, depth));
+        }
+        if (!collapsed.has(node.key)) node.children.forEach(function (child) { addRow(child, depth + 1); });
+      }
+      function rowOf(node, depth) {
         const tr = document.createElement('tr');
         tr.className = 'pt-depth-' + depth + (node.children.length ? ' pt-parent' : '');
         const td = document.createElement('td');
@@ -195,11 +232,12 @@ define('pt-tree', {
         // Bars of amounts in different currencies cannot share a scale.
         if (!isMixed(root)) barCell.appendChild(track);
         tr.appendChild(barCell);
-        tbody.appendChild(tr);
-        if (!collapsed.has(node.key)) node.children.forEach(function (child) { addRow(child, depth + 1); });
+        return tr;
       }
       if (rootLabel) addRow(root, 0);
       else root.children.forEach(function (child) { addRow(child, 0); });
+      capNote.hidden = open <= drawn;
+      capNote.textContent = open > drawn ? ctx.t('tree.capped', { shown: ctx.format(drawn, 'int'), total: ctx.format(open, 'int') }) : '';
       scroll.update();
     }
     openAll.addEventListener('click', function () {

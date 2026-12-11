@@ -15,15 +15,23 @@ import type { McpServices } from '../src/mcp.js';
 import { message } from '../test/support/model.js';
 
 /**
- * The platform as the end-to-end suite runs it: the same start as src/main.ts
- * (configuration from the environment, the embedded database, the first admin
- * and its one-time link), with one difference: the assistant answers from a
- * script instead of the API, so a turn costs nothing and always goes the same
- * way. Any key is accepted. Email (scheduled deliveries) is not sent: each
- * message is added as a line of JSON to the file E2E_OUTBOX names, for the
- * tests to read, with files in base64. Dashboards are drawn on the server as
- * in production (PDF files, pictures the assistant looks at), with
- * Playwright's Chromium.
+ * The platform as the end-to-end suite runs it. Like src/main.ts, it reads its
+ * configuration from the environment, opens the embedded database, makes the
+ * first admin and its one-time link, and draws dashboards on the server as in
+ * production (PDF files, pictures the assistant looks at), with Playwright's
+ * Chromium. The assistant answers from a script instead of the API, so a turn
+ * costs nothing and always goes the same way; any key is accepted. Email is
+ * not sent: each message is added as a line of JSON to the file E2E_OUTBOX
+ * names, for the tests to read, with files in base64.
+ *
+ * Unlike src/main.ts (a change there is not tried here), it leaves out:
+ * - the outbound policy (OUTBOUND_PRIVATE_NETWORKS), TRUST_PROXY,
+ *   METRICS_TOKEN and ALLOWED_HOSTS, and results kept in the database;
+ * - the background work, except scheduled questions (checked every second):
+ *   deliveries at their time, extracts, file refreshes, housekeeping, budget
+ *   alerts, audit sinks, dataset checks, monthly evaluations, push and channel
+ *   events;
+ * - on stopping, giving back the answers this process was writing.
  *
  * It stops cleanly when its standard input closes, so the suite can end it the
  * same way on every system.

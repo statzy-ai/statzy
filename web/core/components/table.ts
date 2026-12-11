@@ -30,6 +30,8 @@ function editableCell(ctx, td, name, column, label, row, key, kind) {
   td.appendChild(button);
   function open(typed?) {
     if (td.querySelector('input')) return;
+    // What the cell shows beside its value (a change, a detail, a light, a bar) comes back with it.
+    const kept = Array.from(td.childNodes);
     const input = document.createElement('input');
     input.className = 'pt-edit-input';
     input.type = kind === 'date' ? 'date' : 'text';
@@ -53,7 +55,7 @@ function editableCell(ctx, td, name, column, label, row, key, kind) {
     function back() {
       done = true;
       leave();
-      td.replaceChildren(button);
+      td.replaceChildren(...kept);
       button.focus();
     }
     function save() {
@@ -161,6 +163,18 @@ define('pt-table', {
     if (!columns.length) columns = table.columns.map(function (col) { return col.name; });
     const headers = ctx.list('headers');
     const known = columnSet(table);
+    // A column renamed or dropped in the dataset since the page was saved is said, not shown as a column of "–".
+    // A ratio's name may be shown without being in the data: the total row computes it.
+    const ratioNames = ctx.list('ratios').map(function (item) {
+      const ratio = readRatio(item);
+      return ratio ? ratio.name : '';
+    });
+    ctx.list('columns').forEach(function (col) {
+      if (ratioNames.indexOf(col) < 0) checkColumn(ctx, known, 'columns', col);
+    });
+    ['chips', 'bars', 'totals'].forEach(function (attribute) {
+      ctx.list(attribute).forEach(function (col) { checkColumn(ctx, known, attribute, col); });
+    });
     /** "col:rest" pairs of a text attribute, each checked: the column must be in the data. */
     function columnPairs(attribute, example) {
       return ctx.list(attribute).map(function (pair) {
@@ -296,7 +310,8 @@ define('pt-table', {
     // several tables one list of formats. A shown column the data lacks is refused when the page is saved.
     /** The first cell of a total row: totals-label, or Total (n rows). */
     function totalLabel(n) {
-      return (ctx.attr('totals-label') || ctx.t('table.total')).replace('{n}', ctx.format(n, 'int'));
+      const own = ctx.attr('totals-label');
+      return own ? own.replace('{n}', ctx.format(n, 'int')) : ctx.t('table.total', { n: ctx.format(n, 'int') });
     }
     function totalOf(rows) {
       const t = Object.create(null);

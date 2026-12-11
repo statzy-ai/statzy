@@ -18,7 +18,7 @@ export function manifestJson(): string {
 
 /**
  * The attributes of each component that name columns of its main data source, in the manifest's order. pt-table is
- * left out: its columns may name ratios it computes, and it checks its own.
+ * left out: it reads many of them as pairs (details, compare, lights), and checks each as it reads it.
  */
 export function columnAttributes(): Record<string, string[]> {
   const out: Record<string, string[]> = {};

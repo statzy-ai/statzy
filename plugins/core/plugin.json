@@ -522,7 +522,7 @@
           "type": "number",
           "min": 1,
           "max": 10,
-          "description": "Levels unfolded at first. Default: all."
+          "description": "Levels unfolded at first. Default: all, or fewer when that would be more than 200 rows. A tree draws 1,000 rows at most; past that, folding a branch shows the others."
         },
         "headers": {
           "type": "string",

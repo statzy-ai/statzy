@@ -233,3 +233,32 @@ describe('pt-pivot', () => {
     expect(text(el.querySelector('.pt-chart-note'))).toBe('Showing 3 of 5 columns; the totals count them all.');
   });
 });
+
+describe('max-height on tables, pivots and cohorts', () => {
+  const sales = source({ region: 'String', month: 'Date', revenue: 'Float64' }, [
+    ['North', '2026-10-01', 100],
+    ['South', '2026-11-01', 80],
+  ]);
+  const cohorts = source({ cohort: 'Date', month: 'UInt8', customers: 'Int32' }, [
+    ['2026-09-01', 0, 100],
+    ['2026-09-01', 1, 60],
+  ]);
+  const tags = {
+    table: (more: string) => `<pt-table data="sales" ${more}></pt-table>`,
+    pivot: (more: string) => `<pt-pivot data="sales" rows="region" columns="month" value="revenue" ${more}></pt-pivot>`,
+    cohort: (more: string) => `<pt-cohort data="cohorts" cohort="cohort" period="month" value="customers" ${more}></pt-cohort>`,
+  };
+  /** The height its scroll box stops at, or null when it grows with its rows. */
+  const capped = (html: string) => {
+    const frame = show(html, { sales, cohorts }).querySelector<HTMLElement>('.pt-scroll-frame')!;
+    return frame.classList.contains('pt-scroll-capped') ? frame.style.getPropertyValue('--pt-max-h') : null;
+  };
+
+  it.each(Object.entries(tags))('%s scrolls inside the height it is given, kept between 160 and 1,200 pixels', (_, html) => {
+    expect(capped(html(''))).toBeNull();
+    expect(capped(html('max-height="400"'))).toBe('400px');
+    expect(capped(html('max-height="40"'))).toBe('160px');
+    expect(capped(html('max-height="5000"'))).toBe('1200px');
+    expect(capped(html('max-height="0"'))).toBeNull();
+  });
+});

@@ -167,6 +167,28 @@ describe('messages from the parent', () => {
     }
   });
 
+  it('prints no controls: they do nothing on paper', () => {
+    const css = readFileSync('web/frame/frame.css', 'utf8');
+    // The rules inside each @media print, with their braces balanced.
+    let print = '';
+    for (const m of css.matchAll(/@media print\s*\{/g)) {
+      let depth = 1;
+      let i = m.index! + m[0].length;
+      const from = i;
+      for (; depth > 0 && i < css.length; i++) {
+        if (css[i] === '{') depth++;
+        else if (css[i] === '}') depth--;
+      }
+      print += css.slice(from, i - 1) + '\n';
+    }
+    const hidden = [...print.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter((m) => /display:\s*none/.test(m[2]!))
+      .flatMap((m) => m[1]!.replace(/\/\*[\s\S]*?\*\//g, '').split(',').map((s) => s.trim()));
+    for (const control of ['.pt-table-tools', '.pt-table-more', '.pt-table-paging .pt-link', '.pt-tree-tools', '.pt-month-step', '.pt-leader-more', '.pt-data-view']) {
+      expect(hidden).toContain(control);
+    }
+  });
+
   it('numbers the still scenes of a short, but not where a picked block’s ring or another editor’s name goes', () => {
     const css = readFileSync('web/frame/frame.css', 'utf8');
     // The rules that draw the scene's number, as the selector of the element they draw on.

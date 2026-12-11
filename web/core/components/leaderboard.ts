@@ -149,8 +149,10 @@ define('pt-leaderboard', {
         const step = make('li', 'pt-podium-place is-' + (i + 1));
         const block = make('span', 'pt-podium-step', ctx.format(i + 1, 'int'));
         block.setAttribute('aria-hidden', 'true');
-        // The steps keep a floor, so the third is a step even when it is far behind.
-        block.style.height = Math.round(36 + (Math.abs(it.value) / top) * 64) + 'px';
+        // The steps keep a floor, so the third is a step even when it is far behind. The first is the tallest: with
+        // sort="asc" (the least is best) a step is as tall as the first's value against its own.
+        const scale = sort === 'asc' ? items[0].value / it.value : Math.abs(it.value) / top;
+        block.style.height = Math.round(36 + scale * 64) + 'px';
         const name = make('span', 'pt-podium-name', it.name);
         wayIn(name, it);
         join(step, [

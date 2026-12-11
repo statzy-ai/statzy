@@ -1032,8 +1032,9 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
      sheets as it needs, and a block that fits on one sheet is not cut in two. */
   html, html.pt-doc-scroll { overflow: visible; }
   .pt-block { break-inside: avoid; }
-  /* A table's search box and download button do nothing on paper. */
-  .pt-table-tools { display: none; }
+  /* Controls do nothing on paper: a table's search box and downloads, its "Show more", a tree's "Expand all", the
+     month's arrows. What they say ("Showing 50 of 120 rows") stays. */
+  .pt-table-tools, .pt-table-more, .pt-table-paging .pt-link, .pt-tree-tools, .pt-month-step { display: none; }
   /* A story's chapters need no screen of their own on paper; a summary's scenes get a sheet each. */
   :root[data-format='story'] .pt-block { min-height: 0; padding: 14px 0; }
   :root[data-format='short'] .pt-block + .pt-block { break-before: page; }

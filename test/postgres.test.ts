@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { deleteInBatches, openDb } from '../src/db.js';
 import { sweep } from '../src/housekeeping.js';
 import { loadMigrations } from '../src/migrations.js';
+import { SharedResults } from '../src/results.js';
+import { buildWorld } from './helpers.js';
 import { admin, droppable, runPrefix, startRun, TEST_DATABASE, withDatabase } from './support/pg.js';
 
 /**
@@ -35,6 +37,18 @@ describe('the databases of a test run', () => {
     } finally {
       if (before === undefined) delete process.env['PLATFORM_TEST_RUN'];
       else process.env['PLATFORM_TEST_RUN'] = before;
+    }
+  });
+});
+
+describe('a test world', () => {
+  it('keeps results where the platform would on its database: in it on PostgreSQL, in the process on PGlite', async () => {
+    const world = await buildWorld();
+    try {
+      if (TEST_DATABASE) expect(world.services.results).toBeInstanceOf(SharedResults);
+      else expect(world.services.results).toBeUndefined();
+    } finally {
+      await world.db.close();
     }
   });
 });
