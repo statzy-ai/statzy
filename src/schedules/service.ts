@@ -19,6 +19,8 @@ import { investigationStopLink } from '../investigations/service.js';
 import { teamRegion } from '../workspace.js';
 import { recordRun, sendNotice } from '../scheduled.js';
 import { writeSummary } from './summary.js';
+import { explainAlert, type AlertExplanation } from './explain.js';
+import { readOtherwise } from '../connection-access.js';
 import { resolveModel } from '../ai/registry.js';
 import type { ModelCall } from '../ai/agent.js';
 import { toLanguage, type Language } from '../shared/languages.js';
@@ -124,6 +126,8 @@ interface Addressee {
   email: string;
   stop: string | null;
   outside: boolean;
+  /** A member of the team: who they are, for what only some members may read (the assistant's explanation). */
+  userId?: string;
 }
 
 /**
@@ -290,6 +294,8 @@ async function compose(
     summary?: { model?: ((apiKey: string) => ModelCall) | undefined } | null;
     /** It is also posted to channels: their notice is in the team's language, which then needs its summary too. */
     channels: boolean;
+    /** Why the alert fired, as the assistant found it: for the members in readers, with its link for its owner. */
+    explanation?: (AlertExplanation & { readers: Set<string>; owner: string }) | null;
   },
   to: Addressee[],
   pdf: PageRenderer | undefined,
@@ -412,10 +418,21 @@ async function compose(
       );
     }
   }
+  const ex = input.explanation ?? null;
+  // The investigation is the owner's conversation: only they open it.
+  const explanationFor = (email: string) =>
+    ex && ex.readers.has(email) ? { conclusion: ex.conclusion, findings: ex.findings, url: email === ex.owner ? `${base}/analysis?chat=${encodeURIComponent(ex.conversationId)}` : null } : null;
   const messages = to.map((r) => {
     const language = languages.get(r.email.toLowerCase()) ?? teamLanguage;
     return deliveryMail(
-      { ...content, summary: summaries.get(language) ?? null, to: r.email, outside: r.outside, stopUrl: r.stop ? `${base}/unsubscribe/${r.stop}` : null },
+      {
+        ...content,
+        summary: summaries.get(language) ?? null,
+        explanation: explanationFor(r.email.toLowerCase()),
+        to: r.email,
+        outside: r.outside,
+        stopUrl: r.stop ? `${base}/unsubscribe/${r.stop}` : null,
+      },
       { locale: region.locale, timeZone: region.timeZone, language: languages.get(r.email.toLowerCase()) },
     );
   });
@@ -1093,6 +1110,34 @@ async function settle(services: McpServices, id: string, check: Check, sent: boo
   );
 }
 
+/**
+ * The assistant's explanation of an alert that fired, and who may read it: the team's members who read its data as
+ * whoever set the alert (it may cite data the dashboard does not show), never an address outside the team or a channel.
+ */
+async function explanationOf(
+  services: McpServices,
+  who: Principal,
+  ai: { model?: ((apiKey: string) => ModelCall) | undefined },
+  r: ScheduleRow,
+  read: Published,
+  alert: AlertMail,
+  to: Addressee[],
+): Promise<(AlertExplanation & { readers: Set<string>; owner: string }) | null> {
+  try {
+    // In the language whoever set it reads: the investigation is theirs.
+    const language = (await chosenLanguages(services.db, [who.email])).get(who.email.toLowerCase()) ?? toLanguage(read.region.locale.slice(0, 2)) ?? 'en';
+    const answer = await explainAlert(services, who, { scheduleId: r.id, title: read.page.doc.title, slug: r.slug, alert, language, model: ai.model });
+    if (!answer) return null;
+    const members = to.filter((a) => !a.outside && a.userId);
+    const otherwise = new Set(await readOtherwise(services.db, r.team_id, who.userId, members.flatMap((a) => (a.userId === who.userId ? [] : [a.userId!]))));
+    return { ...answer, readers: new Set(members.filter((a) => !otherwise.has(a.userId!)).map((a) => a.email.toLowerCase())), owner: who.email.toLowerCase() };
+  } catch (err) {
+    // The alert goes out without it.
+    log.error('schedules', 'An alert could not be explained', err, { schedule: r.id });
+    return null;
+  }
+}
+
 /** How one delivery's run went; 'again' when nothing reached anyone and a later attempt may. */
 type Delivered = 'sent' | 'failed' | 'checked' | 'again';
 
@@ -1136,7 +1181,9 @@ async function deliverOne(
     );
     const domains = await deliveryDomains(services.db, r.team_id);
     const audience = await dashboards.audience(r.slug);
-    const members: Addressee[] = audience.filter((m) => chosen.has(m.user_id)).map((m) => ({ email: m.email, stop: chosen.get(m.user_id)!, outside: false }));
+    const members: Addressee[] = audience
+      .filter((m) => chosen.has(m.user_id))
+      .map((m) => ({ email: m.email, stop: chosen.get(m.user_id)!, outside: false, userId: m.user_id }));
     const guests = await services.db.query<{ email: string; token: string }>('SELECT email, token FROM dashboard_schedule_guests WHERE schedule_id = $1 ORDER BY email', [r.id]);
     // An address added from outside whose owner joined the team since: the dashboard's access
     // decides for them now, and nobody gets the same email twice.
@@ -1182,6 +1229,7 @@ async function deliverOne(
       }
       alert = { event, condition: r.condition, check, sources: sourceNames(read.page.doc) };
     }
+    const explanation = alert?.event === 'firing' && r.condition?.explain ? await explanationOf(services, who, ai, r, read, alert, to) : null;
     const { messages, failedSources, pdfFailed, notice } = await compose(
       services,
       who,
@@ -1198,6 +1246,7 @@ async function deliverOne(
         ...(alert ? { alert } : {}),
         summary: r.summary ? { model: ai.model } : null,
         channels: channels.length > 0,
+        explanation,
       },
       to,
       pdf,

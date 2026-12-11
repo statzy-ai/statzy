@@ -138,6 +138,8 @@ export function parseCondition(doc: DashboardDoc, input: unknown): AlertConditio
   if (typeof input !== 'object' || Array.isArray(input)) throw bad('condition must be null or an object whose kind is threshold or match.');
   const c = input as Record<string, unknown>;
   const notify = { repeat: flag(c['repeat'], false, 'repeat'), recovery: flag(c['recovery'], true, 'recovery') };
+  // The assistant's explanation: for what moves (a change, an unusual value, a watch), never a threshold or a match.
+  const explained = { ...notify, ...(flag(c['explain'], false, 'explain') ? { explain: true } : {}) };
   if (c['kind'] === 'threshold') {
     const op = c['op'];
     if (typeof op !== 'string' || !(OPERATORS as readonly string[]).includes(op)) throw bad(`op must be one of: ${OPERATORS.join(', ')}.`);
@@ -157,7 +159,7 @@ export function parseCondition(doc: DashboardDoc, input: unknown): AlertConditio
   if (c['kind'] === 'change') {
     const figure = parseFigure(doc, c['figure'], 'figure');
     if (!hasPrevious(figure)) throw noPrevious();
-    return { kind: 'change', figure, direction: choice<ChangeDirection>(c['direction'], CHANGE_DIRECTIONS, 'either', 'direction'), percent: percentOf(c['percent'], 20), ...notify };
+    return { kind: 'change', figure, direction: choice<ChangeDirection>(c['direction'], CHANGE_DIRECTIONS, 'either', 'direction'), percent: percentOf(c['percent'], 20), ...explained };
   }
   if (c['kind'] === 'unusual') {
     const figure = parseFigure(doc, c['figure'], 'figure');
@@ -168,7 +170,7 @@ export function parseCondition(doc: DashboardDoc, input: unknown): AlertConditio
       figure,
       sensitivity: choice<Sensitivity>(c['sensitivity'], SENSITIVITIES, 'low', 'sensitivity'),
       by: choice<UnusualBy>(c['by'], UNUSUAL_BY, 'auto', 'by'),
-      ...notify,
+      ...explained,
     };
   }
   if (c['kind'] === 'watch') {
@@ -183,7 +185,7 @@ export function parseCondition(doc: DashboardDoc, input: unknown): AlertConditio
       figures,
       sensitivity: choice<Sensitivity>(c['sensitivity'], SENSITIVITIES, 'low', 'sensitivity'),
       percent: percentOf(c['percent'], 20),
-      ...notify,
+      ...explained,
     };
   }
   throw bad('condition.kind must be threshold, match, change, unusual or watch.');

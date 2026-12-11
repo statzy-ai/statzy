@@ -130,6 +130,8 @@ export interface AlertDraft {
   watched: number[];
   repeat: boolean;
   recovery: boolean;
+  /** A change, an unusual value or a watch: the assistant looks for why when it fires. */
+  explain: boolean;
 }
 
 const sameRef = (a: FigureRef, b: FigureRef) =>
@@ -195,6 +197,7 @@ export function draftOf(initial: AlertCondition | null, page: DashboardSchedules
         : page.figures.flatMap((f, i) => (hasPrevious(f) ? [i] : [])).slice(0, MAX_WATCHED),
     repeat: initial?.repeat ?? false,
     recovery: initial?.recovery ?? true,
+    explain: initial?.explain ?? false,
   };
 }
 
@@ -209,16 +212,18 @@ const numberOf = (s: string) => (s.trim() === '' ? null : Number(s));
 /** The condition the fields make; null while it is not complete. */
 export function conditionOf(kind: AlertKind, d: AlertDraft, page: DashboardSchedules): AlertCondition | null {
   const notify = { repeat: d.repeat, recovery: d.recovery };
+  // What moves can be explained by the assistant; a threshold or a match cannot.
+  const moving = { ...notify, ...(d.explain ? { explain: true } : {}) };
   const percent = numberOf(d.percent);
   const share = percent !== null && Number.isFinite(percent) && percent > 0 ? percent : null;
   if (kind === 'watch') {
     const figures = d.watched.flatMap((i) => (page.figures[i] && hasPrevious(page.figures[i]) ? [page.figures[i]] : [])).slice(0, MAX_WATCHED);
-    return figures.length && share !== null ? { kind, figures, sensitivity: d.sensitivity, percent: share, ...notify } : null;
+    return figures.length && share !== null ? { kind, figures, sensitivity: d.sensitivity, percent: share, ...moving } : null;
   }
   const figure = refOf(d.figure, page);
   if (!figure) return null;
-  if (kind === 'change') return hasPrevious(figure) && share !== null ? { kind, figure, direction: d.direction, percent: share, ...notify } : null;
-  if (kind === 'unusual') return isSeries(figure) ? { kind, figure, sensitivity: d.sensitivity, by: d.by, ...notify } : null;
+  if (kind === 'change') return hasPrevious(figure) && share !== null ? { kind, figure, direction: d.direction, percent: share, ...moving } : null;
+  if (kind === 'unusual') return isSeries(figure) ? { kind, figure, sensitivity: d.sensitivity, by: d.by, ...moving } : null;
   if (kind === 'threshold') {
     const value = numberOf(d.value);
     return value === null || !Number.isFinite(value) ? null : { kind, figure, op: d.op, value: value / scaleOf(figure), ...notify };
@@ -503,6 +508,16 @@ export function AlertFields(props: {
           <input type="checkbox" checked={draft.recovery} onChange={(e) => set({ recovery: e.target.checked })} />
           {t('alert.recovery')}
         </label>
+        {/* Only where the organization has a model for scheduled work, as a delivery's summary; one already on stays visible to turn off. */}
+        {(kind === 'change' || kind === 'unusual' || kind === 'watch') && (page.summaries || draft.explain) && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={draft.explain} disabled={!page.summaries && !draft.explain} onChange={(e) => set({ explain: e.target.checked })} />
+              {t('alert.explain')}
+            </label>
+            <span className="muted small hint">{t('alert.explainHint')}</span>
+          </>
+        )}
       </div>
     </div>
   );

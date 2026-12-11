@@ -527,4 +527,30 @@ describe('SchedulePanel', () => {
     await user.type(screen.getByRole('spinbutton', { name: t('alert.value') }), '1000');
     await waitFor(() => expect(server.to('POST /api/dashboards/sales/schedules/check').at(-1)!.body).toMatchObject({ condition: { kind: 'threshold', figure: revenue, value: 1000 } }));
   });
+
+  it('asks for the assistant’s explanation of what moves, where the organization has a model for scheduled work', async () => {
+    const trend: FigureRef = { source: 'daily', column: 'orders', aggregate: 'last', label: 'Daily orders', format: 'int', order: 'day' };
+    let summaries = false;
+    const server = fakeServer({
+      'GET /api/dashboards/sales/schedules': () => page({ figures: [salesFigure, trend], summaries }),
+      'POST /api/dashboards/sales/schedules/check': () => ({ columns: {}, check: null }),
+    });
+    const first = show();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('alert.add') }));
+    await user.click(screen.getByRole('radio', { name: t('schedule.kind.unusual') }));
+    expect(screen.queryByRole('checkbox', { name: t('alert.explain') })).toBeNull();
+    first.unmount();
+
+    summaries = true;
+    show();
+    await user.click(await screen.findByRole('button', { name: t('alert.add') }));
+    // Not for a threshold.
+    expect(screen.queryByRole('checkbox', { name: t('alert.explain') })).toBeNull();
+    await user.click(screen.getByRole('radio', { name: t('schedule.kind.unusual') }));
+    await user.selectOptions(screen.getByRole('combobox', { name: t('alert.figure') }), '1');
+    await user.click(screen.getByRole('checkbox', { name: t('alert.explain') }));
+    expect(screen.getByText(t('alert.explainHint'))).toBeTruthy();
+    await waitFor(() => expect(server.to('POST /api/dashboards/sales/schedules/check').at(-1)!.body).toMatchObject({ condition: { kind: 'unusual', explain: true } }));
+  });
 });

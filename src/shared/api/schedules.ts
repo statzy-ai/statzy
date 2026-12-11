@@ -55,6 +55,11 @@ export const MIN_HISTORY = 8;
 interface Notify {
   repeat: boolean;
   recovery: boolean;
+  /**
+   * When it fires, the assistant looks for why (an analysis, at most once a day, from the team's budget) and its
+   * answer goes under the alert. Only for a change, an unusual value or a watch.
+   */
+  explain?: boolean;
 }
 
 /**

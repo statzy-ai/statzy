@@ -2417,6 +2417,8 @@ export const fr: Record<MessageKey, string> = {
   'alert.unit.percent': 'Un % du second',
   'alert.repeat': 'La renvoyer à chaque vérification tant que c’est le cas',
   'alert.recovery': 'Le signaler quand ce n’est plus le cas',
+  'alert.explain': 'Ajouter l’explication de l’assistant quand elle se déclenche',
+  'alert.explainHint': 'Il cherche pourquoi avec votre accès aux données, au plus une fois par jour, sur le budget de l’assistant de l’équipe ; seuls les membres de l’équipe qui lisent les données comme vous la reçoivent.',
   'alert.agg.sum': 'Somme',
   'alert.agg.avg': 'Moyenne',
   'alert.agg.min': 'Minimum',

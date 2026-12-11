@@ -2461,6 +2461,8 @@ export const en = {
   'alert.unit.percent': 'A % of the second',
   'alert.repeat': 'Send it again at every check while it holds',
   'alert.recovery': 'Say so when it no longer holds',
+  'alert.explain': "Add the assistant's explanation when it fires",
+  'alert.explainHint': "It looks for why with your access to the data, at most once a day, from the team's assistant budget; only the team's members who read the data as you do get it.",
   'alert.agg.sum': 'Sum',
   'alert.agg.avg': 'Average',
   'alert.agg.min': 'Minimum',

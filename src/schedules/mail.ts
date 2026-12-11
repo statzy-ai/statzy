@@ -61,6 +61,8 @@ export interface Delivery {
   alert?: AlertMail | null | undefined;
   /** What changed, in words, written by the assistant from the figures (summary.ts); checked before it gets here. */
   summary?: string | null | undefined;
+  /** Why the alert fired, as the assistant found it (explain.ts); a link to its investigation for whoever set it. */
+  explanation?: { conclusion: string; findings: string[]; url: string | null } | null | undefined;
 }
 
 type Lang = Language;
@@ -137,6 +139,9 @@ const EN = {
   asOf: 'Data as of',
   open: 'Open the dashboard',
   summaryBy: 'Written by the assistant from the figures below.',
+  explanationTitle: 'What the assistant found',
+  explanationBy: (by: string) => `Looked for by the assistant in the data, with the access of ${by}, when the alert fired. Check it before acting on it.`,
+  explanationOpen: 'Open its investigation',
   mixed: 'Mixed currencies',
   failed: 'Could not be read',
   previous: 'vs previous period',
@@ -210,6 +215,9 @@ const TEXT: Record<Lang, typeof EN> = {
     asOf: 'Datos a',
     open: 'Abrir el tablero',
     summaryBy: 'Escrito por el asistente a partir de las cifras de abajo.',
+    explanationTitle: 'Lo que encontró el asistente',
+    explanationBy: (by: string) => `El asistente lo buscó en los datos, con el acceso de ${by}, cuando saltó la alerta. Compruébalo antes de actuar.`,
+    explanationOpen: 'Abrir su investigación',
     mixed: 'Varias monedas',
     failed: 'No se pudo leer',
     previous: 'vs periodo anterior',
@@ -280,6 +288,9 @@ const TEXT: Record<Lang, typeof EN> = {
     asOf: 'Dados de',
     open: 'Abrir o painel',
     summaryBy: 'Escrito pelo assistente a partir dos números abaixo.',
+    explanationTitle: 'O que o assistente encontrou',
+    explanationBy: (by: string) => `O assistente procurou nos dados, com o acesso de ${by}, quando o alerta disparou. Confira antes de agir.`,
+    explanationOpen: 'Abrir a investigação',
     mixed: 'Moedas diferentes',
     failed: 'Não foi possível ler',
     previous: 'vs período anterior',
@@ -351,6 +362,9 @@ const TEXT: Record<Lang, typeof EN> = {
     asOf: 'Données au',
     open: 'Ouvrir le tableau de bord',
     summaryBy: 'Écrit par l’assistant à partir des chiffres ci-dessous.',
+    explanationTitle: 'Ce que l’assistant a trouvé',
+    explanationBy: (by: string) => `L’assistant l’a cherché dans les données, avec l’accès de ${by}, quand l’alerte s’est déclenchée. Vérifiez-le avant d’agir.`,
+    explanationOpen: 'Ouvrir son analyse',
     mixed: 'Devises multiples',
     failed: 'Lecture impossible',
     previous: 'vs période précédente',
@@ -549,6 +563,11 @@ function alertLines(a: AlertMail, l: MailLocale): string[] {
   return lines;
 }
 
+/** An alert's heading and the lines of what it found, as its email says them: what the assistant is asked to explain. */
+export function alertFacts(a: AlertMail, l: MailLocale): string[] {
+  return [alertHeading(a, l), ...alertLines(a, l)];
+}
+
 const BANNER = {
   firing: { color: '#92400e', background: '#fffbeb', border: '#fcd34d' },
   resolved: { color: '#065f46', background: '#ecfdf5', border: '#6ee7b7' },
@@ -641,12 +660,16 @@ export function deliveryMail(d: Delivery, l: MailLocale): MailMessage {
   const attached = attachedText(d.attachments, lang, d.dataFormat, d.filesLeftOut);
   const noFigures = d.outside ? T.noFiguresOutside : T.noFigures;
   const someFailed = d.outside ? T.someFailedOutside : T.someFailed;
+  const ex = alert ? (d.explanation ?? null) : null;
 
   const text = [
     d.title,
     ...periods,
     asOf,
     ...(alert ? ['', heading, ...lines] : []),
+    ...(ex
+      ? ['', T.explanationTitle, ex.conclusion, ...ex.findings.map((f) => `- ${f}`), T.explanationBy(d.scheduledBy), ...(ex.url ? [`${T.explanationOpen}: ${ex.url}`] : [])]
+      : []),
     ...(d.summary ? ['', d.summary, T.summaryBy] : []),
     '',
     // An alert's email is about its condition: without key figures it says nothing more.
@@ -692,6 +715,16 @@ ${
 <div style="font-size:15px;font-weight:700;line-height:21px;">${esc(heading)}</div>
 ${lines.map((x) => `<div style="font-size:13px;margin-top:4px;">${esc(x)}</div>`).join('\n')}
 </div>
+</td></tr>`
+    : ''
+}
+${
+  ex
+    ? `<tr><td style="padding:12px 24px 0;">
+<div style="font-size:13px;font-weight:700;color:#374151;">${esc(T.explanationTitle)}</div>
+<p style="margin:4px 0 0;font-size:15px;line-height:22px;color:#111827;">${esc(ex.conclusion)}</p>
+${ex.findings.length ? `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:20px;color:#111827;">${ex.findings.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
+<p style="margin:6px 0 0;font-size:12px;color:#6b7280;">${esc(T.explanationBy(d.scheduledBy))}${ex.url ? ` <a href="${esc(ex.url)}" style="color:#047857;">${esc(T.explanationOpen)}</a>` : ''}</p>
 </td></tr>`
     : ''
 }
