@@ -64,6 +64,8 @@ interface Row {
   team_id: string;
   created_by: string;
   created_by_name: string;
+  /** Whose access it runs with, when a lead handed it over (run-as.ts); null: its author. */
+  run_as: string | null;
   question: string;
   alert_when: string | null;
   language: string;
@@ -395,7 +397,9 @@ const failure = (error: InvestigationError, pause = false): Outcome => ({ status
 /** One run: the question asked as the person who set it, then the email, when it is called for. */
 async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi, r: Row, stop?: AbortSignal): Promise<Outcome> {
   const db = services.db;
-  const who = await principalFor(db, r.created_by, r.team_id);
+  // Its author's access, or that of whoever a lead handed it over to: the conversation is theirs.
+  const reader = r.run_as ?? r.created_by;
+  const who = await principalFor(db, reader, r.team_id);
   if (!who) return failure('owner_left', true);
   const creds = await resolveModel(db, services.pool.box, { organizationId: who.organizationId, role: 'scheduled' });
   if (!creds) return failure('no_ai');
@@ -408,7 +412,7 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
     [r.id, r.team_id],
   );
   // Nor do people who read the team's data otherwise than the person who set it since (their area changed).
-  const otherwise = new Set(await readOtherwise(db, r.team_id, r.created_by, people.map((p) => p.user_id)));
+  const otherwise = new Set(await readOtherwise(db, r.team_id, reader, people.map((p) => p.user_id)));
   people = people.filter((p) => !otherwise.has(p.user_id));
   // And the team's channels it posts to, unless the organization turned them off since.
   const linked = (await db.query<{ channel_id: string }>('SELECT channel_id FROM analysis_schedule_channels WHERE schedule_id = $1', [r.id])).map((c) => c.channel_id);
@@ -521,8 +525,8 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
       question: r.question,
       alertWhen: r.alert_when,
       answer,
-      // Their conversation: only the person who set it opens it, unless each answer is shared with the team.
-      url: r.share || p.user_id === r.created_by ? chat : null,
+      // Its conversation: only whoever it runs as opens it, unless each answer is shared with the team.
+      url: r.share || p.user_id === reader ? chat : null,
       team: who.teamName,
       scheduledBy: r.created_by_name,
       when: whenOf(r),

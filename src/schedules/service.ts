@@ -82,6 +82,8 @@ interface ScheduleRow {
   team_id: string;
   created_by: string;
   created_by_name: string;
+  /** Whose access it reads with, when a lead handed it over (run-as.ts); null: its author. */
+  run_as: string | null;
   frequency: Frequency;
   weekday: number | null;
   month_day: number | null;
@@ -1170,7 +1172,8 @@ async function deliverOne(
   // Whether an email or a notice went out: from then on it is never tried again.
   let reached = false;
   try {
-    const who = await principalFor(services.db, r.created_by, r.team_id);
+    // Its author's access, or that of whoever a lead handed it over to.
+    const who = await principalFor(services.db, r.run_as ?? r.created_by, r.team_id);
     if (!who) return fail('owner_left', true);
     const dashboards = new Dashboards(services, who);
     const d = await dashboards.forSchedules(r.slug).catch(() => null);

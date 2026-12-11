@@ -247,6 +247,13 @@ export interface TeamDataset {
   base_of: string[];
 }
 
+/** Who scheduled work runs as, when a lead handed it over: a person or a service account. */
+export interface RunsAs {
+  id: string;
+  name: string;
+  service: boolean;
+}
+
 /** How a scheduled thing runs and how it last went. */
 interface ScheduledRun {
   id: string;
@@ -255,6 +262,10 @@ interface ScheduledRun {
   month_day: number | null;
   hour: number;
   by: string;
+  /** Whether its author is still in the team (it can go back to them). */
+  author_here: boolean;
+  /** Whose access it runs with when a lead handed it over; null: its author. */
+  runs_as: RunsAs | null;
   recipients: number;
   next_run_at: string | null;
   last_run_at: string | null;
@@ -273,6 +284,9 @@ export interface TeamScheduled {
     dataset: string;
     table_name: string;
     every_minutes: number;
+    by: string | null;
+    author_here: boolean;
+    runs_as: RunsAs | null;
     next_run_at: string | null;
     last_run_at: string | null;
     last_status: string | null;
@@ -282,6 +296,8 @@ export interface TeamScheduled {
     last_error_params?: Record<string, string | number> | null;
     paused: boolean;
   }[];
+  /** The team's service accounts, to hand any of them over to. */
+  service_accounts: { id: string; name: string; role: 'editor' | 'viewer' }[];
 }
 
 /** A dataset saved on a schedule into a table of imported files. */
@@ -871,6 +887,9 @@ export const admin = {
   pauseScheduled: (team: string, kind: 'deliveries' | 'investigations', id: string, paused: boolean) =>
     request<{ id: string; paused: boolean }>('PATCH', `${teamPath(team)}/scheduled/${kind}/${enc(id)}`, { paused }),
   deleteScheduled: (team: string, kind: 'deliveries' | 'investigations', id: string) => request<{ id: string }>('DELETE', `${teamPath(team)}/scheduled/${kind}/${enc(id)}`),
+  /** Hands scheduled work over: to its author again, to the lead, or to one of the team's service accounts (its id). */
+  setRunAs: (team: string, kind: 'deliveries' | 'investigations' | 'extracts', id: string, runAs: 'author' | 'me' | string) =>
+    request<{ id: string; what: string; runs_as: RunsAs | null }>('PUT', `${teamPath(team)}/scheduled/${kind}/${enc(id)}/run-as`, { run_as: runAs }),
   createExtract: (
     team: string,
     input: {

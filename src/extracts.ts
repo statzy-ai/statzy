@@ -45,6 +45,8 @@ interface ExtractRow {
   keep_days: number | null;
   created_by: string | null;
   created_by_name: string | null;
+  /** Whose access it reads with, when a lead handed it over (run-as.ts); null: its author. */
+  run_as: string | null;
   next_run_at: string | Date;
   last_run_at: string | Date | null;
   last_status: 'ok' | 'failed' | null;
@@ -478,7 +480,8 @@ export async function runExtract(services: ExtractServices, id: string, teamId: 
     );
     return (await listExtracts(db, teamId)).find((x) => x.id === e.id)!;
   };
-  const who = e.created_by ? await principalFor(db, e.created_by, teamId) : null;
+  const reader = e.run_as ?? e.created_by;
+  const who = reader ? await principalFor(db, reader, teamId) : null;
   if (!who) return finish('failed', authorGone(), null, true);
   try {
     const region = await teamRegion(services, teamId);
@@ -592,7 +595,7 @@ async function runIncremental(services: ExtractServices, ws: Workspace, e: Extra
 
 /** Why an extract whose author left the team stopped, and was paused. */
 export function authorGone(): UserError {
-  return new UserError('The person who set this extract is no longer in the team: a lead sets it again.', 'invalid', 'extract.author_gone');
+  return new UserError('Whoever this extract ran as is no longer in the team: a lead hands it over in Scheduled.', 'invalid', 'extract.author_gone');
 }
 
 function tooLong(): UserError {

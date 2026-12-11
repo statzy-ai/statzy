@@ -255,6 +255,10 @@ export async function teamScheduled(db: Db, teamId: string) {
     month_day: number | null;
     hour: number;
     by: string;
+    author_here: boolean;
+    runs_as_id: string | null;
+    runs_as_name: string | null;
+    runs_as_service: boolean | null;
     recipients: number;
     outside: number;
     next_run_at: Date | string;
@@ -265,10 +269,12 @@ export async function teamScheduled(db: Db, teamId: string) {
     paused: boolean;
   }>(
     `SELECT s.id, d.slug AS dashboard, d.title, s.condition IS NOT NULL AS alert, s.personal, s.frequency, s.weekday, s.month_day, s.hour, u.name AS by,
+            EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = $1 AND tm.user_id = s.created_by) AS author_here,
+            ra.id AS runs_as_id, ra.name AS runs_as_name, ra.kind = 'service' AS runs_as_service,
             (SELECT count(*)::int FROM dashboard_schedule_recipients r WHERE r.schedule_id = s.id) AS recipients,
             (SELECT count(*)::int FROM dashboard_schedule_guests g WHERE g.schedule_id = s.id) AS outside,
             s.next_run_at, s.last_run_at, s.last_status, s.last_error, s.failures, s.paused
-       FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id JOIN users u ON u.id = s.created_by
+       FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id JOIN users u ON u.id = s.created_by LEFT JOIN users ra ON ra.id = s.run_as
       WHERE d.team_id = $1 ORDER BY d.title, s.created_at`,
     [teamId],
   );
@@ -281,6 +287,10 @@ export async function teamScheduled(db: Db, teamId: string) {
     month_day: number | null;
     hour: number;
     by: string;
+    author_here: boolean;
+    runs_as_id: string | null;
+    runs_as_name: string | null;
+    runs_as_service: boolean | null;
     recipients: number;
     next_run_at: Date | string;
     last_run_at: Date | string | null;
@@ -290,9 +300,11 @@ export async function teamScheduled(db: Db, teamId: string) {
     paused: boolean;
   }>(
     `SELECT s.id, s.question, s.frequency, s.weekday, s.month_day, s.hour, u.name AS by,
+            EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = $1 AND tm.user_id = s.created_by) AS author_here,
+            ra.id AS runs_as_id, ra.name AS runs_as_name, ra.kind = 'service' AS runs_as_service,
             (SELECT count(*)::int FROM analysis_schedule_recipients r WHERE r.schedule_id = s.id) AS recipients,
             s.next_run_at, s.last_run_at, s.last_status, s.last_error, s.failures, s.paused
-       FROM analysis_schedules s JOIN users u ON u.id = s.created_by
+       FROM analysis_schedules s JOIN users u ON u.id = s.created_by LEFT JOIN users ra ON ra.id = s.run_as
       WHERE s.team_id = $1 ORDER BY s.created_at`,
     [teamId],
   );
@@ -301,6 +313,11 @@ export async function teamScheduled(db: Db, teamId: string) {
     dataset: string;
     table_name: string;
     every_minutes: number;
+    by: string | null;
+    author_here: boolean;
+    runs_as_id: string | null;
+    runs_as_name: string | null;
+    runs_as_service: boolean | null;
     next_run_at: Date | string;
     last_run_at: Date | string | null;
     last_status: string | null;
@@ -309,15 +326,30 @@ export async function teamScheduled(db: Db, teamId: string) {
     last_error_params: Record<string, string | number> | null;
     paused: boolean;
   }>(
-    `SELECT e.id, d.name AS dataset, e.table_name, e.every_minutes, e.next_run_at, e.last_run_at, e.last_status, e.last_error, e.last_error_code, e.last_error_params, e.paused
-       FROM dataset_extracts e JOIN datasets d ON d.id = e.dataset_id WHERE e.team_id = $1 ORDER BY e.table_name`,
+    `SELECT e.id, d.name AS dataset, e.table_name, e.every_minutes, u.name AS by,
+            EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = $1 AND tm.user_id = e.created_by) AS author_here,
+            ra.id AS runs_as_id, ra.name AS runs_as_name, ra.kind = 'service' AS runs_as_service,
+            e.next_run_at, e.last_run_at, e.last_status, e.last_error, e.last_error_code, e.last_error_params, e.paused
+       FROM dataset_extracts e JOIN datasets d ON d.id = e.dataset_id LEFT JOIN users u ON u.id = e.created_by LEFT JOIN users ra ON ra.id = e.run_as
+      WHERE e.team_id = $1 ORDER BY e.table_name`,
+    [teamId],
+  );
+  // The team's service accounts, which a lead may hand any of them over to (run-as.ts).
+  const service = await db.query<{ id: string; name: string; role: string }>(
+    "SELECT u.id, u.name, m.role FROM users u JOIN team_members m ON m.user_id = u.id AND m.team_id = $1 WHERE u.kind = 'service' ORDER BY lower(u.name)",
     [teamId],
   );
   const iso = (v: Date | string | null) => (v ? new Date(v).toISOString() : null);
+  /** Who it runs as when a lead handed it over; null: its author. */
+  const ran = <T extends { runs_as_id: string | null; runs_as_name: string | null; runs_as_service: boolean | null }>({ runs_as_id, runs_as_name, runs_as_service, ...r }: T) => ({
+    ...r,
+    runs_as: runs_as_id === null ? null : { id: runs_as_id, name: runs_as_name ?? '', service: runs_as_service === true },
+  });
   return {
-    deliveries: deliveries.map((r) => ({ ...r, kind: r.alert ? 'alert' : 'delivery', next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
-    investigations: investigations.map((r) => ({ ...r, next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
-    extracts: extracts.map((r) => ({ ...r, next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
+    deliveries: deliveries.map((r) => ({ ...ran(r), kind: r.alert ? 'alert' : 'delivery', next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
+    investigations: investigations.map((r) => ({ ...ran(r), next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
+    extracts: extracts.map((r) => ({ ...ran(r), next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
+    service_accounts: service,
   };
 }
 

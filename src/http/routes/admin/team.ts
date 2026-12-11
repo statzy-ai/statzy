@@ -22,6 +22,7 @@ import { NOT_FOUND, type AdminContext } from './context.js';
 import { readership } from '../../../readership.js';
 import { createServiceAccount, deleteServiceAccount, issueServiceToken, listServiceAccounts, revokeServiceToken, updateServiceAccount } from '../../../service-accounts.js';
 import { tokenMaxDays } from '../../../session-limits.js';
+import { setRunAs } from '../../../run-as.js';
 import { Dashboards } from '../../../dashboards/service.js';
 
 /** Administration of a team: its view, region, design, activity log, invitations, members, areas, datasets and plugins. */
@@ -801,6 +802,26 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       guarded(async (c, s) => {
         const team = await managedTeam(c, s.userId);
         return c.json(await removeScheduled(db, team.id, kind, c.req.param('id') ?? ''));
+      }),
+    );
+  }
+
+  // A lead hands scheduled work over, to themselves or to a service account: whose access it reads with is the
+  // database's business (row access, areas), so it is always a choice made here, and in the log.
+  for (const [kind, path, action] of [
+    ['delivery', 'deliveries', 'schedule'],
+    ['investigation', 'investigations', 'investigation'],
+    ['extract', 'extracts', 'extract'],
+  ] as const) {
+    app.put(
+      `/api/admin/teams/:org/:team/scheduled/${path}/:id/run-as`,
+      audited(`${action}.run_as`, (r, b) => ({
+        target: String(r['what'] ?? ''),
+        details: { runs_as: (r['runs_as'] as { name?: string } | null)?.name ?? (b['run_as'] === 'author' ? 'author' : null) },
+      })),
+      guarded(async (c, s) => {
+        const team = await managedTeam(c, s.userId);
+        return c.json(await setRunAs(db, team.id, kind, c.req.param('id') ?? '', s.userId, (await body(c))['run_as']));
       }),
     );
   }

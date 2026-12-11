@@ -85,12 +85,12 @@ describe('scheduled extracts', () => {
     setLanguage('es');
     fakeServer({
       [`GET ${BASE}`]: () => ({
-        extracts: [extract({ last_status: 'failed', last_error: 'The person who set this extract is no longer in the team: a lead sets it again.', last_error_code: 'extract.author_gone', paused: true })],
+        extracts: [extract({ last_status: 'failed', last_error: 'Whoever this extract ran as is no longer in the team: a lead hands it over in Scheduled.', last_error_code: 'extract.author_gone', paused: true })],
       }),
     });
     render(<Extracts team="demo/spain" datasets={['queues_now']} />);
     const said = translateError('', 'extract.author_gone');
-    expect(said).toMatch(/^La persona que configuró esta extracción/);
+    expect(said).toMatch(/^Quien ejecutaba esta extracción/);
     expect(await screen.findByText(said)).toBeTruthy();
   });
 

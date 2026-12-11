@@ -278,14 +278,15 @@ export async function removeMember(db: Db, input: { team: string; email: string;
     await tx.query('DELETE FROM area_members WHERE user_id = $1 AND area_id IN (SELECT id FROM areas WHERE team_id = $2)', [userId, team.id]);
     // Access granted on the team's dashboards ends with membership: a person who comes back starts afresh.
     await tx.query('DELETE FROM dashboard_access WHERE user_id = $1 AND dashboard_id IN (SELECT id FROM dashboards WHERE team_id = $2)', [userId, team.id]);
-    // So do the team's emails to them; the deliveries they scheduled stop, as they read data as them.
+    // So do the team's emails to them; the deliveries that read data as them stop: those they scheduled and nobody
+    // handed over, and those a lead handed over to them (run-as.ts).
     await tx.query(
       `DELETE FROM dashboard_schedule_recipients WHERE user_id = $1
           AND schedule_id IN (SELECT s.id FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE d.team_id = $2)`,
       [userId, team.id],
     );
     const deliveries = await tx.query<{ title: string; was: boolean; slug: string; personal: boolean }>(
-      `WITH mine AS (SELECT s.id, s.paused AS was, d.title, d.slug, s.personal FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE s.created_by = $1 AND d.team_id = $2)
+      `WITH mine AS (SELECT s.id, s.paused AS was, d.title, d.slug, s.personal FROM dashboard_schedules s JOIN dashboards d ON d.id = s.dashboard_id WHERE COALESCE(s.run_as, s.created_by) = $1 AND d.team_id = $2)
        UPDATE dashboard_schedules s SET paused = true, last_status = 'failed', last_error = 'owner_left' FROM mine WHERE s.id = mine.id RETURNING mine.title, mine.was, mine.slug, mine.personal`,
       [userId, team.id],
     );
@@ -294,12 +295,12 @@ export async function removeMember(db: Db, input: { team: string; email: string;
     // their extracts read data as them too.
     await tx.query('DELETE FROM analysis_schedule_recipients WHERE user_id = $1 AND schedule_id IN (SELECT id FROM analysis_schedules WHERE team_id = $2)', [userId, team.id]);
     const questions = await tx.query<{ title: string }>(
-      "UPDATE analysis_schedules SET paused = true, last_status = 'failed', last_error = 'owner_left' WHERE created_by = $1 AND team_id = $2 AND NOT paused RETURNING left(question, 120) AS title",
+      "UPDATE analysis_schedules SET paused = true, last_status = 'failed', last_error = 'owner_left' WHERE COALESCE(run_as, created_by) = $1 AND team_id = $2 AND NOT paused RETURNING left(question, 120) AS title",
       [userId, team.id],
     );
     for (const q of questions) stopped.push({ what: 'investigation', title: q.title });
     await tx.query(
-      "UPDATE dataset_extracts SET paused = true, last_status = 'failed', last_error = 'The person who set this extract is no longer in the team: a lead sets it again.', last_error_code = 'extract.author_gone', last_error_params = NULL WHERE created_by = $1 AND team_id = $2 AND NOT paused",
+      "UPDATE dataset_extracts SET paused = true, last_status = 'failed', last_error = 'Whoever this extract ran as is no longer in the team: a lead hands it over in Scheduled.', last_error_code = 'extract.author_gone', last_error_params = NULL WHERE COALESCE(run_as, created_by) = $1 AND team_id = $2 AND NOT paused",
       [userId, team.id],
     );
     await tx.query('UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND team_id = $2 AND revoked_at IS NULL', [userId, team.id]);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { loadLanguage, setLanguage, t, translateError } from '../../web/src/i18n';
 import { Scheduled } from '../../web/src/pages/AdminScheduled';
@@ -85,5 +85,46 @@ describe('the team’s scheduled work', () => {
     await waitFor(() => expect(server.requests.some((r) => r.method === 'PATCH')).toBe(true));
     expect(server.requests.find((r) => r.method === 'PATCH')!.body).toEqual({ paused: true });
     expect(await screen.findByRole('button', { name: t('schedule.resume') })).toBeTruthy();
+  });
+  it('hands a delivery over to a service account; someone’s own delivery is not offered, nor a viewer for a team’s one', async () => {
+    let runsAs: unknown = null;
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/spain/scheduled': () => ({
+        deliveries: [
+          { ...run, id: 'd1', dashboard: 'sales', title: 'Sales', kind: 'delivery', personal: false, by: 'Marta', author_here: false, runs_as: runsAs, recipients: 3, outside: 0, last_status: 'failed', last_error: 'owner_left', failures: 0, paused: true },
+          { ...run, id: 'd2', dashboard: 'sales', title: 'Mine', kind: 'delivery', personal: true, by: 'Luis', author_here: true, runs_as: null, recipients: 1, outside: 0, last_status: 'sent', last_error: null, failures: 0, paused: false },
+        ],
+        investigations: [],
+        extracts: [],
+        service_accounts: [
+          { id: 's1', name: 'Reports', role: 'editor' },
+          { id: 's2', name: 'Sheet', role: 'viewer' },
+        ],
+      }),
+      'PUT /api/admin/teams/demo/spain/scheduled/deliveries/d1/run-as': () => {
+        runsAs = { id: 's1', name: 'Reports', service: true };
+        return { id: 'd1', what: 'Sales', runs_as: runsAs };
+      },
+    });
+    render(<Scheduled team="demo/spain" />);
+    const user = userEvent.setup({ delay: null });
+    expect(await screen.findByRole('button', { name: `${t('scheduled.runAs.button')} Sales` })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `${t('scheduled.runAs.button')} Mine` })).toBeNull();
+    await user.click(screen.getByRole('button', { name: `${t('scheduled.runAs.button')} Sales` }));
+    const dialog = await screen.findByRole('dialog', { name: t('scheduled.runAs.title', { what: 'Sales' }) });
+    const select = within(dialog).getByRole('combobox', { name: t('scheduled.runAs.label') }) as HTMLSelectElement;
+    // Its author left: not offered. A viewer cannot send it: offered, not to pick.
+    const options = within(select).getAllByRole('option') as HTMLOptionElement[];
+    expect(options.map((o) => [o.textContent, o.disabled])).toEqual([
+      [t('scheduled.runAs.me'), false],
+      [t('scheduled.runAs.service', { name: 'Reports' }), false],
+      [t('scheduled.runAs.viewer', { name: 'Sheet' }), true],
+    ]);
+    expect(within(dialog).getByText(t('scheduled.runAs.paused'))).toBeTruthy();
+    await user.selectOptions(select, 's1');
+    await user.click(within(dialog).getByRole('button', { name: t('scheduled.runAs.save') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(server.requests.find((r) => r.method === 'PUT')!.body).toEqual({ run_as: 's1' });
+    expect(await screen.findByText(new RegExp(t('scheduled.runsAs', { name: 'Reports' })))).toBeTruthy();
   });
 });

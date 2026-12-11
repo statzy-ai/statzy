@@ -1,12 +1,29 @@
-import { CalendarClock, Mail, Sparkles, TriangleAlert } from 'lucide-react';
-import { admin, type TeamScheduled } from '../api';
+import { useId, useState, type FormEvent } from 'react';
+import { CalendarClock, Mail, Sparkles, TriangleAlert, UserCog } from 'lucide-react';
+import { admin, type RunsAs, type TeamScheduled } from '../api';
 import { hasMessage, plural, relativeTime, t, translateError, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { Dialog, ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
 
 type Delivery = TeamScheduled['deliveries'][number];
 type Investigation = TeamScheduled['investigations'][number];
+type Extract = TeamScheduled['extracts'][number];
+type RunAsKind = 'deliveries' | 'investigations' | 'extracts';
+
+/** What is handed over: which one, its author, and who it runs as now. */
+interface Handing {
+  kind: RunAsKind;
+  id: string;
+  what: string;
+  author: string | null;
+  authorHere: boolean;
+  runsAs: RunsAs | null;
+  paused: boolean;
+}
+
+/** ", runs as …" after who set it, when a lead handed it over. */
+const runsAsText = (runsAs: RunsAs | null) => (runsAs ? ` · ${t('scheduled.runsAs', { name: runsAs.name })}` : '');
 
 /** How a scheduled thing last went, in words: its error by its code, or that it ran. */
 function lastText(prefix: 'schedule' | 'inv', row: { last_status: string | null; last_error: string | null; last_run_at: string | null; failures: number }) {
@@ -27,7 +44,14 @@ function lastText(prefix: 'schedule' | 'inv', row: { last_status: string | null;
 export function Scheduled({ team }: { team: string }) {
   const { data, error, reload } = useLoad(() => admin.scheduled(team), [team]);
   const action = useAction();
+  const [handing, setHanding] = useState<Handing | null>(null);
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;
+  const handButton = (h: Handing) => (
+    <button type="button" className="btn btn-small btn-ghost" disabled={action.busy} aria-label={`${t('scheduled.runAs.button')} ${h.what}`} onClick={() => setHanding(h)}>
+      <Icon icon={UserCog} />
+      {t('scheduled.runAs.button')}
+    </button>
+  );
 
   const pause = (kind: 'deliveries' | 'investigations', id: string, paused: boolean) =>
     void action.run(async () => {
@@ -92,13 +116,27 @@ export function Scheduled({ team }: { team: string }) {
                     </span>
                     <span className="lt-sub">
                       {d.personal ? t('scheduled.toThemselves', { name: d.by }) : t('scheduled.by', { name: d.by, n: d.recipients + d.outside })}
+                      {runsAsText(d.runs_as)}
                     </span>
                   </>
                 ),
               },
               { key: 'when', kind: 'text', width: 'minmax(0, 1fr)', title: t('scheduled.col.when'), cell: (d: Delivery) => scheduleText(d) },
               { key: 'last', kind: 'text', width: 'minmax(0, 1.3fr)', title: t('scheduled.col.last'), cell: (d: Delivery) => lastText('schedule', d) },
-              { key: 'actions', kind: 'controls', width: 'max-content', title: t('common.actions'), quietTitle: true, cell: (d: Delivery) => buttons('deliveries', d, d.title) },
+              {
+                key: 'actions',
+                kind: 'controls',
+                width: 'max-content',
+                title: t('common.actions'),
+                quietTitle: true,
+                cell: (d: Delivery) => (
+                  <>
+                    {/* Someone's own delivery stays theirs. */}
+                    {!d.personal && handButton({ kind: 'deliveries', id: d.id, what: d.title, author: d.by, authorHere: d.author_here, runsAs: d.runs_as, paused: d.paused })}
+                    {buttons('deliveries', d, d.title)}
+                  </>
+                ),
+              },
             ]}
           />
         )}
@@ -128,13 +166,28 @@ export function Scheduled({ team }: { team: string }) {
                       <span className="ellipsis">{i.question}</span>
                       {state(i)}
                     </span>
-                    <span className="lt-sub">{t('scheduled.by', { name: i.by, n: i.recipients })}</span>
+                    <span className="lt-sub">
+                      {t('scheduled.by', { name: i.by, n: i.recipients })}
+                      {runsAsText(i.runs_as)}
+                    </span>
                   </>
                 ),
               },
               { key: 'when', kind: 'text', width: 'minmax(0, 1fr)', title: t('scheduled.col.when'), cell: (i: Investigation) => scheduleText(i) },
               { key: 'last', kind: 'text', width: 'minmax(0, 1.3fr)', title: t('scheduled.col.last'), cell: (i: Investigation) => lastText('inv', i) },
-              { key: 'actions', kind: 'controls', width: 'max-content', title: t('common.actions'), quietTitle: true, cell: (i: Investigation) => buttons('investigations', i, i.question.slice(0, 80)) },
+              {
+                key: 'actions',
+                kind: 'controls',
+                width: 'max-content',
+                title: t('common.actions'),
+                quietTitle: true,
+                cell: (i: Investigation) => (
+                  <>
+                    {handButton({ kind: 'investigations', id: i.id, what: i.question.slice(0, 80), author: i.by, authorHere: i.author_here, runsAs: i.runs_as, paused: i.paused })}
+                    {buttons('investigations', i, i.question.slice(0, 80))}
+                  </>
+                ),
+              },
             ]}
           />
         )}
@@ -161,7 +214,25 @@ export function Scheduled({ team }: { team: string }) {
             rows={data.extracts}
             rowKey={(e) => e.id}
             columns={[
-              { key: 'table', kind: 'name', width: 'minmax(180px, 1fr)', title: t('scheduled.col.what'), cell: (e) => <code>{e.table_name}</code> },
+              {
+                key: 'table',
+                kind: 'name',
+                width: 'minmax(180px, 1fr)',
+                title: t('scheduled.col.what'),
+                cell: (e: Extract) => (
+                  <>
+                    <span className="lt-title">
+                      <code>{e.table_name}</code>
+                    </span>
+                    {(e.by || e.runs_as) && (
+                      <span className="lt-sub">
+                        {e.by ? t('scheduled.setBy', { name: e.by }) : ''}
+                        {e.by ? runsAsText(e.runs_as) : e.runs_as ? t('scheduled.runsAs', { name: e.runs_as.name }) : ''}
+                      </span>
+                    )}
+                  </>
+                ),
+              },
               { key: 'dataset', kind: 'text', width: 'minmax(0, 1fr)', title: t('ext.dataset'), cell: (e) => e.dataset },
               {
                 key: 'last',
@@ -186,10 +257,105 @@ export function Scheduled({ team }: { team: string }) {
                     t('scheduled.notYet')
                   ),
               },
+              {
+                key: 'actions',
+                kind: 'controls',
+                width: 'max-content',
+                title: t('common.actions'),
+                quietTitle: true,
+                cell: (e: Extract) => handButton({ kind: 'extracts', id: e.id, what: e.table_name, author: e.by, authorHere: e.author_here, runsAs: e.runs_as, paused: e.paused }),
+              },
             ]}
           />
         )}
       </SettingsSection>
+      {handing && (
+        <RunAsDialog
+          team={team}
+          handing={handing}
+          accounts={data.service_accounts}
+          onClose={() => setHanding(null)}
+          onSaved={async () => {
+            setHanding(null);
+            await reload();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * Who a delivery, a scheduled question or an extract runs as: its author, the lead, or one of the team's service
+ * accounts. It reads the data with that member's role and areas, so the choice is the lead's, and in the log.
+ */
+function RunAsDialog({
+  team,
+  handing,
+  accounts,
+  onClose,
+  onSaved,
+}: {
+  team: string;
+  handing: Handing;
+  accounts: TeamScheduled['service_accounts'];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const uid = useId();
+  const action = useAction();
+  // Who it runs as now: its author, a service account, or a person a lead handed it to (shown as it is).
+  const initial = handing.runsAs === null ? 'author' : handing.runsAs.service ? handing.runsAs.id : 'current';
+  const [choice, setChoice] = useState(initial);
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void action.run(async () => {
+      await admin.setRunAs(team, handing.kind, handing.id, choice);
+      await onSaved();
+    });
+  };
+  return (
+    <Dialog onClose={onClose} labelledBy={`${uid}-title`}>
+      <form onSubmit={save}>
+        <div className="modal-head">
+          <h2 id={`${uid}-title`}>{t('scheduled.runAs.title', { what: handing.what })}</h2>
+          <button type="button" className="btn" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+        </div>
+        <div className="modal-body stack">
+          <ErrorText>{action.error}</ErrorText>
+          <label className="field">
+            <span>{t('scheduled.runAs.label')}</span>
+            <select value={choice} aria-describedby={`${uid}-hint`} onChange={(e) => setChoice(e.target.value)}>
+              {initial === 'current' && handing.runsAs && <option value="current">{t('scheduled.runAs.current', { name: handing.runsAs.name })}</option>}
+              {handing.authorHere && handing.author && <option value="author">{t('scheduled.runAs.author', { name: handing.author })}</option>}
+              <option value="me">{t('scheduled.runAs.me')}</option>
+              {accounts.map((a) =>
+                // A viewer cannot send a team's delivery: offered, but not to pick.
+                handing.kind === 'deliveries' && a.role === 'viewer' ? (
+                  <option key={a.id} value={a.id} disabled>
+                    {t('scheduled.runAs.viewer', { name: a.name })}
+                  </option>
+                ) : (
+                  <option key={a.id} value={a.id}>
+                    {t('scheduled.runAs.service', { name: a.name })}
+                  </option>
+                ),
+              )}
+            </select>
+          </label>
+          <p id={`${uid}-hint`} className="muted small">
+            {t('scheduled.runAs.hint')}
+          </p>
+          {handing.paused && <p className="muted small">{t('scheduled.runAs.paused')}</p>}
+          <div className="row">
+            <button type="submit" className="btn btn-primary" disabled={action.busy || choice === initial || choice === 'current'}>
+              {t('scheduled.runAs.save')}
+            </button>
+          </div>
+        </div>
+      </form>
+    </Dialog>
   );
 }
