@@ -128,13 +128,14 @@ describe('sealing again with the new key', () => {
       'channels.ts': 2, // team_channels.secret (made, changed)
       'connection-access.ts': 1, // connection_access.secret
       'file-sources.ts': 1, // file_tables.source_url
+      'google-sheets.ts': 1, // team_google_accounts.key
       'imports.ts': 1, // connections.secret (the files connection)
       'push.ts': 1, // web_push_keys.private_key
       'shares.ts': 1, // share_links.embed_secret
       'sso.ts': 1, // organization_sso.client_secret
       'two-factor.ts': 2, // users.totp_secret, sign_in_tickets.pending_secret
     });
-    expect(SEALED.map((s) => `${s.table}.${s.column}`)).toEqual(expect.arrayContaining(['team_channels.secret', 'organization_audit_sinks.secret', 'file_tables.source_url', 'web_push_keys.private_key']));
+    expect(SEALED.map((s) => `${s.table}.${s.column}`)).toEqual(expect.arrayContaining(['team_channels.secret', 'organization_audit_sinks.secret', 'file_tables.source_url', 'web_push_keys.private_key', 'team_google_accounts.key']));
   });
 });
 

@@ -12,6 +12,7 @@ import { metrics } from './metrics.js';
 import { notify } from './notifications.js';
 import { outboundFetch } from './outbound.js';
 import { FILE_REFRESH_EVERY } from './shared/limits.js';
+import { readSheetWithAccount, sheetExport, sheetLink, teamServiceKey } from './google-sheets.js';
 import type { FileSourceView, ImportedTable } from './shared/api/admin.js';
 export type { FileSourceView } from './shared/api/admin.js';
 import type { Services } from './workspace.js';
@@ -54,8 +55,40 @@ export function sourceAddress(value: unknown): URL {
   if (!url || url.protocol !== 'https:' || url.username || url.password) {
     throw new UserError('Give the address of the file, starting with https://.', 'invalid', 'file_source.bad_url');
   }
+  // A Google sheet's link as the browser shows it is read as its tab's CSV file (the tab is in #gid=, kept).
+  const sheet = sheetLink(url);
+  if (sheet) return sheetExport(sheet);
   url.hash = '';
   return url;
+}
+
+/** What Google answers for a sheet that is not shared with anyone who has its link. */
+function sheetNotShared(err: unknown): boolean {
+  if (!(err instanceof UserError)) return false;
+  if (err.code === 'file_source.denied' || err.code === 'file_source.web_page') return true;
+  return err.code === 'file_source.status' && [401, 403, 404].includes(Number(err.params?.['p2']));
+}
+
+/**
+ * The file at a table's address. A Google sheet that is not shared by its link is read with the team's Google
+ * service account, when a lead added one; without one, the error says how to share it.
+ */
+async function fetchAddress(services: FileServices, teamId: string, url: URL, signal?: AbortSignal): Promise<{ fileName: string; bytes: Uint8Array }> {
+  const sheet = sheetLink(url);
+  try {
+    return await fetchSource(url, signal);
+  } catch (err) {
+    if (!sheet || sheet.published || !sheetNotShared(err)) throw err;
+    const key = await teamServiceKey(services.db, services.pool.box, teamId);
+    if (!key) {
+      throw new UserError(
+        "The Google sheet is not shared with anyone who has its link. Share it that way, or a team lead adds a Google service account in the team's settings and you share the sheet with it.",
+        'invalid',
+        'file_source.sheet_private',
+      );
+    }
+    return readSheetWithAccount(sheet, key, signal);
+  }
 }
 
 function every(value: unknown): number {
@@ -276,7 +309,7 @@ export async function importFromAddress(
   if (who.role === 'viewer') throw new UserError('Viewers cannot import files. Ask an editor or a team lead.', 'forbidden', 'import.viewer');
   const url = sourceAddress(input.url);
   const minutes = every(input.every_minutes);
-  const fetched = await fetchSource(url, signal);
+  const fetched = await fetchAddress(services, who.teamId, url, signal);
   const read = await readTableApart(fetched.fileName, fetched.bytes, signal);
   const saved = await importTable(services.db, services.files, services.pool, who, { table: input.table, fileName: fetched.fileName, ...read, replace: input.replace });
   await services.db.query(
@@ -372,7 +405,7 @@ async function refreshRow(
   }
   try {
     const url = new URL(services.pool.box.open(row.source_url));
-    const fetched = await fetchSource(url, options.signal);
+    const fetched = await fetchAddress(services, row.team_id, url, options.signal);
     const read = await readTableApart(fetched.fileName, fetched.bytes, options.signal);
     const gone = missingColumns(row.columns, read.header);
     if (gone.length) {

@@ -14,7 +14,7 @@ import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './
 import { type Delivery } from './schedules';
 import { type PendingPage } from './sharing';
 import type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
-import type { AiProvider, AuditSinkStatus, ChannelKind, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+import type { AiProvider, AuditSinkStatus, ChannelKind, GoogleAccountView, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
 export type { DashboardReadership, Readership } from '../../../src/shared/api/readership';
@@ -765,6 +765,11 @@ export const admin = {
     request<{ id: string; name: string; kind: ChannelKind; host: string; signing_key?: string }>('PUT', `${teamPath(team)}/channels/${enc(id)}`, input),
   deleteChannel: (team: string, id: string) => request<{ id: string }>('DELETE', `${teamPath(team)}/channels/${enc(id)}`),
   testChannel: (team: string, id: string) => request<{ ok: boolean; error?: string | null }>('POST', `${teamPath(team)}/channels/${enc(id)}/test`, {}),
+  /** The team's Google service account for private sheets: its email, never its key. */
+  googleAccount: (team: string) => request<{ account: GoogleAccountView | null }>('GET', `${teamPath(team)}/google`),
+  /** Google's JSON key file, whole: kept only once Google gives a token for it. */
+  setGoogleAccount: (team: string, key: string) => request<{ account: GoogleAccountView }>('PUT', `${teamPath(team)}/google`, { key }),
+  removeGoogleAccount: (team: string) => request<{ account: null }>('DELETE', `${teamPath(team)}/google`),
   setTwoFactorRequired: (org: string, required: boolean) => request<{ required: boolean }>('PUT', `/api/admin/orgs/${enc(org)}/two-factor`, { required }),
   setRetention: (org: string, retention: Partial<Retention>) => request<Retention>('PUT', `/api/admin/orgs/${enc(org)}/retention`, retention),
   /** Changes either limit; a token limit shortens the tokens that last longer (how many it shortened comes back). */

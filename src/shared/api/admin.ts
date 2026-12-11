@@ -15,6 +15,14 @@ export const CHANNEL_KINDS = ['slack', 'teams', 'webhook'] as const;
 /** Where a channel posts: a Slack incoming webhook, a Microsoft Teams Workflows webhook, or a signed JSON post. */
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
+/** A team's Google service account, for sheets shared with no one but it: its email, never its key. */
+export interface GoogleAccountView {
+  email: string;
+  /** The name of the lead who added it. */
+  set_by: string | null;
+  set_at: string;
+}
+
 /** A team's channel outside the platform, and how it last went. */
 export interface TeamChannel {
   id: string;

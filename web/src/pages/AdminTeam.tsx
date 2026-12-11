@@ -10,6 +10,7 @@ import { SECTION_PARAM, SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
 import { FILES_HOME } from '../shell';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
 import { AreaAccess } from './AreaAccess';
+import { GoogleAccount } from './GoogleAccount';
 import { Areas, Members } from './TeamPeople';
 
 // The tabs a lead opens now and then come in files of their own, when opened: the page opens on its members.
@@ -453,6 +454,7 @@ function FilesConnectionCard({
         )}
       </div>
       <AreaAccess team={team} conn={conn} areas={areas} reload={reload} />
+      <GoogleAccount team={team} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { addAreaMember, createArea, deleteArea, findTeam, removeAreaMember, remo
 import { canManageOrganization, createInvitation, listInvitations, renewInvitation, revokeInvitation } from '../../../access.js';
 import { channelsAllowed, createChannel, listChannels, postToChannel, removeChannel, updateChannel } from '../../../channels.js';
 import { channelTestNotice } from '../../../schedules/mail.js';
+import { removeTeamGoogleAccount, setTeamGoogleAccount, teamGoogleAccount } from '../../../google-sheets.js';
 import { removeScheduled, retimeTeamSchedules, setScheduledPaused, teamScheduled } from '../../../scheduled.js';
 import { teamRegion } from '../../../workspace.js';
 import { teamUsage } from '../../../ai/settings.js';
@@ -735,6 +736,41 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       }),
     );
   }
+
+  // ---------------------------------------------------------------- Google service account
+
+  /** The team's Google service account, for sheets shared with no one but it: its email, never its key. */
+  app.get(
+    '/api/admin/teams/:org/:team/google',
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      return c.json({ account: await teamGoogleAccount(db, team.id) });
+    }),
+  );
+
+  // The key is a credential: the activity log keeps the account's email, never the key.
+  app.put(
+    '/api/admin/teams/:org/:team/google',
+    audited('team.google_account', (r) => {
+      const email = (r['account'] as { email?: unknown } | null | undefined)?.email;
+      return { target: typeof email === 'string' ? email : '', details: {} };
+    }),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const b = await body(c);
+      return c.json({ account: await setTeamGoogleAccount(db, pool.box, team.id, s.userId, b['key'], c.req.raw.signal) });
+    }),
+  );
+
+  app.delete(
+    '/api/admin/teams/:org/:team/google',
+    audited('team.google_account_remove'),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      await removeTeamGoogleAccount(db, team.id);
+      return c.json({ account: null });
+    }),
+  );
 
   // ----------------------------------------------------------------- plugins
 
