@@ -149,7 +149,7 @@ describe('pushes on this device', () => {
     const user = await openSettings();
     const device = await screen.findByRole('switch', { name: t('notif.push.device') });
     expect(device.getAttribute('aria-checked')).toBe('false');
-    expect(device.getAttribute('aria-describedby')).toBe('bell-device-hint');
+    expect(document.getElementById(device.getAttribute('aria-describedby')!)!.textContent).toBe(t('notif.push.deviceHint'));
     // Off on this device: no kind offers its push yet.
     expect(screen.queryByRole('switch', { name: t('notif.byPush') })).toBeNull();
     await user.click(device);

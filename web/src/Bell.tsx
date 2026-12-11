@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, Sigma, TriangleAlert } from 'lucide-react';
 import { api, errorText } from './api';
 import type { NotificationItem, NotificationKind, NotificationPref } from './api/dashboards';
@@ -94,6 +94,7 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
   const [prefs, setPrefs] = useState<NotificationPref[] | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [device, setDevice] = useState<PushState | null>(null);
+  const deviceHint = useId();
   const [deviceBusy, setDeviceBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -192,9 +193,9 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
               <div className="bell-device">
                 <label className="bell-pref">
                   <span>{t('notif.push.device')}</span>
-                  <Switch checked={device === 'on'} disabled={deviceBusy} onChange={switchDevice} describedBy="bell-device-hint" />
+                  <Switch checked={device === 'on'} disabled={deviceBusy} onChange={switchDevice} describedBy={deviceHint} />
                 </label>
-                <p id="bell-device-hint" className="muted small">
+                <p id={deviceHint} className="muted small">
                   {t('notif.push.deviceHint')}
                 </p>
               </div>
