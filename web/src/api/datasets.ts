@@ -24,6 +24,8 @@ export interface DatasetDetail {
   schema?: SchemaCheck;
   sql: string;
   built_on?: string[];
+  /** The tables its query reads (without their schema). */
+  tables?: string[];
   version: number;
   updated_at: string;
   used_by: { name: string; title: string }[];

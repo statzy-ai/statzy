@@ -22,7 +22,7 @@ import { metrics } from './metrics.js';
 import { accessOf, canQuery, type PersonAccess } from './connection-access.js';
 import { filesConnection } from './imports.js';
 import type { ColumnInfo } from './connectors/types.js';
-import { asSubquery, checkBigQuerySql, checkFileSql, checkSnowflakeSql, checkMysqlSql, checkPostgresSql, checkReadOnlySql, checkTsqlSql, findAppRefs, findDatasetRefs, findPlaceholders, type AppRef, type SqlDialect } from './sql-guard.js';
+import { asSubquery, checkBigQuerySql, checkFileSql, checkSnowflakeSql, checkMysqlSql, checkPostgresSql, checkReadOnlySql, checkTsqlSql, findAppRefs, findDatasetRefs, findPlaceholders, tablesOfQuery, type AppRef, type SqlDialect } from './sql-guard.js';
 import { appTable, appTableName } from './apps/tables.js';
 import { pluginKind } from './connectors/kinds.js';
 
@@ -221,6 +221,8 @@ interface DatasetRow {
   columns: { name: string; type: string }[];
   connection_id: string;
   connection_name: string;
+  /** The connection's kind, when the query asked for it: the dialect its SQL is read in. */
+  connection_kind?: string;
   version: number;
   updated_at: Date | string;
   certified_at: Date | string | null;
@@ -628,9 +630,9 @@ export class Workspace {
    * rules), in short: a team's list grows long, and every read of it goes into
    * the model's context. With a name, that one dataset in full.
    */
-  async listDatasets(input: { name?: string | undefined } = {}) {
+  async listDatasets(input: { name?: string | undefined; reads_table?: string | undefined; tables?: boolean | undefined } = {}) {
     if (input.name) return { datasets: [await this.datasetDetail(input.name)] };
-    const rows = await this.#s.db.query<{
+    const all = await this.#s.db.query<{
       name: string;
       description: string;
       parameters: ParamDef[];
@@ -639,14 +641,22 @@ export class Workspace {
       bases: string[];
       health: HealthStatus | null;
       schema: SchemaStatus | null;
+      sql: string;
+      kind: string;
     }>(
       `SELECT d.name, d.description, d.parameters, c.name AS connection_name, d.certified_at IS NOT NULL AS certified, d.bases,
-              CASE WHEN d.expect IS NULL THEN NULL ELSE h.status END AS health, s.status AS schema
+              CASE WHEN d.expect IS NULL THEN NULL ELSE h.status END AS health, s.status AS schema, d.sql, c.kind
          FROM datasets d JOIN connections c ON c.id = d.connection_id LEFT JOIN dataset_health h ON h.dataset_id = d.id
          LEFT JOIN dataset_schema s ON s.dataset_id = d.id
         WHERE d.team_id = $1 ORDER BY (d.certified_at IS NULL), d.name`,
       [this.who.teamId],
     );
+    // The tables each one reads, when asked for them or for the ones that read a table (by its name, without its schema).
+    const wanted = input.reads_table?.trim().toLowerCase().split('.').at(-1)?.replace(/["`[\]]/g, '') || undefined;
+    const tablesOf = new Map(input.tables || wanted ? all.map((d) => [d.name, tablesOfQuery(d.sql, dialectOf(d.kind))]) : []);
+    const rows = wanted ? all.filter((d) => tablesOf.get(d.name)!.includes(wanted)) : all;
+    // What a change to that table reaches: the dashboards that read those datasets.
+    const usage = wanted && rows.length ? await import('./catalog.js').then(async (c) => new Map(await Promise.all(rows.map(async (d) => [d.name, await c.datasetUsage(this.#s.db, this.who.teamId, d.name)] as const)))) : null;
     return {
       datasets: rows.map((d) => ({
         name: d.name,
@@ -659,8 +669,12 @@ export class Workspace {
         ...(d.health === 'late' || d.health === 'failed' || d.health === 'empty' ? { freshness: d.health } : {}),
         // It no longer gives the columns it was saved with, or no longer runs (the daily check).
         ...(d.schema === 'changed' || d.schema === 'failed' ? { columns_check: d.schema } : {}),
+        ...(tablesOf.has(d.name) ? { tables: tablesOf.get(d.name)! } : {}),
+        ...(usage ? { used_by: usage.get(d.name)!.map((u) => u.title) } : {}),
       })),
-      note: 'In short. Give a name to get one dataset in full: its description, parameters (types and defaults), output columns and SQL.',
+      note: wanted
+        ? `The datasets whose query reads a table named "${wanted}" (in any schema), with the dashboards that read each one: what a change to that table reaches. Give a name to get one in full.`
+        : 'In short. Give a name to get one dataset in full: its description, parameters (types and defaults), output columns and SQL.',
     };
   }
 
@@ -668,7 +682,7 @@ export class Workspace {
   async datasetDetail(name: string) {
     const rows = await this.#s.db.query<DatasetRow>(
       `SELECT d.id, d.name, d.description, d.sql, d.parameters, d.columns, d.connection_id,
-              c.name AS connection_name, d.version, d.updated_at, d.certified_at, u.name AS certified_by_name, d.bases,
+              c.name AS connection_name, c.kind AS connection_kind, d.version, d.updated_at, d.certified_at, u.name AS certified_by_name, d.bases,
               d.column_notes, d.suggested_notes, d.expect, h.status AS health_status, h.newest AS health_newest,
               h.row_count AS health_rows, h.checked_at AS health_checked_at, h.detail AS health_detail,
               CASE WHEN s.status = 'checking' THEN NULL ELSE jsonb_build_object('status', s.status, 'checked_at', s.checked_at, 'missing', s.missing,
@@ -712,6 +726,8 @@ export class Workspace {
       sql: d.sql,
       // The datasets its SQL selects from, as {{dataset:name}}: their latest versions run inside it.
       ...(d.bases.length ? { built_on: d.bases } : {}),
+      // The tables its SQL reads: what a change in the database would reach.
+      tables: tablesOfQuery(d.sql, dialectOf(d.connection_kind ?? 'clickhouse')),
       version: d.version,
       updated_at: new Date(d.updated_at).toISOString(),
     };

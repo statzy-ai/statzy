@@ -248,6 +248,8 @@ export interface TeamData {
     connection: string;
     parameters: string[];
     built_on?: string[];
+    /** The tables its query reads (without their schema): what a change in the database would reach. */
+    tables?: string[];
     freshness?: 'late' | 'failed' | 'empty';
     /** The daily check of its columns: some are gone or changed type, or it no longer runs. */
     columns_check?: 'changed' | 'failed';

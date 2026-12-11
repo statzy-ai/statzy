@@ -72,7 +72,8 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
     const { who } = memberOf(c);
     const ws = new Workspace(services, who);
     const info = await ws.info();
-    const { datasets } = await ws.listDatasets();
+    // With the tables each one reads: the list can be searched by table, to see what a change to one reaches.
+    const { datasets } = await ws.listDatasets({ tables: true });
     return c.json({
       connections: info.connections.map((x) => ({ name: x.name, kind: x.kind, databases: x.databases })),
       datasets,

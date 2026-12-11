@@ -288,10 +288,12 @@ describe('the dataset editor', () => {
   it('lets a viewer read a dataset, without trying or saving it', async () => {
     fakeServer({
       'GET /api/data': () => team({ can_edit: false }),
-      'GET /api/datasets/sales_by_campaign': () => detail({ can_edit: false }),
+      'GET /api/datasets/sales_by_campaign': () => detail({ can_edit: false, tables: ['campaigns', 'orders'] }),
     });
     render(<DatasetEditor name="sales_by_campaign" />);
     expect(await screen.findByText(t('dsEditor.readOnly'))).toBeTruthy();
+    // The tables its query reads, so a change to one of them can be followed here.
+    expect(screen.getByText(t('dsEditor.tables')).parentElement!.textContent).toBe(`${t('dsEditor.tables')} campaigns, orders`);
     expect((screen.getByRole('textbox', { name: t('dsEditor.sql') }) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.queryByRole('button', { name: t('dsEditor.run') })).toBeNull();
     expect(screen.queryByRole('button', { name: t('dsEditor.save.version') })).toBeNull();

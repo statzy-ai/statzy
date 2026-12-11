@@ -274,8 +274,11 @@ Results are capped; "truncated" means there were more rows: aggregate or filter 
     {
       title: 'List datasets',
       description:
-        "The team's saved datasets, certified ones first, in short: name, whether a team lead certified it, the start of its description, connection and parameter names. Give a name to get one dataset in full: description, parameters (types and defaults), output columns and SQL. built_on names the datasets its SQL selects from. Dashboards read data only through datasets. Prefer certified datasets: their rules were checked.",
-      inputSchema: z.object({ name: z.string().optional().describe('A dataset name, to get it in full.') }),
+        "The team's saved datasets, certified ones first, in short: name, whether a team lead certified it, the start of its description, connection and parameter names. Give a name to get one dataset in full: description, parameters (types and defaults), output columns, SQL and the tables it reads. built_on names the datasets its SQL selects from. Give reads_table to get only the datasets whose query reads that table, with the tables each reads and the dashboards that read each one: what a change to that table (a column renamed, a table moved) would reach. Dashboards read data only through datasets. Prefer certified datasets: their rules were checked.",
+      inputSchema: z.object({
+        name: z.string().optional().describe('A dataset name, to get it in full.'),
+        reads_table: z.string().max(200).optional().describe('A table name (a schema before it is ignored): only the datasets that read it.'),
+      }),
       annotations: read,
     },
     (args) => guard(() => ws.listDatasets(args)),

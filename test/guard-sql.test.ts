@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { asSubquery, checkBigQuerySql, checkMysqlSql, checkPostgresPlan, checkPostgresSql, checkSnowflakeSql, checkTsqlSql, findPlaceholders, tablesReadIn } from '../src/sql-guard.js';
+import { asSubquery, checkBigQuerySql, checkMysqlSql, checkPostgresPlan, checkPostgresSql, checkSnowflakeSql, checkTsqlSql, cteNamesIn, findPlaceholders, tablesOfQuery, tablesReadIn } from '../src/sql-guard.js';
 
 /**
  * The read-only checks for PostgreSQL, MySQL and SQL Server connections: the queries a
@@ -509,6 +509,24 @@ describe('Snowflake queries', () => {
 
   it('finds placeholders outside strings, comments and quoted names', () => {
     expect([...findPlaceholders("SELECT {a:Date}, '{b:Date}', \"{c:Date}\" // {d:Date}\n, $${e:Date}$$, {f:Int64}", 'snowflake').keys()]).toEqual(['a', 'f']);
+  });
+});
+
+describe('the tables a saved query reads, as the team sees them', () => {
+  it('leave out the parts a WITH names, in order, at any depth', () => {
+    expect(tablesOfQuery('WITH w AS (SELECT * FROM base) SELECT * FROM w JOIN dim d ON d.id = w.id')).toEqual(['base', 'dim']);
+    expect(tablesOfQuery('WITH RECURSIVE r (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r), s AS MATERIALIZED (SELECT * FROM stock) SELECT * FROM r, s, zeta', 'postgres')).toEqual([
+      'stock',
+      'zeta',
+    ]);
+    expect(tablesOfQuery('SELECT * FROM (WITH x AS (SELECT * FROM orders) SELECT * FROM x) y', 'clickhouse')).toEqual(['orders']);
+    expect([...cteNamesIn('WITH a AS (SELECT 1), "B" AS (SELECT 2) SELECT * FROM a')]).toEqual(['a', 'b']);
+    // ClickHouse's WITH of an expression names a value, not a table.
+    expect([...cteNamesIn("WITH 10 AS top SELECT * FROM t LIMIT top", 'clickhouse')]).toEqual([]);
+  });
+
+  it('are none for a query that cannot be read', () => {
+    expect(tablesOfQuery('SELECT \0 FROM t')).toEqual([]);
   });
 });
 

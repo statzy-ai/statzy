@@ -1,4 +1,5 @@
-import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Sigma } from 'lucide-react';
+import { useState } from 'react';
+import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Search, Sigma } from 'lucide-react';
 import { api } from '../api';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
 import { plural, t, type MessageKey } from '../i18n';
@@ -25,6 +26,14 @@ export function DataPage() {
   const tab: Tab = (TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : 'datasets';
   // The page is drawn again for another team (its key), so it reads once.
   const { data, error } = useLoad(() => api.teamData(), []);
+  // Datasets by their name, description or a table they read: what a change to a table reaches.
+  const [find, setFind] = useState('');
+  const needle = find.trim().toLowerCase();
+  // A table as the database writes it (schema."Orders") is found by its own name.
+  const table = needle.split('.').at(-1)!.replace(/["`[\]]/g, '');
+  const shown = (data?.datasets ?? []).filter(
+    (d) => !needle || d.name.toLowerCase().includes(needle) || d.description.toLowerCase().includes(needle) || (!!table && (d.tables ?? []).some((x) => x.includes(table))),
+  );
   useTabTitle(`${t('nav.data')} · ${t(`data.tab.${tab}` as MessageKey)}`);
   const manage = (where: 'datasets' | 'connections') =>
     data?.can_manage ? (
@@ -84,60 +93,75 @@ export function DataPage() {
               <p className="muted">{t('data.datasets.none')}</p>
             </div>
           ) : (
-            <ListTable
-              label={t('data.tab.datasets')}
-              rows={data.datasets}
-              rowKey={(d) => d.name}
-              columns={[
-                {
-                  key: 'name',
-                  kind: 'name',
-                  width: 'minmax(220px, 1.6fr)',
-                  title: t('ext.dataset'),
-                  cell: (d) => (
-                    <>
-                      <span className="lt-title">
-                        <code>{d.name}</code>
-                        {d.certified && (
-                          <span className="tag good">
-                            <Icon icon={BadgeCheck} />
-                            {t('data.certified')}
-                          </span>
-                        )}
-                        {d.freshness && (
-                          <span className="tag warn" title={t(`fresh.tag.${d.freshness}.title` as MessageKey)}>
-                            <Icon icon={Clock} />
-                            {t(`fresh.tag.${d.freshness}` as MessageKey)}
-                          </span>
-                        )}
-                        {d.columns_check && (
-                          <span className="tag warn" title={t(d.columns_check === 'failed' ? 'schema.tag.failed.title' : 'schema.tag.changed.title')}>
-                            <Icon icon={Columns3} />
-                            {t(d.columns_check === 'failed' ? 'schema.tag.failed' : 'schema.tag.changed')}
-                          </span>
-                        )}
-                      </span>
-                      {d.description && <span className="lt-sub">{d.description}</span>}
-                    </>
-                  ),
-                },
-                { key: 'connection', kind: 'text', width: 'minmax(0, 0.6fr)', title: t('data.col.connection'), cell: (d) => d.connection },
-                { key: 'filters', kind: 'text', width: 'minmax(0, 1fr)', title: t('data.col.filters'), cell: (d) => d.parameters.join(', ') || null },
-                { key: 'builtOn', kind: 'text', width: 'minmax(0, 0.8fr)', title: t('data.col.builtOn'), cell: (d) => d.built_on?.join(', ') || null },
-                {
-                  key: 'open',
-                  kind: 'controls',
-                  width: 'max-content',
-                  title: t('common.actions'),
-                  quietTitle: true,
-                  cell: (d) => (
-                    <Link href={`/data/dataset/${encodeURIComponent(d.name)}`} className="btn btn-small btn-ghost" aria-label={`${t(data.can_edit ? 'data.datasets.edit' : 'data.datasets.view')} ${d.name}`}>
-                      {t(data.can_edit ? 'data.datasets.edit' : 'data.datasets.view')}
-                    </Link>
-                  ),
-                },
-              ]}
-            />
+            <>
+              <div className="data-find">
+                <label className="search-field">
+                  <Icon icon={Search} />
+                  <span className="sr-only">{t('data.datasets.find')}</span>
+                  <input type="search" value={find} placeholder={t('data.datasets.find')} onChange={(e) => setFind(e.target.value)} />
+                </label>
+                {needle && (
+                  <span className="muted small" role="status">
+                    {shown.length ? plural(shown.length, 'data.datasets.found.one', 'data.datasets.found.other') : t('data.datasets.foundNone')}
+                  </span>
+                )}
+              </div>
+              <ListTable
+                label={t('data.tab.datasets')}
+                rows={shown}
+                rowKey={(d) => d.name}
+                columns={[
+                  {
+                    key: 'name',
+                    kind: 'name',
+                    width: 'minmax(220px, 1.6fr)',
+                    title: t('ext.dataset'),
+                    cell: (d) => (
+                      <>
+                        <span className="lt-title">
+                          <code>{d.name}</code>
+                          {d.certified && (
+                            <span className="tag good">
+                              <Icon icon={BadgeCheck} />
+                              {t('data.certified')}
+                            </span>
+                          )}
+                          {d.freshness && (
+                            <span className="tag warn" title={t(`fresh.tag.${d.freshness}.title` as MessageKey)}>
+                              <Icon icon={Clock} />
+                              {t(`fresh.tag.${d.freshness}` as MessageKey)}
+                            </span>
+                          )}
+                          {d.columns_check && (
+                            <span className="tag warn" title={t(d.columns_check === 'failed' ? 'schema.tag.failed.title' : 'schema.tag.changed.title')}>
+                              <Icon icon={Columns3} />
+                              {t(d.columns_check === 'failed' ? 'schema.tag.failed' : 'schema.tag.changed')}
+                            </span>
+                          )}
+                        </span>
+                        {d.description && <span className="lt-sub">{d.description}</span>}
+                      </>
+                    ),
+                  },
+                  { key: 'connection', kind: 'text', width: 'minmax(0, 0.6fr)', title: t('data.col.connection'), cell: (d) => d.connection },
+                  { key: 'filters', kind: 'text', width: 'minmax(0, 1fr)', title: t('data.col.filters'), cell: (d) => d.parameters.join(', ') || null },
+                  { key: 'builtOn', kind: 'text', width: 'minmax(0, 0.8fr)', title: t('data.col.builtOn'), cell: (d) => d.built_on?.join(', ') || null },
+                  { key: 'tables', kind: 'text', width: 'minmax(0, 0.8fr)', title: t('data.col.tables'), cell: (d) => d.tables?.join(', ') || null },
+                  {
+                    key: 'open',
+                    kind: 'controls',
+                    width: 'max-content',
+                    title: t('common.actions'),
+                    quietTitle: true,
+                    cell: (d) => (
+                      <Link href={`/data/dataset/${encodeURIComponent(d.name)}`} className="btn btn-small btn-ghost" aria-label={`${t(data.can_edit ? 'data.datasets.edit' : 'data.datasets.view')} ${d.name}`}>
+                        {t(data.can_edit ? 'data.datasets.edit' : 'data.datasets.view')}
+                      </Link>
+                    ),
+                  },
+                ]}
+              />
+            </>
           )}
         </SettingsSection>
       ) : (

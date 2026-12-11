@@ -1761,6 +1761,55 @@ export function tablesReadIn(sql: string, dialect: SqlDialect = 'duckdb'): Set<s
   return read;
 }
 
+/** The token after the parenthesis that the one at `open` closes; past the end when it is never closed. */
+function afterClosing(t: Token[], open: number): number {
+  let depth = 0;
+  for (let i = open; i < t.length; i++) {
+    if (isSymbol(t[i], '(')) depth++;
+    else if (isSymbol(t[i], ')') && --depth === 0) return i + 1;
+  }
+  return t.length;
+}
+
+/** The names a query's WITH gives its parts (WITH a AS (…), b (x, y) AS (…)), in lower case, at any depth. */
+export function cteNamesIn(sql: string, dialect: SqlDialect = 'duckdb'): Set<string> {
+  const t = lex(sql, dialect);
+  const names = new Set<string>();
+  for (let i = 0; i < t.length; i++) {
+    if (!isWord(t[i], 'WITH')) continue;
+    let j = i + 1 + (isWord(t[i + 1], 'RECURSIVE') ? 1 : 0);
+    while (isName(t[j])) {
+      const name = t[j]!.value.toLowerCase();
+      let k = j + 1;
+      if (isSymbol(t[k], '(')) k = afterClosing(t, k);
+      if (!isWord(t[k], 'AS')) break;
+      k++;
+      if (isWord(t[k], 'NOT')) k++;
+      if (isWord(t[k], 'MATERIALIZED')) k++;
+      if (!isSymbol(t[k], '(')) break;
+      names.add(name);
+      k = afterClosing(t, k);
+      if (!isSymbol(t[k], ',')) break;
+      j = k + 1;
+    }
+  }
+  return names;
+}
+
+/**
+ * The tables a saved query reads, by name in lower case and in order: what the team's datasets lean on, so a
+ * change to a table can be followed to them. The parts a WITH names are left out; a query that cannot be read
+ * gives none.
+ */
+export function tablesOfQuery(sql: string, dialect: SqlDialect = 'duckdb'): string[] {
+  try {
+    const ctes = cteNamesIn(sql, dialect);
+    return [...tablesReadIn(sql, dialect)].filter((name) => !ctes.has(name)).sort();
+  } catch {
+    return [];
+  }
+}
+
 /**
  * What a read in PostgreSQL or MySQL must not hold even inside it: a change in
  * a WITH or a subquery (WITH d AS (DELETE …)), or a read that locks rows

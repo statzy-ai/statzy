@@ -272,6 +272,16 @@ export function DatasetEditor({ name }: { name: string | null }) {
               ))}
         </p>
       )}
+      {detail?.tables && detail.tables.length > 0 && (
+        <p className="small">
+          <strong>{t('dsEditor.tables')}</strong> {detail.tables.map((x, i) => (
+            <span key={x}>
+              {i > 0 ? ', ' : ''}
+              <code>{x}</code>
+            </span>
+          ))}
+        </p>
+      )}
       {!canEdit && <Notice live={false}>{t('dsEditor.readOnly')}</Notice>}
       {done && <Notice tone="good" onClose={() => setDone('')}>{done}</Notice>}
 
