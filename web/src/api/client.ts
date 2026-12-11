@@ -162,10 +162,14 @@ function fileName(res: Response, fallback: string): string {
  * Downloads a file the API makes (a CSV, an archive): fetched like any call, so it is
  * the team the window shows (and a share link's key goes in a header, never in an
  * address), then saved from memory. A refusal comes back as an ApiError for the page
- * to show, instead of being saved as the file.
+ * to show, instead of being saved as the file. more: the server cut the file (its
+ * x-more header), for the page to say so.
  */
-export async function downloadFile(path: string, fallbackName: string, shareKey?: string): Promise<void> {
-  await saveResponse(await call('GET', path, { shareKey }), fallbackName);
+export async function downloadFile(path: string, fallbackName: string, shareKey?: string): Promise<{ more: boolean }> {
+  const res = await call('GET', path, { shareKey });
+  const more = res.headers.get('x-more') === '1';
+  await saveResponse(res, fallbackName);
+  return { more };
 }
 
 /**

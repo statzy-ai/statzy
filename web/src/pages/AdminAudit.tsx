@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Download } from 'lucide-react';
 import { downloadFile, errorText, type AuditEntry, type AuditFilters, type AuditPage } from '../api';
 import { currentLanguage, hasMessage, relativeTime, t, type MessageKey } from '../i18n';
-import { ErrorText, Icon, ListTable, SettingsSection } from '../ui';
+import { ErrorText, Icon, ListTable, Notice, SettingsSection } from '../ui';
+import { AUDIT_EXPORT_MAX } from '../../../src/shared/limits';
+import { AUDIT_KINDS, type AuditKind } from '../../../src/shared/audit-kinds';
 
 /**
  * The audit log: who shared or published what, who changed people,
@@ -11,15 +13,7 @@ import { ErrorText, Icon, ListTable, SettingsSection } from '../ui';
  * and days, and downloaded as CSV with the same filters.
  */
 
-/** Kinds of action a reader picks from: each a list of families (prefixes) of the actions recorded. */
-const KINDS: Record<string, string> = {
-  people: 'member.,invitation.,area.,team.,org_admin.',
-  security: 'auth.,two_factor.,password.,session.,sso.,scim.,token.,domain.',
-  dashboards: 'dashboard.,share.,schedule.,channel.,component.,design.',
-  data: 'connection.,dataset.,file.,agent.,extract.',
-  assistant: 'ai.,analysis.,investigation.,guide.,app.',
-  organization: 'org.,organization.,plugin.,audit.',
-};
+const KINDS = Object.keys(AUDIT_KINDS) as AuditKind[];
 
 export function AuditLog(props: { load: (before?: number, filters?: AuditFilters) => Promise<AuditPage>; csv?: (filters: AuditFilters) => string; showTeam: boolean }) {
   const uid = useId();
@@ -27,8 +21,10 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** The file taken out held only the first entries: said, with how to take the rest. */
+  const [cut, setCut] = useState(false);
   /** What the form holds, and what the list shows (applied). */
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState<AuditKind | ''>('');
   const [person, setPerson] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -36,17 +32,22 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
   const filtered = Object.keys(applied).length > 0;
 
   const { load } = props;
+  // Each reading is numbered: only the last one asked counts, so an older page of the log as it was filtered before
+  // is never added to the list filtered now.
+  const asked = useRef(0);
   const fetchPage = useCallback(async (before?: number) => {
+    const mine = ++asked.current;
     setBusy(true);
     setError('');
     try {
       const page = await load(before, applied);
+      if (mine !== asked.current) return;
       setEntries((cur) => (before && cur ? [...cur, ...page.entries] : page.entries));
       setMore(page.more);
     } catch (err) {
-      setError(errorText(err));
+      if (mine === asked.current) setError(errorText(err));
     } finally {
-      setBusy(false);
+      if (mine === asked.current) setBusy(false);
     }
   }, [load, applied]);
 
@@ -57,7 +58,7 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
   const apply = (e?: FormEvent) => {
     e?.preventDefault();
     setApplied({
-      ...(kind ? { action: KINDS[kind] } : {}),
+      ...(kind ? { action: AUDIT_KINDS[kind].join(',') } : {}),
       ...(person.trim() ? { actor: person.trim() } : {}),
       ...(from ? { from } : {}),
       ...(to ? { to } : {}),
@@ -80,7 +81,17 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
       info={t('audit.intro')}
       action={
         csv && (
-          <button type="button" className="btn btn-small" onClick={() => void downloadFile(csv(applied), 'activity.csv').catch((err: unknown) => setError(errorText(err)))}>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              setCut(false);
+              void downloadFile(csv(applied), 'activity.csv').then(
+                (r) => setCut(r.more),
+                (err: unknown) => setError(errorText(err)),
+              );
+            }}
+          >
             <Icon icon={Download} />
             {t('audit.download')}
           </button>
@@ -91,9 +102,9 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
         <div className="row">
           <label className="field inline">
             <span>{t('audit.filter.kind')}</span>
-            <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <select value={kind} onChange={(e) => setKind(e.target.value as AuditKind | '')}>
               <option value="">{t('audit.kind.all')}</option>
-              {Object.keys(KINDS).map((k) => (
+              {KINDS.map((k) => (
                 <option key={k} value={k}>
                   {t(`audit.kind.${k}` as MessageKey)}
                 </option>
@@ -122,6 +133,13 @@ export function AuditLog(props: { load: (before?: number, filters?: AuditFilters
           )}
         </div>
       </form>
+      {cut && (
+        <div className="set-row">
+          <Notice tone="warn" onClose={() => setCut(false)}>
+            <p>{t('audit.csvCut', { n: AUDIT_EXPORT_MAX.toLocaleString(currentLanguage()) })}</p>
+          </Notice>
+        </div>
+      )}
       {(error || !entries || entries.length === 0) && (
         <div className="set-row">
           <ErrorText>{error}</ErrorText>

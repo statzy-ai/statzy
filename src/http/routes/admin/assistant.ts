@@ -260,7 +260,9 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const counts = await referenceCounts(db, team.id);
       const { defaults } = await modelChoices(db, { organizationId: team.organizationId, teamId: team.id });
       return c.json({
-        runs: await teamEvals(db, team.id),
+        runs: await teamEvals(db, team.id, s.userId),
+        // The questions run with the access of whoever starts them: only a member of the team may.
+        can_start: Boolean(await principalFor(db, s.userId, team.id)),
         cases: counts.cases,
         // Of them, the ones a lead verified: their answers are compared figure by figure.
         verified: counts.verified,

@@ -49,6 +49,8 @@ interface ExtractRow {
   last_run_at: string | Date | null;
   last_status: 'ok' | 'failed' | null;
   last_error: string | null;
+  last_error_code: string | null;
+  last_error_params: Record<string, string | number> | null;
   last_rows: number | null;
   paused: boolean;
   watermark_column: string | null;
@@ -79,6 +81,9 @@ function view(r: ExtractRow) {
     last_run_at: iso(r.last_run_at),
     last_status: r.last_status,
     last_error: r.last_error,
+    /** The failure's code and values, for the web app to word it in the reader's language. */
+    last_error_code: r.last_error_code,
+    last_error_params: r.last_error_params,
     last_rows: r.last_rows,
     paused: r.paused,
     /** An incremental extract's column and parameter, where it stands (the highest value written), and whether it catches up. */
@@ -464,16 +469,17 @@ export type ExtractServices = Services & { files: FileStore };
 export async function runExtract(services: ExtractServices, id: string, teamId: string, signal?: AbortSignal): Promise<ExtractView> {
   const { db } = services;
   const e = await findExtract(db, teamId, id);
-  const finish = async (status: 'ok' | 'failed', error: string | null, rows: number | null, pause = false) => {
+  const finish = async (status: 'ok' | 'failed', error: UserError | null, rows: number | null, pause = false) => {
     metrics.extracts.inc({ outcome: status });
     await db.query(
-      `UPDATE dataset_extracts SET last_run_at = now(), last_status = $2, last_error = $3, last_rows = COALESCE($4, last_rows), paused = paused OR $5 WHERE id = $1`,
-      [e.id, status, error, rows, pause],
+      `UPDATE dataset_extracts SET last_run_at = now(), last_status = $2, last_error = $3, last_error_code = $4, last_error_params = $5,
+              last_rows = COALESCE($6, last_rows), paused = paused OR $7 WHERE id = $1`,
+      [e.id, status, error?.message.slice(0, 1000) ?? null, error?.code ?? null, error?.params ? JSON.stringify(error.params) : null, rows, pause],
     );
     return (await listExtracts(db, teamId)).find((x) => x.id === e.id)!;
   };
   const who = e.created_by ? await principalFor(db, e.created_by, teamId) : null;
-  if (!who) return finish('failed', 'The person who set this extract is no longer in the team: a lead sets it again.', null, true);
+  if (!who) return finish('failed', authorGone(), null, true);
   try {
     const region = await teamRegion(services, teamId);
     const now = new Date();
@@ -481,7 +487,7 @@ export async function runExtract(services: ExtractServices, id: string, teamId: 
     const cutoff = e.keep_days ? localStamp(new Date(now.getTime() - e.keep_days * 86_400_000), region.timeZone) : null;
     const ws = new Workspace(services, who, { lane: 'background' });
     if (e.mode === 'incremental') return finish('ok', null, await runIncremental(services, ws, e, who.userId, stamp, signal));
-    const result = await ws.datasetRows(e.dataset, {}, signal, { fresh: true, limit: COMBINE_ROW_LIMIT });
+    const result = await ws.datasetRows(e.dataset, {}, signal, { fresh: true, limit: COMBINE_ROW_LIMIT, source: 'extract' });
     if (signal?.aborted) throw tooLong();
     if (result.truncated) {
       const limit = await ws.combineLimit(e.dataset);
@@ -503,9 +509,8 @@ export async function runExtract(services: ExtractServices, id: string, teamId: 
     return finish('ok', null, result.rows.length);
   } catch (err) {
     const failure = signal?.aborted ? tooLong() : err;
-    const message = failure instanceof UserError ? failure.message : 'The extract stopped with an unexpected error.';
     if (!(failure instanceof UserError)) log.error('extracts', 'An extract stopped with an unexpected error', err, { extract: e.id });
-    return finish('failed', message.slice(0, 1000), null);
+    return finish('failed', failure instanceof UserError ? failure : new UserError('The extract stopped with an unexpected error.', 'invalid', 'extract.unexpected'), null);
   }
 }
 
@@ -526,7 +531,7 @@ async function runIncremental(services: ExtractServices, ws: Workspace, e: Extra
   }
   const type = def.type;
   const from = e.watermark ? bindValue(e.watermark, type, e.overlap_minutes) : e.start_from!;
-  const result = await ws.datasetRows(e.dataset, { [def.name]: from }, signal, { fresh: true, limit: COMBINE_ROW_LIMIT });
+  const result = await ws.datasetRows(e.dataset, { [def.name]: from }, signal, { fresh: true, limit: COMBINE_ROW_LIMIT, source: 'extract' });
   if (signal?.aborted) throw tooLong();
   const names = result.columns.map((c) => c.name);
   const index = names.indexOf(e.watermark_column!);
@@ -583,6 +588,11 @@ async function runIncremental(services: ExtractServices, ws: Workspace, e: Extra
     page.behind,
   ]);
   return page.rows.length;
+}
+
+/** Why an extract whose author left the team stopped, and was paused. */
+export function authorGone(): UserError {
+  return new UserError('The person who set this extract is no longer in the team: a lead sets it again.', 'invalid', 'extract.author_gone');
 }
 
 function tooLong(): UserError {

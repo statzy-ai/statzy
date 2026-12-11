@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { OwnComponentVersion, TeamAdmin } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { OwnComponents } from '../../web/src/pages/AdminComponents';
+import { ConfirmHost } from '../../web/src/ui';
 import { frameAddress } from '../../web/src/pages/dashboard/frame';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The team's own components in the team's settings: the list, and a lead's review of a version. */
 
@@ -80,6 +81,41 @@ describe('the team’s own components', () => {
     await waitFor(() => expect(server.to('POST /api/admin/teams/demo/spain/components/pt-x-goal-ring/2/review')[0]?.body).toEqual({ decision: 'approve', note: 'Looks right' }));
     await waitFor(() => expect(reload).toHaveBeenCalled());
   });
+  it('offers the way back to the list when the address names a component that is not there', async () => {
+    fakeServer({ 'GET /api/admin/teams/demo/spain/components/pt-x-gone': () => new Fail(404, 'Not found', 'component.not_found') });
+    history.replaceState(null, '', '/admin/t/demo/spain?tab=components&component=pt-x-gone');
+    render(<OwnComponents team="demo/spain" data={team()} reload={vi.fn()} active />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('own.back') }));
+    await waitFor(() => expect(location.search).toBe('?tab=components'));
+  });
+
+  it('rejects a version with a note, and deletes the component after asking', async () => {
+    history.replaceState(null, '', '/admin/t/demo/spain?tab=components&component=pt-x-goal-ring');
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/spain/components/pt-x-goal-ring': () => ({ tag: 'pt-x-goal-ring', versions: [version(), version({ version: 1, status: 'approved' })] }),
+      'POST /api/admin/teams/demo/spain/components/pt-x-goal-ring/2/review': () => ({ tag: 'pt-x-goal-ring', versions: [version({ status: 'rejected' })] }),
+      'DELETE /api/admin/teams/demo/spain/components/pt-x-goal-ring': () => ({ ok: true }),
+    });
+    const reload = vi.fn();
+    render(
+      <>
+        <OwnComponents team="demo/spain" data={team()} reload={reload} active />
+        <ConfirmHost />
+      </>,
+    );
+    const user = userEvent.setup({ delay: null });
+    await user.type(await screen.findByLabelText(t('own.note')), 'Too slow');
+    await user.click(screen.getByRole('button', { name: t('own.reject') }));
+    await waitFor(() => expect(server.to('POST /api/admin/teams/demo/spain/components/pt-x-goal-ring/2/review')[0]?.body).toEqual({ decision: 'reject', note: 'Too slow' }));
+    await user.click(screen.getByRole('button', { name: t('own.delete') }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain(t('own.confirmDelete', { tag: 'pt-x-goal-ring' }));
+    await user.click(within(dialog).getByRole('button', { name: t('own.delete') }));
+    await waitFor(() => expect(server.to('DELETE /api/admin/teams/demo/spain/components/pt-x-goal-ring')).toHaveLength(1));
+    await waitFor(() => expect(location.search).toBe('?tab=components'));
+  });
+
   it('says to switch team for the preview of a team the session does not have open, and still shows the settings and code', async () => {
     fakeServer({
       'GET /api/admin/teams/demo/spain/components/pt-x-goal-ring': () => ({ tag: 'pt-x-goal-ring', versions: [version(), version({ version: 1, status: 'approved' })] }),

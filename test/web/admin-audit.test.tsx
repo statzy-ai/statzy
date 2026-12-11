@@ -5,7 +5,7 @@ import type { AuditFilters, AuditPage } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { AuditLog } from '../../web/src/pages/AdminAudit';
 import { AuditSinkSetting } from '../../web/src/pages/AdminAuditSink';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The activity log narrowed by kind, person and days, taken out as CSV with the same filters; and sent elsewhere. */
 
@@ -54,6 +54,54 @@ describe('the activity log', () => {
     // Cleared: everything again.
     await user.click(screen.getByRole('button', { name: t('audit.filter.clear') }));
     expect(await screen.findByText('marta@demo.com')).toBeTruthy();
+  });
+
+  it('says when the file holds only the first entries', async () => {
+    const load = vi.fn(async (): Promise<AuditPage> => ({ entries: [entry], more: false }));
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: () => 'blob:audit', revokeObjectURL: () => undefined }));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    render(<AuditLog load={load} csv={() => '/api/admin/orgs/demo/audit.csv'} showTeam />);
+    const user = userEvent.setup();
+    await screen.findByText('marta@demo.com');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('at,action', { headers: { 'x-more': '1' } })));
+    await user.click(screen.getByRole('button', { name: t('audit.download') }));
+    expect(await screen.findByText(t('audit.csvCut', { n: (100000).toLocaleString('en') }))).toBeTruthy();
+  });
+
+  it('keeps only the last reading asked: an older page of the log as it was is not added to the filtered one', async () => {
+    const waiting: { filters?: AuditFilters; before?: number; answer: (p: AuditPage) => void }[] = [];
+    const load = vi.fn((before?: number, filters?: AuditFilters) => new Promise<AuditPage>((answer) => waiting.push({ before, filters, answer })));
+    render(<AuditLog load={load} showTeam />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(waiting).toHaveLength(1));
+    waiting[0]!.answer({ entries: [entry], more: true });
+    await user.click(await screen.findByRole('button', { name: t('audit.more') }));
+    // While the older page is asked for, the person narrows the log to someone.
+    await user.type(screen.getByLabelText(t('audit.filter.person')), 'luis@demo.com');
+    await user.click(screen.getByRole('button', { name: t('audit.filter.apply') }));
+    await waitFor(() => expect(waiting).toHaveLength(3));
+    waiting[2]!.answer({ entries: [{ ...entry, id: 3, target: 'luis-did-this' }], more: false });
+    expect(await screen.findByText('luis-did-this')).toBeTruthy();
+    waiting[1]!.answer({ entries: [{ ...entry, id: 0, target: 'older-unfiltered' }], more: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText('older-unfiltered')).toBeNull();
+    expect(screen.queryByText('marta@demo.com')).toBeNull();
+  });
+
+  it('offers no address to set until it reads the one there, and reads again after a failure', async () => {
+    let fail = true;
+    fakeServer({
+      'GET /api/admin/orgs/demo/audit-sink': () =>
+        fail ? new Fail(503, 'The server is busy.') : { sink: { host: 'logs.example.com', created_at: '2026-12-10T10:00:00Z', last_ok_at: null, last_error: null, waiting: 0 } },
+    });
+    const user = userEvent.setup();
+    render(<AuditSinkSetting org="demo" />);
+    expect(await screen.findByText('The server is busy.')).toBeTruthy();
+    expect(screen.queryByLabelText(t('auditSink.url'))).toBeNull();
+    fail = false;
+    await user.click(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText(t('auditSink.to', { host: 'logs.example.com' }))).toBeTruthy();
+    expect(screen.queryByLabelText(t('auditSink.url'))).toBeNull();
   });
 
   it('is sent to a receiver: its key shown once, then how far it got', async () => {

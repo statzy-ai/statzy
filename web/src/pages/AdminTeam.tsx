@@ -355,7 +355,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
             {tab === 'agents' && <AgentsPanel team={team} agents={data.agents ?? []} reload={reload} />}
             {tab === 'datasets' && <Datasets team={team} data={data} reload={reload} />}
             {tab === 'extracts' && <Extracts team={team} datasets={data.datasets.map((d) => d.name)} />}
-            {tab === 'usage' && <Readership team={team} />}
+            {tab === 'usage' && <Readership team={team} active={me.active_team === team} />}
             {tab === 'scheduled' && <Scheduled team={team} />}
             {tab === 'channels' && <Channels team={team} />}
             {tab === 'apps' && <Apps team={team} reload={reload} active={me.active_team === team} />}
@@ -363,7 +363,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
             {tab === 'components' && <OwnComponents team={team} data={data} reload={reload} active={me.active_team === team} />}
             {tab === 'pages' && <AdminPages team={team} reload={reload} />}
             {tab === 'guides' && <Guides team={team} data={data} reload={reload} />}
-            {tab === 'evals' && <TeamEvals team={team} />}
+            {tab === 'evals' && <TeamEvals team={team} active={me.active_team === team} />}
             {tab === 'activity' && <AuditLog load={teamAudit} csv={teamAuditCsv} showTeam={false} />}
           </Suspense>
         </div>

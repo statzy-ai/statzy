@@ -1,4 +1,4 @@
-import { useState, type FormEvent, useId } from 'react';
+import { Fragment, useState, type FormEvent, useId } from 'react';
 import {
   admin,
   AI_ROLES,
@@ -40,6 +40,112 @@ function ProbeResult({ probe, at }: { probe: ProbeCheck[] | null; at: string | n
   );
 }
 
+/** Changes a model added: the name people see and, at a provider of the organization's own, its prices and most output tokens. */
+function EditModel({ org, m, onDone, onCancel }: { org: string; m: Listed; onDone: () => Promise<unknown>; onCancel: () => void }) {
+  const uid = useId();
+  const action = useAction();
+  const claude = m.provider.kind === 'anthropic';
+  const [label, setLabel] = useState(m.label);
+  const [priceIn, setPriceIn] = useState(m.price_input === null ? '' : String(m.price_input));
+  const [priceOut, setPriceOut] = useState(m.price_output === null ? '' : String(m.price_output));
+  const [maxOutput, setMaxOutput] = useState(m.max_output_tokens === null ? '' : String(m.max_output_tokens));
+  const number = (v: string) => (v.trim() === '' ? null : Number(v));
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void action.run(async () => {
+      await admin.updateAiModel(org, m.id, {
+        label: label.trim(),
+        ...(claude ? {} : { price_input: number(priceIn), price_output: number(priceOut), max_output_tokens: number(maxOutput) }),
+      });
+      await onDone();
+    });
+  };
+  return (
+    <form className="stack-tight" onSubmit={save} aria-label={t('ai.models.editOf', { name: m.name })}>
+      <div className="row">
+        <label className="field" htmlFor={`${uid}-label`}>
+          <span>{t('ai.edit.label')}</span>
+          <input id={`${uid}-label`} className="set-input" maxLength={80} placeholder={m.model} value={label} onChange={(e) => setLabel(e.target.value)} />
+        </label>
+        {!claude && (
+          <>
+            <label className="field" htmlFor={`${uid}-in`}>
+              <span>{t('ai.edit.priceIn')}</span>
+              <input id={`${uid}-in`} className="set-input narrow" type="number" min={0} step="any" required value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
+            </label>
+            <label className="field" htmlFor={`${uid}-out`}>
+              <span>{t('ai.edit.priceOut')}</span>
+              <input id={`${uid}-out`} className="set-input narrow" type="number" min={0} step="any" required value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
+            </label>
+            <label className="field" htmlFor={`${uid}-max`}>
+              <span>{t('ai.models.maxOutput')}</span>
+              <input id={`${uid}-max`} className="set-input narrow" type="number" min={256} step={1} value={maxOutput} onChange={(e) => setMaxOutput(e.target.value)} />
+            </label>
+          </>
+        )}
+      </div>
+      <div className="row">
+        <button type="submit" className="btn btn-small btn-primary" disabled={action.busy}>
+          {t('common.save')}
+        </button>
+        <button type="button" className="btn btn-small btn-ghost" onClick={onCancel} disabled={action.busy}>
+          {t('common.cancel')}
+        </button>
+      </div>
+      <ErrorText>{action.error}</ErrorText>
+    </form>
+  );
+}
+
+/** Changes a provider: its name, its address (one of the organization's own) and its key, which only a new one replaces. */
+function EditProvider({ org, p, onDone, onCancel }: { org: string; p: AiProviderView; onDone: () => Promise<unknown>; onCancel: () => void }) {
+  const uid = useId();
+  const action = useAction();
+  const [name, setName] = useState(p.name);
+  const [baseUrl, setBaseUrl] = useState(p.base_url ?? '');
+  const [key, setKey] = useState('');
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void action.run(async () => {
+      await admin.updateAiProvider(org, p.id, {
+        name: name.trim(),
+        ...(p.kind === 'openai' ? { base_url: baseUrl.trim() } : {}),
+        ...(key.trim() ? { api_key: key.trim() } : {}),
+      });
+      await onDone();
+    });
+  };
+  return (
+    <form className="stack-tight" onSubmit={save} aria-label={t('ai.models.editOf', { name: p.name })}>
+      <div className="row">
+        <label className="field" htmlFor={`${uid}-name`}>
+          <span>{t('ai.edit.providerName')}</span>
+          <input id={`${uid}-name`} className="set-input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {p.kind === 'openai' && (
+          <label className="field" htmlFor={`${uid}-url`}>
+            <span>{t('ai.models.newUrl')}</span>
+            <input id={`${uid}-url`} className="set-input" type="url" required spellCheck={false} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+          </label>
+        )}
+        <label className="field" htmlFor={`${uid}-key`}>
+          <span>{t('ai.edit.key')}</span>
+          <input id={`${uid}-key`} className="set-input" type="password" autoComplete="off" spellCheck={false} placeholder={p.key_hint ?? ''} value={key} onChange={(e) => setKey(e.target.value)} />
+        </label>
+      </div>
+      <div className="row">
+        <button type="submit" className="btn btn-small btn-primary" disabled={action.busy}>
+          {t('common.save')}
+        </button>
+        <button type="button" className="btn btn-small btn-ghost" onClick={onCancel} disabled={action.busy}>
+          {t('common.cancel')}
+        </button>
+      </div>
+      <ErrorText>{action.error}</ErrorText>
+    </form>
+  );
+}
+
 /**
  * More models than the main one, from the same provider or others, and which
  * model does each task: building, planning, analysis, scheduled questions and
@@ -49,6 +155,12 @@ function ProbeResult({ probe, at }: { probe: ProbeCheck[] | null; at: string | n
 export function AiModelsSettings({ org, data, reload }: { org: string; data: OrganizationAi; reload: () => Promise<unknown> }) {
   const uid = useId();
   const action = useAction();
+  /** The model or provider being changed, under its row: one at a time. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const edited = async () => {
+    setEditing(null);
+    await reload();
+  };
   const models: Listed[] = data.providers.flatMap((provider) => provider.models.map((m) => ({ ...m, provider })));
   const inUse = new Set(Object.values(data.roles));
   const offered = models.filter((m) => m.offered && !m.retired);
@@ -97,7 +209,8 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
             </thead>
             <tbody>
               {models.map((m) => (
-                <tr key={m.id}>
+                <Fragment key={m.id}>
+                <tr>
                   <td>
                     {m.name}
                     {m.name !== m.model && <span className="muted"> · {m.model}</span>}
@@ -123,6 +236,9 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                         {t('ai.probe.test')}
                       </button>
                     )}
+                    <button type="button" className="btn btn-small btn-ghost" aria-expanded={editing === m.id} onClick={() => setEditing(editing === m.id ? null : m.id)} aria-label={t('ai.models.editOf', { name: m.name })}>
+                      {t('ai.models.edit')}
+                    </button>
                     {!inUse.has(m.id) && (
                       <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void remove(m)}>
                         {t('common.remove')}
@@ -130,6 +246,14 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                     )}
                   </td>
                 </tr>
+                {editing === m.id && (
+                  <tr>
+                    <td colSpan={6}>
+                      <EditModel org={org} m={m} onDone={edited} onCancel={() => setEditing(null)} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -149,7 +273,8 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
             </thead>
             <tbody>
               {data.providers.map((p) => (
-                <tr key={p.id}>
+                <Fragment key={p.id}>
+                <tr>
                   <td>
                     {p.name}
                     {p.key_hint && <span className="muted"> · {p.key_hint}</span>}
@@ -171,7 +296,16 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                       </select>
                     )}
                   </td>
-                  <td>
+                  <td className="row">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost"
+                      aria-expanded={editing === `provider:${p.id}`}
+                      onClick={() => setEditing(editing === `provider:${p.id}` ? null : `provider:${p.id}`)}
+                      aria-label={t('ai.models.editOf', { name: p.name })}
+                    >
+                      {t('ai.models.edit')}
+                    </button>
                     {!p.models.some((m) => inUse.has(m.id)) && (
                       <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void removeProvider(p)}>
                         {t('ai.models.removeProvider', { name: p.name })}
@@ -179,6 +313,14 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                     )}
                   </td>
                 </tr>
+                {editing === `provider:${p.id}` && (
+                  <tr>
+                    <td colSpan={4}>
+                      <EditProvider org={org} p={p} onDone={edited} onCancel={() => setEditing(null)} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>
@@ -289,15 +431,21 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
   const add = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
-      const target = fresh
-        ? (
-            await admin.addAiProvider(org, {
-              kind,
-              ...(kind === 'openai' ? { base_url: baseUrl.trim(), server } : {}),
-              ...(key.trim() ? { api_key: key.trim() } : {}),
-            })
-          ).id
-        : providerId;
+      let target = providerId;
+      if (fresh) {
+        target = (
+          await admin.addAiProvider(org, {
+            kind,
+            ...(kind === 'openai' ? { base_url: baseUrl.trim(), server } : {}),
+            ...(key.trim() ? { api_key: key.trim() } : {}),
+          })
+        ).id;
+        // The provider is there now, whatever happens to its first model: chosen, and in the lists, so trying
+        // again adds the model to it instead of making a second one.
+        setProviderId(target);
+        setKey('');
+        await onAdded();
+      }
       await admin.addAiModel(org, target, {
         model: modelValue.trim(),
         ...(label.trim() ? { label: label.trim() } : {}),

@@ -293,7 +293,7 @@ export async function removeMember(db: Db, input: { team: string; email: string;
     );
     for (const q of questions) stopped.push({ what: 'investigation', title: q.title });
     await tx.query(
-      "UPDATE dataset_extracts SET paused = true, last_status = 'failed', last_error = 'The person who set this extract is no longer in the team: a lead sets it again.' WHERE created_by = $1 AND team_id = $2 AND NOT paused",
+      "UPDATE dataset_extracts SET paused = true, last_status = 'failed', last_error = 'The person who set this extract is no longer in the team: a lead sets it again.', last_error_code = 'extract.author_gone', last_error_params = NULL WHERE created_by = $1 AND team_id = $2 AND NOT paused",
       [userId, team.id],
     );
     await tx.query('UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND team_id = $2 AND revoked_at IS NULL', [userId, team.id]);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { RENDER_ROW_LIMIT } from './shared/limits.js';
+import { APP_CACHE_SECONDS, RENDER_ROW_LIMIT } from './shared/limits.js';
 import { UUID } from './shared/uuid.js';
 import { log } from './log.js';
 import { DEFAULT_CURRENCY } from './shared/template.js';
@@ -328,7 +328,7 @@ interface Built {
 type AppTableRef = Omit<AppRef, 'start' | 'end'> & { table: string };
 
 /** Results of a dataset that reads an application are kept this long unless a lead chooses: dashboards with it stay live. */
-export const APP_RESULT_TTL_MS = 30_000;
+export const APP_RESULT_TTL_MS = APP_CACHE_SECONDS * 1000;
 
 /** The parameters a query's application tools take their arguments from. */
 const appParams = (apps: readonly AppTableRef[]) => apps.flatMap((a) => Object.values(a.args).flatMap((v) => ('param' in v ? [{ name: v.param, type: v.type }] : [])));
@@ -1416,7 +1416,7 @@ export class Workspace {
     name: string,
     params: Record<string, unknown>,
     signal?: AbortSignal,
-    options: { fresh?: boolean; limit?: number; pin?: DatasetPin | undefined; pins?: DatasetPins | null | undefined; source?: 'dashboard' | 'api' | 'metric' } = {},
+    options: { fresh?: boolean; limit?: number; pin?: DatasetPin | undefined; pins?: DatasetPins | null | undefined; source?: 'dashboard' | 'api' | 'metric' | 'extract' } = {},
   ): Promise<CachedResult> {
     // A dashboard reads up to RENDER_ROW_LIMIT rows; a dataset that combines this one may read more (COMBINE_ROW_LIMIT).
     const limit = Math.min(options.limit ?? RENDER_ROW_LIMIT, COMBINE_ROW_LIMIT);

@@ -69,11 +69,33 @@ describe('a dataset’s results, in the team’s datasets', () => {
     expect(server.to('PUT /api/admin/teams/demo/spain/datasets/sales_by_campaign/cache')[0]!.body).toEqual({ seconds: 3600 });
   });
 
+  it('offer a dataset that reads an application its own default once, and five minutes as a choice', () => {
+    render(<Datasets team="demo/spain" data={{ datasets: [dataset({ reads_apps: true })] } as unknown as TeamAdmin} reload={async () => undefined} />);
+    const select = screen.getByRole('combobox') as HTMLSelectElement;
+    expect([...select.options].map((o) => o.text)).toEqual([t('team.datasets.keep.defaultApps'), t('team.datasets.keep.none'), t('team.datasets.keep.seconds', { n: 10 }), '1 minute', '5 minutes', '15 minutes', '1 hour', '6 hours', '1 day']);
+  });
+
   it('show five minutes chosen outright as a choice of its own', () => {
     render(<Datasets team="demo/spain" data={{ datasets: [dataset({ cache_seconds: 300 })] } as unknown as TeamAdmin} reload={async () => undefined} />);
     const select = screen.getByRole('combobox') as HTMLSelectElement;
     expect(select.value).toBe('300');
     expect(select.selectedOptions[0]!.text).toBe('5 minutes');
+  });
+});
+
+describe('a dataset something reads', () => {
+  it('says why it cannot take another name or go, where those would be', async () => {
+    render(
+      <Datasets
+        team="demo/spain"
+        data={{ datasets: [dataset({ used_by: [{ name: 'sales', title: 'Sales' }] }), dataset({ name: 'unused' })] } as unknown as TeamAdmin}
+        reload={async () => undefined}
+      />,
+    );
+    expect(screen.getAllByRole('button', { name: t('team.datasets.rename') })).toHaveLength(1);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: t('common.moreAbout', { name: 'sales_by_campaign' }) }));
+    expect(screen.getByText(t('team.datasets.inUse'))).toBeTruthy();
   });
 });
 

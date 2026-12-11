@@ -30,6 +30,23 @@ const board = (over: Partial<DashboardReadership>): DashboardReadership => ({
 });
 
 describe('a team’s usage', () => {
+  it('opens another team first from a link to its dashboard or dataset', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign });
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/chile/usage': () => ({ days: 30, names: true, dashboards: [board({ name: 'sales', title: 'Sales' })], unread_datasets: [{ name: 'leftover', description: null }], absent_members: [] }),
+      'POST /api/me/team': () => ({ ok: true }),
+    });
+    const user = userEvent.setup();
+    render(<Readership team="demo/chile" active={false} />);
+    expect(await screen.findByText(t('usage.otherTeam'))).toBeTruthy();
+    await user.click(screen.getByRole('link', { name: 'Sales' }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/d/sales'));
+    expect(server.to('POST /api/me/team')[0]!.body).toEqual({ team: 'demo/chile' });
+    await user.click(screen.getByRole('link', { name: 'leftover' }));
+    await waitFor(() => expect(assign).toHaveBeenLastCalledWith('/data/dataset/leftover'));
+  });
+
   it('shows what is read and what nobody opens, and archives several at once', async () => {
     let archived: string[] = [];
     const usage = (days: number) => ({
@@ -72,11 +89,16 @@ describe('a team’s usage', () => {
     expect(screen.queryByRole('button', { name: t('usage.archive.one', { n: 1 }) })).toBeNull();
     expect(screen.queryByText('Sales')).toBeNull();
     await user.click(screen.getByLabelText(t('usage.selectShown')));
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     await user.click(screen.getByRole('button', { name: t('usage.archive.other', { n: 2 }) }));
+    // The question names them.
+    expect(confirm).toHaveBeenCalledWith(t('usage.archiveConfirm', { list: 'Old report and An idea' }));
     expect(await screen.findByText(t('usage.archived.other', { n: 2 }))).toBeTruthy();
     expect(server.requests.filter((r) => r.method === 'POST').map((r) => r.path)).toEqual(['/api/admin/teams/demo/spain/dashboards/old/archive', '/api/admin/teams/demo/spain/dashboards/idea/archive']);
     await waitFor(() => expect(screen.getByText(t('usage.none'))).toBeTruthy());
+
+    // The team is the one open in the app: its links are the app's own.
+    expect(screen.queryByText(t('usage.otherTeam'))).toBeNull();
 
     // Another period asks again.
     await user.selectOptions(screen.getByLabelText(t('usage.period')), '90');

@@ -241,6 +241,12 @@ export function plural(n: number, one: MessageKey, other: MessageKey, vars: Reco
   return t(new Intl.PluralRules(current).select(n) === 'one' ? one : other, { n, ...vars });
 }
 
+/** Names for a question or a note: all of a few ("Ana, Luis and Marta"), or the first ones and how many more. */
+export function someNames(names: string[]): string {
+  if (names.length <= 5) return new Intl.ListFormat(current, { type: 'conjunction' }).format(names);
+  return t('list.more', { list: names.slice(0, 4).join(', '), n: names.length - 4 });
+}
+
 /** How long a dataset's results are kept, in words: null is the platform's default. */
 export function keptFor(seconds: number | null): string {
   if (seconds === null) return t('team.datasets.keep.default');

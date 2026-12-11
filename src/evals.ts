@@ -308,8 +308,11 @@ async function askAll(services: McpServices, who: Principal, runId: string, case
   return true;
 }
 
-/** A team's evaluations, the latest first, with each answer's checks. */
-export async function teamEvals(db: Db, teamId: string) {
+/**
+ * A team's evaluations, the latest first, with each answer's checks. mine: the person reading started it, so its
+ * answers (their conversations) are theirs to open.
+ */
+export async function teamEvals(db: Db, teamId: string, userId?: string) {
   await closeStale(db, teamId);
   const runs = await db.query<{
     id: string;
@@ -323,7 +326,8 @@ export async function teamEvals(db: Db, teamId: string) {
     passed: number;
     usd: number;
     reason: 'model' | 'guide' | 'monthly';
-  }>('SELECT id, model, label, repeats, cases, started_at, finished_at, stopped, passed, usd, reason FROM eval_runs WHERE team_id = $1 ORDER BY started_at DESC LIMIT 20', [teamId]);
+    started_by: string | null;
+  }>('SELECT id, model, label, repeats, cases, started_at, finished_at, stopped, passed, usd, reason, started_by FROM eval_runs WHERE team_id = $1 ORDER BY started_at DESC LIMIT 20', [teamId]);
   const results = runs.length
     ? await db.query<{
         run_id: string;
@@ -350,6 +354,7 @@ export async function teamEvals(db: Db, teamId: string) {
     return {
       id: r.id,
       reason: r.reason,
+      mine: userId !== undefined && r.started_by === userId,
       // Of the verified answers asked again, how many gave the same figures.
       verified: verified.length,
       unchanged: verified.filter((x) => x.verdict === 'same').length,

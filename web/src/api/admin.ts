@@ -268,7 +268,20 @@ interface ScheduledRun {
 export interface TeamScheduled {
   deliveries: (ScheduledRun & { dashboard: string; title: string; kind: 'delivery' | 'alert'; personal: boolean; outside: number })[];
   investigations: (ScheduledRun & { question: string })[];
-  extracts: { id: string; dataset: string; table_name: string; every_minutes: number; next_run_at: string | null; last_run_at: string | null; last_status: string | null; last_error: string | null; paused: boolean }[];
+  extracts: {
+    id: string;
+    dataset: string;
+    table_name: string;
+    every_minutes: number;
+    next_run_at: string | null;
+    last_run_at: string | null;
+    last_status: string | null;
+    last_error: string | null;
+    /** The failure's code and values, worded in the reader's language. */
+    last_error_code?: string | null;
+    last_error_params?: Record<string, string | number> | null;
+    paused: boolean;
+  }[];
 }
 
 /** A dataset saved on a schedule into a table of imported files. */
@@ -286,6 +299,9 @@ export interface DatasetExtract {
   last_run_at: string | null;
   last_status: 'ok' | 'failed' | null;
   last_error: string | null;
+  /** The failure's code and values, worded in the reader's language. */
+  last_error_code?: string | null;
+  last_error_params?: Record<string, string | number> | null;
   last_rows: number | null;
   /** How its latest runs on a schedule went, newest first. */
   recent?: { ok: boolean; at: string | null }[];
@@ -434,6 +450,8 @@ export interface TeamEvalRun {
   usd: number;
   /** Why it ran: to try a model, to check the answers after the team's guides changed, or the monthly check. */
   reason?: 'model' | 'guide' | 'monthly';
+  /** The person reading started it: its answers are their conversations, theirs to open. */
+  mine?: boolean;
   /** Of the verified answers asked again, how many, and how many gave the same figures. */
   verified?: number;
   unchanged?: number;
@@ -911,6 +929,8 @@ export const admin = {
   teamEvals: (team: string) =>
     request<{
       runs: TeamEvalRun[];
+      /** The person reading may start one: they are a member of the team, whose access the questions run with. */
+      can_start?: boolean;
       cases: number;
       verified?: number;
       analysis_model?: string | null;

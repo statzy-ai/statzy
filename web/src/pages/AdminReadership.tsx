@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { admin, type DashboardReadership } from '../api';
-import { plural, relativeTime, t, type MessageKey } from '../i18n';
+import { admin, api, errorText, type DashboardReadership } from '../api';
+import { plural, relativeTime, someNames, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
 import { ErrorText, ListTable, LoadFailed, Notice, PageLoading, SectionIntro, SettingsSection, StaleNotice, useAction, useLoad, type ListColumn } from '../ui';
 
@@ -17,7 +17,35 @@ const DRAFT_DAYS = 60;
 const unread = (d: DashboardReadership) => d.opens + d.link_opens === 0;
 const oldDraft = (d: DashboardReadership) => !d.published && Date.now() - Date.parse(d.updated_at) > DRAFT_DAYS * 86_400_000;
 
-export function Readership({ team }: { team: string }) {
+/**
+ * A link to a dashboard or a dataset of the team. On another team's page than the one open, the app opens that
+ * team first: the address alone would open the item of the same name in the team open, or none.
+ */
+function TeamLink({ team, active, href, onFailed, children }: { team: string; active: boolean; href: string; onFailed: (err: unknown) => void; children: string }) {
+  if (active) {
+    return (
+      <Link className="lt-title" href={href}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a
+      className="lt-title"
+      href={href}
+      onClick={(e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        void api.switchTeam(team).then(() => location.assign(href), onFailed);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** active: the team is the one open in the app; links to its dashboards and datasets open it first when not. */
+export function Readership({ team, active = true }: { team: string; active?: boolean }) {
   const [days, setDays] = useState<30 | 90>(30);
   const { data, error, reload } = useLoad(() => admin.readership(team, days), [team, days]);
   const [filter, setFilter] = useState<Filter>('all');
@@ -31,7 +59,10 @@ export function Readership({ team }: { team: string }) {
   );
   if (!data) return error ? <LoadFailed error={error} retry={reload} compact /> : <PageLoading />;
 
-  const allShown = shown.length > 0 && shown.every((d) => picked.includes(d.name));
+  // Only the rows shown are archived, whatever was picked before.
+  const chosen = picked.filter((name) => shown.some((d) => d.name === name));
+  const titleOf = (name: string) => data.dashboards.find((d) => d.name === name)?.title ?? name;
+  const allShown = shown.length > 0 && shown.every((d) => chosen.includes(d.name));
   // Another period or filter shows other rows: what was picked is let go, so Archive acts only on rows in view.
   const showOther = (change: () => void) => {
     change();
@@ -39,25 +70,26 @@ export function Readership({ team }: { team: string }) {
   };
   const toggle = (name: string) => setPicked((p) => (p.includes(name) ? p.filter((x) => x !== name) : [...p, name]));
   const archive = () =>
-    void action.confirmRun(t('usage.archiveConfirm', { n: picked.length }), { danger: true, confirm: plural(picked.length, 'usage.archive.one', 'usage.archive.other') }, async () => {
+    void action.confirmRun(t('usage.archiveConfirm', { list: someNames(chosen.map(titleOf)) }), { danger: true, confirm: plural(chosen.length, 'usage.archive.one', 'usage.archive.other') }, async () => {
       const failed: string[] = [];
-      for (const name of picked) {
-        await admin.archiveDashboard(team, name).catch(() => failed.push(data.dashboards.find((d) => d.name === name)?.title ?? name));
+      for (const name of chosen) {
+        await admin.archiveDashboard(team, name).catch(() => failed.push(titleOf(name)));
       }
-      const archived = picked.length - failed.length;
+      const archived = chosen.length - failed.length;
       setPicked([]);
       setDone([archived ? plural(archived, 'usage.archived.one', 'usage.archived.other') : '', failed.length ? t('usage.archiveFailed', { list: failed.join('; ') }) : ''].filter(Boolean).join(' '));
       await reload();
     });
 
   const count = (n: number) => (n ? n.toLocaleString() : '—');
+  const failedToOpen = (err: unknown) => action.setError(errorText(err));
   const columns: ListColumn<DashboardReadership>[] = [
     {
       key: 'select',
       kind: 'select',
       width: 'max-content',
       title: <input type="checkbox" aria-label={t('usage.selectShown')} checked={allShown} disabled={!shown.length} onChange={() => setPicked(allShown ? [] : shown.map((d) => d.name))} />,
-      cell: (d) => <input type="checkbox" aria-label={t('usage.select', { title: d.title })} checked={picked.includes(d.name)} onChange={() => toggle(d.name)} />,
+      cell: (d) => <input type="checkbox" aria-label={t('usage.select', { title: d.title })} checked={chosen.includes(d.name)} onChange={() => toggle(d.name)} />,
     },
     {
       key: 'dashboard',
@@ -66,9 +98,9 @@ export function Readership({ team }: { team: string }) {
       title: t('usage.col.dashboard'),
       cell: (d) => (
         <>
-          <Link className="lt-title" href={`/d/${encodeURIComponent(d.name)}${d.published ? '' : '?version=draft'}`}>
+          <TeamLink team={team} active={active} href={`/d/${encodeURIComponent(d.name)}${d.published ? '' : '?version=draft'}`} onFailed={failedToOpen}>
             {d.title}
-          </Link>
+          </TeamLink>
           <span className="lt-sub">
             {[d.published ? null : t('usage.draft'), d.owner].filter(Boolean).join(' · ')}
             {d.reader_names?.length ? ` · ${t('usage.readBy', { names: d.reader_names.join(', ') })}` : ''}
@@ -136,10 +168,11 @@ export function Readership({ team }: { team: string }) {
           {!data.names && <p className="muted small">{t('usage.namesOff')}</p>}
           {done && <Notice tone="good">{done}</Notice>}
           <ErrorText>{action.error}</ErrorText>
-          {picked.length > 0 && (
+          {!active && <p className="muted small">{t('usage.otherTeam')}</p>}
+          {chosen.length > 0 && (
             <div className="row">
               <button type="button" className="btn btn-danger btn-small" disabled={action.busy} onClick={archive}>
-                {plural(picked.length, 'usage.archive.one', 'usage.archive.other')}
+                {plural(chosen.length, 'usage.archive.one', 'usage.archive.other')}
               </button>
             </div>
           )}
@@ -161,9 +194,9 @@ export function Readership({ team }: { team: string }) {
                 quietTitle: true,
                 cell: (d) => (
                   <>
-                    <Link className="lt-title" href={`/data/dataset/${encodeURIComponent(d.name)}`}>
+                    <TeamLink team={team} active={active} href={`/data/dataset/${encodeURIComponent(d.name)}`} onFailed={failedToOpen}>
                       {d.name}
-                    </Link>
+                    </TeamLink>
                     {d.description && <span className="lt-sub">{d.description}</span>}
                   </>
                 ),

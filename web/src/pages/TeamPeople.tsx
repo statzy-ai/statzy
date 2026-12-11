@@ -1,7 +1,7 @@
 import { useState, type FormEvent, useId } from 'react';
 import { Search, Trash2, UserPlus, X } from 'lucide-react';
 import { admin, type Delivery, type Invitation, type Me, type Role, type TeamAdmin } from '../api';
-import { currentLanguage, plural, t, type MessageKey } from '../i18n';
+import { plural, someNames, t, type MessageKey } from '../i18n';
 import { confirmAction, CopyButton, DeliveryNote, ErrorText, formatDate, Icon, InfoTip, ListTable, Notice, SavedMark, SettingRow, SettingsSection, useAction, useSavedMark, WarnTag, type ListColumn } from '../ui';
 import { matches } from '../lib/text';
 
@@ -106,12 +106,6 @@ async function eachFew<T>(items: readonly T[], work: (item: T) => Promise<unknow
     }
   };
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, items.length) }, worker));
-}
-
-/** Names for a question: all of a few, or the first ones and how many more. */
-function someNames(names: string[]): string {
-  const list = new Intl.ListFormat(currentLanguage(), { type: 'conjunction' });
-  return names.length <= 5 ? list.format(names) : t('people.bulk.more', { list: names.slice(0, 4).join(', '), n: names.length - 4 });
 }
 
 /** What inviting each address gave: sent, a link to pass on (no email here), or why not. */

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useState } from 'react';
-import { CalendarClock, History, Pause, Play, RefreshCw, Trash2 } from 'lucide-react';
+import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
-import { currentLanguage, plural, relativeTime, t } from '../i18n';
+import { currentLanguage, plural, relativeTime, t, translateError } from '../i18n';
 import { confirmAction, ErrorText, formatEvery, Icon, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
 import { useForm } from '../forms';
 
@@ -20,6 +20,8 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
   const [adding, setAdding] = useState(false);
   // The incremental extract being read again from a value, and that value.
   const [rereading, setRereading] = useState<{ id: string; from: string } | null>(null);
+  // The extract whose frequency and retention are being changed, and the new ones.
+  const [changing, setChanging] = useState<{ id: string; every: number; keep: number | null } | null>(null);
   const action = useAction();
   // Runs go on in the background: while one waits or runs, the list is asked again until it ends.
   const pending = data?.extracts.some((e) => e.run_state) ?? false;
@@ -137,7 +139,7 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                         <span>
                           <WarnTag>{t('ext.failed')}</WarnTag> {relativeTime(e.last_run_at!)}
                         </span>
-                        <span className="muted app-call-error">{e.last_error}</span>
+                        <span className="muted app-call-error">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
                       </div>
                     )}
                   </td>
@@ -160,6 +162,17 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                         <span className="sr-only"> {e.table}</span>
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="btn btn-small btn-ghost"
+                      disabled={action.busy}
+                      aria-expanded={changing?.id === e.id}
+                      onClick={() => setChanging(changing?.id === e.id ? null : { id: e.id, every: e.every_minutes, keep: e.keep_days })}
+                    >
+                      <Icon icon={Pencil} />
+                      {t('ext.change')}
+                      <span className="sr-only"> {e.table}</span>
+                    </button>
                     <button type="button" className="btn btn-small btn-ghost" disabled={action.busy} onClick={() => act(() => admin.updateExtract(team, e.id, { paused: !e.paused }))}>
                       <Icon icon={e.paused ? Play : Pause} />
                       {t(e.paused ? 'ext.resume' : 'ext.pause')}
@@ -180,6 +193,52 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                     </button>
                   </td>
                 </tr>
+                {changing?.id === e.id && (
+                  <tr className="ext-reread">
+                    <td colSpan={4}>
+                      <form
+                        className="row"
+                        aria-label={t('ext.changeOf', { table: e.table })}
+                        onSubmit={(ev) => {
+                          ev.preventDefault();
+                          act(async () => {
+                            await admin.updateExtract(team, e.id, { every_minutes: changing.every, ...(changing.keep !== null ? { keep_days: changing.keep } : {}) });
+                            setChanging(null);
+                          });
+                        }}
+                      >
+                        <label className="field">
+                          <span>{t('ext.every')}</span>
+                          <select value={changing.every} onChange={(ev) => setChanging({ ...changing, every: Number(ev.target.value) })}>
+                            {EXTRACT_EVERY.map((m) => (
+                              <option key={m} value={m}>
+                                {formatEvery(m)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {changing.keep !== null && (
+                          <label className="field">
+                            <span>{t('ext.keep')}</span>
+                            <select value={changing.keep} onChange={(ev) => setChanging({ ...changing, keep: Number(ev.target.value) })}>
+                              {EXTRACT_KEEP.map((d) => (
+                                <option key={d} value={d}>
+                                  {t('ext.days', { n: d })}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
+                        <button type="submit" className="btn btn-primary field-button" disabled={action.busy}>
+                          {t('common.save')}
+                        </button>
+                        <button type="button" className="btn btn-ghost field-button" onClick={() => setChanging(null)}>
+                          {t('common.cancel')}
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                )}
                 {rereading?.id === e.id && e.incremental && (
                   <tr className="ext-reread">
                     <td colSpan={4}>

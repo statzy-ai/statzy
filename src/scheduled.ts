@@ -305,9 +305,11 @@ export async function teamScheduled(db: Db, teamId: string) {
     last_run_at: Date | string | null;
     last_status: string | null;
     last_error: string | null;
+    last_error_code: string | null;
+    last_error_params: Record<string, string | number> | null;
     paused: boolean;
   }>(
-    `SELECT e.id, d.name AS dataset, e.table_name, e.every_minutes, e.next_run_at, e.last_run_at, e.last_status, e.last_error, e.paused
+    `SELECT e.id, d.name AS dataset, e.table_name, e.every_minutes, e.next_run_at, e.last_run_at, e.last_status, e.last_error, e.last_error_code, e.last_error_params, e.paused
        FROM dataset_extracts e JOIN datasets d ON d.id = e.dataset_id WHERE e.team_id = $1 ORDER BY e.table_name`,
     [teamId],
   );

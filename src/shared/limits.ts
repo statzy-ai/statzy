@@ -10,6 +10,9 @@ export const MIN_PASSWORD_LENGTH = 10;
 /** How long a sign-in halfway (the password was right) waits for its code, or for two-step sign-in to be set up. */
 export const SIGN_IN_TICKET_MINUTES = 5;
 
+/** Entries of the activity log one CSV file holds at most, oldest first: past it, the file says there are more. */
+export const AUDIT_EXPORT_MAX = 100_000;
+
 /** Invitations one person may make or renew in an hour. */
 export const INVITATIONS_PER_HOUR = 50;
 
@@ -18,6 +21,10 @@ export const MAX_CROSSED = 5;
 
 /** The lengths a lead can choose to keep a dataset's results for, in seconds. */
 export const CACHE_CHOICES = [0, 10, 30, 60, 300, 900, 3600, 21600, 86400] as const;
+/** How long a dataset's results are kept when its lead has not chosen, in seconds. */
+export const DEFAULT_CACHE_SECONDS = 300;
+/** The same for a dataset that reads an application: dashboards with it stay live. */
+export const APP_CACHE_SECONDS = 30;
 
 /** How often an extract can run, in minutes, and how many days an appended one keeps. */
 export const EXTRACT_EVERY = [15, 30, 60, 360, 1440] as const;

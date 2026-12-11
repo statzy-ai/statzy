@@ -93,7 +93,22 @@ function OwnComponentReview(props: {
   const [chosen, setChosen] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const action = useAction();
-  if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;
+  const back = (
+    <button type="button" className="btn btn-small btn-ghost own-back" onClick={props.onBack}>
+      <Icon icon={ArrowLeft} />
+      {t('own.back')}
+    </button>
+  );
+  // A tag that is gone (deleted, mistyped, an old link) still has the way back to the list.
+  if (!data)
+    return error ? (
+      <div className="panel own-review">
+        {back}
+        <LoadFailed error={error} retry={reload} />
+      </div>
+    ) : (
+      <PageLoading />
+    );
   const version = data.versions.find((v) => v.version === chosen) ?? data.versions[0]!;
 
   const decide = (decision: 'approve' | 'reject') =>
@@ -114,10 +129,7 @@ function OwnComponentReview(props: {
   return (
     <div className="panel own-review">
       {error && <StaleNotice error={error} retry={reload} />}
-      <button type="button" className="btn btn-small btn-ghost own-back" onClick={props.onBack}>
-        <Icon icon={ArrowLeft} />
-        {t('own.back')}
-      </button>
+      {back}
       <div className="stack-tight">
         <h2>{version.spec.title}</h2>
         <code className="muted small">{`<${data.tag}>`}</code>

@@ -16,7 +16,8 @@ const number = (n: number) => new Intl.NumberFormat(currentLanguage(), { maximum
  * task: each answer checked without a second model, and how many of the
  * reference figures it found again.
  */
-export function TeamEvals({ team }: { team: string }) {
+/** active: the team is the one open in the app; an answer's conversation opens only there. */
+export function TeamEvals({ team, active = true }: { team: string; active?: boolean }) {
   const uid = useId();
   const { data, error, reload } = useLoad(() => admin.teamEvals(team), [team]);
   const action = useAction();
@@ -91,9 +92,14 @@ export function TeamEvals({ team }: { team: string }) {
                 <span className="muted small">{t('eval.cost', { n: data.cases * repeats, max: formatUsd(maxUsd) })}</span>
                 <ErrorText>{action.error}</ErrorText>
               </div>
-              <button type="button" className="btn btn-primary" disabled={action.busy || running || !chosen} onClick={() => void start()}>
-                {t('eval.start')}
-              </button>
+              {/* They run with the access of whoever starts them: an admin who is not in the team is told so, before. */}
+              {data.can_start === false ? (
+                <span className="muted small">{t('eval.notMember')}</span>
+              ) : (
+                <button type="button" className="btn btn-primary" disabled={action.busy || running || !chosen} onClick={() => void start()}>
+                  {t('eval.start')}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -129,7 +135,7 @@ export function TeamEvals({ team }: { team: string }) {
               </thead>
               <tbody>
                 {data.runs.map((r) => (
-                  <RunRows key={r.id} run={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
+                  <RunRows key={r.id} run={r} active={active} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
                 ))}
               </tbody>
             </table>
@@ -178,7 +184,9 @@ function MonthlyRow(props: { team: string; monthly: MonthlyChecks; verified: num
   );
 }
 
-function RunRows({ run, open, onToggle }: { run: TeamEvalRun; open: boolean; onToggle: () => void }) {
+function RunRows({ run, active, open, onToggle }: { run: TeamEvalRun; active: boolean; open: boolean; onToggle: () => void }) {
+  // An answer is a conversation of whoever started the run, read in this team: the link only where it opens.
+  const canOpen = run.mine !== false && active;
   const total = run.cases * run.repeats;
   const figures = run.results.filter((x) => x.figures !== null);
   const found = figures.length ? figures.reduce((n, x) => n + x.figures!, 0) / figures.length : null;
@@ -229,7 +237,7 @@ function RunRows({ run, open, onToggle }: { run: TeamEvalRun; open: boolean; onT
                       {x.verdict === 'same' ? <span className="tag good">{t('eval.verdict.same')}</span> : <WarnTag>{t(`eval.verdict.${x.verdict}`)}</WarnTag>}
                     </>
                   )}
-                  {x.conversation_id && (
+                  {x.conversation_id && canOpen && (
                     <>
                       {' '}
                       <Link href={pageChatHref('analysis', x.conversation_id)}>{t('eval.open')}</Link>

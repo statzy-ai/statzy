@@ -1,17 +1,19 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { admin, CACHE_CHOICES, type DatasetRuns, type TeamAdmin, type TeamDataset, type TeamDatasetDetail } from '../api';
+import { APP_CACHE_SECONDS, DEFAULT_CACHE_SECONDS } from '../../../src/shared/limits';
 import { currentLanguage, keptFor, plural, relativeTime, t } from '../i18n';
 import { Link } from '../router';
 import { Trash2, TriangleAlert } from 'lucide-react';
-import { confirmAction, ErrorText, Icon, ListTable, SavedMark, SettingsSection, useAction, useSavedMark } from '../ui';
-
-/** The platform's own time: offered once, as the default, unless a lead chose it outright. */
-const DEFAULT_SECONDS = 300;
+import { confirmAction, ErrorText, Icon, InfoTip, ListTable, SavedMark, SettingsSection, useAction, useSavedMark } from '../ui';
 
 /** Where a run came from, in words. */
 function sourceText(source: string): string {
   if (source === 'dashboard') return t('team.datasets.runs.fromDashboard');
   if (source === 'run_dataset') return t('team.datasets.runs.fromAssistant');
+  if (source === 'extract') return t('team.datasets.runs.fromExtract');
+  if (source === 'api') return t('team.datasets.runs.fromApi');
+  if (source === 'metric') return t('team.datasets.runs.fromMetric');
+  if (source === 'export') return t('team.datasets.runs.fromExport');
   return source;
 }
 
@@ -256,7 +258,8 @@ export function Datasets({ team, data, reload }: { team: string; data: TeamAdmin
                     onChange={(e) => keep(d.name, e.target.value === '' ? null : Number(e.target.value))}
                   >
                     <option value="">{t(d.reads_apps ? 'team.datasets.keep.defaultApps' : 'team.datasets.keep.default')}</option>
-                    {CACHE_CHOICES.filter((s) => s !== DEFAULT_SECONDS || d.cache_seconds === s).map((s) => (
+                    {/* The dataset's own default is offered once, as the default, unless a lead chose it outright. */}
+                    {CACHE_CHOICES.filter((s) => s !== (d.reads_apps ? APP_CACHE_SECONDS : DEFAULT_CACHE_SECONDS) || d.cache_seconds === s).map((s) => (
                       <option key={s} value={s}>
                         {keptFor(s)}
                       </option>
@@ -279,8 +282,10 @@ export function Datasets({ team, data, reload }: { team: string; data: TeamAdmin
                   <button type="button" className={`btn btn-small${d.certified ? ' btn-ghost' : ''}`} disabled={action.busy} onClick={() => void certify(d.name, !d.certified)}>
                     {d.certified ? t('team.datasets.uncertify') : t('team.datasets.certify')}
                   </button>
-                  {/* Nothing reads it: it can take another name, or go. */}
-                  {d.used_by.length === 0 && d.base_of.length === 0 && (
+                  {/* Nothing reads it: it can take another name, or go. Otherwise the reason, where the two would be. */}
+                  {d.used_by.length > 0 || d.base_of.length > 0 ? (
+                    <InfoTip about={d.name} text={t('team.datasets.inUse')} />
+                  ) : (
                     <>
                       <button type="button" className="btn btn-small btn-ghost" disabled={action.busy} onClick={() => setRenaming({ name: d.name, next: d.name })}>
                         {t('team.datasets.rename')}

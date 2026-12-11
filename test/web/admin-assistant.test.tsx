@@ -298,6 +298,61 @@ describe('more models', () => {
     expect(server.to('POST /api/admin/orgs/demo/ai/providers/p9/models')[0]!.body).toEqual({ model: 'gpt-x', price_input: 1, price_output: 4 });
   });
 
+  it('keeps the provider made for a model that failed, and adds the model to it when tried again', async () => {
+    let current = settings(two());
+    let tries = 0;
+    const server = fakeServer({
+      'GET /api/admin/orgs/demo/ai': () => current,
+      'POST /api/admin/orgs/demo/ai/providers': () => {
+        const base = two();
+        current = settings({
+          ...base,
+          providers: [...base.providers!, { id: 'p9', name: 'api.example.com', kind: 'openai', server: 'standard', base_url: 'https://api.example.com/v1', key_hint: null, updated_at: '2026-12-11T10:00:00Z', models: [] }],
+        });
+        return { ...current, id: 'p9' };
+      },
+      'POST /api/admin/orgs/demo/ai/providers/p9/models': () => (++tries === 1 ? new Fail(400, 'That model does not answer.', 'ai.bad_model') : { ...current, id: 'm9' }),
+    });
+    render(<AssistantSettings org="demo" />);
+    const user = userEvent.setup({ delay: null });
+    await user.selectOptions(await screen.findByRole('combobox', { name: t('ai.models.addTo') }), '__new__');
+    await user.type(screen.getByLabelText(t('ai.models.newUrl')), 'https://api.example.com/v1');
+    await user.type(screen.getByLabelText(t('ai.models.newModel')), 'gpt-x');
+    await user.type(screen.getByLabelText(t('ai.models.newPriceIn')), '1');
+    await user.type(screen.getByLabelText(t('ai.models.newPriceOut')), '4');
+    await user.click(screen.getByRole('button', { name: t('ai.models.addButton') }));
+    expect(await screen.findByText('That model does not answer.')).toBeTruthy();
+    // The provider is chosen in the form now: trying again adds the model to it.
+    expect((screen.getByRole('combobox', { name: t('ai.models.addTo') }) as HTMLSelectElement).value).toBe('p9');
+    await user.click(screen.getByRole('button', { name: t('ai.models.addButton') }));
+    await waitFor(() => expect(server.to('POST /api/admin/orgs/demo/ai/providers/p9/models')).toHaveLength(2));
+    expect(server.to('POST /api/admin/orgs/demo/ai/providers')).toHaveLength(1);
+  });
+
+  it('changes a model’s name and prices, and a provider’s key, after they were added', async () => {
+    const server = open(two(), {
+      'PATCH /api/admin/orgs/demo/ai/models/m3': () => settings(two()),
+      'PATCH /api/admin/orgs/demo/ai/providers/p2': () => settings(two()),
+    });
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('ai.models.editOf', { name: 'Local Llama' }) }));
+    const model = screen.getByRole('form', { name: t('ai.models.editOf', { name: 'Local Llama' }) });
+    await user.clear(within(model).getByLabelText(t('ai.edit.label')));
+    await user.type(within(model).getByLabelText(t('ai.edit.label')), 'Llama');
+    await user.clear(within(model).getByLabelText(t('ai.edit.priceIn')));
+    await user.type(within(model).getByLabelText(t('ai.edit.priceIn')), '0.5');
+    await user.click(within(model).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(server.to('PATCH /api/admin/orgs/demo/ai/models/m3')).toHaveLength(1));
+    expect(server.to('PATCH /api/admin/orgs/demo/ai/models/m3')[0]!.body).toEqual({ label: 'Llama', price_input: 0.5, price_output: 0, max_output_tokens: 8192 });
+    await waitFor(() => expect(screen.queryByRole('form', { name: t('ai.models.editOf', { name: 'Local Llama' }) })).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('ai.models.editOf', { name: 'Local' }) }));
+    const provider = screen.getByRole('form', { name: t('ai.models.editOf', { name: 'Local' }) });
+    await user.type(within(provider).getByLabelText(t('ai.edit.key')), 'sk-new');
+    await user.click(within(provider).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(server.to('PATCH /api/admin/orgs/demo/ai/providers/p2')).toHaveLength(1));
+    expect(server.to('PATCH /api/admin/orgs/demo/ai/providers/p2')[0]!.body).toEqual({ name: 'Local', base_url: 'http://localhost:11434/v1', api_key: 'sk-new' });
+  });
+
   it("tests a model after saying what it costs, shows the last test, and changes a provider's kind of server", async () => {
     const server = open(two(), {
       'POST /api/admin/orgs/demo/ai/models/m2/test': () => settings(two()),

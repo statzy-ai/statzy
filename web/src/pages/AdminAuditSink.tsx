@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { admin } from '../api';
 import { relativeTime, t } from '../i18n';
-import { CopyButton, ErrorText, Notice, SettingRow, SettingsSection, useAction, useLoad } from '../ui';
+import { CopyButton, ErrorText, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 
 /**
  * Where an organization sends its activity log as it grows: an address of its own, which gets each new entry as a
@@ -10,7 +10,7 @@ import { CopyButton, ErrorText, Notice, SettingRow, SettingsSection, useAction, 
  */
 export function AuditSinkSetting({ org }: { org: string }) {
   const uid = useId();
-  const { data, reload } = useLoad(() => admin.auditSink(org), [org]);
+  const { data, error, reload } = useLoad(() => admin.auditSink(org), [org]);
   const action = useAction();
   const [url, setUrl] = useState('');
   const [editing, setEditing] = useState(false);
@@ -34,8 +34,22 @@ export function AuditSinkSetting({ org }: { org: string }) {
       await reload();
     });
 
+  // Until the address is read, no form: one offered then would replace a sink that exists, and its signing key.
+  if (!data) {
+    return (
+      <SettingsSection title={t('auditSink.title')} description={t('auditSink.desc')}>
+        <div className="set-row">{error ? <LoadFailed error={error} retry={reload} /> : <p className="muted small">{t('app.loading')}</p>}</div>
+      </SettingsSection>
+    );
+  }
+
   return (
     <SettingsSection title={t('auditSink.title')} description={t('auditSink.desc')}>
+      {error && (
+        <div className="set-row">
+          <StaleNotice error={error} retry={reload} />
+        </div>
+      )}
       {sink && !editing && (
         <SettingRow
           id={`${uid}-audit-sink`}

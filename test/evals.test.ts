@@ -111,7 +111,7 @@ describe('evaluating a model', () => {
 
     const browser = await signIn('ana@demo.com');
     const view = await browser.req('GET', '/api/admin/teams/demo/spain/evals');
-    expect(view.json).toMatchObject({ cases: 1, max_repeats: 3, runs: [] });
+    expect(view.json).toMatchObject({ cases: 1, max_repeats: 3, runs: [], can_start: true });
     const modelId = view.json.models[0].id as string;
     expect((await browser.req('POST', '/api/admin/teams/demo/spain/evals', { model_id: modelId, repeats: 9 })).json.code).toBe('eval.bad_repeats');
     const started = await browser.req('POST', '/api/admin/teams/demo/spain/evals', { model_id: modelId, repeats: 2 });
@@ -126,7 +126,7 @@ describe('evaluating a model', () => {
       },
       { timeout: 10_000, interval: 50 },
     );
-    expect(run).toMatchObject({ label: 'Claude Opus 5.5', repeats: 2, cases: 1, passed: 2, stopped: false });
+    expect(run).toMatchObject({ label: 'Claude Opus 5.5', repeats: 2, cases: 1, passed: 2, stopped: false, mine: true });
     expect(run.results).toHaveLength(2);
     expect(run.results[0]).toMatchObject({ passed: true, checks: { answered: true, cited: true, no_error: true, within_budget: true }, figures: 0.5 });
     expect(run.results[0].steps).toBeGreaterThan(0);
@@ -209,6 +209,11 @@ describe('evaluating a model', () => {
     const eva = await signIn('eva@demo.com');
     const models = (await readAiSettings(world.db, ana.organizationId)).providers[0]!.models;
     expect((await eva.req('POST', '/api/admin/teams/demo/spain/evals', { model_id: models[0]!.id, repeats: 1 })).json.code).toBe('eval.not_member');
+    // The page says so before: she may read the runs, but not start one, nor open answers that are Ana's conversations.
+    const view = (await eva.req('GET', '/api/admin/teams/demo/spain/evals')).json as { can_start: boolean; runs: { mine: boolean }[] };
+    expect(view.can_start).toBe(false);
+    expect(view.runs.length).toBeGreaterThan(0);
+    expect(view.runs.every((r) => !r.mine)).toBe(true);
     const luis = await signIn('luis@demo.com');
     expect((await luis.req('GET', '/api/admin/teams/demo/spain/evals')).status).toBe(404);
   });

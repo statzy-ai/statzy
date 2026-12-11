@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ConfirmHost } from '../../web/src/ui';
 import type { PluginsAdmin } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { PluginsSetting } from '../../web/src/pages/AdminPlugins';
@@ -20,7 +22,48 @@ const plugins = (over: Partial<PluginsAdmin> = {}): PluginsAdmin => ({
   ...over,
 });
 
+const installed = (over: Partial<PluginsAdmin['installed'][number]> = {}): PluginsAdmin['installed'][number] => ({
+  name: 'dials',
+  version: '1.0.0',
+  title: 'Dials',
+  description: 'Gauges.',
+  source: 'installed',
+  adds: [],
+  server: false,
+  server_runs: false,
+  removed: false,
+  next_version: null,
+  ...over,
+});
+
 describe('PluginsSetting', () => {
+  it('removes a plugin after asking, says so, and that it goes at the next start', async () => {
+    let removed = false;
+    const server = fakeServer({
+      'GET /api/admin/plugins': () => plugins({ installed: [installed({ removed }), installed({ name: 'maps', title: 'Maps', next_version: '2.0.0' })] }),
+      'DELETE /api/admin/plugins/dials': () => {
+        removed = true;
+        return { ok: true };
+      },
+    });
+    render(
+      <>
+        <PluginsSetting />
+        <ConfirmHost />
+      </>,
+    );
+    const user = userEvent.setup({ delay: null });
+    // Another version on disk loads at the next start.
+    expect(await screen.findByText(t('plugins.restart.updated', { name: 'maps', version: '2.0.0' }))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('plugins.removeNamed', { name: 'Dials' }) }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toContain(t('plugins.confirmRemove', { name: 'Dials' }));
+    await user.click(within(dialog).getByRole('button', { name: t('plugins.remove') }));
+    await waitFor(() => expect(server.to('DELETE /api/admin/plugins/dials')).toHaveLength(1));
+    expect(await screen.findByText(t('plugins.removed', { name: 'Dials' }))).toBeTruthy();
+    expect(screen.getByText(t('plugins.restart.removed', { name: 'dials' }))).toBeTruthy();
+  });
+
   it('tells a plugin installed since the start from one the server skipped, and why', async () => {
     fakeServer({
       'GET /api/admin/plugins': () =>

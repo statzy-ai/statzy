@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { t } from '../../web/src/i18n';
+import { loadLanguage, setLanguage, t, translateError } from '../../web/src/i18n';
 import { Scheduled } from '../../web/src/pages/AdminScheduled';
 import { Fail, fakeServer } from './fake-server';
 
 /** A team's scheduled work for its leads: how each last went, and pausing one. */
 
 afterEach(() => {
+  setLanguage('en');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -38,6 +39,24 @@ describe('the team’s scheduled work', () => {
     await user.click(screen.getByRole('button', { name: t('common.retry') }));
     expect(await screen.findByRole('button', { name: t('schedule.resume') })).toBeTruthy();
     expect(screen.queryByText(/The server is busy\./)).toBeNull();
+  });
+
+  it('marks a failing extract as failing, with why in the reader’s language', async () => {
+    await loadLanguage('es');
+    setLanguage('es');
+    const failed = { id: 'e1', dataset: 'sales', table_name: 'sales_history', every_minutes: 15, next_run_at: null, last_run_at: '2026-12-10T07:00:00Z', paused: false };
+    fakeServer({
+      'GET /api/admin/teams/demo/spain/scheduled': () => ({
+        deliveries: [],
+        investigations: [],
+        extracts: [{ ...failed, last_status: 'failed', last_error: 'The extract took longer than 10 minutes and was stopped.', last_error_code: 'extract.too_long', last_error_params: { p1: 10 } }],
+      }),
+    });
+    render(<Scheduled team="demo/spain" />);
+    const said = translateError('', 'extract.too_long', { p1: 10 });
+    expect(said).toMatch(/^La extracción tardó más de 10 minutos/);
+    expect(await screen.findByText(said)).toBeTruthy();
+    expect(screen.getByText(t('scheduled.failing'))).toBeTruthy();
   });
 
   it('says how each last went, a failing one with its reason, and pauses one', async () => {

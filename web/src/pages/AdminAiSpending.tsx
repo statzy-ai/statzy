@@ -106,11 +106,25 @@ export function AiSpending({ org }: { org: string }) {
             <strong>{formatUsd(data.total_usd)}</strong> {plural(data.calls, 'ai.spending.calls.one', 'ai.spending.calls.other')}
             {read > 0 && <span className="muted"> · {t('ai.spending.cache', { pct: new Intl.NumberFormat(currentLanguage(), { style: 'percent' }).format(cached) })}</span>}
           </p>
-          <div className="spend-days" role="img" aria-label={t('ai.spending.days')}>
+          {/* The bars are for the eye; a screen reader reads the same days, with what each cost, as a table. */}
+          <div className="spend-days" aria-hidden="true">
             {days.map((d) => (
               <i key={d.day} title={`${d.day}: ${formatUsd(d.usd)}`} style={{ height: `${Math.max(d.usd > 0 ? 4 : 0, (d.usd / top) * 100)}%` }} />
             ))}
           </div>
+          <table className="sr-only">
+            <caption>{t('ai.spending.days')}</caption>
+            <tbody>
+              {days
+                .filter((d) => d.usd > 0)
+                .map((d) => (
+                  <tr key={d.day}>
+                    <td>{new Date(`${d.day}T12:00:00`).toLocaleDateString(currentLanguage(), { day: 'numeric', month: 'long' })}</td>
+                    <td>{formatUsd(d.usd)}</td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
           <div className="spend-tables">
             <Breakdown title={t('ai.spending.byTeam')} rows={data.teams.map((r) => ({ key: r.team, name: r.name, usd: r.usd }))} />
             <Breakdown title={t('ai.spending.byPerson')} rows={data.people.map((r, i) => ({ key: r.email ?? `gone-${i}`, name: r.name ?? t('ai.spending.gone'), usd: r.usd }))} />

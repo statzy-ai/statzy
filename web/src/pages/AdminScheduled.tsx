@@ -1,6 +1,6 @@
 import { CalendarClock, Mail, Sparkles, TriangleAlert } from 'lucide-react';
 import { admin, type TeamScheduled } from '../api';
-import { hasMessage, plural, relativeTime, t, type MessageKey } from '../i18n';
+import { hasMessage, plural, relativeTime, t, translateError, type MessageKey } from '../i18n';
 import { Link } from '../router';
 import { ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
@@ -168,7 +168,23 @@ export function Scheduled({ team }: { team: string }) {
                 kind: 'text',
                 width: 'minmax(0, 1.2fr)',
                 title: t('scheduled.col.last'),
-                cell: (e) => (e.paused ? t('schedule.paused') : e.last_error ? e.last_error : e.last_run_at ? t('scheduled.lastRan', { when: relativeTime(e.last_run_at) }) : t('scheduled.notYet')),
+                cell: (e) =>
+                  e.paused ? (
+                    t('schedule.paused')
+                  ) : e.last_status === 'failed' ? (
+                    // Marked as a delivery that fails is, with why in the reader's language.
+                    <span className="stack-tight">
+                      <span className="small warn-text">
+                        <Icon icon={TriangleAlert} />
+                        {t('scheduled.failing')}
+                      </span>
+                      <span className="muted small">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
+                    </span>
+                  ) : e.last_run_at ? (
+                    t('scheduled.lastRan', { when: relativeTime(e.last_run_at) })
+                  ) : (
+                    t('scheduled.notYet')
+                  ),
               },
             ]}
           />

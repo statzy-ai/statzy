@@ -71,8 +71,10 @@ describe('an extract that adds its rows', () => {
     const [listed] = await world.db.query<{ file_name: string; rows: number; columns: { name: string }[] }>("SELECT file_name, rows, columns FROM file_tables WHERE name = 'sales_history'");
     expect(listed).toMatchObject({ file_name: 'sales_by_campaign (extract)', rows: 7 });
     expect(listed!.columns.map((c) => c.name)).toEqual(['campaign', 'sales', 'extracted_at']);
-    // It ran fresh, as Ana may read the replica.
+    // It ran fresh, as Ana may read the replica, and the dataset's history says an extract ran it.
     expect(world.calls.at(-1)).toMatchObject({ password: 'secret-spain' });
+    const [logged] = await world.db.query<{ source: string }>('SELECT source FROM query_log WHERE dataset_id IS NOT NULL ORDER BY id DESC LIMIT 1');
+    expect(logged!.source).toBe('extract');
   });
 
   it('adds each run, and drops the rows older than it keeps', async () => {
@@ -103,7 +105,7 @@ describe('an extract that adds its rows', () => {
     expect((await runExtract(services, budgets.id, ana.teamId)).last_status).toBe('ok');
     await ws.saveDataset({ name: 'budget_rows', connection: 'files', sql: 'SELECT campaign FROM budgets' });
     const failed = await runExtract(services, budgets.id, ana.teamId);
-    expect(failed).toMatchObject({ last_status: 'failed', last_error: expect.stringContaining('columns of "budget_rows" changed') });
+    expect(failed).toMatchObject({ last_status: 'failed', last_error: expect.stringContaining('columns of "budget_rows" changed'), last_error_code: 'extract.columns_changed', last_error_params: { p1: 'budget_rows' } });
     // What it had stays.
     expect((await ws.runQuery({ connection: 'files', sql: 'SELECT count(*) FROM budget_history' })).rows[0]).toEqual([2]);
   });
@@ -196,7 +198,7 @@ describe('running on schedule', () => {
     const his = await createExtract(world.db, luis, { dataset: 'sales_by_campaign', table: 'luis_copy', mode: 'replace', every_minutes: 60 });
     await removeMember(world.db, { team: 'demo/spain', email: 'luis@demo.com' });
     const ran = await runExtract(services, his.id, ana.teamId);
-    expect(ran).toMatchObject({ last_status: 'failed', paused: true, last_error: expect.stringContaining('no longer in the team') });
+    expect(ran).toMatchObject({ last_status: 'failed', paused: true, last_error: expect.stringContaining('no longer in the team'), last_error_code: 'extract.author_gone' });
   });
 });
 

@@ -28,6 +28,18 @@ describe('RunHistory', () => {
     expect(within(rows[1]!).getByTitle('Timeout')).toBeTruthy();
   });
 
+  it('names each place a run came from', () => {
+    const run = (source: string) => ({ at: new Date().toISOString(), by: 'Ana', source, duration_ms: 10, rows: 1, error: null });
+    render(<RunHistory runs={{ day: { runs: 4, failed: 0, median_ms: 10 }, runs: ['extract', 'api', 'metric', 'export'].map(run) }} />);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows.map((r) => r.querySelectorAll('td')[2]!.textContent)).toEqual([
+      t('team.datasets.runs.fromExtract'),
+      t('team.datasets.runs.fromApi'),
+      t('team.datasets.runs.fromMetric'),
+      t('team.datasets.runs.fromExport'),
+    ]);
+  });
+
   it('says when it has not run in the last day', () => {
     render(<RunHistory runs={{ day: { runs: 0, failed: 0, median_ms: null }, runs: [] }} />);
     expect(screen.getByText(t('team.datasets.runs.noneToday'))).toBeTruthy();

@@ -82,6 +82,39 @@ describe('TeamEvals', () => {
     expect(screen.queryByRole('button', { name: t('eval.start') })).toBeNull();
   });
 
+  it('tells an admin outside the team why they cannot start one, and links only answers that open', async () => {
+    const run = (id: string, mine: boolean) => ({
+      id,
+      model: 'claude-opus-5-5',
+      label: 'Claude Opus 5.5',
+      repeats: 1,
+      cases: 1,
+      started_at: '2026-12-09T10:00:00Z',
+      finished_at: '2026-12-09T10:05:00Z',
+      passed: 1,
+      usd: 0.12,
+      mine,
+      results: [result('Which campaign sells most?', true)],
+    });
+    const view = { cases: 1, max_usd_per_question: 0.5, max_repeats: 3, models: [{ id: 'm1', label: 'Claude Opus 5.5', provider: 'Anthropic' }] };
+    fakeServer({ 'GET /api/admin/teams/demo/spain/evals': () => ({ ...view, can_start: false, runs: [run('r1', false)] }) });
+    const user = userEvent.setup({ delay: null });
+    const { unmount } = render(<TeamEvals team="demo/spain" />);
+    await screen.findByText(t('eval.notMember'));
+    expect(screen.queryByRole('button', { name: t('eval.start') })).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('eval.details') }));
+    // Someone else's run: its answers are their conversations.
+    expect(screen.queryByRole('link', { name: t('eval.open') })).toBeNull();
+    unmount();
+
+    // Their own run, read from another team than the one open: the conversation would not open there.
+    fakeServer({ 'GET /api/admin/teams/demo/spain/evals': () => ({ ...view, can_start: true, runs: [run('r1', true)] }) });
+    render(<TeamEvals team="demo/spain" active={false} />);
+    await user.click(await screen.findByRole('button', { name: t('eval.details') }));
+    expect(screen.queryByRole('link', { name: t('eval.open') })).toBeNull();
+    expect(screen.getByRole('button', { name: t('eval.start') })).toBeTruthy();
+  });
+
   it('says how many verified answers came back unchanged, and which figures differ', async () => {
     fakeServer({
       'GET /api/admin/teams/demo/spain/evals': () => ({

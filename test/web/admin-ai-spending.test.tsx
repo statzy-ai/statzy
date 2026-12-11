@@ -54,9 +54,11 @@ describe('AiSpending', () => {
     await screen.findByText(t('ai.spending.byTeam'));
     expect(screen.getByText('$3.75', { selector: 'strong' })).toBeTruthy();
     expect(screen.getByText(t('ai.spending.calls.other', { n: 4 }), { exact: false })).toBeTruthy();
-    // A bar for each day of November.
-    expect(screen.getByRole('img', { name: t('ai.spending.days') }).children).toHaveLength(30);
+    // A bar for each day of November, and for a screen reader the days that cost something, with what they cost.
+    expect(document.querySelector('.spend-days')!.children).toHaveLength(30);
     const tables = screen.getAllByRole('table');
+    const byDay = tables.find((tb) => within(tb).queryByText(t('ai.spending.days')))!;
+    expect(within(byDay).getAllByRole('row').map((r) => r.textContent)).toEqual(['November 3$1.25', 'November 30$2.50']);
     const byPerson = tables.find((tb) => within(tb).queryByText(t('ai.spending.byPerson')))!;
     expect(within(byPerson).getByText(t('ai.spending.gone'))).toBeTruthy();
     const byTask = tables.find((tb) => within(tb).queryByText(t('ai.spending.byTask')))!;

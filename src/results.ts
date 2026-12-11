@@ -4,6 +4,7 @@ import { gunzip, gzip } from 'node:zlib';
 import { hashToken } from './crypto.js';
 import type { Db } from './db.js';
 import type { QueryResult } from './connectors/types.js';
+import { DEFAULT_CACHE_SECONDS } from './shared/limits.js';
 
 /**
  * Dashboard data kept between requests: the rows of a data source, per team,
@@ -16,7 +17,7 @@ import type { QueryResult } from './connectors/types.js';
  */
 
 /** How long a result is served, from when its rows were fetched, unless its dataset says otherwise. */
-export const RESULT_TTL_MS = 5 * 60_000;
+export const RESULT_TTL_MS = DEFAULT_CACHE_SECONDS * 1000;
 /** Results a process keeps in memory; the least recently used go first. */
 export const RESULTS_IN_MEMORY = 300;
 /**

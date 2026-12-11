@@ -1,5 +1,6 @@
 import type { Db } from './db.js';
 import { log } from './log.js';
+import { AUDIT_EXPORT_MAX } from './shared/limits.js';
 
 /**
  * The audit log: who shared or published what, who changed people,
@@ -204,7 +205,7 @@ function auditRow(r: AuditDbRow): AuditRow {
 }
 
 /** Entries of an export at most: past it, the file says there are more (narrow the dates). */
-export const AUDIT_EXPORT_MAX = 100_000;
+export { AUDIT_EXPORT_MAX };
 const EXPORT_BATCH = 2_000;
 
 /**

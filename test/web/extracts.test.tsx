@@ -2,13 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DatasetExtract } from '../../web/src/api';
-import { t } from '../../web/src/i18n';
+import { loadLanguage, setLanguage, t, translateError } from '../../web/src/i18n';
 import { Extracts } from '../../web/src/pages/AdminExtracts';
 import { fakeServer } from './fake-server';
 
 /** Scheduled extracts in the team's datasets: how each went, and setting a new one that runs at once. */
 
 afterEach(() => {
+  setLanguage('en');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -53,6 +54,44 @@ describe('scheduled extracts', () => {
     await waitFor(() => expect(server.to(`POST ${BASE}/e1/run`)).toHaveLength(1));
     await user.click(within(second!).getByRole('button', { name: new RegExp(`${t('ext.pause')}\\s*sales_copy`) }));
     await waitFor(() => expect(server.to(`PATCH ${BASE}/e2`)[0]?.body).toEqual({ paused: true }));
+  });
+
+  it('change how often they run and how long they keep, after they are set', async () => {
+    const server = fakeServer({
+      [`GET ${BASE}`]: () => ({ extracts: [extract(), extract({ id: 'e2', table: 'sales_copy', mode: 'replace', keep_days: null })] }),
+      [`PATCH ${BASE}/e1`]: () => ({ extract: extract({ every_minutes: 60, keep_days: 90 }) }),
+      [`PATCH ${BASE}/e2`]: () => ({ extract: extract({ id: 'e2', every_minutes: 1440 }) }),
+    });
+    render(<Extracts team="demo/spain" datasets={['queues_now']} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: new RegExp(`${t('ext.change')}\\s*queues_history`) }));
+    let form = screen.getByRole('form', { name: t('ext.changeOf', { table: 'queues_history' }) });
+    await user.selectOptions(within(form).getByRole('combobox', { name: t('ext.every') }), '60');
+    await user.selectOptions(within(form).getByRole('combobox', { name: t('ext.keep') }), '90');
+    await user.click(within(form).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(server.to(`PATCH ${BASE}/e1`)[0]?.body).toEqual({ every_minutes: 60, keep_days: 90 }));
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
+    // A copy keeps no history: only how often.
+    await user.click(screen.getByRole('button', { name: new RegExp(`${t('ext.change')}\\s*sales_copy`) }));
+    form = screen.getByRole('form', { name: t('ext.changeOf', { table: 'sales_copy' }) });
+    expect(within(form).queryByRole('combobox', { name: t('ext.keep') })).toBeNull();
+    await user.selectOptions(within(form).getByRole('combobox', { name: t('ext.every') }), '1440');
+    await user.click(within(form).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(server.to(`PATCH ${BASE}/e2`)[0]?.body).toEqual({ every_minutes: 1440 }));
+  });
+
+  it('say why one failed in the reader’s language', async () => {
+    await loadLanguage('es');
+    setLanguage('es');
+    fakeServer({
+      [`GET ${BASE}`]: () => ({
+        extracts: [extract({ last_status: 'failed', last_error: 'The person who set this extract is no longer in the team: a lead sets it again.', last_error_code: 'extract.author_gone', paused: true })],
+      }),
+    });
+    render(<Extracts team="demo/spain" datasets={['queues_now']} />);
+    const said = translateError('', 'extract.author_gone');
+    expect(said).toMatch(/^La persona que configuró esta extracción/);
+    expect(await screen.findByText(said)).toBeTruthy();
   });
 
   it('show a run that goes on in the background, and ask again until it ends', async () => {
