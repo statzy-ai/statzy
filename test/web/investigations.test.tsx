@@ -24,6 +24,7 @@ const item = (over: Partial<Investigation> = {}): Investigation => ({
   hour: 8,
   paused: false,
   recipients: [{ email: 'ana@demo.com', name: 'Ana' }],
+  channels: [],
   next_run_at: '2026-12-07T07:00:00Z',
   last_run_at: null,
   last_status: null,
@@ -40,6 +41,7 @@ const page = (over: Partial<InvestigationsPage> = {}): InvestigationsPage => ({
     { email: 'ana@demo.com', name: 'Ana' },
     { email: 'luis@demo.com', name: 'Luis' },
   ],
+  channels: [],
   max_usd: 1.5,
   max_per_person: 5,
   items: [],
@@ -90,6 +92,30 @@ describe('InvestigationsPanel', () => {
     const listed = screen.getByRole('listitem');
     expect(listed.textContent).toContain('Why did sales drop last week?');
     expect(listed.textContent).toContain(t('inv.onlyWhen', { when: 'sales fall more than 10 %' }));
+  });
+
+  it('posts the answer to a channel of the team, with nobody by email, and names it in the list', async () => {
+    const sales = { id: 'c1', name: 'Sales', kind: 'slack' };
+    let current = page({ channels: [sales] });
+    const server = fakeServer({
+      'GET /api/investigations': () => current,
+      'POST /api/investigations': () => {
+        current = page({ channels: [sales], items: [item({ recipients: [], channels: [sales] })] });
+        return current.items[0];
+      },
+    });
+    render(<InvestigationsPanel me="ana@demo.com" question="Why did sales drop last week?" />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('inv.add') }));
+    expect(screen.getByText(t('inv.form.channelsHint'))).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: /Ana/ }));
+    await user.click(screen.getByRole('button', { name: t('inv.form.create') }));
+    expect(screen.getByRole('alert').textContent).toContain(t('schedule.form.noRecipients'));
+    await user.click(screen.getByRole('checkbox', { name: /Sales/ }));
+    await user.click(screen.getByRole('button', { name: t('inv.form.create') }));
+    await screen.findByText(t('inv.saved'));
+    expect(server.to('POST /api/investigations')[0]!.body).toMatchObject({ recipients: [], channels: ['c1'] });
+    expect(screen.getByRole('listitem').textContent).toContain(t('schedule.to', { names: `Sales (${t('channels.kind.slack')})` }));
   });
 
   it('says how the last run went, with a link to its answer, and runs one now', async () => {

@@ -10,7 +10,8 @@ import { pageChatHref } from './chat/links';
 /**
  * Scheduled investigations, next to the analysis assistant: questions it
  * asks again on a schedule, with the person's permissions, and whose answers
- * go by email to the members of the team they choose; with a condition in
+ * go by email to the members of the team they choose, and to the team's
+ * channels they pick; with a condition in
  * their words, only when the assistant finds that it holds. Each run is one of
  * their conversations, and spends the team's assistant budget.
  */
@@ -18,6 +19,9 @@ import { pageChatHref } from './chat/links';
 const pad = (n: number) => String(n).padStart(2, '0');
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
 type Frequency = InvestigationInput['frequency'];
+
+/** A channel as a question's row names it: "sales (Slack)". */
+const channelName = (c: { name: string; kind: string }) => `${c.name} (${t(`channels.kind.${c.kind as 'slack' | 'teams' | 'webhook'}`)})`;
 
 function names(people: { name: string }[]): string {
   if (people.length <= 3) return people.map((p) => p.name).join(', ');
@@ -149,7 +153,7 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
               <div className="stack-tight">
                 <span className="strong inv-question">{item.question}</span>
                 <span className="muted small">
-                  {scheduleText(item)} · {t('schedule.to', { names: names(item.recipients) })}
+                  {scheduleText(item)} · {t('schedule.to', { names: names([...item.recipients, ...item.channels.map((c) => ({ name: channelName(c) }))]) })}
                 </span>
                 {item.alert_when && (
                   <span className="muted small schedule-alert">
@@ -222,6 +226,9 @@ function InvestigationForm(props: {
   const [monthDay, setMonthDay] = useState(item?.month_day ?? 1);
   const [hour, setHour] = useState(item?.hour ?? 8);
   const [recipients, setRecipients] = useState<Set<string>>(() => new Set(item ? item.recipients.map((r) => r.email) : page.audience.some((m) => m.email === me) ? [me] : []));
+  // Channels the team no longer offers (turned off by the organization, or gone) are taken off, and said.
+  const channelsGone = (item?.channels ?? []).filter((c) => !page.channels.some((p) => p.id === c.id));
+  const [channels, setChannels] = useState<Set<string>>(() => new Set((item?.channels ?? []).filter((c) => !channelsGone.includes(c)).map((c) => c.id)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -236,7 +243,7 @@ function InvestigationForm(props: {
     e.preventDefault();
     if (!question.trim()) return setError(t('inv.form.noQuestion'));
     if (onlyWhen && !when.trim()) return setError(t('inv.form.noWhen'));
-    if (!recipients.size) return setError(t('schedule.form.noRecipients'));
+    if (!recipients.size && !channels.size) return setError(t('schedule.form.noRecipients'));
     setBusy(true);
     setError('');
     try {
@@ -249,6 +256,7 @@ function InvestigationForm(props: {
         month_day: frequency === 'monthly' ? monthDay : null,
         hour,
         recipients: [...recipients],
+        ...(page.channels.length || channels.size || channelsGone.length ? { channels: [...channels] } : {}),
         // The assistant answers, and the emails speak, in the language of the interface.
         language: currentLanguage(),
       });
@@ -338,6 +346,36 @@ function InvestigationForm(props: {
         </div>
         <span className="muted small">{t('inv.form.recipientsHint')}</span>
       </fieldset>
+      {page.channels.length > 0 && (
+        <fieldset className="stack-tight">
+          <legend>{t('schedule.form.channels')}</legend>
+          <div className="schedule-people">
+            {page.channels.map((c) => (
+              <label key={c.id} className="check">
+                <input
+                  type="checkbox"
+                  checked={channels.has(c.id)}
+                  onChange={() => {
+                    const next = new Set(channels);
+                    if (next.has(c.id)) next.delete(c.id);
+                    else next.add(c.id);
+                    setChannels(next);
+                  }}
+                />
+                <span>
+                  {c.name} <span className="muted small">{t(`channels.kind.${c.kind as 'slack' | 'teams' | 'webhook'}`)}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          <span className="muted small">{t('inv.form.channelsHint')}</span>
+        </fieldset>
+      )}
+      {channelsGone.length > 0 && (
+        <p className="muted small" role="note">
+          {t('schedule.form.channelsGone', { names: channelsGone.map(channelName).join(', ') })}
+        </p>
+      )}
       <div className="stack-tight">
         <label className="check">
           <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />

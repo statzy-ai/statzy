@@ -36,7 +36,18 @@ export const scheduleDetails = (s: {
 });
 
 /** What an investigation says in the activity log: what it asks, when, to how many, and when it sends. */
-export const investigationDetails = (i: { question: string; alert_when: string | null; frequency: string; weekday: number | null; month_day: number | null; hour: number; recipients: unknown[]; paused: boolean; share: boolean }) => ({
+export const investigationDetails = (i: {
+  question: string;
+  alert_when: string | null;
+  frequency: string;
+  weekday: number | null;
+  month_day: number | null;
+  hour: number;
+  recipients: unknown[];
+  channels: unknown[];
+  paused: boolean;
+  share: boolean;
+}) => ({
   question: i.question.slice(0, 200),
   ...(i.alert_when ? { alert_when: i.alert_when } : {}),
   frequency: i.frequency,
@@ -44,6 +55,7 @@ export const investigationDetails = (i: { question: string; alert_when: string |
   ...(i.month_day ? { month_day: i.month_day } : {}),
   hour: i.hour,
   recipients: i.recipients.length,
+  ...(i.channels.length ? { channels: i.channels.length } : {}),
   paused: i.paused,
   // Shared with the team: everyone in it opens each answer.
   share: i.share,

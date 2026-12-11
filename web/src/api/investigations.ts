@@ -19,6 +19,8 @@ export interface Investigation {
   hour: number;
   paused: boolean;
   recipients: { email: string; name: string }[];
+  /** The team's channels its answer is posted to as well. */
+  channels: { id: string; name: string; kind: string }[];
   next_run_at: string | null;
   last_run_at: string | null;
   /** quiet: it ran, and its condition did not hold, so nothing was sent. */
@@ -35,6 +37,8 @@ export interface InvestigationsPage {
   time_zone: string;
   /** Members of the team: who the answers can go to. */
   audience: { email: string; name: string }[];
+  /** The team's channels an answer may be posted to: none for a viewer, or where the organization turned them off. */
+  channels: { id: string; name: string; kind: string }[];
   /** What one run may spend of the team's assistant budget, at most, in US dollars. */
   max_usd: number;
   max_per_person: number;
@@ -50,6 +54,8 @@ export interface InvestigationInput {
   month_day: number | null;
   hour: number;
   recipients: string[];
+  /** Ids of the team's channels; left out, they stay as they were. */
+  channels?: string[];
   language: string;
 }
 

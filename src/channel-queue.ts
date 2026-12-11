@@ -12,7 +12,7 @@ export const CHANNEL_EVENT_JOB = 'channel_event';
 
 /** What a channel gets: a title, its lines, the key figures and a link, in the team's language. */
 export interface ChannelNotice {
-  event: 'delivery' | 'alert' | 'test' | ChannelEvent;
+  event: 'delivery' | 'alert' | 'investigation' | 'test' | ChannelEvent;
   title: string;
   lines: string[];
   figures: { label: string; value: string; change?: string }[];

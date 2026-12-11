@@ -22,7 +22,8 @@ import { languageOf as platformLanguage, toLanguage, type Language } from '../sh
 import { todayIn } from '../shared/template.js';
 import { claimTurn } from '../turns.js';
 import { teamRegion } from '../workspace.js';
-import { attentionOf, investigationMail, shortQuestion } from './mail.js';
+import { attentionOf, investigationMail, investigationNotice, shortQuestion } from './mail.js';
+import { channelsAllowed, listChannels, postToChannel, teamChannelIds } from '../channels.js';
 import type { InvestigationError } from '../shared/api/schedules.js';
 export type { InvestigationError } from '../shared/api/schedules.js';
 
@@ -32,7 +33,8 @@ export type { InvestigationError } from '../shared/api/schedules.js';
  * hour of the team's time zone) as the person who set it, read-only and with
  * the budget of any question. Each run is a conversation of theirs, with its
  * evidence, and its answer goes by email to the members of the team they
- * chose. With a condition in their words ("only when returns go above 5 %"),
+ * chose, and to the team's channels they pick (its conclusion and first
+ * findings, never its tables). With a condition in their words ("only when returns go above 5 %"),
  * the assistant says whether it holds, and the email goes only when it does:
  * an alert that reads the data the way a person would.
  *
@@ -94,6 +96,8 @@ export interface InvestigationInput {
   month_day?: unknown;
   hour?: unknown;
   recipients?: unknown;
+  /** The team's channels its answer is posted to as well (ids). */
+  channels?: unknown;
   paused?: unknown;
   /** The interface language: the answers and the emails are in it. */
   language?: unknown;
@@ -130,6 +134,11 @@ async function saveRecipients(tx: Db, id: string, users: string[]) {
   }
 }
 
+async function saveChannels(tx: Db, id: string, channels: string[]) {
+  await tx.query('DELETE FROM analysis_schedule_channels WHERE schedule_id = $1', [id]);
+  for (const channel of channels) await tx.query('INSERT INTO analysis_schedule_channels (schedule_id, channel_id) VALUES ($1, $2)', [id, channel]);
+}
+
 export class Investigations {
   readonly #s: McpServices;
   readonly #who: Principal;
@@ -149,7 +158,18 @@ export class Investigations {
     );
   }
 
-  async #recipients(input: unknown): Promise<string[]> {
+  /** The team's channels its answer is posted to: picked by those who may change the team's work, not its viewers. */
+  async #channels(input: unknown): Promise<string[]> {
+    const ids = await teamChannelIds(this.#s.db, this.#who.teamId, input);
+    if (ids.length && this.#who.role === 'viewer') {
+      throw new UserError('Your role in this team is viewer: an answer goes to people by email, not to the team’s channels. Ask your team lead for the editor role.', 'forbidden', 'investigation.channels_viewer');
+    }
+    return ids;
+  }
+
+  /** Its people; none at all only when it posts to a channel. */
+  async #recipients(input: unknown, none = false): Promise<string[]> {
+    if (none && (input === undefined || input === null || (Array.isArray(input) && input.length === 0))) return [];
     if (!Array.isArray(input) || input.length === 0 || input.length > MAX_RECIPIENTS || !input.every((e) => typeof e === 'string')) {
       throw new UserError(`Choose 1 to ${MAX_RECIPIENTS} people of the team.`, 'invalid', 'investigation.bad_recipients', { p1: MAX_RECIPIENTS });
     }
@@ -189,7 +209,19 @@ export class Investigations {
     return out;
   }
 
-  #view(r: Row, people: { email: string; name: string }[]) {
+  async #channelsOf(ids: string[]) {
+    const out = new Map(ids.map((id) => [id, [] as { id: string; name: string; kind: string }[]]));
+    if (!ids.length) return out;
+    const rows = await this.#s.db.query<{ schedule_id: string; id: string; name: string; kind: string }>(
+      `SELECT l.schedule_id, c.id, c.name, c.kind FROM analysis_schedule_channels l JOIN team_channels c ON c.id = l.channel_id
+        WHERE l.schedule_id = ANY($1::uuid[]) ORDER BY lower(c.name)`,
+      [ids],
+    );
+    for (const r of rows) out.get(r.schedule_id)!.push({ id: r.id, name: r.name, kind: r.kind });
+    return out;
+  }
+
+  #view(r: Row, people: { email: string; name: string }[], channels: { id: string; name: string; kind: string }[]) {
     return {
       id: r.id,
       question: r.question,
@@ -201,6 +233,7 @@ export class Investigations {
       hour: r.hour,
       paused: r.paused,
       recipients: people,
+      channels,
       next_run_at: iso(r.next_run_at),
       last_run_at: iso(r.last_run_at),
       last_status: r.last_status,
@@ -214,16 +247,20 @@ export class Investigations {
   async list() {
     const rows = await this.#s.db.query<Row>(`${SELECT} WHERE s.team_id = $1 AND s.created_by = $2 ORDER BY s.created_at`, [this.#who.teamId, this.#who.userId]);
     const people = await this.#peopleOf(rows.map((r) => r.id));
+    const channels = await this.#channelsOf(rows.map((r) => r.id));
     const region = await teamRegion(this.#s, this.#who.teamId);
+    const postable = this.#who.role !== 'viewer' && (await channelsAllowed(this.#s.db, this.#who.teamId));
     return {
       mail: Boolean(this.#mailer),
       ai: Boolean(await this.#model()),
       time_zone: region.timeZone,
       audience: (await this.#members()).map(({ email, name }) => ({ email, name })),
+      // The team's channels an answer may be posted to; none for a viewer, or where the organization turned them off.
+      channels: postable ? (await listChannels(this.#s.db, this.#who.teamId)).map(({ id, name, kind }) => ({ id, name, kind })) : [],
       // What a run may spend of the team's assistant budget, at most.
       max_usd: ANALYSIS_BUDGET.usd,
       max_per_person: MAX_PER_PERSON,
-      items: rows.map((r) => this.#view(r, people.get(r.id)!)),
+      items: rows.map((r) => this.#view(r, people.get(r.id)!, channels.get(r.id)!)),
     };
   }
 
@@ -241,7 +278,7 @@ export class Investigations {
 
   async #get(id: string) {
     const r = await this.#one(id);
-    return this.#view(r, (await this.#peopleOf([r.id])).get(r.id)!);
+    return this.#view(r, (await this.#peopleOf([r.id])).get(r.id)!, (await this.#channelsOf([r.id])).get(r.id)!);
   }
 
   async create(input: InvestigationInput) {
@@ -252,7 +289,8 @@ export class Investigations {
     const question = parseQuestion(input.question);
     const alertWhen = parseCondition(input.alert_when);
     const when = parseSchedule(input);
-    const recipients = await this.#recipients(input.recipients);
+    const channels = await this.#channels(input.channels);
+    const recipients = await this.#recipients(input.recipients, channels.length > 0);
     const region = await teamRegion(this.#s, this.#who.teamId);
     const id = randomUUID();
     await this.#s.db.transaction(async (tx) => {
@@ -287,6 +325,7 @@ export class Investigations {
         ],
       );
       await saveRecipients(tx, id, recipients);
+      await saveChannels(tx, id, channels);
     });
     return this.#get(id);
   }
@@ -298,7 +337,13 @@ export class Investigations {
     const alertWhen = input.alert_when !== undefined ? parseCondition(input.alert_when) : r.alert_when;
     const timing = ['frequency', 'weekday', 'month_day', 'hour'].some((k) => input[k as keyof InvestigationInput] !== undefined);
     const when = timing ? parseSchedule({ ...whenOf(r), ...input }) : whenOf(r);
-    const recipients = input.recipients !== undefined ? await this.#recipients(input.recipients) : null;
+    const channels = input.channels !== undefined ? await this.#channels(input.channels) : null;
+    const posts = channels ?? (await this.#s.db.query<{ channel_id: string }>('SELECT channel_id FROM analysis_schedule_channels WHERE schedule_id = $1', [id])).map((c) => c.channel_id);
+    const recipients = input.recipients !== undefined ? await this.#recipients(input.recipients, posts.length > 0) : null;
+    if (!posts.length && recipients === null) {
+      const [kept] = await this.#s.db.query<{ n: number }>('SELECT count(*)::int AS n FROM analysis_schedule_recipients WHERE schedule_id = $1', [id]);
+      if (!kept!.n) throw new UserError('Without channels, a scheduled question goes to someone by email: choose its people.', 'invalid', 'investigation.no_one');
+    }
     if (input.paused !== undefined && typeof input.paused !== 'boolean') throw new UserError('paused must be true or false.', 'invalid', 'schedule.bad_paused');
     const paused = (input.paused as boolean | undefined) ?? r.paused;
     const share = input.share === undefined ? r.share : input.share === true;
@@ -314,6 +359,7 @@ export class Investigations {
         [id, question, alertWhen, when.frequency, when.weekday, when.month_day, when.hour, paused, next, input.language !== undefined ? languageOf(input.language, r.language) : r.language, share, r.paused && !paused],
       );
       if (recipients) await saveRecipients(tx, id, recipients);
+      if (channels) await saveChannels(tx, id, channels);
     });
     return this.#get(id);
   }
@@ -364,7 +410,11 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
   // Nor do people who read the team's data otherwise than the person who set it since (their area changed).
   const otherwise = new Set(await readOtherwise(db, r.team_id, r.created_by, people.map((p) => p.user_id)));
   people = people.filter((p) => !otherwise.has(p.user_id));
-  if (!people.length) return failure('no_recipients');
+  // And the team's channels it posts to, unless the organization turned them off since.
+  const linked = (await db.query<{ channel_id: string }>('SELECT channel_id FROM analysis_schedule_channels WHERE schedule_id = $1', [r.id])).map((c) => c.channel_id);
+  const channelsOff = linked.length > 0 && !(await channelsAllowed(db, r.team_id));
+  const channels = channelsOff ? [] : linked;
+  if (!people.length && !channels.length) return failure(channelsOff ? 'channels_off' : 'no_recipients');
 
   const region = await teamRegion(services, r.team_id);
   const conversations = new Conversations(db, who);
@@ -435,6 +485,34 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
 
   const base = services.publicUrl.replace(/\/+$/, '');
   const ranAt = new Date();
+  const chat = `${base}/analysis?chat=${encodeURIComponent(conv.id)}`;
+  // To the channels at once, while the emails go: each may take half a minute to give up.
+  const posting = channels.length
+    ? Promise.all(
+        channels.map((channel) =>
+          postToChannel(
+            services,
+            channel,
+            investigationNotice({
+              question: r.question,
+              alertWhen: r.alert_when,
+              answer,
+              // The whole answer opens for the team's members only when it is shared with the team.
+              url: r.share ? chat : null,
+              assistantUrl: `${base}/analysis`,
+              team: who.teamName,
+              teamRef: `${who.organizationSlug}/${who.teamSlug}`,
+              scheduledBy: r.created_by_name,
+              when: whenOf(r),
+              timeZone: region.timeZone,
+              ranAt,
+              language: r.language,
+              locale: region.locale,
+            }),
+          ),
+        ),
+      )
+    : Promise.resolve([] as boolean[]);
   // Each in the language they chose, else the question's; dates as the team writes them.
   const languages = await chosenLanguages(db, people.map((p) => p.email));
   const messages: MailMessage[] = people.map((p) =>
@@ -444,7 +522,7 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
       alertWhen: r.alert_when,
       answer,
       // Their conversation: only the person who set it opens it, unless each answer is shared with the team.
-      url: r.share || p.user_id === r.created_by ? `${base}/analysis?chat=${encodeURIComponent(conv.id)}` : null,
+      url: r.share || p.user_id === r.created_by ? chat : null,
       team: who.teamName,
       scheduledBy: r.created_by_name,
       when: whenOf(r),
@@ -464,8 +542,9 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
       log.error('investigations', 'Sending an investigation failed', err);
     }
   }
-  if (!delivered) return failure('send_failed');
-  return { status: 'sent', error: delivered < messages.length ? 'send_failed' : null };
+  const posted = (await posting).filter(Boolean).length;
+  if (!delivered && !posted) return failure(messages.length ? 'send_failed' : 'channel_failed');
+  return { status: 'sent', error: delivered < messages.length ? 'send_failed' : posted < channels.length ? 'channel_failed' : channelsOff ? 'channels_off' : null };
 }
 
 type Counts = { sent: number; quiet: number; failed: number };

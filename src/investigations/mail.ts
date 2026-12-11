@@ -1,4 +1,5 @@
 import type { AnalysisAnswer } from '../ai/analysis.js';
+import type { ChannelNotice } from '../channel-queue.js';
 import { dateLocale, type MailMessage } from '../mail.js';
 import { describeWhen } from '../schedules/mail.js';
 import type { When } from '../schedules/when.js';
@@ -44,6 +45,7 @@ const TEXT = {
     unverified: 'What it could not check',
     next: 'Next step',
     open: 'Open the whole answer',
+    openAssistant: 'Open the analysis assistant',
     openHint: 'With its tables, its charts and the query behind each figure.',
     why: (who: string, team: string, when: string) => `${when}, because ${who} scheduled this question in ${team}.`,
     onlyWhen: (cond: string) => `It is sent only when: ${cond}`,
@@ -57,6 +59,7 @@ const TEXT = {
     unverified: 'Qué no pudo comprobar',
     next: 'Siguiente paso',
     open: 'Abrir la respuesta completa',
+    openAssistant: 'Abrir el asistente de análisis',
     openHint: 'Con sus tablas, sus gráficos y la consulta de cada cifra.',
     why: (who: string, team: string, when: string) => `${when}, porque ${who} programó esta pregunta en ${team}.`,
     onlyWhen: (cond: string) => `Solo se envía cuando: ${cond}`,
@@ -70,6 +73,7 @@ const TEXT = {
     unverified: 'O que não conseguiu verificar',
     next: 'Próximo passo',
     open: 'Abrir a resposta completa',
+    openAssistant: 'Abrir o assistente de análise',
     openHint: 'Com as tabelas, os gráficos e a consulta de cada número.',
     why: (who: string, team: string, when: string) => `${when}, porque ${who} programou esta pergunta em ${team}.`,
     onlyWhen: (cond: string) => `Só é enviada quando: ${cond}`,
@@ -83,6 +87,7 @@ const TEXT = {
     unverified: 'Ce qu’elle n’a pas pu vérifier',
     next: 'Prochaine étape',
     open: 'Ouvrir la réponse complète',
+    openAssistant: 'Ouvrir l’assistant d’analyse',
     openHint: 'Avec ses tableaux, ses graphiques et la requête derrière chaque chiffre.',
     why: (who: string, team: string, when: string) => `${when}, car ${who} a programmé cette question dans ${team}.`,
     onlyWhen: (cond: string) => `Elle n’est envoyée que lorsque : ${cond}`,
@@ -181,5 +186,40 @@ ${
     text,
     html,
     ...(m.stopUrl ? { headers: { 'List-Unsubscribe': `<${m.stopUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
+  };
+}
+
+/** Lines a channel shows of an answer, and how long each may be: a Slack section holds 3,000 characters. */
+const CHANNEL_FINDINGS = 4;
+const LINE = 400;
+const clip = (s: string) => (s.length <= LINE ? s : `${s.slice(0, LINE - 1).trimEnd()}…`);
+
+/**
+ * What a team's channel gets of a scheduled question's answer, in the question's language: the question, that its
+ * condition holds and why, the conclusion and the first findings, and a link (to the whole answer when it is shared
+ * with the team; else to the assistant). Never what it could not check or its tables: a channel is read by people
+ * who may not see the data here.
+ */
+export function investigationNotice(m: Omit<InvestigationMailInput, 'to' | 'stopUrl'> & { teamRef: string; assistantUrl: string }): ChannelNotice {
+  const lang = languageOf(m.language);
+  const T = TEXT[lang];
+  const a = m.answer;
+  const attention = m.alertWhen !== null && attentionOf(a);
+  const written = { locale: m.locale, timeZone: m.timeZone, language: lang };
+  return {
+    event: 'investigation',
+    title: `${attention ? '⚠ ' : ''}${T.subject}: ${shortQuestion(m.question, 140)}`,
+    lines: [
+      ...(attention && a.alert ? [clip(`⚠ ${a.alert.why}`)] : []),
+      clip(a.conclusion),
+      ...a.findings.slice(0, CHANNEL_FINDINGS).map((f) => clip(`• ${f.text} (${T.confidence[f.confidence]})`)),
+    ],
+    figures: [],
+    url: m.url ?? m.assistantUrl,
+    open: m.url ? T.open : T.openAssistant,
+    footer: `${T.why(m.scheduledBy, m.team, describeWhen(m.when, m.timeZone, written))}${m.alertWhen ? ` ${T.onlyWhen(m.alertWhen)}` : ''}`,
+    team: m.teamRef,
+    team_name: m.team,
+    data: { question: m.question, ...(m.alertWhen !== null ? { only_when: m.alertWhen } : {}) },
   };
 }
