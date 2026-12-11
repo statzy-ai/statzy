@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import type { Dashboard, FrameSelection } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { SelectionCard } from '../../web/src/pages/SelectionCard';
+import { fakeServer } from './fake-server';
+import { afterEach } from 'vitest';
 
 /** "Explain this change" on a key figure that shows one: a question for the assistant, written for the person to send. */
 
@@ -34,5 +36,45 @@ describe('explaining a change', () => {
     card(select({ attributes: { label: 'Margin' } }));
     expect(screen.queryByRole('button', { name: t('sel.explain') })).toBeNull();
     expect(screen.getByRole('button', { name: t('sel.ask') })).toBeTruthy();
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('noting a day of a chart', () => {
+  const point = select({ tag: 'pt-line-chart', attributes: { x: 'day', y: 'orders' }, text: '', point: { label: 'Orders', column: 'orders', row: { day: '2026-11-03', orders: 5 } } });
+
+  it('writes on the team’s calendar what happened on that day, and draws the charts again', async () => {
+    const server = fakeServer({
+      'POST /api/events': (req) => ({ event: { id: 'e1', day: '2026-11-03', end_day: null, label: (req.body as { label: string }).label, kind: 'incident', created_by: 'Ana' } }),
+    });
+    const noted = vi.fn();
+    render(
+      <SelectionCard selection={point} dashboard={board} data={null} canAsk={false} onAsk={() => undefined} onNoteDay={noted} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />,
+    );
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: /2026|Nov|11/ }));
+    await user.type(screen.getByLabelText(t('cal.label')), 'Server outage');
+    await user.selectOptions(screen.getByLabelText(t('cal.kind')), 'incident');
+    await user.click(screen.getByRole('button', { name: t('cal.addGo') }));
+    await screen.findByRole('status');
+    expect(server.to('POST /api/events')[0]?.body).toEqual({ day: '2026-11-03', end_day: null, label: 'Server outage', kind: 'incident' });
+    expect(noted).toHaveBeenCalled();
+  });
+
+  it('is not offered on a point whose x is not a day, nor to those who do not write the calendar', () => {
+    const { unmount } = render(
+      <SelectionCard selection={point} dashboard={board} data={null} canAsk={false} onAsk={() => undefined} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />,
+    );
+    expect(screen.queryByRole('button', { name: /2026|Nov|11/ })).toBeNull();
+    unmount();
+    const campaign = select({ tag: 'pt-bar-chart', attributes: { x: 'campaign' }, text: '', point: { row: { campaign: 'Spring', orders: 5 } } });
+    render(
+      <SelectionCard selection={campaign} dashboard={board} data={null} canAsk={false} onAsk={() => undefined} onNoteDay={() => undefined} onClear={() => undefined} onPath={() => undefined} onSelectAnother={() => undefined} />,
+    );
+    expect(screen.queryByRole('button', { name: /calendar|calendario/i })).toBeNull();
   });
 });

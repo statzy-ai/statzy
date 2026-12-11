@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api, errorText, type Dashboard, type DashboardData, type FrameSelection, type SourceInfo } from '../api';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { api, errorText, EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type Dashboard, type DashboardData, type EventKind, type FrameSelection, type SourceInfo } from '../api';
 import { keptFor, t, type MessageKey } from '../i18n';
-import { ErrorText } from '../ui';
+import { ErrorText, formatDay, useAction } from '../ui';
 import { metricFigure, MetricStatusTag } from './metric-parts';
 
 /**
@@ -194,6 +194,78 @@ function Source({ dashboard, version, source, loadedAt }: { dashboard: Dashboard
   );
 }
 
+/** The day a selected point of a chart stands for, by the component's x: YYYY-MM-DD; null when it is not a date. */
+export function dayOfPoint(s: FrameSelection): string | null {
+  const x = s.attributes['x'];
+  const value = x && s.point?.row ? s.point.row[x] : undefined;
+  const m = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})(?:$|[T ])/.exec(value) : null;
+  return m ? m[1]! : null;
+}
+
+/** Writes on the team's calendar what happened on the day of a point: its charts mark it, and the assistant reads it. */
+function NoteDay({ day, onNoted }: { day: string; onNoted: () => void }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const [label, setLabel] = useState('');
+  const [kind, setKind] = useState<EventKind>('note');
+  const [done, setDone] = useState('');
+  const action = useAction();
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    void action.run(async () => {
+      const made = await eventsApi.create({ day, end_day: null, label: label.trim(), kind });
+      setDone(t('sel.noted', { label: made.event.label, day: formatDay(day) }));
+      setOpen(false);
+      setLabel('');
+      onNoted();
+    });
+  };
+  if (!open) {
+    return (
+      <div className="stack-tight">
+        <button type="button" className="btn btn-small" onClick={() => setOpen(true)}>
+          {t('sel.noteDay', { day: formatDay(day) })}
+        </button>
+        {done && (
+          <p className="small muted" role="status">
+            {done}
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <form className="stack-tight sel-note" onSubmit={save} aria-labelledby={`${id}-title`}>
+      <p id={`${id}-title`} className="small">
+        {t('sel.noteDayTitle', { day: formatDay(day) })}
+      </p>
+      <label className="field">
+        <span>{t('cal.label')}</span>
+        <input required autoFocus maxLength={EVENT_LABEL_MAX} value={label} placeholder={t('cal.labelHint')} onChange={(e) => setLabel(e.target.value)} />
+      </label>
+      <label className="field">
+        <span>{t('cal.kind')}</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value as EventKind)}>
+          {EVENT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(`cal.kind.${k}` as MessageKey)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <ErrorText small>{action.error}</ErrorText>
+      <div className="row">
+        <button type="submit" className="btn btn-small btn-primary" disabled={action.busy || !label.trim()}>
+          {t('cal.addGo')}
+        </button>
+        <button type="button" className="btn btn-small btn-ghost" onClick={() => setOpen(false)}>
+          {t('common.cancel')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** A key figure that shows a change: one that compares with its previous period, or a trend. */
 function changeOf(s: FrameSelection): boolean {
   return (s.tag === 'pt-kpi' && Boolean(s.attributes['compare'])) || s.tag === 'pt-sparkline';
@@ -221,6 +293,8 @@ export function SelectionCard(props: {
   onAsk: () => void;
   /** Asks the assistant why a key figure moved: the question is written for the person, who sends it. */
   onExplain?: ((question: string) => void) | undefined;
+  /** For those who write the team's calendar: called once a day of a chart was noted on it, to draw it again. */
+  onNoteDay?: (() => void) | undefined;
   /** Comment on the block of the selection; absent where comments are not written (an earlier version). */
   onComment?: (() => void) | undefined;
   onClear: () => void;
@@ -267,6 +341,7 @@ export function SelectionCard(props: {
           <Values row={row} />
         </>
       )}
+      {props.onNoteDay && dayOfPoint(s) && <NoteDay key={dayOfPoint(s)!} day={dayOfPoint(s)!} onNoted={props.onNoteDay} />}
       {s.sources.length > 0 ? (
         <>
           <p className="subhead">{t('sel.sources')}</p>

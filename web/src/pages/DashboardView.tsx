@@ -574,6 +574,8 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
         onAsk={() => setPanel('assistant')}
         // A question about the data, not a change to the page.
         onExplain={(question) => prepare(question, 'analysis')}
+        // Editors and leads note on the team's calendar what happened on a day of a chart; it shows at once.
+        onNoteDay={team.role !== 'viewer' && !outside ? reread : undefined}
         onComment={
           dash.version.kind !== 'history'
             ? () => {
