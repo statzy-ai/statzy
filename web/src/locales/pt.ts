@@ -934,6 +934,7 @@ export const pt: Record<MessageKey, string> = {
   'chat.tool.list_datasets': 'Listar datasets',
   'chat.tool.list_events': 'Ler o calendário da equipe',
   'chat.tool.list_metrics': 'Ler as métricas da equipe',
+  'chat.tool.get_usage': 'Ver quem abre os painéis',
   'chat.tool.propose_metric': 'Propor uma métrica',
   'chat.tool.remember': 'Propor uma nota para lembrar',
   'chat.tool.propose_scheduled_question': 'Propor uma pergunta agendada',

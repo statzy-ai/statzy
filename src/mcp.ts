@@ -10,6 +10,7 @@ import { isUserError, UserError } from './errors.js';
 import { PAGE_LIMITS, pageFileType, readPage } from './pages.js';
 import { savePage } from './page-upload.js';
 import { readGuideForAssistant, searchGuides } from './guides.js';
+import { usageFor } from './usage-tool.js';
 import { listMetrics, METRIC_AGGREGATES, metricOf, saveMetric } from './metric-catalog.js';
 import { ParamDefSchema, ParamValue, PARAM_TYPES } from './params.js';
 import { EVENT_KINDS } from './shared/api/events.js';
@@ -128,6 +129,21 @@ export function buildMcpServer(services: McpServices, who: Principal, options: {
           ...(metrics.length ? { metrics: metrics.map((m) => ({ name: m.name, title: m.title, dataset: m.dataset, certified: m.status === 'certified' })) } : {}),
         };
       }),
+  );
+
+  server.registerTool(
+    'get_usage',
+    {
+      title: "Who reads the team's dashboards",
+      description:
+        "How often the team's dashboards were opened in the last 30 or 90 days: visits by members and how many members (a visit counts once in half an hour), visits through share links, the last opening and the deliveries that go out. A team lead also gets the datasets no dashboard reads and the members not active in the period; anyone else gets the dashboards they may change. Use it for questions such as which dashboards nobody opens, which are read most, or what could be archived. Give a dashboard's name for that one.",
+      inputSchema: z.object({
+        days: z.union([z.literal(30), z.literal(90)]).optional().describe('The period: 30 days unless 90.'),
+        dashboard: z.string().optional().describe('One dashboard, by its name.'),
+      }),
+      annotations: read,
+    },
+    (args) => guard(() => usageFor(services, who, args)),
   );
 
   server.registerTool(

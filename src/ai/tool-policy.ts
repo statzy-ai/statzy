@@ -42,6 +42,7 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   // What happened on the days in question, as the team wrote it down: a reason, not a figure.
   list_events: { ...READ, cutAdvice: 'Ask for fewer days with from and to, or one kind.' },
   list_metrics: { ...READ, keepResult: true, cutAdvice: 'Name one metric.' },
+  get_usage: { ...READ, cutAdvice: 'Name one dashboard.' },
   run_dataset: { ...READ, evidence: true, cutAdvice: 'Pass parameters that return fewer rows, or write a query that aggregates.' },
   save_dataset: { alone: true },
   // Notes wait as suggestions a person accepts: they change nobody's page.

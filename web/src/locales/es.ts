@@ -975,6 +975,7 @@ export const es: Record<MessageKey, string> = {
   'chat.tool.list_datasets': 'Listar datasets',
   'chat.tool.list_events': 'Leer el calendario del equipo',
   'chat.tool.list_metrics': 'Leer las métricas del equipo',
+  'chat.tool.get_usage': 'Ver quién abre los tableros',
   'chat.tool.propose_metric': 'Proponer una métrica',
   'chat.tool.remember': 'Proponer una nota para recordar',
   'chat.tool.propose_scheduled_question': 'Proponer una pregunta programada',

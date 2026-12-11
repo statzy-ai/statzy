@@ -973,6 +973,7 @@ export const en = {
   'chat.tool.list_datasets': 'List datasets',
   'chat.tool.list_events': 'Read the team\'s calendar',
   'chat.tool.list_metrics': 'Read the team’s metrics',
+  'chat.tool.get_usage': 'Read who opens the dashboards',
   'chat.tool.propose_metric': 'Propose a metric',
   'chat.tool.remember': 'Propose a note to remember',
   'chat.tool.propose_scheduled_question': 'Propose a scheduled question',
