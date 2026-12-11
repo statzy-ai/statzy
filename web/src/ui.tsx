@@ -807,9 +807,14 @@ export function formatEvery(minutes: number): string {
   return t('ext.every.day');
 }
 
-/** A day, without the time, in the interface language. */
+/**
+ * A day, without the time, in the interface language. A day written alone (YYYY-MM-DD) is that day wherever the
+ * browser is: read as midnight UTC, it would show as the day before west of Greenwich. A moment shows the day it is
+ * here.
+ */
 export function formatDay(iso: string): string {
-  return new Date(iso).toLocaleDateString(currentLanguage(), { dateStyle: 'medium' });
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  return new Date(iso).toLocaleDateString(currentLanguage(), day ? { dateStyle: 'medium', timeZone: 'UTC' } : { dateStyle: 'medium' });
 }
 
 /** Choice of interface language, remembered in this browser. */

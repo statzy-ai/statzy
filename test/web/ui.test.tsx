@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { t } from '../../web/src/i18n';
 import { Link, navigate, safeDecode, ScopeContext, useAddress, type Navigate } from '../../web/src/router';
 import { applyStoredTheme, useTheme } from '../../web/src/theme';
-import { ConfirmHost, confirmAction, copyText, initials, introSplit, LoadFailed, Popover, StaleNotice, useLoad } from '../../web/src/ui';
+import { ConfirmHost, confirmAction, copyText, formatDay, initials, introSplit, LoadFailed, Popover, StaleNotice, useLoad } from '../../web/src/ui';
 
 /** Small pieces every page uses: loading, confirming, copying, menus, links and the theme. */
 
@@ -403,5 +403,22 @@ describe('introSplit', () => {
     const parts = introSplit(text)!;
     expect(parts[0]).toBe('The team’s saved queries. Review a dataset’s query and certify it when its rules are right, so the assistant prefers it.');
     expect(parts[1]).toMatch(/^Changing the query/);
+  });
+});
+
+describe('formatDay', () => {
+  it('writes a day as that day wherever the browser is, and a moment as the day it is here', () => {
+    const was = process.env['TZ'];
+    try {
+      // West of Greenwich, midnight UTC is still the day before.
+      process.env['TZ'] = 'America/Bogota';
+      expect(formatDay('2026-12-06')).toBe('Dec 6, 2026');
+      expect(formatDay('2026-12-06T03:00:00Z')).toBe('Dec 5, 2026');
+      process.env['TZ'] = 'Asia/Tokyo';
+      expect(formatDay('2026-12-06')).toBe('Dec 6, 2026');
+    } finally {
+      if (was === undefined) delete process.env['TZ'];
+      else process.env['TZ'] = was;
+    }
   });
 });
