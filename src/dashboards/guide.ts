@@ -92,7 +92,7 @@ money and money0 show amounts in the page's currency ("currency" in the document
 
 ## Loops and rules
 
-data-each="r in source"                                   repeats the element for every row
+data-each="r in source"                                   repeats the element for every row (up to 500; with data-if, 500 of the rows it keeps)
 data-if="r.sales > 200"                                   shows the element only when true
 data-when="r.rate < 7" data-when-style="color: var(--bad)"  adds a style when true
 A condition is a reference, an operator (<, <=, >, >=, ==, !=) and a number, a 'text' in single quotes or another reference.

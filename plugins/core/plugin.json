@@ -162,7 +162,7 @@
           "type": "number",
           "min": 1,
           "max": 200,
-          "description": "Show only the first N categories (after sorting). Without it the chart draws the first 50 and says how many there are."
+          "description": "Show only the first N categories (after sorting). Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers in their order (no sort), the first 50 otherwise."
         },
         "format": {
           "type": "format",
@@ -587,7 +587,7 @@
           "type": "number",
           "min": 1,
           "max": 200,
-          "description": "Show only the first N categories. Without it the chart draws the first 50 and says how many there are."
+          "description": "Show only the first N categories. Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers, the first 50 otherwise."
         },
         "title": {
           "type": "string",
@@ -927,7 +927,7 @@
     {
       "tag": "pt-sankey",
       "title": "Flow between stages",
-      "description": "How volume flows from one stage to the next (lead source to status to outcome), as bands as wide as each flow. One row per flow: from, to and how much. Stages must not flow back to an earlier one.",
+      "description": "How volume flows from one stage to the next (lead source to status to outcome), as bands as wide as each flow. One row per flow: from, to and how much. Stages must not flow back to an earlier one. Up to 60 stages are drawn: group the smaller ones in the dataset past that. Rows of zero or less, and from a stage to itself, are left out, and the chart says how many.",
       "attributes": {
         "data": {
           "type": "data",

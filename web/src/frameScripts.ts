@@ -8,10 +8,13 @@
  * same files, so most are already here.
  *
  * The frame's policy allows each script by the hash of its text, so what is
- * posted can only run if it is exactly the file the server named.
+ * posted can only run if it is exactly the file the server named. The frame
+ * runs page code, so the page fetches only what it put in the frame's address:
+ * the plugins it named and the team's components it named, never another.
  */
 
-const texts = new Map<string, Promise<string>>();
+/** A file's text, by its path: only its latest version is kept, so a frame naming many versions keeps none of them for good. */
+const texts = new Map<string, { v: string; text: Promise<string> }>();
 const bytes = new Map<string, Promise<ArrayBuffer>>();
 
 /** The only files a frame may ask for. */
@@ -25,21 +28,51 @@ const FONT = /^\/(assets|static\/frame)\/[\w-]+\.woff2$/;
 const VERSION = /^[\w-]{1,32}$/;
 const MAX_FILES = 20;
 
-function fetched<T>(cache: Map<string, Promise<T>>, address: string, read: (res: Response) => Promise<T>): Promise<T> {
-  let hit = cache.get(address);
+function fetchedFont(address: string): Promise<ArrayBuffer> {
+  let hit = bytes.get(address);
   if (!hit) {
     hit = fetch(address, { credentials: 'same-origin' }).then((res) => {
       if (!res.ok) throw new Error(`${address}: ${res.status}`);
-      return read(res);
+      return res.arrayBuffer();
     });
-    hit.catch(() => cache.delete(address));
-    cache.set(address, hit);
+    hit.catch(() => bytes.delete(address));
+    bytes.set(address, hit);
   }
   return hit;
 }
 
-// The version in the address makes each one a file the browser keeps for good.
-const versioned = (src: string, v: string) => `${src}?v=${encodeURIComponent(v)}`;
+function fetchedText({ src, v }: { src: string; v: string }): Promise<string> {
+  const kept = texts.get(src);
+  if (kept?.v === v) return kept.text;
+  // The version in the address makes each one a file the browser keeps for good.
+  const address = `${src}?v=${encodeURIComponent(v)}`;
+  const text = fetch(address, { credentials: 'same-origin' }).then((res) => {
+    if (!res.ok) throw new Error(`${address}: ${res.status}`);
+    return res.text();
+  });
+  text.catch(() => {
+    if (texts.get(src)?.text === text) texts.delete(src);
+  });
+  texts.set(src, { v, text });
+  return text;
+}
+
+/**
+ * What the page put in a frame's address (frameAddress): the plugins it loads (core always, as the server's /frame
+ * loads it) and the script of the team's components.
+ */
+function namedIn(address: string): { plugins: Set<string>; components: string | null } {
+  const query = new URL(address, 'http://frame.invalid').searchParams;
+  return { plugins: new Set(['core', ...(query.get('plugins') ?? '').split(',').filter(Boolean)]), components: query.get('components') };
+}
+
+/** A script this frame may have: the platform's, one of the plugins named in its address, or the components named there. */
+function mayHave(src: string, named: { plugins: Set<string>; components: string | null }): boolean {
+  const plugin = /^\/plugins\/([^/]+)\//.exec(src)?.[1];
+  if (plugin !== undefined) return named.plugins.has(plugin);
+  if (OWN_COMPONENTS.test(src)) return src === named.components;
+  return true;
+}
 
 function isVersioned(item: unknown, pattern: RegExp): item is { src: string; v: string } {
   const src = (item as { src?: unknown } | null)?.src;
@@ -48,23 +81,26 @@ function isVersioned(item: unknown, pattern: RegExp): item is { src: string; v: 
 }
 
 /**
- * Answers a frame that asks for what it needs. True when the message was that
- * request (handled, or ignored because it named something else: the frame then
- * loads everything by address after a moment).
+ * Answers a frame that asks for what it needs. `address` is the frame's own
+ * (its iframe's src): only what it names is fetched. True when the message was
+ * that request (handled, or ignored because it named something else: the frame
+ * then loads everything by address after a moment).
  */
-export function answerScriptRequest(msg: unknown, frame: Window): boolean {
+export function answerScriptRequest(msg: unknown, frame: Window, address: string): boolean {
   if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== 'scripts-needed') return false;
   const { scripts, style, fonts } = msg as { scripts?: unknown; style?: unknown; fonts?: unknown };
   if (!Array.isArray(scripts) || scripts.length === 0 || scripts.length > MAX_FILES || !scripts.every((s) => isVersioned(s, SCRIPT) || isVersioned(s, OWN_COMPONENTS))) return true;
+  const named = namedIn(address);
+  if (!scripts.every((s: { src: string }) => mayHave(s.src, named))) return true;
   // A frame of an older server asks for scripts only.
   const css = style === undefined || style === null ? null : isVersioned(style, STYLE) ? style : undefined;
   const faces = fonts === undefined ? [] : Array.isArray(fonts) && fonts.length <= MAX_FILES && fonts.every((f) => typeof f === 'string' && FONT.test(f)) ? (fonts as string[]) : undefined;
   if (css === undefined || faces === undefined) return true;
   Promise.all([
-    Promise.all(scripts.map((s) => fetched(texts, versioned(s.src, s.v), (res) => res.text()))),
-    css ? fetched(texts, versioned(css.src, css.v), (res) => res.text()) : Promise.resolve(null),
+    Promise.all(scripts.map((s: { src: string; v: string }) => fetchedText(s))),
+    css ? fetchedText(css) : Promise.resolve(null),
     // Font files carry a hash in their names: the address alone is their version.
-    Promise.all(faces.map((src) => fetched(bytes, src, (res) => res.arrayBuffer()))),
+    Promise.all(faces.map((src) => fetchedFont(src))),
   ]).then(
     ([all, text, buffers]) => frame.postMessage({ type: 'scripts', texts: all, ...(text !== null ? { css: text, fonts: buffers } : {}) }, '*'),
     // Something could not be fetched: the frame loads everything by address after a moment.

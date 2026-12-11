@@ -23,7 +23,9 @@ beforeEach(async () => {
   frame = { postMessage: vi.fn() };
 });
 
-const ask = (msg: unknown) => answer(msg, frame as unknown as Window);
+/** The frame's address, as the page made it: the plugins it loads. */
+const ADDRESS = '/frame?plugins=core%2Cmy_plugin-2%2Cfunnel%2Cdotted%2Cbroken';
+const ask = (msg: unknown, address = ADDRESS) => answer(msg, frame as unknown as Window, address);
 const script = (src: string, v = 'abc123') => ({ src, v });
 const core = [script('/static/vendor/echarts.min.js'), script('/static/frame/frame.js'), script('/plugins/core/index.js')];
 
@@ -106,6 +108,41 @@ describe('answerScriptRequest', () => {
       scripts: [script('/plugins/my_plugin-2/lib/chart-v2.mjs'), script('/plugins/funnel/index.js'), script('/plugins/dotted/dist/v1.2/index.min.js')],
     });
     await vi.waitFor(() => expect(frame.postMessage).toHaveBeenCalledTimes(1));
+  });
+
+  it('fetches only the plugins and the team’s components the page put in the frame’s address', async () => {
+    const own = '/api/components/own/pt-x-goal-ring/2.js';
+    const address = `/frame?plugins=core&components=${encodeURIComponent(own)}&csha=abc`;
+    const refused: unknown[] = [
+      // A plugin the page did not name.
+      { type: 'scripts-needed', scripts: [script('/plugins/funnel/index.js')] },
+      // The team's draft, or another version, while the frame was given this one.
+      { type: 'scripts-needed', scripts: [script('/api/components/own/draft.js')] },
+      { type: 'scripts-needed', scripts: [script('/api/components/own/pt-x-goal-ring/1.js')] },
+    ];
+    for (const msg of refused) expect(ask(msg, address)).toBe(true);
+    // Nothing of the team's in a frame given none.
+    expect(ask({ type: 'scripts-needed', scripts: [script(own)] })).toBe(true);
+    // Core comes with every frame, named or not.
+    expect(ask({ type: 'scripts-needed', scripts: [script('/plugins/core/index.js')] }, '/frame?plugins=')).toBe(true);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    fetchMock.mockClear();
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    ask({ type: 'scripts-needed', scripts: [...core, script(own)] }, address);
+    // After core's own answer, this one.
+    await vi.waitFor(() => expect(frame.postMessage).toHaveBeenCalledTimes(2));
+    expect(fetchMock).toHaveBeenLastCalledWith(`${own}?v=abc123`, { credentials: 'same-origin' });
+  });
+
+  it('keeps only the latest version of each file', async () => {
+    for (const v of ['v1', 'v2', 'v1']) {
+      ask({ type: 'scripts-needed', scripts: [script('/static/frame/frame.js', v)] });
+      await settle();
+    }
+    // The first version was let go when the second came: asked again, it is fetched again.
+    expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/static/frame/frame.js?v=v1', '/static/frame/frame.js?v=v2', '/static/frame/frame.js?v=v1']);
   });
 
   it('posts nothing when a file cannot be fetched, and fetches it again for the next frame', async () => {

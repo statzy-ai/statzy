@@ -45,7 +45,7 @@ export const comboChart: ComponentManifest = {
       type: 'number',
       min: 1,
       max: 200,
-      description: 'Show only the first N categories. Without it the chart draws the first 50 and says how many there are.',
+      description: 'Show only the first N categories. Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers, the first 50 otherwise.',
     },
     title: titleAttr('chart'),
     height: heightAttr({ min: 160, max: 800, default: 280 }),

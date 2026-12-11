@@ -80,6 +80,13 @@ define('pt-sparkline', {
       ctx.el.appendChild(card);
     }
     if (!mixed) fitFigure(ctx, number, value, format, covered);
+    // No rows: the dash says nothing by itself, so the card says why, as a key figure does.
+    if (!rows.length) {
+      const why = document.createElement('span');
+      why.className = 'kpi-note';
+      why.textContent = ctx.t('data.empty');
+      card.appendChild(why);
+    }
     // A sum or an average over a cut-off data source, or a trend of part of it, is not the whole.
     const cut = truncatedNote(ctx, table, agg !== 'first' && agg !== 'last', 'span');
     if (cut) card.appendChild(cut);

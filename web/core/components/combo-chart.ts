@@ -1,7 +1,7 @@
 import { define } from '../define';
-import { BAR_LIMIT, baseOption, chartText, describe, legend, pointsOnHover, startChart } from '../shared/chart';
+import { baseOption, chartText, describe, legend, limitCategories, pointsOnHover, startChart } from '../shared/chart';
 import { seriesColors } from '../shared/colour';
-import { addTitle, empty, truncatedNote } from '../shared/dom';
+import { addTitle, empty, note, truncatedNote } from '../shared/dom';
 import { axisFormat, fixFormat, mixedCurrencies } from '../shared/format';
 import { eventPlaces, eventsWanted, markEvents } from '../shared/events';
 import { categoryLabels, inOrder } from '../shared/rows';
@@ -19,12 +19,8 @@ define('pt-combo-chart', {
     const lineLabels = ctx.list('line-labels');
     addTitle(ctx);
     // Dates and numbers in their order; other categories as the rows come.
-    let rows = inOrder(ctx, x, table.rows);
-    const limit = ctx.number('limit', 0);
-    const allCategories = rows.length;
-    const limited = limit <= 0 && rows.length > BAR_LIMIT;
-    if (limit > 0) rows = rows.slice(0, limit);
-    else if (limited) rows = rows.slice(0, BAR_LIMIT);
+    const limited = limitCategories(ctx, x, inOrder(ctx, x, table.rows), false);
+    const rows = limited.rows;
     if (!rows.length) return empty(ctx);
     const format = fixFormat(ctx, ctx.attr('format'), rows);
     // Lines measured another way (a rate over amounts) get their own axis, at the right.
@@ -104,12 +100,7 @@ define('pt-combo-chart', {
     pointsOnHover(ctx, chart, 'x', function (i) {
       return rows[i] ? { label: categories[i], column: bars.concat(lines).join(','), row: rows[i] } : null;
     });
-    if (limited) {
-      const more = document.createElement('div');
-      more.className = 'pt-chart-note';
-      more.textContent = ctx.t('chart.limited', { n: ctx.format(rows.length, 'int'), total: ctx.format(allCategories, 'int') });
-      ctx.el.appendChild(more);
-    }
+    if (limited.note) note(ctx, limited.note);
     truncatedNote(ctx, table);
     return function () { chart.dispose(); };
   },

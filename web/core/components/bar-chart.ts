@@ -1,7 +1,7 @@
 import { columnSet, define, fail } from '../define';
-import { BAR_LIMIT, baseOption, chartText, describe, legend, longest, pointsOnHover, startChart, widthOf } from '../shared/chart';
+import { baseOption, chartText, describe, legend, limitCategories, longest, onChoose, pointsOnHover, startChart, widthOf } from '../shared/chart';
 import { chartTarget, saidTarget } from '../shared/compare';
-import { addTitle, empty, esc, truncatedNote } from '../shared/dom';
+import { addTitle, empty, esc, note, truncatedNote } from '../shared/dom';
 import { axisFormat, fixFormat, mixedCurrencies } from '../shared/format';
 import { clickOf } from '../shared/interact';
 import { eventPlaces, eventsWanted, markEvents } from '../shared/events';
@@ -35,11 +35,8 @@ define('pt-bar-chart', {
       });
     }
     // Without a limit, a chart of thousands of categories would draw none legibly (and slowly).
-    const limit = ctx.number('limit', 0);
-    const allCategories = rows.length;
-    const limited = limit <= 0 && rows.length > BAR_LIMIT;
-    if (limit > 0) rows = rows.slice(0, limit);
-    else if (limited) rows = rows.slice(0, BAR_LIMIT);
+    const limited = limitCategories(ctx, x, rows, sort === 'asc' || sort === 'desc');
+    rows = limited.rows;
     if (!rows.length) return empty(ctx);
     format = fixFormat(ctx, format, rows);
     if (format === null) return mixedCurrencies(ctx);
@@ -177,16 +174,15 @@ define('pt-bar-chart', {
       chart.on('click', function (p) {
         if (p && rows[p.dataIndex]) clickBar(rows[p.dataIndex]);
       });
+      // From the keyboard too: the bar the arrow keys reached.
+      onChoose(chart, function (i) {
+        if (rows[i]) clickBar(rows[i]);
+      });
     }
     pointsOnHover(ctx, chart, horizontal ? 'y' : 'x', function (i) {
       return rows[i] ? { label: categories[i], column: ys.join(','), row: rows[i] } : null;
     });
-    if (limited) {
-      const more = document.createElement('div');
-      more.className = 'pt-chart-note';
-      more.textContent = ctx.t('chart.limited', { n: ctx.format(rows.length, 'int'), total: ctx.format(allCategories, 'int') });
-      ctx.el.appendChild(more);
-    }
+    if (limited.note) note(ctx, limited.note);
     truncatedNote(ctx, table);
     return function () { chart.dispose(); };
   },

@@ -62,6 +62,10 @@ export const fakeEcharts = {
     charts.push(chart);
     return chart;
   },
+  /** The chart drawn in an element, as ECharts finds it (none once disposed). */
+  getInstanceByDom(dom: Element) {
+    return charts.find((c) => c.dom === dom && !c.disposed);
+  },
 };
 
 /** The chart drawn last. */

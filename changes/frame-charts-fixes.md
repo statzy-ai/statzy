@@ -1,0 +1,5 @@
+---
+section: Fixes
+upgrade: false
+---
+A dashboard's frame gets from the page only the plugins and the team's components its address names, and the page keeps one version of each file it fetched for frames. A loop with a condition draws the rows it keeps, up to 500, and says how many matched; a table cell that opens a list or sets filters stays a cell for screen readers; a short's still scenes no longer cover the picked block's ring or another editor's name with their number. In charts, a series with a missing value leaves a gap instead of dropping to zero, the note of a forecast goes with its line when another measure is chosen, a chart that fails a check after it started is let go, Enter or Space on a bar reached with the arrow keys does what a click does, bar and combined charts of more than 50 dates show the latest ones, a flow chart says which rows it left out and fits its names to a new width, a sparkline with no rows says why, and a histogram counts any number of values. The frame's texts in every language are checked when the code compiles.

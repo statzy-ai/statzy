@@ -338,7 +338,7 @@ export function DashboardFrame({
       if (!ref.current || event.source !== ref.current.contentWindow) return;
       const msg = event.data as Record<string, unknown> | null;
       if (!msg || typeof msg !== 'object') return;
-      if (answerScriptRequest(msg, ref.current.contentWindow!)) return;
+      if (answerScriptRequest(msg, ref.current.contentWindow!, ref.current.getAttribute('src') ?? '')) return;
       const type = msg['type'];
       const mode = modes.current;
       if (type === 'ready') setReady(true);

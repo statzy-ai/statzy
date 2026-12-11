@@ -202,7 +202,11 @@ define('pt-line-chart', {
     const fixed = fixFormat(ctx, format, table.rows);
     if (mixedNote) mixedNote.remove();
     mixedNote = null;
+    // What the measure drawn before added under the chart goes with it, also when this one cannot be drawn.
+    if (forecastNote) forecastNote.remove();
+    forecastNote = null;
     if (fixed === null) {
+      directDrawn = null;
       chart.clear();
       mixedNote = document.createElement('div');
       mixedNote.className = 'pt-notice';
@@ -241,16 +245,17 @@ define('pt-line-chart', {
         }
         const v = ctx.toNumber(r[y]);
         const i = index.get(keyOf(r));
-        line[i] = (line[i] || 0) + (v || 0);
+        // A missing measure is a gap, as in a chart of several measures: not a dip to zero.
+        line[i] = plus(line[i], v);
         totals.set(name, totals.get(name) + (v || 0));
       });
       const names = Array.from(values.keys()).sort(function (a, b) { return totals.get(b) - totals.get(a); });
       const keep = names.length > MAX_LINES ? names.slice(0, MAX_LINES - 1) : names;
       keep.forEach(function (name) { lines.push({ name: name, data: values.get(name) }); });
       if (names.length > keep.length) {
-        const other = categories.map(function () { return 0; });
+        const other = categories.map(function () { return null; });
         names.slice(keep.length).forEach(function (name) {
-          values.get(name).forEach(function (v, i) { other[i] += v || 0; });
+          values.get(name).forEach(function (v, i) { other[i] = plus(other[i], v); });
         });
         lines.push({ name: ctx.t('chart.other'), data: other });
       }
@@ -271,8 +276,6 @@ define('pt-line-chart', {
     let ahead = null;
     let aheadFrom = -1;
     const steps = Math.min(60, Math.round(ctx.number('forecast', 0)));
-    if (forecastNote) forecastNote.remove();
-    forecastNote = null;
     // scenarios="Low:1%, Base:3%, High:6%": the line carried on from its last value, growing by each share a point.
     const scenarios = scenariosOf(ctx);
     let growth = null;

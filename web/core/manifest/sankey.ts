@@ -4,7 +4,7 @@ import type { ComponentManifest } from './types.js';
 export const sankey: ComponentManifest = {
   tag: 'pt-sankey',
   title: 'Flow between stages',
-  description: 'How volume flows from one stage to the next (lead source to status to outcome), as bands as wide as each flow. One row per flow: from, to and how much. Stages must not flow back to an earlier one.',
+  description: 'How volume flows from one stage to the next (lead source to status to outcome), as bands as wide as each flow. One row per flow: from, to and how much. Stages must not flow back to an earlier one. Up to 60 stages are drawn: group the smaller ones in the dataset past that. Rows of zero or less, and from a stage to itself, are left out, and the chart says how many.',
   attributes: {
     data: dataAttr('one row per flow'),
     from: {

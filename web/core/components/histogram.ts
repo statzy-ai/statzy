@@ -22,8 +22,13 @@ define('pt-histogram', {
     // Amounts in several currencies have no common scale to count them on.
     format = fixFormat(ctx, format, table.rows);
     if (format === null) return mixedCurrencies(ctx);
-    const min = Math.min.apply(null, values);
-    const max = Math.max.apply(null, values);
+    // A loop, not Math.min.apply: a source of hundreds of thousands of values is more arguments than a call takes.
+    let min = values[0];
+    let max = values[0];
+    for (const v of values) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
     // As many ranges as asked; else by the number of values (Sturges), from 5 to 30.
     const asked = Math.min(60, Math.max(0, Math.round(ctx.number('bins', 0))));
     const wanted = asked || Math.min(30, Math.max(5, Math.ceil(Math.log2(values.length) + 1)));

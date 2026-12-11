@@ -178,7 +178,9 @@ describe('pt-sankey', () => {
       ['Web', 'Lead', 20],
       ['Lead', 'Lead', 9],
     ]);
-    show('<pt-sankey data="flows" from="a" to="b" value="n" format="int"></pt-sankey>', { flows });
+    const el = show('<pt-sankey data="flows" from="a" to="b" value="n" format="int"></pt-sankey>', { flows });
+    // The stage that flows into itself is no flow, and the chart says it left it out.
+    expect(text(el.querySelector('.pt-chart-note'))).toBe('Rows with a value of zero or less, or from a stage to itself, not shown: 1.');
     const [series] = lastChart().option.series;
     expect(series.data.map((d: { name: string }) => d.name)).toEqual(['Web', 'Lead', 'Ads', 'Sale', 'Lost']);
     expect(series.links).toEqual([
@@ -189,6 +191,35 @@ describe('pt-sankey', () => {
     ]);
     expect(lastChart().option.tooltip.formatter({ dataType: 'edge', data: { source: 'Web', target: 'Lead', value: 120 } })).toBe('Web → Lead: 120');
     expect(lastChart().getDom().style.height).toBe('320px');
+  });
+
+  it('keeps its names to a share of the width when the block changes width', async () => {
+    const reports: ((entries: { contentRect: { width: number; height: number } }[]) => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(report: (entries: { contentRect: { width: number; height: number } }[]) => void) {
+          reports.push(report);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const flows = source({ a: 'String', b: 'String', n: 'Int32' }, [['Web', 'Lead', 10], ['Lead', 'Sale', 4]]);
+      const el = show('<pt-sankey data="flows" from="a" to="b" value="n"></pt-sankey>', { flows });
+      const chart = lastChart();
+      const first = chart.option.series[0].label.width;
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: 1200 });
+      reports.at(-1)!([{ contentRect: { width: 1200, height: 320 } }]);
+      reports.at(-1)!([{ contentRect: { width: 1201, height: 320 } }]);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      expect(chart.option.series[0].label.width).toBe(360);
+      expect(first).not.toBe(360);
+    } finally {
+      vi.unstubAllGlobals();
+      window.echarts = fakeEcharts;
+    }
   });
 
   it('says why it cannot draw flows that go back to an earlier stage', () => {
@@ -235,6 +266,13 @@ describe('pt-histogram', () => {
     expect(o.series[0].data).toEqual([2, 3, 1, 0, 1]);
     expect(o.tooltip.formatter([{ dataIndex: 1, value: 3 }])).toBe('10 – 20<br>3 rows · 42.9%');
     expect(aria()).toMatch(/7 values in 5 ranges, from 3 to 41; most in 10 – 20 \(3\)/);
+  });
+
+  it('counts as many values as a data source may hold, more than a call takes as arguments', () => {
+    const many = source({ amount: 'Float64' }, Array.from({ length: 500_000 }, (_, i) => [i % 100]));
+    const el = show('<pt-histogram data="many" value="amount" bins="4" format="int"></pt-histogram>', { many });
+    expect(el.querySelector('.pt-error')).toBeNull();
+    expect(lastChart().option.series[0].data.reduce((a: number, b: number) => a + b, 0)).toBe(500_000);
   });
 });
 

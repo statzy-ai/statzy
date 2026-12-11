@@ -1,7 +1,7 @@
 import { define, fail } from '../define';
 import { baseOption, chartText, dataView, startChart } from '../shared/chart';
 import { seriesColors } from '../shared/colour';
-import { addTitle, empty, esc, nameOf, said, truncatedNote } from '../shared/dom';
+import { addTitle, empty, esc, nameOf, note, said, truncatedNote } from '../shared/dom';
 import { fixFormat, mixedCurrencies } from '../shared/format';
 
 // ---- pt-sankey -------------------------------------------------------------
@@ -27,11 +27,16 @@ define('pt-sankey', {
         names.push(n);
       }
     };
+    // Rows that are no flow: said under the chart, as a treemap says the groups it leaves out.
+    let leftOut = 0;
     table.rows.forEach(function (r) {
       const v = ctx.toNumber(r[valueCol]) || 0;
       const a = nameOf(r[fromCol]);
       const b = nameOf(r[toCol]);
-      if (v <= 0 || a === b) return;
+      if (v <= 0 || a === b) {
+        leftOut++;
+        return;
+      }
       add(a);
       add(b);
       const key = JSON.stringify([a, b]);
@@ -74,7 +79,8 @@ define('pt-sankey', {
     // The last stages (no flow out) are the outcomes: their names go inside the chart, left of
     // their node, where there is room, instead of past the right edge where they were cut off.
     // Every name is cut to a share of the width, so a long one never runs over the flows.
-    const labelWidth = Math.max(72, Math.round((ctx.el.clientWidth || 600) * 0.3));
+    const labelWidthNow = function () { return Math.max(72, Math.round((ctx.el.clientWidth || 600) * 0.3)); };
+    let labelWidth = labelWidthNow();
     const option = baseOption(ctx);
     option.series = [
       {
@@ -103,6 +109,13 @@ define('pt-sankey', {
       return esc(p.name) + ': ' + esc(ctx.format(p.value, format));
     };
     chart.setOption(option);
+    // The names keep their share of the width when the block changes width.
+    ctx.onResize(function () {
+      const now = labelWidthNow();
+      if (now === labelWidth) return;
+      labelWidth = now;
+      chart.setOption({ series: [{ label: { width: labelWidth } }] });
+    });
     const title = ctx.attr('title');
     const biggest = Array.from(links.values()).sort(function (a, b) { return b.value - a.value; }).slice(0, 5);
     said(chart, ctx.t('chart.sankey') + (title ? ': ' + title : '') + '. ' + ctx.t('sankey.aria', {
@@ -123,6 +136,7 @@ define('pt-sankey', {
       format,
       function (i) { return { seriesIndex: 0, dataIndex: names.indexOf(ordered[i]) }; },
     );
+    if (leftOut) note(ctx, ctx.t('sankey.leftOut', { n: ctx.format(leftOut, 'int') }));
     truncatedNote(ctx, table, true);
     return function () { chart.dispose(); };
   },

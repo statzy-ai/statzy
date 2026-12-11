@@ -88,7 +88,8 @@ function countOf(value: string | number | undefined): number | null {
  * word that agrees with the number in that value ("1 value", "3 values"), by the language's rules.
  */
 function translate(key: string, vars: Record<string, string | number> = {}, fallback?: string): string {
-  const text = MESSAGES[language]?.[key] ?? MESSAGES['en']![key] ?? fallback ?? key;
+  // A plugin's key is not one of the frame's: read as plain strings, with the plugin's fallback.
+  const text = (MESSAGES as Record<string, Record<string, string>>)[language]?.[key] ?? (MESSAGES.en as Record<string, string>)[key] ?? fallback ?? key;
   const rules = new Intl.PluralRules(language);
   return text
     .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_m, name: string, one: string, other: string) => {
@@ -129,10 +130,21 @@ function openDrill(name: string, inputs: Record<string, unknown> = {}, title?: s
 
 /** Makes an element open a detail list on click or with the keyboard. */
 function makeDrillable(el: HTMLElement, open: () => void) {
-  el.classList.add('pt-drill');
+  makeActionable(el, 'pt-drill', translate('drill.hint'), open);
+}
+
+/**
+ * Elements whose own role a screen reader needs: a table's cell keeps its column header, a row its table, a list's
+ * item its list. They become focusable and open on click or with the keyboard, described by their hint, and keep it.
+ */
+const KEEP_ROLE = new Set(['TD', 'TH', 'TR', 'LI']);
+
+/** Makes an element act on click, Enter or Space, focusable, with its hint as its title. */
+function makeActionable(el: HTMLElement, className: string, hint: string, open: () => void) {
+  el.classList.add(className);
   el.tabIndex = 0;
-  el.setAttribute('role', 'button');
-  if (!el.title) el.title = translate('drill.hint');
+  if (!KEEP_ROLE.has(el.tagName)) el.setAttribute('role', 'button');
+  if (!el.title) el.title = hint;
   el.addEventListener('click', (e) => {
     e.stopPropagation();
     open();
@@ -152,20 +164,7 @@ function openFiltered(values: Record<string, unknown> = {}, tab?: string) {
 
 /** Makes an element set the page's filters (and open a tab) on click or with the keyboard. */
 function makeLink(el: HTMLElement, open: () => void) {
-  el.classList.add('pt-filter-link');
-  el.tabIndex = 0;
-  el.setAttribute('role', 'button');
-  if (!el.title) el.title = translate('link.hint');
-  el.addEventListener('click', (e) => {
-    e.stopPropagation();
-    open();
-  });
-  el.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      open();
-    }
-  });
+  makeActionable(el, 'pt-filter-link', translate('link.hint'), open);
 }
 
 /** Makes a link ask the page to open its address (in a new tab, after saying where it leads), on click or with Enter. */
@@ -544,11 +543,15 @@ function renderNode(node: Node, scope: Scope): Node[] {
     const m = EACH.exec(each);
     const table = m ? pageState.tables.get(m[2]!) : undefined;
     if (!m || !table || table.error) return [];
-    const rows = table.rows.length > MAX_LOOP_ROWS ? table.rows.slice(0, MAX_LOOP_ROWS) : table.rows;
+    // The rows the loop's condition keeps come first, then the cap: a condition that keeps a few of many rows draws them all.
+    const condition = src.getAttribute('data-if');
+    const kept = condition ? table.rows.filter((row) => test(condition, new Map(scope).set(m[1]!, row))) : table.rows;
+    const rows = kept.length > MAX_LOOP_ROWS ? kept.slice(0, MAX_LOOP_ROWS) : kept;
     const out = rows.flatMap((row) => renderElement(src, new Map(scope).set(m[1]!, row)));
     const int = (n: number) => formatValue(n, 'int', locale);
-    if (rows.length < table.rows.length) {
-      out.push(loopNote(src, translate(table.truncated ? 'loop.cappedMore' : 'loop.capped', { n: int(rows.length), total: int(table.rows.length) })));
+    if (rows.length < kept.length) {
+      const key = condition ? (table.truncated ? 'loop.cappedMatchMore' : 'loop.cappedMatch') : table.truncated ? 'loop.cappedMore' : 'loop.capped';
+      out.push(loopNote(src, translate(key, { n: int(rows.length), total: int(kept.length) })));
     } else if (table.truncated) {
       out.push(loopNote(src, translate('data.truncated', { n: int(rows.length) })));
     }
@@ -818,8 +821,19 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     const cleanup = impl.render(ctx);
     if (typeof cleanup === 'function') undo.push(cleanup);
   } catch (err) {
+    disposeCharts(el);
     errorBox(el, translate('component.failed', { message: err instanceof Error ? err.message : String(err) }));
   }
+}
+
+/**
+ * A component that threw after starting a chart returned no cleanup: its chart would stay with the chart library
+ * (its listeners, its timers) until the frame reloads. Each chart in the element goes before the error replaces it.
+ */
+function disposeCharts(el: HTMLElement) {
+  const lib = window.echarts as { getInstanceByDom?: (dom: Element) => { dispose(): void } | undefined } | undefined;
+  if (typeof lib?.getInstanceByDom !== 'function') return;
+  for (const node of Array.from(el.querySelectorAll('div'))) lib.getInstanceByDom(node)?.dispose();
 }
 
 /**

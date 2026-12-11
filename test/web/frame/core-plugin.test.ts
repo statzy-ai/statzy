@@ -132,6 +132,14 @@ describe('pt-kpi', () => {
 });
 
 describe('pt-bar-chart', () => {
+  it('lets its chart go when a check after starting it fails', () => {
+    const shares = source({ k: 'String', v: 'Int32', w: 'Int32' }, [['a', 3, 1], ['b', -1, 2]]);
+    const el = show('<pt-bar-chart data="s" x="k" y="v, w" percent></pt-bar-chart>', { s: shares });
+    expect(failure(el)).toMatch(/^Shares of 100 % need values of zero or more/);
+    // Started, then left with no cleanup to call: the frame lets it go before showing the error.
+    expect(lastChart().disposed).toBe(true);
+  });
+
   const byCampaign = source({ campaign: 'String', sales: 'Int32', cost: 'Float64' }, [
     ['A', 10, 1.5],
     ['B', 30, 2],
@@ -140,13 +148,20 @@ describe('pt-bar-chart', () => {
   ]);
 
   it('sets the filters of the page from the row of the bar clicked', () => {
-    show('<pt-bar-chart data="by" x="campaign" y="sales" sort="desc" click-filters="person:campaign" click-tab="person"></pt-bar-chart>', { by: byCampaign });
+    const el = show('<pt-bar-chart data="by" x="campaign" y="sales" sort="desc" click-filters="person:campaign" click-tab="person"></pt-bar-chart>', { by: byCampaign });
     lastChart().fire('click', { dataIndex: 0 });
     expect(sent('filter')).toEqual([{ type: 'filter', values: { person: 'B' }, tab: 'person' }]);
+    // From the keyboard: the arrow keys reach a bar, Enter or Space acts on it as a click does.
+    const host = el.querySelector<HTMLElement>('.pt-chart')!;
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(sent('filter')).toHaveLength(1);
+    for (let i = 0; i < 3; i++) host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(sent('filter')[1]).toEqual({ type: 'filter', values: { person: 'A' }, tab: 'person' });
     // Without click attributes a click does nothing.
     show('<pt-bar-chart data="by" x="campaign" y="sales"></pt-bar-chart>', { by: byCampaign });
     lastChart().fire('click', { dataIndex: 0 });
-    expect(sent('filter')).toHaveLength(1);
+    expect(sent('filter')).toHaveLength(2);
   });
 
   it('draws one bar per row, sorted, described in words for screen readers', () => {
@@ -204,6 +219,18 @@ describe('pt-bar-chart', () => {
     const limited = show('<pt-bar-chart data="many" x="k" y="v" sort="desc" limit="3"></pt-bar-chart>', { many });
     expect(lastChart().option.xAxis.data).toEqual(['k59', 'k58', 'k57']);
     expect(limited.querySelector('.pt-chart-note')).toBeNull();
+
+    // Sixty days in their order: the last fifty, which are the ones a reader looks for, in a bar or a combined chart.
+    const days = source(
+      { day: 'Date', v: 'Int32' },
+      Array.from({ length: 60 }, (_, i) => [new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10), i]),
+    );
+    const bars = show('<pt-bar-chart data="days" x="day" y="v"></pt-bar-chart>', { days });
+    expect(lastChart().option.series[0].data[0]).toBe(10);
+    expect(text(bars.querySelector('.pt-chart-note'))).toBe('Showing the last 50 of 60 categories.');
+    const combo = show('<pt-combo-chart data="days" x="day" bars="v" lines="v"></pt-combo-chart>', { days });
+    expect(lastChart().option.xAxis.data.at(-1)).toBe('Nov 29');
+    expect(text(combo.querySelector('.pt-chart-note'))).toBe('Showing the last 50 of 60 categories.');
   });
 
   it('labels dates by what they cover: days, months, years and times', () => {
@@ -332,6 +359,15 @@ describe('pt-line-chart', () => {
       ['B', [4, null]],
       ['–', [null, 1]],
     ]);
+
+    // A row without its measure leaves a gap, as a chart of several measures does, not a dip to zero.
+    const gaps = source({ day: 'Date', leads: 'Int32', campaign: 'String' }, [
+      ['2026-11-05', 3, 'A'],
+      ['2026-11-06', null, 'A'],
+      ['2026-11-07', 4, 'A'],
+    ]);
+    show('<pt-line-chart data="d" x="day" y="leads" series="campaign"></pt-line-chart>', { d: gaps });
+    expect(lastChart().option.series[0].data).toEqual([3, null, 4]);
   });
 
   it('switches between measures, each in its own format', () => {
@@ -366,6 +402,18 @@ describe('pt-line-chart', () => {
     expect(lastChart().cleared).toBe(1);
     expect(text(el.querySelector('.pt-notice'))).toMatch(/^These amounts are in several currencies/);
     expect(lastChart().dom.getAttribute('aria-label')).toBe('Line chart: Spend.');
+
+    // Switched to a measure in several currencies, the note of the one before goes with its line.
+    const both = source({ day: 'Date', leads: 'Int32', v: 'Float64', currency: 'String' }, [
+      ['2026-11-05', 10, 1, 'EUR'],
+      ['2026-11-06', 20, 2, 'USD'],
+      ['2026-11-07', 30, 3, 'EUR'],
+    ]);
+    const switching = show('<pt-line-chart data="b" x="day" y="leads" forecast="2" choices="leads:Leads:int, v:Spend:money:currency"></pt-line-chart>', { b: both });
+    expect(switching.querySelector('.pt-chart-note')).not.toBeNull();
+    click(switching.querySelectorAll<HTMLButtonElement>('.pt-switch button')[1]!);
+    expect(switching.querySelector('.pt-notice')).not.toBeNull();
+    expect(switching.querySelector('.pt-chart-note')).toBeNull();
   });
 
   it('says when there is nothing to draw', () => {

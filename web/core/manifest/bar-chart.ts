@@ -49,7 +49,7 @@ export const barChart: ComponentManifest = {
       type: 'number',
       min: 1,
       max: 200,
-      description: 'Show only the first N categories (after sorting). Without it the chart draws the first 50 and says how many there are.',
+      description: 'Show only the first N categories (after sorting). Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers in their order (no sort), the first 50 otherwise.',
     },
     format: {
       type: 'format',

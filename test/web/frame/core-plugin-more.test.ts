@@ -111,6 +111,12 @@ describe('pt-sparkline', () => {
     expect(el.querySelector('.pt-truncated')).not.toBeNull();
   });
 
+  it('says why its figure is a dash when there are no rows', () => {
+    const el = show('<pt-sparkline label="Orders" data="none" x="day" y="orders"></pt-sparkline>', { none: source({ day: 'Date', orders: 'Int32' }, []) });
+    expect(text(el.querySelector('.kpi-value'))).toBe('–');
+    expect(text(el.querySelector('.kpi-note'))).toBe('No data for this selection.');
+  });
+
   it('draws no line for a single point or for amounts in several currencies', () => {
     const one = show('<pt-sparkline label="Orders" data="one" x="day" y="orders"></pt-sparkline>', { one: source({ day: 'Date', orders: 'Int32' }, [['2026-11-01', 4]]) });
     expect(one.querySelector('svg')).toBeNull();

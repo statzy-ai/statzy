@@ -969,10 +969,11 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
 .pt-player-bar svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pt-player-bar svg.pt-icon-fill { fill: currentColor; stroke: none; }
 .pt-player-count { padding: 0 8px 0 4px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* Still, the scenes are cards one under another, numbered. */
+/* Still, the scenes are cards one under another, numbered. Not the one picked to edit, whose ring is its ::before, nor
+   one another person edits, whose ::before says who: their number would take those places. */
 :root[data-format='short'].pt-still .pt-page { display: flex; flex-direction: column; gap: 16px; aspect-ratio: auto; background: none; border: 0; border-radius: 0; counter-reset: pt-scene; }
 :root[data-format='short'].pt-still .pt-block { aspect-ratio: 16 / 9; position: relative; padding-top: 44px; padding-bottom: 44px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; counter-increment: pt-scene; }
-:root[data-format='short'].pt-still .pt-block::before {
+:root[data-format='short'].pt-still .pt-block:not(.pt-other):not(.pt-picked)::before {
   content: counter(pt-scene); position: absolute; top: 12px; left: 14px;
   min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center;
   border-radius: 4px; background: var(--sunken); color: var(--muted); font: 600 12px/1 var(--font);

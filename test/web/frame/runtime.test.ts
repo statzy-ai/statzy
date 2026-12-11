@@ -167,6 +167,31 @@ describe('messages from the parent', () => {
     }
   });
 
+  it('numbers the still scenes of a short, but not where a picked block’s ring or another editor’s name goes', () => {
+    const css = readFileSync('web/frame/frame.css', 'utf8');
+    // The rules that draw the scene's number, as the selector of the element they draw on.
+    const numbering = [...css.matchAll(/([^{}]+)\{[^}]*counter\(pt-scene\)[^}]*\}/g)].map((m) => m[1]!.trim().replace(/::before$/, ''));
+    expect(numbering.length).toBeGreaterThan(0);
+    const root = document.documentElement;
+    root.setAttribute('data-format', 'short');
+    root.classList.add('pt-still', 'pt-editing');
+    try {
+      const block = (cls = '') => {
+        const el = document.createElement('section');
+        el.className = `pt-block ${cls}`;
+        document.body.append(el);
+        return el;
+      };
+      const numbered = (el: Element) => numbering.some((selector) => el.matches(selector));
+      expect(numbered(block())).toBe(true);
+      expect(numbered(block('pt-picked'))).toBe(false);
+      expect(numbered(block('pt-other'))).toBe(false);
+    } finally {
+      root.removeAttribute('data-format');
+      root.classList.remove('pt-still', 'pt-editing');
+    }
+  });
+
   it('says why it cannot draw a picture of a page that is not there', async () => {
     document.body.replaceChildren();
     send({ type: 'snapshot' });
@@ -276,6 +301,15 @@ describe('templates', () => {
     expect(page()!.querySelector('li:last-child')!.className).toBe('pt-loop-more');
     expect(page()!.querySelector('p > span:last-child')!.className).toBe('pt-loop-more');
 
+    // The loop's condition keeps its rows before the cap: those past the 500th row are drawn too, and the note counts what matched.
+    const more = source({ n: 'Int32' }, Array.from({ length: 2000 }, (_, i) => [i]));
+    draw('<section data-block="a"><p data-each="r in more" data-if="r.n > 999">{{r.n}}</p></section>', { data: { more } });
+    expect(page()!.querySelectorAll('p:not(.pt-loop-more)')).toHaveLength(500);
+    expect(text(page()!.querySelector('.pt-loop-more'))).toBe('Showing the first 500 of the 1,000 rows that match.');
+    draw('<section data-block="a"><p data-each="r in more" data-if="r.n > 1989">{{r.n}}</p></section>', { data: { more } });
+    expect(page()!.querySelectorAll('p')).toHaveLength(10);
+    expect(page()!.querySelector('.pt-loop-more')).toBeNull();
+
     const cut = source({ n: 'Int32' }, [[1], [2]], true);
     draw('<section data-block="a"><div data-each="r in cut">{{r.n}}</div></section>', { data: { cut } });
     expect(text(page()!.querySelector('.pt-loop-more'))).toBe('Showing the first 2 rows; the data source returned more.');
@@ -357,6 +391,26 @@ describe('templates', () => {
     // An empty value is an empty input; Enter opens it too.
     key(third!, { key: 'Enter' });
     expect(sent('drill')[1]).toMatchObject({ inputs: { campaign: 'Gamma', sales: '' } });
+  });
+
+  it('keeps a table cell a cell when it opens a list or sets filters, for its column header', () => {
+    draw(
+      `<section data-block="a"><table><thead><tr><th>Campaign</th><th>Sales</th></tr></thead><tbody>
+        <tr data-each="r in sales"><td data-filter-campaign="{{r.campaign}}">{{r.campaign}}</td><td data-drill="orders" data-drill-campaign="{{r.campaign}}">{{r.sales|int}}</td></tr>
+      </tbody></table></section>`,
+      { data: { sales } },
+    );
+    const drill = page()!.querySelector<HTMLElement>('td.pt-drill')!;
+    const link = page()!.querySelector<HTMLElement>('td.pt-filter-link')!;
+    for (const cell of [drill, link]) {
+      expect(cell.hasAttribute('role')).toBe(false);
+      expect(cell.tabIndex).toBe(0);
+    }
+    expect(drill.title).toBe('Show the rows behind this figure');
+    key(drill, { key: ' ' });
+    expect(sent('drill')).toHaveLength(1);
+    key(link, { key: 'Enter' });
+    expect(sent('filter')).toHaveLength(1);
   });
 });
 

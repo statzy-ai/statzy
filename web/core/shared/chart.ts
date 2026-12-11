@@ -139,6 +139,15 @@ export function describe(ctx, chart, kind, labels, lines, format) {
   dataView(ctx, chart, labels, lines, format);
 }
 
+/**
+ * What Enter or Space does on the point the arrow keys reached (its row i in the chart's table), as a click on it
+ * does: set after describe or dataView, which reset it.
+ */
+export function onChoose(chart, choose) {
+  const view = views.get(chart.getDom());
+  if (view) view.choose = choose;
+}
+
 /** Each chart's table and keys, kept with its drawing so a redraw (another measure) updates them. */
 const views = new WeakMap();
 
@@ -195,6 +204,12 @@ export function dataView(ctx, chart, labels, lines, format, tip?) {
         chart.dispatchAction({ type: 'hideTip' });
         return;
       }
+      // Enter or Space on a point does what a click on it does, when the chart acts on clicks (onChoose).
+      if ((e.key === 'Enter' || e.key === ' ') && view.at >= 0 && view.choose) {
+        e.preventDefault();
+        view.choose(view.at);
+        return;
+      }
       if (next === null) return;
       e.preventDefault();
       view.at = next;
@@ -204,6 +219,7 @@ export function dataView(ctx, chart, labels, lines, format, tip?) {
   }
   view.labels = labels;
   view.tip = tip || null;
+  view.choose = null;
   // The events it marks, as a column of the table: its rows are the chart's categories.
   view.events = eventNotes(chart);
   view.lines = lines.slice(0, MAX_LINES);
@@ -275,6 +291,20 @@ export function dataView(ctx, chart, labels, lines, format, tip?) {
 
 /** Categories a bar chart draws when the page sets no limit. */
 export const BAR_LIMIT = 50;
+
+/**
+ * The categories a bar or combined chart draws: the page's limit, or BAR_LIMIT of them with a note. Over dates or
+ * numbers in their order (no sort), the last ones: the latest days are those a reader looks for.
+ */
+export function limitCategories(ctx, x, rows, sorted) {
+  const limit = ctx.number('limit', 0);
+  if (limit > 0) return { rows: rows.slice(0, limit), note: null };
+  if (rows.length <= BAR_LIMIT) return { rows: rows, note: null };
+  const kind = ctx.kind(x);
+  const last = !sorted && (kind === 'date' || kind === 'datetime' || kind === 'number');
+  const kept = last ? rows.slice(-BAR_LIMIT) : rows.slice(0, BAR_LIMIT);
+  return { rows: kept, note: ctx.t(last ? 'chart.limitedLast' : 'chart.limited', { n: ctx.format(kept.length, 'int'), total: ctx.format(rows.length, 'int') }) };
+}
 
 // ---- pt-line-chart -------------------------------------------------------
 
