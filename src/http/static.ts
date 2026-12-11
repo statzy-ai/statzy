@@ -215,6 +215,8 @@ export function appCsp(origins: readonly string[], frameAncestors = "'none'"): s
   return [
     "default-src 'self'",
     `script-src ${[...new Set(origins)].flatMap((o) => [`${o}/assets/`, `${o}/theme.js`]).join(' ')}`,
+    // The app's service worker (pushes) and nothing else of the origin: a worker there would see every request.
+    `worker-src ${[...new Set(origins)].map((o) => `${o}/sw.js`).join(' ')}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
@@ -379,6 +381,16 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
   for (const file of ROOT_FILES) {
     app.get(`/${file}`, async (c) => (await sendFile(c, WEB_DIR, file, { ...PUBLIC_ASSET, 'cache-control': 'public, max-age=86400' })) ?? c.notFound());
   }
+
+  // The service worker that shows pushes: read again on each check, so a new version reaches every browser; it
+  // loads nothing but the icon its notifications show (its own policy says so).
+  app.get('/sw.js', async (c) =>
+    (await sendFile(c, WEB_DIR, 'sw.js', {
+      'cache-control': 'no-cache',
+      'content-security-policy': "default-src 'none'; img-src 'self'",
+      'x-content-type-options': 'nosniff',
+    })) ?? c.notFound(),
+  );
 
   app.get('/assets/*', async (c) => {
     const res = await sendFile(c, join(WEB_DIR, 'assets'), c.req.path.slice('/assets/'.length), {

@@ -361,9 +361,14 @@ export const api = {
   notifications: () => request<{ items: NotificationItem[]; unread: number }>('GET', '/api/notifications'),
   readNotifications: (input: { ids: string[] } | { all: true }) => request<{ unread: number }>('POST', '/api/notifications/read', input),
   notificationPrefs: () => request<{ kinds: NotificationPref[] }>('GET', '/api/notifications/prefs'),
-  /** In the bell (in_app), by email (comments only), or both. */
-  setNotificationPref: (kind: NotificationKind, change: { in_app?: boolean; email?: boolean }) =>
+  /** In the bell (in_app), by email (comments only), as a push (mentions, replies, alerts), or several. */
+  setNotificationPref: (kind: NotificationKind, change: { in_app?: boolean; email?: boolean; push?: boolean }) =>
     request<{ kinds: NotificationPref[] }>('PUT', '/api/notifications/prefs', { kind, ...change }),
+  /** The installation's public key a browser subscribes to pushes with, and how many of the person's browsers take them. */
+  pushKey: () => request<{ key: string; devices: number }>('GET', '/api/push'),
+  /** This browser takes pushes for the person: its subscription as the browser gives it. */
+  savePush: (subscription: PushSubscriptionJSON) => request<{ devices: number }>('POST', '/api/push/subscriptions', subscription),
+  removePush: (endpoint: string) => request<{ devices: number }>('POST', '/api/push/subscriptions/remove', { endpoint }),
   dashboards: (scope: string, query: string) =>
     request<{ dashboards: DashboardSummary[] }>('GET', `/api/dashboards?scope=${encodeURIComponent(scope)}&q=${encodeURIComponent(query)}`),
   /** The dashboards the person opened last in the active team, kept with their account. */

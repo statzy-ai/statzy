@@ -31,7 +31,8 @@ import { listEvents } from '../team-events.js';
 import { listMetrics, type Metric } from '../metric-catalog.js';
 import type { CheckMark } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
-import { deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
+import { conditionSentence, deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
+import { notify } from '../notifications.js';
 import { deliveryDomains, domainOf, isEmail } from './outside.js';
 import { nextRun, parseWhen, type Frequency, type When } from './when.js';
 import type { ScheduleError } from '../shared/api/schedules.js';
@@ -1273,6 +1274,17 @@ async function deliverOne(
       return fail(messages.length ? 'send_failed' : 'channel_failed');
     }
     if (alert) await settle(services, r.id, alert.check, true);
+    // An alert that fired is in the bell of the team's members it went to, and as a push on the browsers they allow.
+    if (alert?.event === 'firing') {
+      const members = [...new Set(to.flatMap((a) => (!a.outside && a.userId ? [a.userId] : [])))];
+      const sentence = conditionSentence(alert, { locale: read.region.locale, timeZone: read.region.timeZone });
+      await notify(services.db, {
+        userIds: members,
+        teamId: r.team_id,
+        kind: 'alert.fired',
+        subject: { href: `/d/${encodeURIComponent(r.slug)}`, title: read.page.doc.title, sentence },
+      }).catch((err: unknown) => log.error('schedules', 'An alert could not be put in the bell', err, { schedule: r.id }));
+    }
     await record(
       services,
       mailer,

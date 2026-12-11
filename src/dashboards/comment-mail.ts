@@ -63,6 +63,12 @@ const TEXT = {
   },
 } satisfies Record<Language, unknown>;
 
+/** A comment's notice in a language: its headline (who, where) and the block it is on, as its email and its push say them. */
+export function commentWords(language: Language, why: 'mention' | 'reply', who: string, dashboard: string, block: string): { headline: string; on: string } {
+  const T = TEXT[language];
+  return { headline: (why === 'mention' ? T.mention : T.reply)(who, dashboard), on: block ? T.on(block) : '' };
+}
+
 export function commentMail(m: CommentMailInput): MailMessage {
   const lang = languageOf(m.language);
   const T = TEXT[lang];

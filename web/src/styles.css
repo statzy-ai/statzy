@@ -2620,3 +2620,5 @@ html[data-present] .edit-tips { display: none !important; }
 .bell-prefs { display: flex; flex-direction: column; gap: 8px; overflow: auto; }
 .bell-pref { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
 .bell-pref-email { padding-left: 16px; margin-top: -4px; }
+.bell-device { display: flex; flex-direction: column; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.bell-device p { margin: 0; }

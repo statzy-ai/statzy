@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useState } from 'react';
-import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, Sigma } from 'lucide-react';
+import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, Sigma, TriangleAlert } from 'lucide-react';
 import { api, errorText } from './api';
 import type { NotificationItem, NotificationKind, NotificationPref } from './api/dashboards';
 import { relativeTime, t, type MessageKey } from './i18n';
 import { useNavigate } from './router';
 import { ErrorText, formatDay, Icon, Popover, Switch } from './ui';
+import { pushState, turnPushOff, turnPushOn, type PushState } from './push';
 
 /**
  * The bell at the end of the top bar: what the app has to tell the person (a mention, a dashboard shared with
@@ -26,6 +27,7 @@ const ICONS: Record<NotificationKind, typeof BellIcon> = {
   'guide.suggestion': BookOpen,
   'metric.proposed': Sigma,
   'assistant.checks': ListChecks,
+  'alert.fired': TriangleAlert,
 };
 
 /** How often the count may be read again when the window comes back, at most. */
@@ -91,6 +93,8 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
   const [error, setError] = useState('');
   const [prefs, setPrefs] = useState<NotificationPref[] | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [device, setDevice] = useState<PushState | null>(null);
+  const [deviceBusy, setDeviceBusy] = useState(false);
   useEffect(() => {
     let live = true;
     api.notifications().then(
@@ -132,6 +136,22 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
   const choose = () => {
     setChoosing((v) => !v);
     if (!prefs) api.notificationPrefs().then((r) => setPrefs(r.kinds), (err: unknown) => setError(errorText(err)));
+    if (!device) pushState().then(setDevice, () => setDevice('unsupported'));
+  };
+
+  /** Pushes on this phone or computer: the browser asks the person, then the server is told. */
+  const switchDevice = (on: boolean) => {
+    setDeviceBusy(true);
+    setError('');
+    (on ? turnPushOn() : turnPushOff())
+      .then(
+        (state) => {
+          setDevice(state);
+          if (on && state === 'denied') setError(t('notif.push.denied'));
+        },
+        (err: unknown) => setError(t('notif.push.failed', { error: errorText(err) })),
+      )
+      .finally(() => setDeviceBusy(false));
   };
 
   // Grouped by day, newest first: today, yesterday, then the date.
@@ -165,8 +185,23 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
       {choosing ? (
         <div className="bell-prefs">
           <p className="muted small">{t('notif.chooseHint')}</p>
+          {device === 'unsupported' || device === 'denied' ? (
+            <p className="muted small bell-device">{t(device === 'denied' ? 'notif.push.denied' : 'notif.push.unsupported')}</p>
+          ) : (
+            device && (
+              <div className="bell-device">
+                <label className="bell-pref">
+                  <span>{t('notif.push.device')}</span>
+                  <Switch checked={device === 'on'} disabled={deviceBusy} onChange={switchDevice} describedBy="bell-device-hint" />
+                </label>
+                <p id="bell-device-hint" className="muted small">
+                  {t('notif.push.deviceHint')}
+                </p>
+              </div>
+            )
+          )}
           {prefs?.map((p) => {
-            const change = (c: { in_app?: boolean; email?: boolean }) =>
+            const change = (c: { in_app?: boolean; email?: boolean; push?: boolean }) =>
               void api.setNotificationPref(p.kind, c).then(
                 (r) => setPrefs(r.kinds),
                 (err: unknown) => setError(errorText(err)),
@@ -181,6 +216,12 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
                   <label className="bell-pref bell-pref-email">
                     <span className="muted small">{t('notif.byEmail')}</span>
                     <Switch checked={p.email} onChange={(on) => change({ email: on })} />
+                  </label>
+                )}
+                {p.push !== undefined && device === 'on' && (
+                  <label className="bell-pref bell-pref-email">
+                    <span className="muted small">{t('notif.byPush')}</span>
+                    <Switch checked={p.push} onChange={(on) => change({ push: on })} />
                   </label>
                 )}
               </Fragment>

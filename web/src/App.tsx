@@ -10,6 +10,7 @@ import { forgetStoredWork, setStorageUser, Shell } from './shell';
 import { Link, safeDecode, setAddress, useAddress, type Location } from './router';
 import { TabHost } from './tabs';
 import { useTheme } from './theme';
+import { pushedPlace, turnPushOff } from './push';
 
 /**
  * Each page is a file of its own, loaded the first time it is shown: the
@@ -216,6 +217,33 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [follow]);
 
+  // A click on a push (a mention, a reply, an alert) opens where it leads, in the team it happened in: in this
+  // window when the app is open (the service worker says so), or at /push/open when it opened a new one.
+  const openPushed = useCallback((place: { href: string; team: string }, mode: 'push' | 'replace') => {
+    const active = current.current?.active_team;
+    if (place.team && active && place.team !== active) {
+      void api.switchTeam(place.team).then(
+        () => location.assign(place.href),
+        () => setAddress(place.href, mode),
+      );
+    } else setAddress(place.href, mode);
+  }, []);
+  useEffect(() => {
+    const worker = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
+    if (!worker) return;
+    const heard = (e: MessageEvent) => {
+      const place = e.data && (e.data as { type?: unknown }).type === 'statzy-open' ? pushedPlace(e.data) : null;
+      if (place) openPushed(place, 'push');
+    };
+    worker.addEventListener('message', heard);
+    worker.startMessages();
+    return () => worker.removeEventListener('message', heard);
+  }, [openPushed]);
+  useEffect(() => {
+    if (!me || path !== '/push/open') return;
+    openPushed(pushedPlace({ href: query.get('to'), team: query.get('team') }) ?? { href: '/', team: '' }, 'replace');
+  }, [me, path, query, openPushed]);
+
   // A note shown from anywhere (a menu, the tabs, the language picker) is drawn here.
   useEffect(() => onToast(setToast), []);
   // An info toast goes by itself after a while, but not while the pointer or the focus is on it.
@@ -404,6 +432,8 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   };
 
   const signOut = async () => {
+    // This browser stops taking the person's pushes, while the session can still say so (a moment at most).
+    await Promise.race([turnPushOff().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
     try {
       await api.logout();
     } catch (err) {

@@ -101,10 +101,10 @@ describe('notifications', () => {
     expect(list.items[0]!.subject['href']).toMatch(/^\/d\/sales\?comments=/);
     expect((await luis.req('POST', '/api/notifications/read', { ids: [list.items[0]!.id] })).json).toEqual({ unread: 0 });
     const prefs = (await luis.req('PUT', '/api/notifications/prefs', { kind: 'comment.mention', in_app: false })).json as { kinds: { kind: string; in_app: boolean }[] };
-    expect(prefs.kinds.find((k) => k.kind === 'comment.mention')).toEqual({ kind: 'comment.mention', in_app: false, email: true });
+    expect(prefs.kinds.find((k) => k.kind === 'comment.mention')).toEqual({ kind: 'comment.mention', in_app: false, email: true, push: true });
     // Its emails are turned off apart, and only for the kinds that come by email.
     const quiet = (await luis.req('PUT', '/api/notifications/prefs', { kind: 'comment.mention', email: false })).json as { kinds: { kind: string }[] };
-    expect(quiet.kinds.find((k) => k.kind === 'comment.mention')).toEqual({ kind: 'comment.mention', in_app: false, email: false });
+    expect(quiet.kinds.find((k) => k.kind === 'comment.mention')).toEqual({ kind: 'comment.mention', in_app: false, email: false, push: true });
     expect(quiet.kinds.find((k) => k.kind === 'dataset.late')).toEqual({ kind: 'dataset.late', in_app: true });
     expect((await luis.req('PUT', '/api/notifications/prefs', { kind: 'dataset.late', email: false })).status).toBe(400);
     expect((await luis.req('PUT', '/api/notifications/prefs', { kind: 'comment.mention' })).status).toBe(400);

@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from './db.js';
+import { enqueue } from './jobs.js';
+import { PUSH_JOB, pushSoon } from './push-queue.js';
 
 /**
  * What the app tells a person in its bell, besides any email: a mention or a
@@ -10,9 +12,9 @@ import type { Db } from './db.js';
  * the person's language) and where it leads.
  */
 
-import { EMAIL_KINDS, NOTIFICATION_KINDS, type NotificationItem, type NotificationKind, type NotificationPref, type NotificationSubject } from './shared/api/notifications.js';
+import { EMAIL_KINDS, NOTIFICATION_KINDS, PUSH_KINDS, type NotificationItem, type NotificationKind, type NotificationPref, type NotificationSubject } from './shared/api/notifications.js';
 
-export { EMAIL_KINDS, NOTIFICATION_KINDS, type NotificationKind, type NotificationSubject };
+export { EMAIL_KINDS, NOTIFICATION_KINDS, PUSH_KINDS, type NotificationKind, type NotificationSubject };
 
 /**
  * Tells people something in the bell, in a team: each once, unless they turned that kind off. The ones who did
@@ -23,12 +25,28 @@ export async function notify(db: Db, input: { userIds: readonly string[]; teamId
   if (!wanted.length) return 0;
   const off = await db.query<{ user_id: string }>('SELECT user_id FROM notification_prefs WHERE user_id = ANY($1::uuid[]) AND kind = $2 AND NOT in_app', [wanted, input.kind]);
   const muted = new Set(off.map((r) => r.user_id));
+  // Those with a browser that takes pushes, who did not turn this kind's pushes off.
+  const pushed = PUSH_KINDS.includes(input.kind)
+    ? new Set(
+        (
+          await db.query<{ user_id: string }>(
+            `SELECT DISTINCT s.user_id FROM push_subscriptions s
+               LEFT JOIN notification_prefs p ON p.user_id = s.user_id AND p.kind = $2
+              WHERE s.user_id = ANY($1::uuid[]) AND coalesce(p.push, true)`,
+            [wanted, input.kind],
+          )
+        ).map((r) => r.user_id),
+      )
+    : new Set<string>();
   let told = 0;
   for (const userId of wanted) {
     if (muted.has(userId)) continue;
-    await db.query('INSERT INTO notifications (id, user_id, team_id, kind, subject) VALUES ($1, $2, $3, $4, $5)', [randomUUID(), userId, input.teamId, input.kind, JSON.stringify(input.subject)]);
+    const id = randomUUID();
+    await db.query('INSERT INTO notifications (id, user_id, team_id, kind, subject) VALUES ($1, $2, $3, $4, $5)', [id, userId, input.teamId, input.kind, JSON.stringify(input.subject)]);
+    if (pushed.has(userId)) await enqueue(db, { kind: PUSH_JOB, subjectId: id, teamId: input.teamId });
     told += 1;
   }
+  if (pushed.size) pushSoon();
   return told;
 }
 
@@ -78,23 +96,25 @@ export async function markRead(db: Db, userId: string, ids: readonly string[] | 
   return rows.length;
 }
 
-/** Which kinds a person sees, and which come by email: all of them unless turned off. */
+/** Which kinds a person sees, and which come by email or as a push: all of them unless turned off. */
 export async function notificationPrefs(db: Db, userId: string): Promise<NotificationPref[]> {
-  const rows = await db.query<{ kind: string; in_app: boolean; email: boolean }>('SELECT kind, in_app, email FROM notification_prefs WHERE user_id = $1', [userId]);
+  const rows = await db.query<{ kind: string; in_app: boolean; email: boolean; push: boolean }>('SELECT kind, in_app, email, push FROM notification_prefs WHERE user_id = $1', [userId]);
   const chosen = new Map(rows.map((r) => [r.kind, r]));
   return NOTIFICATION_KINDS.map((kind) => ({
     kind,
     in_app: chosen.get(kind)?.in_app ?? true,
     ...(EMAIL_KINDS.includes(kind) ? { email: chosen.get(kind)?.email ?? true } : {}),
+    ...(PUSH_KINDS.includes(kind) ? { push: chosen.get(kind)?.push ?? true } : {}),
   }));
 }
 
-/** Turns a kind on or off in the bell, by email, or both; what is not sent stays as it was. */
-export async function setNotificationPref(db: Db, userId: string, kind: NotificationKind, change: { in_app?: boolean; email?: boolean }): Promise<void> {
+/** Turns a kind on or off in the bell, by email, as a push, or several; what is not sent stays as it was. */
+export async function setNotificationPref(db: Db, userId: string, kind: NotificationKind, change: { in_app?: boolean; email?: boolean; push?: boolean }): Promise<void> {
   await db.query(
-    `INSERT INTO notification_prefs (user_id, kind, in_app, email) VALUES ($1, $2, coalesce($3::boolean, true), coalesce($4::boolean, true))
-     ON CONFLICT (user_id, kind) DO UPDATE SET in_app = coalesce($3::boolean, notification_prefs.in_app), email = coalesce($4::boolean, notification_prefs.email)`,
-    [userId, kind, change.in_app ?? null, change.email ?? null],
+    `INSERT INTO notification_prefs (user_id, kind, in_app, email, push) VALUES ($1, $2, coalesce($3::boolean, true), coalesce($4::boolean, true), coalesce($5::boolean, true))
+     ON CONFLICT (user_id, kind) DO UPDATE SET in_app = coalesce($3::boolean, notification_prefs.in_app), email = coalesce($4::boolean, notification_prefs.email),
+       push = coalesce($5::boolean, notification_prefs.push)`,
+    [userId, kind, change.in_app ?? null, change.email ?? null, change.push ?? null],
   );
 }
 

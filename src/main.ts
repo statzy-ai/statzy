@@ -13,6 +13,7 @@ import { startExtracts } from './extracts.js';
 import { startDatasetHealth } from './dataset-health.js';
 import { startSchemaChecks } from './dataset-schema.js';
 import { startMonthlyChecks } from './eval-monthly.js';
+import { startPush } from './push.js';
 import { startFileRefreshes } from './file-sources.js';
 import { releaseProcessTurns } from './turns.js';
 import { setOutboundPolicy } from './outbound.js';
@@ -133,6 +134,8 @@ if (config.background) {
   timers.push(startSchemaChecks(services));
   // Teams that asked for it have their verified answers asked again on the first of each month, checked every hour.
   timers.push(startMonthlyChecks(services));
+  // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come.
+  timers.push(startPush(services, config.locale));
 }
 
 let stopping = false;

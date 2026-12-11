@@ -5,7 +5,8 @@ import { appNamed, refreshApp } from '../../apps/apps.js';
 import { UserError } from '../../errors.js';
 import { getCookie } from 'hono/cookie';
 import { createOrganization, createTeam, issueToken, listTokens, revokeToken } from '../../admin.js';
-import { EMAIL_KINDS, listNotifications, markRead, NOTIFICATION_KINDS, notificationPrefs, setNotificationPref, unreadCount, type NotificationKind } from '../../notifications.js';
+import { EMAIL_KINDS, listNotifications, markRead, NOTIFICATION_KINDS, notificationPrefs, PUSH_KINDS, setNotificationPref, unreadCount, type NotificationKind } from '../../notifications.js';
+import { pushDevices, removePushSubscription, savePushSubscription, vapidKeys } from '../../push.js';
 import { tokenMaxDays } from '../../session-limits.js';
 import { addOrganizationAdmin, adminScope, canManageOrganization, canManageTeam, isInstallationAdmin, changePassword, hasPassword } from '../../access.js';
 import { endSessions, openSession, openSessions, SESSION_COOKIE, setLanguage, switchTeam, type Session } from '../../sessions.js';
@@ -113,16 +114,57 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     const kind = b['kind'];
     const inApp = b['in_app'];
     const email = b['email'];
+    const push = b['push'];
     const known = typeof kind === 'string' && (NOTIFICATION_KINDS as readonly string[]).includes(kind);
     const flag = (v: unknown) => v === undefined || typeof v === 'boolean';
-    if (!known || !flag(inApp) || !flag(email) || (inApp === undefined && email === undefined) || (email !== undefined && !EMAIL_KINDS.includes(kind as NotificationKind))) {
+    if (
+      !known ||
+      !flag(inApp) ||
+      !flag(email) ||
+      !flag(push) ||
+      (inApp === undefined && email === undefined && push === undefined) ||
+      (email !== undefined && !EMAIL_KINDS.includes(kind as NotificationKind)) ||
+      (push !== undefined && !PUSH_KINDS.includes(kind as NotificationKind))
+    ) {
       return c.json(
-        { error: `Send a kind (${NOTIFICATION_KINDS.join(', ')}) and in_app true or false, or email true or false for ${EMAIL_KINDS.join(', ')}.`, code: 'request.invalid' },
+        {
+          error: `Send a kind (${NOTIFICATION_KINDS.join(', ')}) and in_app true or false, email true or false for ${EMAIL_KINDS.join(', ')}, or push true or false for ${PUSH_KINDS.join(', ')}.`,
+          code: 'request.invalid',
+        },
         400,
       );
     }
-    await setNotificationPref(db, s.userId, kind as NotificationKind, { ...(inApp !== undefined ? { in_app: inApp as boolean } : {}), ...(email !== undefined ? { email: email as boolean } : {}) });
+    await setNotificationPref(db, s.userId, kind as NotificationKind, {
+      ...(inApp !== undefined ? { in_app: inApp as boolean } : {}),
+      ...(email !== undefined ? { email: email as boolean } : {}),
+      ...(push !== undefined ? { push: push as boolean } : {}),
+    });
     return c.json({ kinds: await notificationPrefs(db, s.userId) });
+  });
+
+  /**
+   * Pushes to the person's browsers (web push): the installation's public key a browser subscribes with, and how
+   * many of the person's browsers take them.
+   */
+  app.get('/api/push', async (c) => {
+    const s = sessionOf(c);
+    return c.json({ key: (await vapidKeys(db, services.pool.box)).publicKey, devices: await pushDevices(db, s.userId) });
+  });
+
+  /** This browser takes pushes for the person: its subscription ({ endpoint, keys: { p256dh, auth } }). */
+  app.post('/api/push/subscriptions', async (c) => {
+    const s = sessionOf(c);
+    const b = await body(c);
+    const keys = b['keys'] && typeof b['keys'] === 'object' ? (b['keys'] as Record<string, unknown>) : {};
+    await savePushSubscription(db, s.userId, { endpoint: b['endpoint'], p256dh: keys['p256dh'], auth: keys['auth'] });
+    return c.json({ devices: await pushDevices(db, s.userId) });
+  });
+
+  /** This browser no longer takes pushes for the person (turned off there, or signing out): { endpoint }. */
+  app.post('/api/push/subscriptions/remove', async (c) => {
+    const s = sessionOf(c);
+    await removePushSubscription(db, s.userId, (await body(c))['endpoint']);
+    return c.json({ devices: await pushDevices(db, s.userId) });
   });
 
   /** The interface language the person chose, kept with them: other browsers and their emails follow it. */

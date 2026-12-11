@@ -102,6 +102,7 @@ describe('the explanation of an alert', () => {
     await runNext();
     expect(outbox).toEqual([]);
     expect(asked).toEqual([]);
+    expect(await world.db.query("SELECT 1 FROM notifications WHERE kind = 'alert.fired'")).toEqual([]);
   });
 
   it('goes under the alert when it fires, with the link to its investigation for whoever set it', async () => {
@@ -120,6 +121,12 @@ describe('the explanation of an alert', () => {
     const his = mailTo('luis@demo.com');
     expect(his.text).toContain('Orders jumped on 2026-10-31');
     expect(his.text).not.toContain('Open its investigation');
+    // In the bell of both, with the alert's sentence, leading to the dashboard.
+    const bells = await world.db.query<{ email: string; subject: Record<string, string> }>(
+      "SELECT u.email, n.subject FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind = 'alert.fired' ORDER BY u.email",
+    );
+    expect(bells.map((b) => b.email)).toEqual(['ana@demo.com', 'luis@demo.com']);
+    expect(bells[0]!.subject).toEqual({ href: '/d/campaigns', title: 'Campaigns', sentence: expect.stringContaining('Daily orders') });
   });
 
   it('is asked at most once a day: the alert that fires again goes without it', async () => {
