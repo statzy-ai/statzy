@@ -5,11 +5,12 @@ import { t } from '../i18n';
 import { Link } from '../router';
 import { ErrorText, Icon } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
+import { pausedWhy } from './dashboard/SendToMe';
 
 /**
  * The dashboards the person has sent to themselves ("Send it to me"), in the
- * team they work in, each stopped with one click. Nothing shows when they
- * have none, or no team.
+ * team they work in, each stopped with one click; one the platform paused says
+ * why, and is resumed here. Nothing shows when they have none, or no team.
  */
 export function MyDeliveries() {
   const uid = useId();
@@ -28,10 +29,10 @@ export function MyDeliveries() {
   }, []);
 
   if (!error && (!list || list.length === 0)) return null;
-  const stop = (id: string) => {
+  const change = (work: () => Promise<unknown>) => {
     setBusy(true);
-    api
-      .deleteSchedule(id)
+    setError('');
+    work()
       .then(load)
       .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
@@ -51,8 +52,20 @@ export function MyDeliveries() {
               <Link href={`/d/${encodeURIComponent(d.dashboard)}`}>{d.title}</Link>
               <span className="muted small"> · {scheduleText(d)}</span>
               {d.paused && <span className="tag">{t('schedule.paused')}</span>}
+              {d.paused && d.last_error && <span className="muted small"> · {pausedWhy(d.last_error)}</span>}
             </span>
-            <button type="button" className="btn btn-small btn-ghost" disabled={busy} onClick={() => stop(d.id)} aria-label={t('myDeliveries.stopOf', { title: d.title })}>
+            {d.paused && (
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={busy}
+                onClick={() => change(() => api.updateSchedule(d.id, { paused: false }))}
+                aria-label={t('app.actionOn', { action: t('schedule.resume'), item: d.title })}
+              >
+                {t('schedule.resume')}
+              </button>
+            )}
+            <button type="button" className="btn btn-small btn-ghost" disabled={busy} onClick={() => change(() => api.deleteSchedule(d.id))} aria-label={t('myDeliveries.stopOf', { title: d.title })}>
               {t('sendToMe.stop')}
             </button>
           </li>

@@ -163,6 +163,21 @@ describe('access granted to a person', () => {
     expect(access.members.find((m) => m.email === 'marta@demo.com')).toMatchObject({ owner: true, grant: null, edits: true });
   });
 
+  it('refuses to overwrite what someone else set since it was read', async () => {
+    const ana = boards('ana');
+    const read = await ana.access('campaigns');
+    const before = { edit_policy: read.edit_policy, grants: [] };
+    // Marta grants Pablo meanwhile: Ana's save, from what she read, is refused rather than taking it away.
+    await boards('marta').setAccess('campaigns', { grants: [{ email: 'pablo@demo.com', can_edit: false }] });
+    await expect(ana.setAccess('campaigns', { grants: [{ email: 'luis@demo.com', can_edit: true }], before })).rejects.toMatchObject({ code: 'dashboard.access_stale' });
+    expect((await ana.access('campaigns')).members.filter((m) => m.grant).map((m) => m.email)).toEqual(['pablo@demo.com']);
+    // From what is there now (any letter case), it saves.
+    const now = { edit_policy: read.edit_policy, grants: [{ email: 'PABLO@demo.com', can_edit: false }] };
+    const saved = await ana.setAccess('campaigns', { grants: [{ email: 'luis@demo.com', can_edit: true }], before: now });
+    expect(saved.members.filter((m) => m.grant).map((m) => m.email)).toEqual(['luis@demo.com']);
+    await expect(ana.setAccess('campaigns', { editPolicy: 'listed', before: { ...now, edit_policy: 'listed' } })).rejects.toMatchObject({ code: 'dashboard.access_stale' });
+  });
+
   it('ends when the person leaves the team', async () => {
     await boards('ana').setAccess('campaigns', { grants: [{ email: 'pablo@demo.com', can_edit: true }] });
     await removeMember(world.db, { team: 'demo/spain', email: 'pablo@demo.com' });

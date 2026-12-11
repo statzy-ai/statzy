@@ -164,7 +164,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     const dashboard = await ctx.dashboards.get(c.req.param('name'), versionOf(c.req.query('version')));
     const who = ctx.session.principal!;
     // What the answer needs besides the dashboard does not depend on itself: it is read at once.
-    const [, region, pluginScripts, design, components, comments, assets, page] = await Promise.all([
+    const [, region, pluginScripts, design, components, comments, assets, page, defaultView] = await Promise.all([
       // Reading it in the app (?open=1, sent by the reading view) is kept with the person: their recents, and the
       // team's usage (a visit counts once in half an hour). Loading it to copy its look or pin an answer is not a read.
       c.req.query('open') === '1' ? ctx.dashboards.opened(c.req.param('name')) : null,
@@ -178,6 +178,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
         teamId: who.teamId,
         ...(dashboard.can_edit || who.role === 'lead' ? { detail: { lead: who.role === 'lead' } } : {}),
       }),
+      ctx.dashboards.defaultView(c.req.param('name')),
     ]);
     return c.json({
       ...dashboard,
@@ -200,6 +201,8 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       assets,
       // A page made outside the platform: where its files are, and for editors what they are.
       page,
+      // The person's own default view: the app opens the page on it.
+      default_view: defaultView,
     });
   });
 
@@ -383,6 +386,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     const done = await ctx.dashboards.setAccess(c.req.param('name'), {
       ...(b['edit_policy'] !== undefined ? { editPolicy: b['edit_policy'] } : {}),
       ...(b['grants'] !== undefined ? { grants: b['grants'] } : {}),
+      ...(b['before'] !== undefined ? { before: b['before'] } : {}),
     });
     const who = ctx.session.principal!;
     await audit(db, {

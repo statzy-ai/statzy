@@ -68,13 +68,20 @@ export function InvitationName({ invitation: inv }: { invitation: Invitation }) 
 }
 
 /** Sending it again (or a new link, with no email here), or withdrawing it. */
-export function InvitationActions(props: { busy: boolean; mail: boolean; onRenew: () => void; onWithdraw: () => void }) {
+export function InvitationActions(props: { email: string; busy: boolean; mail: boolean; onRenew: () => void; onWithdraw: () => void }) {
+  const renew = props.mail ? t('invite.resend') : t('invite.newLink');
   return (
     <>
-      <button type="button" className="btn btn-small" disabled={props.busy} onClick={props.onRenew}>
-        {props.mail ? t('invite.resend') : t('invite.newLink')}
+      <button type="button" className="btn btn-small" aria-label={t('app.actionOn', { action: renew, item: props.email })} disabled={props.busy} onClick={props.onRenew}>
+        {renew}
       </button>
-      <button type="button" className="btn btn-small btn-ghost" disabled={props.busy} onClick={props.onWithdraw}>
+      <button
+        type="button"
+        className="btn btn-small btn-ghost"
+        aria-label={t('app.actionOn', { action: t('invite.withdraw'), item: props.email })}
+        disabled={props.busy}
+        onClick={props.onWithdraw}
+      >
         {t('invite.withdraw')}
       </button>
     </>
@@ -399,6 +406,7 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
         if (r.kind === 'invite') {
           return (
             <InvitationActions
+              email={r.inv.email}
               busy={action.busy}
               mail={data.mail}
               onRenew={() =>
@@ -424,6 +432,7 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
               <button
                 type="button"
                 className="btn btn-small btn-ghost"
+                aria-label={t('app.actionOn', { action: t('team.tfReset'), item: m.name })}
                 disabled={action.busy}
                 onClick={() => {
                   void action.confirmRun(t('team.tfResetConfirm', { name: m.name }), { danger: true, confirm: t('team.tfReset') }, async () => {
@@ -768,12 +777,17 @@ export function Areas({ team, data, reload }: { team: string; data: TeamAdmin; r
               cell: (area) => (
                 <>
                   {adding !== area.id && data.members.some((m) => !area.members.includes(m.email)) && (
-                    <button type="button" className="btn btn-small" onClick={() => setAdding(area.id)}>
+                    <button type="button" className="btn btn-small" aria-label={t('app.actionOn', { action: t('areas.addPeople'), item: area.name })} onClick={() => setAdding(area.id)}>
                       <Icon icon={UserPlus} />
                       {t('areas.addPeople')}
                     </button>
                   )}
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setRenaming({ id: area.id, name: area.name })}>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    aria-label={t('app.actionOn', { action: t('org.rename'), item: area.name })}
+                    onClick={() => setRenaming({ id: area.id, name: area.name })}
+                  >
                     {t('org.rename')}
                   </button>
                   <button

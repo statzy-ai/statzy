@@ -423,7 +423,12 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
                 title: t('common.actions'),
                 quietTitle: true,
                 cell: (team) => (
-                  <button type="button" className="btn btn-small btn-ghost" onClick={() => setEditing({ id: team.id, name: team.name, newId: team.id })}>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    aria-label={t('app.actionOn', { action: t('org.rename'), item: team.name })}
+                    onClick={() => setEditing({ id: team.id, name: team.name, newId: team.id })}
+                  >
                     {t('org.rename')}
                   </button>
                 ),
@@ -521,6 +526,7 @@ export function AdminOrganization({ org, onChanged }: { org: string; onChanged: 
                   </button>
                 ) : (
                   <InvitationActions
+                    email={r.inv.email}
                     busy={action.busy}
                     mail={data.mail}
                     onRenew={() =>

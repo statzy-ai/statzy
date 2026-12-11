@@ -200,6 +200,8 @@ export interface Dashboard extends DashboardSummary {
   frame_components?: FrameComponents | null;
   /** Threads of comments on its blocks still open. */
   open_comments?: number;
+  /** The person's own default view (its filters and tab, as an address writes them): the page opens on it. */
+  default_view?: string | null;
 }
 
 /** What the person clicked in the drawn dashboard, as the frame reports it. */
@@ -450,7 +452,15 @@ export const api = {
   /** How often it was opened in the last 30 or 90 days, and by how many: for those who may change it. */
   usage: (name: string, days: 30 | 90) => request<DashboardVisits>('GET', `/api/dashboards/${encodeURIComponent(name)}/usage?days=${days}`),
   access: (name: string) => request<DashboardAccess>('GET', `/api/dashboards/${encodeURIComponent(name)}/access`),
-  setAccess: (name: string, input: { edit_policy?: 'role' | 'listed'; grants?: { email: string; can_edit: boolean }[] }) =>
+  setAccess: (
+    name: string,
+    input: {
+      edit_policy?: 'role' | 'listed';
+      grants?: { email: string; can_edit: boolean }[];
+      /** The access as it was read: refused (dashboard.access_stale) when someone changed it since. */
+      before?: { edit_policy: 'role' | 'listed'; grants: { email: string; can_edit: boolean }[] };
+    },
+  ) =>
     request<DashboardAccess>('PUT', `/api/dashboards/${encodeURIComponent(name)}/access`, input),
   schedules: (name: string) => request<DashboardSchedules>('GET', `/api/dashboards/${encodeURIComponent(name)}/schedules`),
   createSchedule: (name: string, input: ScheduleInput) => request<Schedule>('POST', `/api/dashboards/${encodeURIComponent(name)}/schedules`, input),

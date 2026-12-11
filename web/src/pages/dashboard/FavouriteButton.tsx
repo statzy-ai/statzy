@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Star } from 'lucide-react';
-import { api } from '../../api';
+import { api, errorText } from '../../api';
 import { t } from '../../i18n';
 import { markFavourite } from '../../queries';
+import { showToast } from '../../toast';
 import { Icon } from '../../ui';
 
 /**
  * A star that keeps a dashboard among the person's favourites, with their
  * account. It turns at once, in every list of the app too, and goes back if
- * the server refuses.
+ * the server refuses, saying why.
  */
 export function FavouriteButton({ name, title, on, onChange, small }: { name: string; title: string; on: boolean; onChange?: (on: boolean) => void; small?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -19,10 +20,11 @@ export function FavouriteButton({ name, title, on, onChange, small }: { name: st
     markFavourite(name, next);
     api.setFavourite(name, next).then(
       () => setBusy(false),
-      () => {
+      (err: unknown) => {
         setBusy(false);
         onChange?.(!next);
         markFavourite(name, !next);
+        showToast({ tone: 'warn', text: errorText(err) });
       },
     );
   };

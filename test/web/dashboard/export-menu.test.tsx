@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { t } from '../../../web/src/i18n';
-import { ExportMenu, usePrintShortcut } from '../../../web/src/pages/exportPage';
+import { ExportMenu, exportName, usePrintShortcut } from '../../../web/src/pages/exportPage';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -52,5 +52,13 @@ describe('the browser’s Print shortcut on a dashboard', () => {
     rerender({ on: false });
     expect(press()).toBe(true);
     frame.remove();
+  });
+});
+
+describe('the name of a downloaded file', () => {
+  it('is the dashboard’s, accents folded, with the day where the person is', () => {
+    // Half past midnight on New Year's Day where the person is: still the 31st in UTC east of Greenwich.
+    expect(exportName('Ventas · Año', 'png', new Date(2026, 0, 1, 0, 30))).toBe('Ventas-Ano-2026-01-01.png');
+    expect(exportName('Ventas · Año', 'png', new Date(2026, 0, 1, 23, 30))).toBe('Ventas-Ano-2026-01-01.png');
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Download, FileDown, FileImage, FileSpreadsheet, FileText, LoaderCircle, Mail } from 'lucide-react';
 import { t } from '../i18n';
-import { toCsv } from '../../../src/shared/csv';
+import { dataFileName, toCsv } from '../../../src/shared/csv';
 import type { DownloadView } from './dashboard/frame';
 import { Icon, Popover } from '../ui';
 
@@ -107,9 +107,10 @@ export function downloadDataUrl(url: string, filename: string) {
   a.remove();
 }
 
-/** A file name from a dashboard's name and today's date. */
-export function exportName(name: string, extension: string) {
-  return `${name.replace(/[^\w.-]+/g, '-')}-${new Date().toISOString().slice(0, 10)}.${extension}`;
+/** A file name from a dashboard's name and today's date where the person is: accents folded, kept short and safe. */
+export function exportName(name: string, extension: string, now = new Date()) {
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return dataFileName(extension, name, day);
 }
 
 /**

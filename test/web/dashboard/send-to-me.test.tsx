@@ -35,7 +35,7 @@ describe('send it to me', () => {
     await waitFor(() => expect(server.requests.some((r) => r.method === 'POST')).toBe(true));
     expect(server.requests.find((r) => r.method === 'POST')!.body).toEqual({ frequency: 'weekly', hour: 8, weekday: 3, view: 'v1' });
     expect(await screen.findByText(t('sendToMe.saved'))).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: t('sendToMe.stop') }));
+    await user.click(screen.getByRole('button', { name: t('app.actionOn', { action: t('sendToMe.stop'), item: t('schedule.when.daily', { at: '07:00' }) }) }));
     expect(await screen.findByText(t('sendToMe.stopped'))).toBeTruthy();
     expect(screen.queryByText(t('schedule.when.daily', { at: '07:00' }))).toBeNull();
   });
@@ -48,5 +48,24 @@ describe('send it to me', () => {
     render(<SendToMe name="sales" title="Sales" onClose={() => undefined} />);
     expect(await screen.findByText(t('schedule.noMail'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('sendToMe.save') })).toBeNull();
+  });
+
+  it('says why one of theirs stopped going out, and resumes it', async () => {
+    let deliveries: object[] = [{ ...delivery, paused: true, last_error: 'no_access' }];
+    const server = fakeServer({
+      'GET /api/dashboards/sales/subscriptions': () => ({ mail: true, pdf: false, published: true, time_zone: 'Europe/Madrid', can_create: true, deliveries }),
+      'GET /api/dashboards/sales/views': () => ({ views: [] }),
+      'PUT /api/schedules/s1': () => {
+        deliveries = [{ ...delivery, last_error: null }];
+        return deliveries[0];
+      },
+    });
+    render(<SendToMe name="sales" title="Sales" onClose={() => undefined} />);
+    const user = userEvent.setup();
+    expect(await screen.findByText(t('sendToMe.error.no_access'), { exact: false })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('app.actionOn', { action: t('schedule.resume'), item: t('schedule.when.daily', { at: '07:00' }) }) }));
+    expect(await screen.findByText(t('sendToMe.resumed'))).toBeTruthy();
+    expect(server.to('PUT /api/schedules/s1')[0]!.body).toEqual({ paused: false });
+    expect(screen.queryByText(t('sendToMe.error.no_access'), { exact: false })).toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, errorText, type DashboardAccess } from '../../api';
+import { api, errorText, isApiError, type DashboardAccess } from '../../api';
 import { t, type MessageKey } from '../../i18n';
 import { ErrorText, Notice } from '../../ui';
 
@@ -21,7 +21,16 @@ function reason(m: Member, access: DashboardAccess): MessageKey | null {
  * leads: who it is for (set when publishing), who edits it, and access
  * granted to single people, which extends what their role allows.
  */
-export function AccessPanel({ name, onChanged }: { name: string; onChanged: () => void }) {
+export function AccessPanel({
+  name,
+  readFor,
+  onChanged,
+}: {
+  name: string;
+  /** Who the published version is for (its version and visibility): published again for others, it is read again. */
+  readFor?: string | undefined;
+  onChanged: () => void;
+}) {
   const [access, setAccess] = useState<DashboardAccess | null>(null);
   const [policy, setPolicy] = useState<'role' | 'listed'>('role');
   const [grants, setGrants] = useState<Record<string, Grant>>({});
@@ -44,7 +53,7 @@ export function AccessPanel({ name, onChanged }: { name: string; onChanged: () =
     return () => {
       alive = false;
     };
-  }, [name]);
+  }, [name, readFor]);
 
   if (!access) {
     return (
@@ -67,12 +76,19 @@ export function AccessPanel({ name, onChanged }: { name: string; onChanged: () =
         grants: Object.entries(grants)
           .filter(([, g]) => g !== 'none')
           .map(([email, g]) => ({ email, can_edit: g === 'edit' })),
+        // What this page read: someone who changed it meanwhile is not overwritten.
+        before: {
+          edit_policy: access.edit_policy,
+          grants: access.members.filter((m) => m.grant).map((m) => ({ email: m.email, can_edit: m.grant === 'edit' })),
+        },
       });
       take(next);
       setSaved(true);
       onChanged();
     } catch (err) {
       setError(errorText(err));
+      // Changed by someone else: what they set is shown, for the person to choose again.
+      if (isApiError(err, 400, 'dashboard.access_stale')) await api.access(name).then(take, () => undefined);
     } finally {
       setBusy(false);
     }

@@ -31,6 +31,9 @@ function notSeeing(recipients: { email: string; name: string }[], page: Dashboar
   return recipients.filter((r) => !sees.has(r.email.toLowerCase()));
 }
 
+/** A channel as a delivery's row names it: "sales (Slack)". */
+const channelName = (c: { name: string; kind: string }) => `${c.name} (${t(`channels.kind.${c.kind as 'slack' | 'teams' | 'webhook'}`)})`;
+
 function names(people: { name: string }[]): string {
   if (people.length <= 3) return people.map((p) => p.name).join(', ');
   return t('schedule.toMore', { names: people.slice(0, 2).map((p) => p.name).join(', '), n: people.length - 2 });
@@ -95,7 +98,18 @@ function CheckStrip({ history }: { history: NonNullable<NonNullable<Schedule['al
  * members who can see it; an alert only when its condition calls for it.
  * Hidden from people who cannot schedule it.
  */
-export function SchedulePanel({ name, published, me }: { name: string; published: boolean; me: string }) {
+export function SchedulePanel({
+  name,
+  published,
+  audience,
+  me,
+}: {
+  name: string;
+  published: boolean;
+  /** Who the published version is for (its version and visibility): published again for others, it is read again. */
+  audience?: string | undefined;
+  me: string;
+}) {
   const [page, setPage] = useState<DashboardSchedules | null>(null);
   const [hidden, setHidden] = useState(false);
   const [error, setError] = useState('');
@@ -103,33 +117,30 @@ export function SchedulePanel({ name, published, me }: { name: string; published
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: 'good' | 'warn' } | null>(null);
 
-  const load = () =>
+  /** Reads the deliveries; one that no longer answers (the page left) changes nothing. */
+  const load = (alive: () => boolean = () => true) =>
     api
       .schedules(name)
       .then((p) => {
+        if (!alive()) return;
         setPage(p);
         setHidden(false);
       })
       .catch((err: unknown) => {
+        if (!alive()) return;
         if (isApiError(err, 403)) setHidden(true);
         else setError(errorText(err));
       });
 
   useEffect(() => {
     let alive = true;
-    api
-      .schedules(name)
-      .then((p) => alive && setPage(p))
-      .catch((err: unknown) => {
-        if (!alive) return;
-        if (isApiError(err, 403)) setHidden(true);
-        else setError(errorText(err));
-      });
+    void load(() => alive);
     return () => {
       alive = false;
     };
-    // Published again: who it can go to may have changed.
-  }, [name, published]);
+    // Published again, or for other people: who it can go to may have changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, published, audience]);
 
   if (hidden) return null;
   if (!page) {
@@ -187,6 +198,9 @@ export function SchedulePanel({ name, published, me }: { name: string; published
     );
   }
 
+  /** What a row is, for the names of its buttons: the alert's condition, or when the delivery goes. */
+  const rowName = (s: Schedule) => (s.condition ? conditionText(s.condition, page.sources, s.alert?.check?.limit) : scheduleText(s));
+
   const period = (s: Schedule) => {
     const date = page.filters.find((f) => f.type === 'date_range');
     if (!date || date.type !== 'date_range') return '';
@@ -228,7 +242,7 @@ export function SchedulePanel({ name, published, me }: { name: string; published
                   </span>
                 )}
                 <span className="muted small">
-                  {t('schedule.to', { names: names([...s.recipients, ...s.outside.map((o) => ({ name: o.email }))]) })}
+                  {t('schedule.to', { names: names([...s.recipients, ...s.outside.map((o) => ({ name: o.email })), ...s.channels.map((c) => ({ name: channelName(c) }))]) })}
                   {attachedText(s) && ` · ${attachedText(s)}`}
                 </span>
                 {notSeeing(s.recipients, page).length > 0 && (
@@ -262,6 +276,7 @@ export function SchedulePanel({ name, published, me }: { name: string; published
                 <button
                   type="button"
                   className="btn btn-small"
+                  aria-label={t('app.actionOn', { action: t('schedule.test'), item: rowName(s) })}
                   disabled={busy !== null || !page.mail}
                   onClick={() =>
                     void act(s.id, async () =>
@@ -274,13 +289,31 @@ export function SchedulePanel({ name, published, me }: { name: string; published
                 </button>
                 {s.can_change && (
                   <>
-                    <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setEditing(s)}>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-label={t('app.actionOn', { action: t('schedule.edit'), item: rowName(s) })}
+                      disabled={busy !== null}
+                      onClick={() => setEditing(s)}
+                    >
                       {t('schedule.edit')}
                     </button>
-                    <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => void act(s.id, () => api.updateSchedule(s.id, { paused: !s.paused }))}>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      aria-label={t('app.actionOn', { action: t(s.paused ? 'schedule.resume' : 'schedule.pause'), item: rowName(s) })}
+                      disabled={busy !== null}
+                      onClick={() => void act(s.id, () => api.updateSchedule(s.id, { paused: !s.paused }))}
+                    >
                       {t(s.paused ? 'schedule.resume' : 'schedule.pause')}
                     </button>
-                    <button type="button" className="btn btn-small btn-danger" disabled={busy !== null} onClick={() => void remove(s)}>
+                    <button
+                      type="button"
+                      className="btn btn-small btn-danger"
+                      aria-label={t('app.actionOn', { action: t('schedule.delete'), item: rowName(s) })}
+                      disabled={busy !== null}
+                      onClick={() => void remove(s)}
+                    >
                       {t('schedule.delete')}
                     </button>
                   </>
@@ -359,10 +392,15 @@ function ScheduleForm(props: {
   const [csv, setCsv] = useState(schedule?.attach_csv ?? false);
   // The data in CSV, or a format a plugin adds (Excel).
   const formats = installationExtras().formats;
-  const [dataFormat, setDataFormat] = useState(schedule?.data_format ?? 'csv');
+  // A format no plugin offers any more (its plugin removed) cannot be picked again: the data goes as CSV.
+  const was = schedule?.data_format ?? 'csv';
+  const formatGone = was !== 'csv' && !formats.some((f) => f.id === was) ? was : null;
+  const [dataFormat, setDataFormat] = useState(formatGone ? 'csv' : was);
   const [pdf, setPdf] = useState(schedule?.attach_pdf ?? false);
   /** The team's channels it is also posted to. */
-  const [channels, setChannels] = useState<Set<string>>(() => new Set((schedule?.channels ?? []).map((c) => c.id)));
+  // Channels the team no longer offers (turned off by the organization, or gone) are taken off, and said.
+  const channelsGone = (schedule?.channels ?? []).filter((c) => !page.channels.some((p) => p.id === c.id));
+  const [channels, setChannels] = useState<Set<string>>(() => new Set((schedule?.channels ?? []).filter((c) => !channelsGone.includes(c)).map((c) => c.id)));
   const [summary, setSummary] = useState(schedule?.summary ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -400,10 +438,10 @@ function ScheduleForm(props: {
         filters,
         recipients: [...recipients, ...guests],
         attach_csv: csv,
-        ...(formats.length || dataFormat !== 'csv' ? { data_format: dataFormat } : {}),
+        ...(formats.length || dataFormat !== was ? { data_format: dataFormat } : {}),
         attach_pdf: pdf,
         condition,
-        ...(page.channels.length || channels.size ? { channels: [...channels] } : {}),
+        ...(page.channels.length || channels.size || channelsGone.length ? { channels: [...channels] } : {}),
         ...(page.summaries || summary ? { summary } : {}),
       });
     } catch (err) {
@@ -556,6 +594,11 @@ function ScheduleForm(props: {
           <span className="muted small">{t('schedule.form.channelsHint')}</span>
         </fieldset>
       )}
+      {channelsGone.length > 0 && (
+        <p className="muted small" role="note">
+          {t('schedule.form.channelsGone', { names: channelsGone.map(channelName).join(', ') })}
+        </p>
+      )}
       {(page.summaries || summary) && (
         <div className="stack-tight">
           <label className="check">
@@ -593,6 +636,11 @@ function ScheduleForm(props: {
           <input type="checkbox" checked={csv} onChange={(e) => setCsv(e.target.checked)} />
           {t('schedule.form.csv')}
         </label>
+      )}
+      {formatGone && (
+        <p className="muted small" role="note">
+          {t('schedule.form.formatGone', { format: formatGone })}
+        </p>
       )}
       <ErrorText small>{error}</ErrorText>
       <div className="row end">

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import type { OutsidePage } from '../../../web/src/api';
-import { PageFrame, usePageState, type PageState } from '../../../web/src/pages/dashboard/PageFrame';
+import { PageFrame, pageAddressParts, steadySrc, usePageState, type PageState } from '../../../web/src/pages/dashboard/PageFrame';
 import type { FramePayload } from '../../../web/src/pages/dashboard/payload';
 import { PAGE_MAX_BYTES, pageUpload } from '../../../web/src/pages/PageUpload';
 
@@ -122,5 +122,35 @@ describe('reading a page to upload it', () => {
     const big = new File(['x'], 'big.html');
     Object.defineProperty(big, 'size', { value: PAGE_MAX_BYTES + 1 });
     await expect(pageUpload([big])).rejects.toThrow('The page is larger than 10 MB.');
+  });
+});
+
+describe('the address of a page’s files', () => {
+  /** A signed address as the server makes one: its files and when it ends, then a signature. */
+  const address = (bundle: string, exp: number, sig: string, entry = 'index.html') =>
+    `/page/${btoa(JSON.stringify({ b: bundle, e: exp })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.${sig}/${entry}`;
+
+  it('stays the one loaded while it has an hour left, for the same files', () => {
+    const now = 1_800_000_000;
+    const kept = address('bundle1', now + 7200, 'a'.repeat(43));
+    const signedAgain = address('bundle1', now + 9000, 'b'.repeat(43));
+    expect(pageAddressParts(kept)).toEqual({ files: 'bundle1||index.html', exp: now + 7200 });
+    expect(pageAddressParts('/page/abc.def/index.html')).toBeNull();
+    expect(steadySrc(kept, signedAgain, now)).toBe(kept);
+    // Under an hour left, other files, or another entry: the new one.
+    expect(steadySrc(kept, signedAgain, now + 3700)).toBe(signedAgain);
+    const other = address('bundle2', now + 9000, 'c'.repeat(43));
+    expect(steadySrc(kept, other, now)).toBe(other);
+    const entry = address('bundle1', now + 9000, 'b'.repeat(43), 'other.html');
+    expect(steadySrc(kept, entry, now)).toBe(entry);
+  });
+
+  it('does not load the page again when the dashboard is read again', () => {
+    const exp = Math.floor(Date.now() / 1000) + 7200;
+    const first = { ...closed, src: address('bundle1', exp, 'a'.repeat(43)) };
+    const { iframe, rerender } = setup({ page: first });
+    rerender({ page: { ...first, src: address('bundle1', exp + 60, 'b'.repeat(43)) } });
+    expect(document.querySelector('iframe')).toBe(iframe);
+    expect(iframe.getAttribute('src')).toBe(first.src);
   });
 });

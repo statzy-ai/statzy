@@ -71,6 +71,8 @@ describe('AccessPanel', () => {
         { email: 'rosa@demo.com', can_edit: true },
         { email: 'pablo@demo.com', can_edit: false },
       ],
+      // What it was when read: changed by someone else since, the server says so rather than overwrite it.
+      before: { edit_policy: 'role', grants: [] },
     });
     expect(within(row('Pablo')).getByText(`· ${t('access.why.granted')}`)).toBeTruthy();
     expect(within(row('Rosa')).getByText(t('access.edits'))).toBeTruthy();
@@ -113,5 +115,26 @@ describe('publishing for an area', () => {
     render(<PublishPopover name="sales" dash={dashboard({ published: false, version: { kind: 'draft', number: 2 } })} team="Spain" assumptions={0} onPublished={() => {}} onStale={() => {}} />);
     await userEvent.setup({ delay: null }).click(screen.getByRole('button', { name: t('dash.publish') }));
     expect(screen.queryByRole('radio', { name: /area/i })).toBeNull();
+  });
+
+  it('shows what someone else set meanwhile rather than overwrite it, and reads it again when published for others', async () => {
+    let current = access();
+    const server = fakeServer({
+      'GET /api/dashboards/campaigns/access': () => current,
+      'PUT /api/dashboards/campaigns/access': () => {
+        current = access({ edit_policy: 'listed' });
+        return new Fail(400, 'Someone changed who has access to this dashboard since you opened it.', 'dashboard.access_stale');
+      },
+    });
+    const { rerender } = render(<AccessPanel name="campaigns" readFor="1:area" onChanged={() => {}} />);
+    const user = userEvent.setup({ delay: null });
+    await user.selectOptions(await screen.findByRole('combobox', { name: t('access.grantFor', { name: 'Pablo' }) }), 'view');
+    await user.click(screen.getByRole('button', { name: t('access.save') }));
+    await screen.findByText('Someone changed who has access to this dashboard since you opened it.');
+    await waitFor(() => expect(screen.getByRole('radio', { name: t('access.policy.listed') })).toHaveProperty('checked', true));
+    expect((screen.getByRole('combobox', { name: t('access.grantFor', { name: 'Pablo' }) }) as HTMLSelectElement).value).toBe('none');
+    expect(server.to('GET /api/dashboards/campaigns/access')).toHaveLength(2);
+    rerender(<AccessPanel name="campaigns" readFor="2:area" onChanged={() => {}} />);
+    await waitFor(() => expect(server.to('GET /api/dashboards/campaigns/access')).toHaveLength(3));
   });
 });

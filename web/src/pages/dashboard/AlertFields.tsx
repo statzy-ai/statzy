@@ -58,7 +58,9 @@ export function conditionText(c: AlertCondition, sources: Sources, limit?: strin
   if (c.kind === 'change') return t(`alert.sentence.change.${c.direction}` as MessageKey, { figure: figureText(c.figure, sources), share: percentText(c.percent) });
   if (c.kind === 'unusual') return t('alert.sentence.unusual', { figure: figureText(c.figure, sources) });
   if (c.kind === 'watch') return t('alert.sentence.watch', { n: c.figures.length });
-  const value = limit ?? new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 6 }).format(c.value);
+  // Before a check says it as the figure shows it, a share is written as one (5 %, not 0.05).
+  const value =
+    limit ?? (scaleOf(c.figure) === 100 ? percentText(c.value * 100) : new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 6 }).format(c.value));
   return t('alert.sentence.threshold', { figure: figureText(c.figure, sources), op: t(`alert.op.${c.op}` as MessageKey), value });
 }
 
@@ -344,7 +346,10 @@ export function AlertFields(props: {
           setLive({ check: r.check, error: '' });
         })
         .catch((err: unknown) => {
-          if (!ctrl.signal.aborted) setLive({ check: null, error: errorText(err) });
+          if (ctrl.signal.aborted) return;
+          setLive({ check: null, error: errorText(err) });
+          // Columns that could not be read are typed instead of waiting for them for good.
+          setColumns((c) => ({ ...c, ...Object.fromEntries(body.sources.filter((s) => c[s] === undefined).map((s) => [s, null])) }));
         });
     }, 300);
     return () => {

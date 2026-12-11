@@ -200,11 +200,14 @@ function Thread(props: {
   const [replying, setReplying] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const run = (work: () => Promise<{ thread: CommentThread | null }>) =>
-    work().then(
+  const run = (work: () => Promise<{ thread: CommentThread | null }>) => {
+    // An earlier failure says nothing of this action.
+    setError('');
+    return work().then(
       (r) => props.onChanged(r.thread, thread.id),
       (err: unknown) => setError(errorText(err)),
     );
+  };
   // A reply or an edit that fails stays in its box, with the reason, for the person to send again.
   const submit = async (work: () => Promise<{ thread: CommentThread | null }>) => {
     const r = await work();

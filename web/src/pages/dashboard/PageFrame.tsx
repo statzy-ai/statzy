@@ -4,6 +4,29 @@ import { t } from '../../i18n';
 import { frameRequest, userActed, type FrameRequest } from './frame';
 import type { FramePayload } from './payload';
 
+/** What a page address names (its files: bundle, link and entry) and when its token ends, in seconds; null when it is not one. */
+export function pageAddressParts(src: string): { files: string; exp: number } | null {
+  const m = /^\/page\/([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+\/(.+)$/.exec(src);
+  if (!m) return null;
+  try {
+    const body = JSON.parse(atob(m[1]!.replace(/-/g, '+').replace(/_/g, '/'))) as { b?: unknown; e?: unknown; l?: unknown };
+    return typeof body.e === 'number' ? { files: `${String(body.b)}|${String(body.l ?? '')}|${m[2]}`, exp: body.e } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The address the frame keeps: the dashboard read again signs the same files anew, and loading them again would
+ * lose what the person chose inside the page. The one it has stays while it has an hour left.
+ */
+export function steadySrc(kept: string, next: string, nowSeconds = Date.now() / 1000): string {
+  if (kept === next) return next;
+  const a = pageAddressParts(kept);
+  const b = pageAddressParts(next);
+  return a && b && a.files === b.files && a.exp - nowSeconds > 3600 ? kept : next;
+}
+
 /** What a page made outside the platform gets: its data with the filters it was read with, and how to show it. */
 export interface PageState {
   data: FramePayload['data'];
@@ -42,6 +65,10 @@ export function PageFrame({ page, state, onRequest }: { page: OutsidePage; state
   // The document in the frame said it is ready: it gets each new state as it comes.
   const ready = useRef(false);
   const [height, setHeight] = useState(480);
+  // The same files in the same sandbox keep the address the frame loaded (see steadySrc).
+  const [shown, setShown] = useState({ src: page.src, sandbox: page.sandbox });
+  const src = shown.sandbox === page.sandbox ? steadySrc(shown.src, page.src) : page.src;
+  if (src !== shown.src || page.sandbox !== shown.sandbox) setShown({ src, sandbox: page.sandbox });
   const handler = useRef(onRequest);
   handler.current = onRequest;
   const current = useRef(state);
@@ -72,7 +99,7 @@ export function PageFrame({ page, state, onRequest }: { page: OutsidePage; state
   // Other files (another version, an upload): the page starts over and says again when it is ready.
   useEffect(() => {
     ready.current = false;
-  }, [page.src]);
+  }, [src]);
 
   useEffect(() => {
     // The frame has an opaque origin, so the target origin cannot be named; the message goes to this frame only.
@@ -82,11 +109,11 @@ export function PageFrame({ page, state, onRequest }: { page: OutsidePage; state
   return (
     <iframe
       ref={ref}
-      key={page.src}
+      key={src}
       className="dash-frame page-frame"
       title={t('page.frameTitle')}
       sandbox={page.sandbox}
-      src={page.src}
+      src={src}
       referrerPolicy="no-referrer"
       style={{ height }}
     />

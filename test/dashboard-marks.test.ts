@@ -88,6 +88,9 @@ describe('saved views', () => {
     ]);
     // Others do not see them.
     expect((await ana.req('GET', '/api/dashboards/sales/views')).json.views).toEqual([]);
+    // The dashboard comes with the person's default view, to open in it at once.
+    expect((await luis.req('GET', '/api/dashboards/sales')).json.default_view).toBe('region=North');
+    expect((await ana.req('GET', '/api/dashboards/sales')).json.default_view).toBeNull();
     // Renamed, then deleted.
     expect((await luis.req('PATCH', `/api/dashboards/sales/views/${north.json.id}`, { name: 'North region' })).json).toMatchObject({ name: 'North region', is_default: true });
     expect((await luis.req('PATCH', `/api/dashboards/sales/views/${north.json.id}`, { name: 'Last week' })).json).toMatchObject({ code: 'view.name_taken' });

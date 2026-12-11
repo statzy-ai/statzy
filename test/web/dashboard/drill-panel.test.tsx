@@ -110,3 +110,36 @@ describe('a long detail list', () => {
     expect(screen.getByText('Rows 101–200 of 5,000')).toBeTruthy();
   });
 });
+
+describe('the columns of a long detail list', () => {
+  it('stay those of its first page on every page', async () => {
+    const columns = [
+      { name: 'lead', type: 'String', title: 'Lead' },
+      { name: 'note', type: 'String', title: 'Note' },
+      { name: 'region', type: 'String', title: 'Region' },
+    ];
+    // The first page has no notes and every region; the second, notes and no regions.
+    const page = (offset: number) => ({
+      label: 'Leads',
+      columns,
+      rows: Array.from({ length: 100 }, (_, i) => [`lead_${offset + i}`, offset ? 'called' : null, offset ? null : 'North']),
+      offset,
+      total: 200,
+      truncated: false,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const offset = Number(new URL(input, 'http://localhost').searchParams.get('page.offset') ?? 0);
+        return new Response(JSON.stringify(page(offset)), { status: 200, headers: { 'content-type': 'application/json' } });
+      }),
+    );
+    render(<DrillPanel base="/api/dashboards/leads" request={{ type: 'drill', name: 'list', inputs: {} }} label="Leads" params={new URLSearchParams()} locale="en-US" onClose={() => undefined} />);
+    await waitFor(() => expect(screen.getByText('lead_0')).toBeTruthy());
+    const headers = () => screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers()).toEqual(['Lead', 'Region']);
+    screen.getByRole('button', { name: 'Next' }).click();
+    await waitFor(() => expect(screen.getByText('lead_100')).toBeTruthy());
+    expect(headers()).toEqual(['Lead', 'Region']);
+  });
+});

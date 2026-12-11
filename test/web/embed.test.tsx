@@ -157,6 +157,27 @@ describe('SharePanel, for other sites', () => {
   });
 });
 
+describe('SharePanel, a plain link', () => {
+  it('creates one with a password, shows its address once to copy, and lists it', async () => {
+    let links: unknown[] = [];
+    const server = fakeServer({
+      'GET /api/dashboards/sales/links': () => ({ enabled: true, url_base: 'https://dash.example.org/s/', embed_base: 'https://dash.example.org/embed/', links }),
+      'POST /api/dashboards/sales/links': () => {
+        links = [{ prefix: 'sl_abcdefgh', label: '', created_by: 'Ana', created_at: new Date().toISOString(), expires_at: null, password: true, last_used_at: null, uses: 0, status: 'active', embed_sites: [], signed: false }];
+        return { url: `https://dash.example.org/s/${TOKEN}`, prefix: 'sl_abcdefgh', expires_at: null };
+      },
+    });
+    render(<Panel />);
+    const user = userEvent.setup({ delay: null });
+    await user.type(await screen.findByLabelText(t('share.password')), 'a password here');
+    await user.click(screen.getByRole('button', { name: t('share.create') }));
+    await waitFor(() => expect(screen.getByDisplayValue(`https://dash.example.org/s/${TOKEN}`)).toBeTruthy());
+    expect(server.to('POST /api/dashboards/sales/links')[0]!.body).toEqual({ expires_days: 30, password: 'a password here' });
+    expect(screen.queryByRole('textbox', { name: t('share.embedCode') })).toBeNull();
+    expect(await screen.findByRole('button', { name: t('app.actionOn', { action: t('share.revoke'), item: 'sl_abcdefgh…' }) })).toBeTruthy();
+  });
+});
+
 describe('SharePanel of an archived dashboard', () => {
   it('lists its links to revoke them, says they open again on restoring it, and makes no new one', async () => {
     const link = { prefix: 'sl_abcdefgh', label: 'Leaked', created_by: 'Ana', created_at: new Date().toISOString(), expires_at: null, password: false, last_used_at: null, uses: 3, status: 'active', embed_sites: [], signed: false };
@@ -174,7 +195,7 @@ describe('SharePanel of an archived dashboard', () => {
     await screen.findByText('Leaked');
     expect(screen.getByText(t('share.archived'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('share.create') })).toBeNull();
-    await user.click(screen.getByRole('button', { name: t('share.revoke') }));
+    await user.click(screen.getByRole('button', { name: t('app.actionOn', { action: t('share.revoke'), item: 'Leaked (sl_abcdefgh…)' }) }));
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('share.revoke') }));
     await waitFor(() => expect(server.to('DELETE /api/dashboards/sales/links/sl_abcdefgh')).toHaveLength(1));
   });

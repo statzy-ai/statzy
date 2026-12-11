@@ -1,11 +1,16 @@
 import { useEffect, useState, type FormEvent, useId } from 'react';
 import { Mail } from 'lucide-react';
 import { api, errorText, views as viewsApi, type Frequency, type PersonalDeliveries, type SavedView } from '../../api';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { Dialog, ErrorText, Icon, Notice } from '../../ui';
 import { nextText, scheduleText, weekdayName } from './SchedulePanel';
 
 const FREQUENCIES: Exclude<Frequency, 'hourly'>[] = ['daily', 'weekdays', 'weekly', 'monthly'];
+
+/** Why the person's own delivery stopped going out, as the runner left it. */
+export function pausedWhy(code: string): string {
+  return code === 'no_access' ? t('sendToMe.error.no_access') : t(`schedule.error.${code}` as MessageKey);
+}
 
 /**
  * "Send it to me": anyone who sees the published dashboard has it sent to
@@ -93,8 +98,26 @@ export function SendToMe({ name, title, onClose }: { name: string; title: string
                   {scheduleText(d)}
                   {d.next_run_at && !d.paused && <span className="muted small"> · {t('schedule.next', { when: nextText(d.next_run_at, state.time_zone) })}</span>}
                   {d.paused && <span className="tag">{t('schedule.paused')}</span>}
+                  {d.paused && d.last_error && <span className="muted small"> · {pausedWhy(d.last_error)}</span>}
                 </span>
-                <button type="button" className="btn btn-small btn-ghost" disabled={busy} onClick={() => run(() => api.deleteSchedule(d.id), t('sendToMe.stopped'))}>
+                {d.paused && (
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    disabled={busy}
+                    aria-label={t('app.actionOn', { action: t('schedule.resume'), item: scheduleText(d) })}
+                    onClick={() => run(() => api.updateSchedule(d.id, { paused: false }), t('sendToMe.resumed'))}
+                  >
+                    {t('schedule.resume')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-small btn-ghost"
+                  disabled={busy}
+                  aria-label={t('app.actionOn', { action: t('sendToMe.stop'), item: scheduleText(d) })}
+                  onClick={() => run(() => api.deleteSchedule(d.id), t('sendToMe.stopped'))}
+                >
                   {t('sendToMe.stop')}
                 </button>
               </li>

@@ -334,7 +334,13 @@ export function SharePanel({
                 </span>
               </div>
               {(l.status === 'active' || l.status === 'stopped') && (
-                <button type="button" className="btn btn-small btn-danger" onClick={() => void revoke(l.prefix)} disabled={busy}>
+                <button
+                  type="button"
+                  className="btn btn-small btn-danger"
+                  aria-label={t('app.actionOn', { action: t('share.revoke'), item: l.label ? `${l.label} (${l.prefix}…)` : `${l.prefix}…` })}
+                  onClick={() => void revoke(l.prefix)}
+                  disabled={busy}
+                >
                   {t('share.revoke')}
                 </button>
               )}

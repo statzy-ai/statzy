@@ -204,6 +204,47 @@ describe('DashboardView', () => {
     expect(query.get('period')).toBe('this_month');
   });
 
+  it('opens in the person’s default view, reading the data once, and a view saved on the first tab opens that tab', async () => {
+    history.replaceState(null, '', '/d/sales');
+    const views = [
+      { id: 'v1', name: 'Mine this month', query: 'period=this_month&tab=person', mine: true, shared: false, is_default: true, owner: 'Ana' },
+      { id: 'v2', name: 'Last month', query: 'period=last_month', mine: true, shared: false, is_default: false, owner: 'Ana' },
+    ];
+    const server = fakeServer({
+      'GET /api/ai/status': () => ({ enabled: false, used_usd: 0, limit_usd: 10, default_limit: true }),
+      'GET /api/dashboards/sales': () =>
+        dashboard({
+          published: true,
+          published_version: 2,
+          unpublished_changes: false,
+          version: { kind: 'published', number: 2 },
+          default_view: 'period=this_month&tab=person',
+          doc: {
+            tabs: [
+              { id: 'all', label: 'All' },
+              { id: 'person', label: 'Person' },
+            ],
+            filters: [{ name: 'period', type: 'date_range', default: 'last_7_days' }],
+            html: '<section data-block="totals" data-tab="all"><h2>Totals</h2></section>',
+          },
+        }),
+      'GET /api/dashboards/sales/data': () => pageData(),
+      'GET /api/dashboards/sales/views': () => ({ views }),
+    });
+    render(<DashboardView name="sales" me={me} team={team} theme="light" />);
+    await screen.findByRole('heading', { name: 'Sales', level: 1 });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Person' }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(server.to('GET /api/dashboards/sales/data').length).toBeGreaterThan(0));
+    // Never with the dashboard's own defaults first.
+    expect(server.to('GET /api/dashboards/sales/data').map((r) => r.query.get('period'))).toEqual(server.to('GET /api/dashboards/sales/data').map(() => 'this_month'));
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: t('views.button') }));
+    await user.click(await screen.findByRole('button', { name: 'Last month' }));
+    await waitFor(() => expect(new URLSearchParams(location.search).get('period')).toBe('last_month'));
+    expect(screen.getByRole('tab', { name: 'All' }).getAttribute('aria-selected')).toBe('true');
+    expect(new URLSearchParams(location.search).has('tab')).toBe(false);
+  });
+
   it('says when there is no such dashboard', async () => {
     history.replaceState(null, '', '/d/nope');
     fakeServer({

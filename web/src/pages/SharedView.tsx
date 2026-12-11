@@ -108,6 +108,11 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
 
   /** The unlock key stopped working (it lasts 12 hours, and not past a restart of the server): the password again. A signed view's token expired: the site's page must be loaded again. */
   const locked = (err?: unknown) => {
+    // A team share has no password: a 401 there is the person's session, said as such, never a password form.
+    if (source.kind === 'team') {
+      setError(errorText(err));
+      return;
+    }
     if (signed || (err instanceof ApiError && err.code === 'share.token_needed')) {
       setDash('token');
       return;

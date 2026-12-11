@@ -84,8 +84,7 @@ describe('TeamSharePanel', () => {
     expect(confirm).not.toHaveBeenCalled();
     await screen.findByText(new RegExp(t('teamShare.mode.template')));
 
-    const stops = screen.getAllByRole('button', { name: t('teamShare.stop') });
-    await user.click(stops[0]!);
+    await user.click(screen.getByRole('button', { name: t('app.actionOn', { action: t('teamShare.stop'), item: 'Peru' }) }));
     expect(confirm).toHaveBeenCalledWith(t('teamShare.confirmStop', { team: 'Peru' }));
     await waitFor(() => expect(server.to('DELETE /api/dashboards/sales/teams/demo/peru')).toHaveLength(1));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));

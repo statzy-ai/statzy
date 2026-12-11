@@ -949,6 +949,9 @@ export function Popover(props: {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
+      // A question the panel asked (replace this view?) sits over it: answering it leaves the panel open.
+      const over = e.target instanceof Element ? e.target.closest('[aria-modal="true"]') : null;
+      if (over && wrap.current && !over.contains(wrap.current)) return;
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {

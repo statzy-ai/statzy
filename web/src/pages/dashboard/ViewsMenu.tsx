@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Bookmark, Trash2, Users } from 'lucide-react';
 import { errorText, views as viewsApi, type FilterValues, type SavedView } from '../../api';
 import { t } from '../../i18n';
-import { ErrorText, Icon, Popover } from '../../ui';
+import { confirmAction, ErrorText, Icon, Popover } from '../../ui';
 import { filterValuesFrom } from './filters';
 
 /** What applying a view does: the page's filters and tab as the view keeps them. */
@@ -11,7 +11,8 @@ export interface ViewChoice {
   tab: string | null;
 }
 
-const choiceOf = (query: string): ViewChoice => {
+/** The filters and tab a view keeps (its query, as the address writes them). */
+export const choiceOf = (query: string): ViewChoice => {
   const params = new URLSearchParams(query);
   return { values: filterValuesFrom(params), tab: params.get('tab') };
 };
@@ -19,15 +20,14 @@ const choiceOf = (query: string): ViewChoice => {
 /**
  * The views of a dashboard beside its filters: the person's own and those an
  * editor shared, each applied with a click; the filters on screen saved under
- * a name, one view opened by default. With `pristine` (the address named no
- * filter), the person's default view is applied once, when the list arrives.
+ * a name, one view opened by default (the dashboard applies it as it opens,
+ * from what it reads with the page).
  */
 export function ViewsMenu(props: {
   name: string;
   /** The filters and tab on screen, as the address keeps them. */
   current: string;
   canShare: boolean;
-  pristine: boolean;
   onApply: (choice: ViewChoice) => void;
 }) {
   const [list, setList] = useState<SavedView[] | null>(null);
@@ -36,8 +36,7 @@ export function ViewsMenu(props: {
   const [asDefault, setAsDefault] = useState(false);
   const [shared, setShared] = useState(false);
   const [busy, setBusy] = useState(false);
-  const applied = useRef(false);
-  const { name, onApply, pristine } = props;
+  const { name, onApply } = props;
 
   const load = () =>
     viewsApi.list(name).then(
@@ -47,23 +46,16 @@ export function ViewsMenu(props: {
   useEffect(() => {
     let live = true;
     viewsApi.list(name).then(
-      (r) => {
+      (r) => live && setList(r.views),
+      (err: unknown) => {
         if (!live) return;
-        setList(r.views);
-        // Opened without filters in its address: the person's default view, once.
-        const fallback = r.views.find((v) => v.is_default);
-        if (pristine && fallback && !applied.current) {
-          applied.current = true;
-          onApply(choiceOf(fallback.query));
-        }
+        setList([]);
+        setError(errorText(err));
       },
-      () => live && setList([]),
     );
     return () => {
       live = false;
     };
-    // The list is read once per dashboard; what it applies goes through the callback it had then.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name]);
 
   const run = (action: () => Promise<unknown>) => {
@@ -80,8 +72,12 @@ export function ViewsMenu(props: {
     const label = viewName.trim();
     if (!label) return;
     run(async () => {
+      // A view of theirs with that name is replaced: asked first.
+      if ((list ?? []).some((v) => v.mine && v.name === label) && !(await confirmAction(t('views.replaceConfirm', { name: label }), { confirm: t('views.replace') }))) return;
       await viewsApi.save(name, { name: label, query: props.current, default: asDefault, ...(props.canShare ? { shared } : {}) });
       setViewName('');
+      setAsDefault(false);
+      setShared(false);
     });
   };
 
@@ -143,7 +139,7 @@ export function ViewsMenu(props: {
       {(close) => (
         <div className="views-body">
           {list === null && <p className="muted small">{t('app.loading')}</p>}
-          {list && list.length === 0 && <p className="muted small">{t('views.none')}</p>}
+          {list && list.length === 0 && !error && <p className="muted small">{t('views.none')}</p>}
           {mine.length > 0 && (
             <section aria-label={t('views.mine')}>
               <p className="nav-label">{t('views.mine')}</p>

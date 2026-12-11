@@ -41,6 +41,20 @@ export function listInput(value: string, type: string): unknown[] {
   return type === 'float[]' ? items.map((v) => (Number.isFinite(Number(v)) ? Number(v) : v)) : items;
 }
 
+/** The access a person read before changing it (setAccess's before): its edit policy and its grants, emails in lower case. */
+function accessOf(value: unknown): { editPolicy: string; grants: { email: string; can_edit: boolean }[] } {
+  const r = (value ?? {}) as Record<string, unknown>;
+  if (typeof value !== 'object' || value === null || typeof r['edit_policy'] !== 'string' || !Array.isArray(r['grants']) || r['grants'].length > 500) {
+    throw new UserError('before must be the access as it was read: edit_policy and grants.', 'invalid', 'dashboard.bad_grants');
+  }
+  const grants = r['grants'].map((g) => {
+    const x = (g ?? {}) as Record<string, unknown>;
+    if (typeof x['email'] !== 'string') throw new UserError('Each grant needs the email of a member of the team.', 'invalid', 'dashboard.bad_grants');
+    return { email: x['email'].trim().toLowerCase(), can_edit: x['can_edit'] === true };
+  });
+  return { editPolicy: r['edit_policy'], grants };
+}
+
 /** PostgreSQL refused a row because one with the same key exists (SQLSTATE 23505). */
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
@@ -597,6 +611,19 @@ export class Dashboards {
     const d = await this.#visible(slug);
     if (!this.canEdit(d)) throw new UserError('Only those who may change a dashboard see how often it is read.', 'forbidden', 'dashboard.usage_forbidden');
     return dashboardReadership(this.#s.db, d.id, days);
+  }
+
+  /**
+   * The person's own default view of a dashboard of the team, read with the dashboard so the page opens on it
+   * before asking for data; null when they have none. Called once the dashboard was read for them.
+   */
+  async defaultView(slug: string): Promise<string | null> {
+    const [row] = await this.#s.db.query<{ query: string }>(
+      `SELECT v.query FROM dashboard_views v JOIN dashboards d ON d.id = v.dashboard_id
+        WHERE d.team_id = $1 AND d.slug = $2 AND v.user_id = $3 AND v.is_default LIMIT 1`,
+      [this.#who.teamId, slug, this.#who.userId],
+    );
+    return row?.query ?? null;
   }
 
   /** The filters saved as views on a dashboard the person sees: theirs, and those shared with everyone who sees it. */
@@ -1604,7 +1631,7 @@ export class Dashboards {
    * whole list: each member's email and whether they may edit). People must be
    * members of the team; the owner needs no grant.
    */
-  async setAccess(name: string, input: { editPolicy?: unknown; grants?: unknown }) {
+  async setAccess(name: string, input: { editPolicy?: unknown; grants?: unknown; before?: unknown }) {
     const d = await this.#visible(name);
     this.#assertActive(d);
     this.#mustShare(d);
@@ -1622,7 +1649,20 @@ export class Dashboards {
         return { email: r['email'].trim().toLowerCase(), canEdit: r['can_edit'] === true };
       });
     }
+    const read = input.before === undefined ? undefined : accessOf(input.before);
     await this.#s.db.transaction(async (tx) => {
+      // One change of access at a time; one made on what someone else has changed since is refused, not merged.
+      const [row] = await tx.query<{ edit_policy: string }>('SELECT edit_policy FROM dashboards WHERE id = $1 FOR UPDATE', [d.id]);
+      if (read) {
+        const now = await tx.query<{ email: string; can_edit: boolean }>(
+          'SELECT lower(u.email) AS email, a.can_edit FROM dashboard_access a JOIN users u ON u.id = a.user_id WHERE a.dashboard_id = $1',
+          [d.id],
+        );
+        const key = (list: { email: string; can_edit: boolean }[]) => list.map((g) => `${g.email}:${g.can_edit}`).sort().join(',');
+        if (row?.edit_policy !== read.editPolicy || key(now) !== key(read.grants)) {
+          throw new UserError('Someone changed who has access to this dashboard since you opened it. See what they set, then save again.', 'invalid', 'dashboard.access_stale');
+        }
+      }
       if (policy !== undefined) await tx.query('UPDATE dashboards SET edit_policy = $2, updated_at = now() WHERE id = $1', [d.id, policy]);
       if (!grants) return;
       const found = await tx.query<{ id: string; email: string }>(

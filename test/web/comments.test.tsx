@@ -102,6 +102,22 @@ describe('the comments of a dashboard', () => {
     expect(screen.queryByRole('button', { name: t('cm.new') })).toBeNull();
   });
 
+  it('takes back the reason an action on a thread failed once it is tried again', async () => {
+    let down = true;
+    const server = fakeServer({
+      [`GET ${BASE}`]: () => ({ threads: [thread('t1', 'Summary')], can_moderate: false, people: PEOPLE }),
+      [`PUT ${BASE}/t1/resolved`]: () => (down ? new Fail(503, 'The server is busy.') : { thread: thread('t1', 'Summary') }),
+    });
+    render(<CommentsPanel name="sales" blocks={BLOCKS} startOn={null} onStarted={() => undefined} focus="t1" onOpenCount={() => undefined} readOnly={false} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('cm.resolve') }));
+    await screen.findByText('The server is busy.');
+    down = false;
+    await user.click(screen.getByRole('button', { name: t('cm.resolve') }));
+    await waitFor(() => expect(server.to(`PUT ${BASE}/t1/resolved`)).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText('The server is busy.')).toBeNull());
+  });
+
   it('keeps a reply that could not be sent in its box, with the reason, to send again', async () => {
     let down = true;
     fakeServer({

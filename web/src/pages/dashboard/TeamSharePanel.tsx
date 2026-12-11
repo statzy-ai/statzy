@@ -93,7 +93,13 @@ export function TeamSharePanel({ name, published, visibility }: { name: string; 
                   </span>
                 )}
               </div>
-              <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => void unshare(s.team, s.team_name)}>
+              <button
+                type="button"
+                className="btn btn-small btn-danger"
+                aria-label={t('app.actionOn', { action: t('teamShare.stop'), item: s.team_name })}
+                disabled={busy}
+                onClick={() => void unshare(s.team, s.team_name)}
+              >
                 {t('teamShare.stop')}
               </button>
             </li>

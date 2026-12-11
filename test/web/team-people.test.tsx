@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { t } from '../../web/src/i18n';
 import type { Me, TeamAdmin } from '../../web/src/api';
-import { BulkInvite, emailsIn, Members, PeoplePicker } from '../../web/src/pages/TeamPeople';
+import { BulkInvite, emailsIn, InvitationActions, Members, PeoplePicker } from '../../web/src/pages/TeamPeople';
 import { Fail, fakeServer } from './fake-server';
 
 /*
@@ -174,5 +174,13 @@ describe('picking several people for an area', () => {
   it('says so when the whole team is in the area already', () => {
     render(<PeoplePicker people={[]} busy={false} label="Add to North" onAdd={vi.fn()} onCancel={vi.fn()} />);
     expect(screen.getByText(t('people.picker.allIn'))).toBeTruthy();
+  });
+});
+
+describe('the buttons of an invitation', () => {
+  it('name the address they act on, for a list read aloud', () => {
+    render(<InvitationActions email="rosa@demo.com" busy={false} mail onRenew={() => undefined} onWithdraw={() => undefined} />);
+    expect(screen.getByRole('button', { name: t('app.actionOn', { action: t('invite.resend'), item: 'rosa@demo.com' }) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('app.actionOn', { action: t('invite.withdraw'), item: 'rosa@demo.com' }) })).toBeTruthy();
   });
 });

@@ -29,6 +29,8 @@ export function DrillPanel(props: {
   /** The first row of the page on screen. */
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState('');
+  /** Columns empty in every row of the first page: left out of every page, so the columns stay the same from page to page. */
+  const [empty, setEmpty] = useState<Set<number> | null>(null);
   const active = useTabActive();
   const params = new URLSearchParams(props.params);
   for (const [k, v] of Object.entries(request.inputs)) params.set(`in.${k}`, v);
@@ -40,6 +42,7 @@ export function DrillPanel(props: {
   useEffect(() => {
     setOffset(0);
     setRows(null);
+    setEmpty(null);
   }, [base, request.name, qs]);
   useEffect(() => {
     if (tooLong) {
@@ -49,7 +52,11 @@ export function DrillPanel(props: {
     const controller = new AbortController();
     setError('');
     getJson<DrillRows>(dataPaths(base).drill(request.name, qs, { offset, limit: PAGE }), shareKey, controller.signal).then(
-      (r) => !controller.signal.aborted && setRows(r),
+      (r) => {
+        if (controller.signal.aborted) return;
+        setRows(r);
+        if (offset === 0) setEmpty(new Set(r.columns.flatMap((_c, j) => (r.rows.every((row) => row[j] === null || row[j] === undefined || row[j] === '') ? [j] : []))));
+      },
       (err: unknown) => !controller.signal.aborted && setError(errorText(err)),
     );
     return () => controller.abort();
@@ -61,8 +68,8 @@ export function DrillPanel(props: {
   // The rows behind a figure are mostly ids (a lead, an order) and counts: whole numbers as written, never 845.992.
   const cell = (v: unknown) =>
     v === null || v === undefined ? '' : typeof v === 'number' ? (Number.isInteger(v) ? String(v) : number.format(v)) : String(v);
-  // Columns empty in every row (e.g. order fields in a list of leads) are left out.
-  const shown = rows ? rows.columns.map((_c, j) => j).filter((j) => rows.rows.some((r) => cell(r[j]) !== '')) : [];
+  // Columns empty in every row of the first page (e.g. order fields in a list of leads) are left out, on every page.
+  const shown = rows ? rows.columns.map((_c, j) => j).filter((j) => !empty?.has(j)) : [];
   // The key of a shared page with a password goes in a header, never in the file's address.
   const file = (format?: string) => dataPaths(base).drillFile(request.name, qs, format);
 

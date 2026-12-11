@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AlertCondition, DashboardSchedules, FigureRef, Schedule } from '../../../web/src/api';
 import { t } from '../../../web/src/i18n';
-import { SchedulePanel } from '../../../web/src/pages/dashboard/SchedulePanel';
+import { SchedulePanel, scheduleText } from '../../../web/src/pages/dashboard/SchedulePanel';
 import { Fail, fakeServer } from '../fake-server';
 
 /** Deliveries by email in the share tab: scheduling one, alerts, and what each says about itself. */
@@ -68,6 +68,9 @@ const page = (over: Partial<DashboardSchedules> = {}): DashboardSchedules => ({
 });
 
 const show = () => render(<SchedulePanel name="sales" published me="ana@demo.com" />);
+
+/** A row's button, named for the delivery it acts on: "Edit: Every Monday at 08:00". */
+const on = (action: string, s: Schedule = schedule()) => ({ name: t('app.actionOn', { action, item: scheduleText(s) }) });
 
 describe('SchedulePanel', () => {
   it('is not shown to people who cannot schedule the dashboard', async () => {
@@ -136,10 +139,10 @@ describe('SchedulePanel', () => {
     // It went out, without the PDF: both are said.
     await screen.findByText(t('schedule.error.pdf_failed'));
     expect(screen.getByRole('listitem').textContent).toContain(t('schedule.withPdfCsv'));
-    await user.click(screen.getByRole('button', { name: t('schedule.test') }));
+    await user.click(screen.getByRole('button', on(t('schedule.test'))));
     await screen.findByText(t('schedule.testSentNoPdf'));
     // A delivery that has the PDF can drop it; a new one cannot ask for it.
-    await user.click(screen.getByRole('button', { name: t('schedule.edit') }));
+    await user.click(screen.getByRole('button', on(t('schedule.edit'))));
     expect((screen.getByRole('checkbox', { name: t('schedule.form.pdf') }) as HTMLInputElement).disabled).toBe(false);
     await user.click(screen.getByRole('button', { name: t('schedule.form.cancel') }));
     await user.click(screen.getByRole('button', { name: t('schedule.add') }));
@@ -174,7 +177,7 @@ describe('SchedulePanel', () => {
     const user = userEvent.setup({ delay: null });
     await screen.findByText(t('schedule.outsideBlocked', { list: 'bea@partner.com' }));
     // The delivery that still has it can take it out.
-    await user.click(screen.getByRole('button', { name: t('schedule.edit') }));
+    await user.click(screen.getByRole('button', on(t('schedule.edit'))));
     expect((screen.getByRole('textbox', { name: t('schedule.form.outside') }) as HTMLTextAreaElement).value).toBe('bea@partner.com');
     expect(screen.getByText(t('schedule.form.outsideOff'))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('schedule.form.cancel') }));
@@ -209,12 +212,12 @@ describe('SchedulePanel', () => {
     show();
     const user = userEvent.setup({ delay: null });
     await screen.findByText(t('schedule.error.no_recipients'));
-    await user.click(screen.getByRole('button', { name: t('schedule.test') }));
+    await user.click(screen.getByRole('button', on(t('schedule.test'))));
     await screen.findByText(t('schedule.testSent'));
-    await user.click(screen.getByRole('button', { name: t('schedule.pause') }));
+    await user.click(screen.getByRole('button', on(t('schedule.pause'))));
     await waitFor(() => expect(within(screen.getByRole('listitem')).getByText(t('schedule.paused'))).toBeTruthy());
     expect(server.to('PUT /api/schedules/00000000-0000-4000-8000-000000000001')[0]!.body).toEqual({ paused: true });
-    expect(screen.getByRole('button', { name: t('schedule.resume') })).toBeTruthy();
+    expect(screen.getByRole('button', on(t('schedule.resume')))).toBeTruthy();
   });
 
   it('sets an alert on a key figure, saying how it stands now', async () => {
@@ -342,7 +345,7 @@ describe('SchedulePanel', () => {
     show();
     const user = userEvent.setup({ delay: null });
     await screen.findByText(t('schedule.notSeeing', { names: 'Pedro' }));
-    await user.click(screen.getByRole('button', { name: t('schedule.edit') }));
+    await user.click(screen.getByRole('button', on(t('schedule.edit'))));
     expect(screen.getByRole('note').textContent).toBe(t('schedule.form.dropped', { names: 'Pedro' }));
     expect((screen.getByRole('checkbox', { name: /Ana/ }) as HTMLInputElement).checked).toBe(true);
     await user.click(screen.getByRole('button', { name: t('schedule.form.save') }));
@@ -354,9 +357,9 @@ describe('SchedulePanel', () => {
     fakeServer({ 'GET /api/dashboards/sales/schedules': () => page({ schedules: [schedule({ mine: false, can_change: false, created_by: 'Marta' })] }) });
     show();
     await screen.findByText(new RegExp(t('schedule.by', { name: 'Marta' })));
-    expect(screen.getByRole('button', { name: t('schedule.test') })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: t('schedule.edit') })).toBeNull();
-    expect(screen.queryByRole('button', { name: t('schedule.delete') })).toBeNull();
+    expect(screen.getByRole('button', on(t('schedule.test')))).toBeTruthy();
+    expect(screen.queryByRole('button', on(t('schedule.edit')))).toBeNull();
+    expect(screen.queryByRole('button', on(t('schedule.delete')))).toBeNull();
   });
 
   it('watches the dashboard: every figure with a trend or a previous period, in one message', async () => {
@@ -434,5 +437,76 @@ describe('SchedulePanel', () => {
     await user.click(screen.getByRole('radio', { name: t('schedule.kind.change') }));
     expect((screen.getByRole('spinbutton', { name: t('alert.percent') }) as HTMLInputElement).value).toBe('20');
     expect(screen.getByRole('combobox', { name: t('alert.direction') })).toBeTruthy();
+  });
+
+  it('names the channels it goes to, and says what saving drops when its channels or its format are gone', async () => {
+    const posted = schedule({ channels: [{ id: 'c1', name: 'sales', kind: 'slack' }], data_format: 'xlsx' });
+    const server = fakeServer({
+      'GET /api/dashboards/sales/schedules': () => page({ schedules: [posted] }),
+      'PUT /api/schedules/00000000-0000-4000-8000-000000000001': () => schedule(),
+    });
+    show();
+    const user = userEvent.setup({ delay: null });
+    expect((await screen.findByRole('listitem')).textContent).toContain(t('schedule.to', { names: 'Ana, Luis, sales (Slack)' }));
+    await user.click(screen.getByRole('button', on(t('schedule.edit'), posted)));
+    expect(screen.getAllByRole('note').map((n) => n.textContent)).toEqual([
+      t('schedule.form.channelsGone', { names: 'sales (Slack)' }),
+      t('schedule.form.formatGone', { format: 'xlsx' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: t('schedule.form.save') }));
+    await waitFor(() => expect(server.to('PUT /api/schedules/00000000-0000-4000-8000-000000000001')).toHaveLength(1));
+    expect(server.to('PUT /api/schedules/00000000-0000-4000-8000-000000000001')[0]!.body).toMatchObject({ channels: [], data_format: 'csv' });
+  });
+
+  it('writes a threshold on a share as a share, and names each button for its alert', async () => {
+    const conversion: FigureRef = { source: 'sales', column: 'conversion', aggregate: 'sum', label: 'Conversion', format: 'ratio', order: null };
+    const alert = schedule({
+      frequency: 'hourly',
+      weekday: null,
+      hour: 0,
+      condition: { kind: 'threshold', figure: conversion, op: 'below', value: 0.05, repeat: false, recovery: true },
+      alert: { state: null, since: null, check: null, sent_at: null },
+    });
+    fakeServer({ 'GET /api/dashboards/sales/schedules': () => page({ figures: [salesFigure, conversion], schedules: [alert] }) });
+    show();
+    const sentence = t('alert.sentence.threshold', { figure: 'Conversion', op: t('alert.op.below'), value: '5%' });
+    expect((await screen.findByRole('listitem')).textContent).toContain(sentence);
+    expect(screen.getByRole('button', { name: t('app.actionOn', { action: t('schedule.edit'), item: sentence }) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('app.actionOn', { action: t('schedule.delete'), item: sentence }) })).toBeTruthy();
+  });
+
+  it('lets the column be typed when the columns could not be read', async () => {
+    fakeServer({
+      'GET /api/dashboards/sales/schedules': () => page(),
+      'POST /api/dashboards/sales/schedules/check': () => new Fail(500, 'The data could not be read.'),
+    });
+    show();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('alert.add') }));
+    await user.click(screen.getByRole('radio', { name: t('schedule.kind.match') }));
+    await screen.findByText('The data could not be read.', { exact: false });
+    expect(screen.getByRole('textbox', { name: t('alert.column') })).toBeTruthy();
+  });
+
+  it('reads the deliveries again when the dashboard is published for other people', async () => {
+    const server = fakeServer({ 'GET /api/dashboards/sales/schedules': () => page() });
+    const { rerender } = render(<SchedulePanel name="sales" published audience="3:area" me="ana@demo.com" />);
+    await waitFor(() => expect(server.to('GET /api/dashboards/sales/schedules')).toHaveLength(1));
+    rerender(<SchedulePanel name="sales" published audience="3:team" me="ana@demo.com" />);
+    await waitFor(() => expect(server.to('GET /api/dashboards/sales/schedules')).toHaveLength(2));
+  });
+
+  it('starts the email with a summary where the team has the assistant for it', async () => {
+    const server = fakeServer({
+      'GET /api/dashboards/sales/schedules': () => page({ summaries: true }),
+      'POST /api/dashboards/sales/schedules': () => schedule({ summary: true }),
+    });
+    show();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('schedule.add') }));
+    await user.click(screen.getByRole('checkbox', { name: t('schedule.form.summary') }));
+    await user.click(screen.getByRole('button', { name: t('schedule.form.create') }));
+    await waitFor(() => expect(server.to('POST /api/dashboards/sales/schedules')).toHaveLength(1));
+    expect(server.to('POST /api/dashboards/sales/schedules')[0]!.body).toMatchObject({ summary: true });
   });
 });

@@ -21,7 +21,7 @@ import { DashboardHeader, DashboardTitle } from './dashboard/DashboardHeader';
 import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
 import { changeFilters, clickedFilters, dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
-import { ViewsMenu } from './dashboard/ViewsMenu';
+import { choiceOf, ViewsMenu } from './dashboard/ViewsMenu';
 import { SendToMe } from './dashboard/SendToMe';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
 import { PresentDialog } from './dashboard/PresentDialog';
@@ -78,9 +78,26 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const tabs = page ? (page.doc.tabs ?? []) : [];
   const address = useFilterAddress({ name, query, version, tabs, shownVersion: shownVersionOf(page) });
   // Opened without filters or a tab in its address: the person's default view, if they have one, applies.
-  const [pristine] = useState(() => !query.has('tab') && Object.keys(filterValuesFrom(query)).length === 0);
+  // It comes with the dashboard, and applies before any data is asked for: the data is read once, for the view.
+  const [viewSettled, setViewSettled] = useState(() => query.has('tab') || Object.keys(filterValuesFrom(query)).length > 0);
+  useEffect(() => {
+    if (viewSettled || !page) return;
+    if (page.default_view && (page.doc.filters ?? []).length > 0) {
+      const choice = choiceOf(page.default_view);
+      address.setValues(choice.values);
+      address.setTab(choice.tab ?? '');
+    }
+    setViewSettled(true);
+    // Once, with the first page read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, viewSettled]);
   const { values, activeTab } = address;
-  const { data, loading, error, setError, waited, refresh, reread, params: dataParams, shownVersion } = useDashboardData({ name, dash: page, values: dataValues(values, page?.doc.filters), activeTab });
+  const { data, loading, error, setError, waited, refresh, reread, params: dataParams, shownVersion } = useDashboardData({
+    name,
+    dash: viewSettled ? page : null,
+    values: dataValues(values, page?.doc.filters),
+    activeTab,
+  });
   // On a wall screen (?present=1): the app's frame hides, the data is read again, tabs or dashboards take turns.
   const [wall] = useState(() => presentOptions(query));
   usePresentation(wall, {
@@ -591,9 +608,9 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           onCreated={setSharedLink}
           onDismiss={() => setSharedLink(null)}
         />
-        {dash.can_share && <AccessPanel name={name} onChanged={reloadDoc} />}
+        {dash.can_share && <AccessPanel name={name} readFor={`${dash.published_version ?? ''}:${dash.visibility}`} onChanged={reloadDoc} />}
         {dash.can_edit && <ReadsPanel name={name} />}
-        <SchedulePanel name={name} published={dash.published} me={props.me.user.email} />
+        <SchedulePanel name={name} published={dash.published} audience={`${dash.published_version ?? ''}:${dash.visibility}`} me={props.me.user.email} />
         {dash.can_share && <TeamSharePanel name={name} published={dash.published} visibility={dash.visibility} />}
         {dash.can_share && <TemplatePanel dash={dash} onChanged={reloadDoc} />}
       </SectionJump>
@@ -851,10 +868,10 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
                     return url.toString();
                   })()}
                   canShare={dash.can_edit}
-                  pristine={pristine}
                   onApply={(choice) => {
                     address.setValues(choice.values);
-                    if (choice.tab) address.setTab(choice.tab);
+                    // A view saved on the first tab names none: it opens the first tab.
+                    address.setTab(choice.tab ?? '');
                   }}
                 />
               ) : undefined

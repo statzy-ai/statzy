@@ -45,6 +45,17 @@ describe('SharedView from another team', () => {
     expect(server.requests.every((r) => !r.headers['x-share-key'])).toBe(true);
   });
 
+  it('asks no password when the person’s session ends: it says why the data is not read', async () => {
+    fakeServer({
+      'GET /api/team-shares/abc': () => shared,
+      'GET /api/team-shares/abc/data': () => new Fail(401, 'Your session ended. Sign in again.', 'auth.required'),
+    });
+    render(<SharedView source={{ kind: 'team', id: 'abc' }} theme="light" />);
+    await screen.findByText('Your session ended. Sign in again.');
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Sales', level: 1 })).toBeTruthy();
+  });
+
   it('says when it is no longer shared', async () => {
     fakeServer({ 'GET /api/team-shares/abc': () => new Fail(404, 'This shared dashboard is not available.', 'team_share.gone') });
     render(<SharedView source={{ kind: 'team', id: 'abc' }} theme="light" />);

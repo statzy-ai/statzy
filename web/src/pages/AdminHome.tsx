@@ -198,7 +198,13 @@ function Installation() {
                 title: t('common.actions'),
                 quietTitle: true,
                 cell: (p) => (
-                  <button type="button" className="btn btn-small" disabled={reset.busy} onClick={() => void reset.run(async () => setLink(await admin.resetLink(p.email)))}>
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    aria-label={t('app.actionOn', { action: t('admin.resetLink'), item: p.email })}
+                    disabled={reset.busy}
+                    onClick={() => void reset.run(async () => setLink(await admin.resetLink(p.email)))}
+                  >
                     {t('admin.resetLink')}
                   </button>
                 ),
