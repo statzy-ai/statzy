@@ -7,6 +7,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -15,12 +16,13 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRightToLine, ChevronDown, Copy, LoaderCircle, Pin, PinOff, Plus, RotateCcw, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowRightToLine, ChevronDown, Copy, LoaderCircle, Pin, PinOff, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { plural, t } from './i18n';
 import { safeDecode, ScopeContext, setAddress, setNavigationHost, type Location, type Navigate, type NavigateOptions } from './router';
 import { hueStyle, moduleOf, recentDashboards, TopBarContext, userKey } from './shell';
 import { confirmAction, Icon, PageErrorBoundary, PageLoading, Popover } from './ui';
 import { fold } from './lib/text';
+import { showToast } from './toast';
 
 /**
  * Tabs of the workspace, in the top bar: each part of the app (the library,
@@ -137,7 +139,9 @@ function defaultTitle(url: string, team: string): string {
   if (path === '/assistant') return t('chat.title');
   if (path === '/analysis') return t('ana.title');
   if (path === '/files') return t('nav.files');
-  if (path === '/data') return t('nav.data');
+  if (path === '/data/dataset') return t('dsEditor.new');
+  if (path.startsWith('/data/dataset/')) return safeDecode(path.slice('/data/dataset/'.length));
+  if (path === '/data' || path.startsWith('/data/')) return t('nav.data');
   if (path === '/connect') return t('nav.connect');
   if (path === '/security') return t('tf.page.title');
   if (path.startsWith('/admin')) return t('nav.settings');
@@ -235,7 +239,10 @@ export interface TabApi {
   active: boolean;
   setTitle(title: string): void;
   setBusy(busy: boolean): void;
+  /** The whole tab holds changes not saved, or none. */
   setUnsaved(unsaved: boolean): void;
+  /** One form of the page holds changes not saved, or none: the tab does while any of its forms does. */
+  markUnsaved(form: string, unsaved: boolean): void;
   open(url: string, focus: boolean): void;
   /** Brings forward the tab of that part of the app, or opens one: this tab stays as it is. */
   show(url: string): void;
@@ -295,16 +302,18 @@ export function useTabBusy(busy: boolean) {
  * moves in its own tab instead of opening another (the next render would say it too late).
  */
 export function useUnsaved(dirty: boolean): () => void {
-  const setUnsaved = useTab()?.setUnsaved;
+  const markUnsaved = useTab()?.markUnsaved;
+  // Each form counts on its own: one saved, or one with nothing changed, does not clear another's changes.
+  const form = useId();
   useEffect(() => {
-    setUnsaved?.(dirty);
+    markUnsaved?.(form, dirty);
     if (!dirty) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', ask);
     return () => window.removeEventListener('beforeunload', ask);
-  }, [dirty, setUnsaved]);
-  useEffect(() => () => setUnsaved?.(false), [setUnsaved]);
-  return useCallback(() => setUnsaved?.(false), [setUnsaved]);
+  }, [dirty, markUnsaved, form]);
+  useEffect(() => () => markUnsaved?.(form, false), [markUnsaved, form]);
+  return useCallback(() => markUnsaved?.(form, false), [markUnsaved, form]);
 }
 
 interface Actions {
@@ -329,6 +338,11 @@ interface Actions {
   host: Navigate;
 }
 
+/** A tab that cannot be opened or pinned: the person is told in the app's note, which goes by itself. */
+function refuse(why: 'full' | 'pins') {
+  showToast({ tone: 'info', text: why === 'full' ? t('tabs.full', { n: MAX_TABS }) : t('tabs.pinsFull', { n: MAX_PINNED }) });
+}
+
 export function TabHost({ team, render }: { team: string; render: (loc: Location) => ReactNode }) {
   const [state, setState] = useState<State>(() => restore(team));
   const ref = useRef(state);
@@ -336,7 +350,6 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
   const scrolls = useRef(new Map<string, number>());
   const bar = useContext(TopBarContext);
   /** Why a tab could not open or be pinned, said for a moment. */
-  const [refused, setRefused] = useState<'full' | 'pins' | null>(null);
 
   const actions = useMemo<Actions>(() => {
     const commit = (next: State, address?: { url: string; mode: 'push' | 'replace' | 'silent' }) => {
@@ -358,7 +371,7 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
         const victim = roomOf(s);
         if (!victim) {
           // Every other tab is pinned or at work: nothing may close by itself, so the person is told.
-          setRefused('full');
+          refuse('full');
           return null;
         }
         tabs = tabs.filter((x) => x.id !== victim.id);
@@ -521,7 +534,7 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
         const tab = s.tabs.find((x) => x.id === id);
         if (!tab || tab.pinned === on) return;
         if (on && s.tabs.filter((x) => x.pinned).length >= MAX_PINNED) {
-          setRefused('pins');
+          refuse('pins');
           return;
         }
         const rest = s.tabs.filter((x) => x.id !== id);
@@ -599,7 +612,7 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
         if (tabs.length >= MAX_TABS) {
           const victim = roomOf(s);
           if (!victim) {
-            setRefused('full');
+            refuse('full');
             const front = s.tabs.find((x) => x.id === s.active);
             if (front) setAddress(front.url, 'push');
             return;
@@ -628,12 +641,6 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
       // Storage blocked: the tabs last for this visit.
     }
   }, [team, state]);
-
-  useEffect(() => {
-    if (!refused) return;
-    const timer = setTimeout(() => setRefused(null), 6000);
-    return () => clearTimeout(timer);
-  }, [refused]);
 
   // The tabs as drawn: a tab its page has not named yet bears its default name, in the language on screen.
   const named = <Item extends { url: string; title: string }>(x: Item): Item => (x.title ? x : { ...x, title: defaultTitle(x.url, team) });
@@ -677,15 +684,6 @@ export function TabHost({ team, render }: { team: string; render: (loc: Location
   return (
     <div className="tab-host">
       {bar.slot && createPortal(<TabBar state={shownState} actions={actions} onNew={() => bar.search(true)} />, bar.slot)}
-      {refused && (
-        <div className="app-toast warn" role="alert">
-          <Icon icon={TriangleAlert} />
-          <span className="app-toast-text">{refused === 'full' ? t('tabs.full', { n: MAX_TABS }) : t('tabs.pinsFull', { n: MAX_PINNED })}</span>
-          <button type="button" className="btn btn-icon btn-ghost btn-small" onClick={() => setRefused(null)} aria-label={t('common.dismiss')}>
-            <Icon icon={X} />
-          </button>
-        </div>
-      )}
       {state.tabs
         .filter((x) => alive.has(x.id))
         .map((x) => (
@@ -699,12 +697,22 @@ const TabPage = memo(function TabPage(props: { id: string; active: boolean; loc:
   const { id, active, loc, actions } = props;
   const go = useMemo<Navigate>(() => (url, options = {}) => actions.go(id, url, options), [id, actions]);
   const scope = useMemo(() => ({ loc, go }), [loc, go]);
+  // The page's forms with changes not saved: the tab holds changes while there is one.
+  const dirtyForms = useRef(new Set<string>());
   // Stable whether the tab is in front or behind, so a page's effects do not run again when it moves.
   const calls = useMemo(
     () => ({
       setTitle: (title: string) => actions.setTitle(id, title),
       setBusy: (busy: boolean) => actions.setBusy(id, busy),
-      setUnsaved: (unsaved: boolean) => actions.setUnsaved(id, unsaved),
+      setUnsaved: (unsaved: boolean) => {
+        dirtyForms.current.clear();
+        actions.setUnsaved(id, unsaved);
+      },
+      markUnsaved: (form: string, unsaved: boolean) => {
+        if (unsaved) dirtyForms.current.add(form);
+        else dirtyForms.current.delete(form);
+        actions.setUnsaved(id, dirtyForms.current.size > 0);
+      },
       open: (url: string, focus: boolean) => actions.open(url, focus),
       show: actions.show,
       close: () => actions.close(id, false),

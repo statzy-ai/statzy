@@ -5,7 +5,7 @@ import { act } from 'react';
 import type { Me } from '../../web/src/api';
 import { api } from '../../web/src/api';
 import { App } from '../../web/src/App';
-import { t } from '../../web/src/i18n';
+import { currentLanguage, setLanguage, t } from '../../web/src/i18n';
 import { setQueryData } from '../../web/src/lib/query';
 import { Fail, fakeServer } from './fake-server';
 
@@ -33,6 +33,7 @@ const cached = (key: string[]) => {
 afterEach(() => {
   history.replaceState(null, '', '/');
   localStorage.clear();
+  setLanguage('en');
 });
 
 describe('the app', () => {
@@ -57,6 +58,55 @@ describe('the app', () => {
       await api.me().catch(() => undefined);
     });
     expect(cached(['dashboards', 't1', 'mine'])).toBeUndefined();
+  });
+
+  it('forgets in this browser the tabs and recent dashboards of whoever signs out, and only theirs', async () => {
+    fakeServer({ 'POST /api/auth/logout': () => ({ ok: true }), 'GET /api/auth/options': () => ({ mail: false, locale: 'en-US', sso: null }) });
+    render(<App first={Promise.resolve({ me })} />);
+    const menu = await screen.findByRole('button', { name: 'Ana' });
+    localStorage.setItem('recent:ana@acme.com:t1', '[{"name":"sales","title":"Sales","at":"2026-12-10T10:00:00Z"}]');
+    localStorage.setItem('recent:luis@acme.com:t1', '[]');
+    localStorage.setItem('workspace-tabs:luis@acme.com:t1', '{}');
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(localStorage.getItem('workspace-tabs:ana@acme.com:t1')).not.toBeNull();
+    const user = userEvent.setup();
+    await user.click(menu);
+    // The menu's choices come in named groups.
+    expect(screen.getByRole('group', { name: t('nav.theme') })).toBeTruthy();
+    expect(screen.getByRole('group', { name: t('nav.language') })).toBeTruthy();
+    await user.click(screen.getByRole('menuitem', { name: t('nav.signOut') }));
+    await waitFor(() => expect(localStorage.getItem('recent:ana@acme.com:t1')).toBeNull());
+    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    expect(localStorage.getItem('workspace-tabs:ana@acme.com:t1')).toBeNull();
+    expect(localStorage.getItem('recent:luis@acme.com:t1')).toBe('[]');
+    expect(localStorage.getItem('workspace-tabs:luis@acme.com:t1')).toBe('{}');
+  });
+
+  it('goes to the home page of the team another window switched to, instead of keeping the other team’s address', async () => {
+    const two: Me = { ...me, teams: [...me.teams, { id: 't2', name: 'Support', organization: 'Acme', role: 'viewer' }] };
+    let active = 't1';
+    fakeServer({
+      'GET /api/me': () => ({ ...two, active_team: active }),
+      'GET /api/areas': () => new Fail(409, 'Your active team changed in another window.', 'team.changed'),
+    });
+    history.replaceState(null, '', '/d/sales');
+    render(<App first={Promise.resolve({ me: two })} />);
+    await waitFor(() => expect(document.querySelector('nav')).not.toBeNull());
+    active = 't2';
+    await act(async () => {
+      await api.areas().catch(() => undefined);
+    });
+    await waitFor(() => expect(location.pathname).toBe('/'));
+    expect((await screen.findAllByText(t('app.teamChanged'))).length).toBeGreaterThan(0);
+  });
+
+  it('keeps the language a page embedded in another site was asked for, whatever the account says', async () => {
+    fakeServer({});
+    history.replaceState(null, '', '/embed/tok-1?lang=en');
+    render(<App first={Promise.resolve({ me: { ...me, user: { ...me.user, language: 'es' } } })} />);
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(currentLanguage()).toBe('en');
+    expect(localStorage.getItem('language')).toBeNull();
   });
 
   it('forgets the person who signs out from an invitation meant for someone else', async () => {

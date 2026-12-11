@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import { Link } from './router';
 import { Check, ChevronRight, CircleCheck, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { errorText, type DataFormat, type Delivery } from './api';
-import { currentLanguage, LANGUAGES, localized, pickLanguage, plural, t, type Language } from './i18n';
+import { currentLanguage, LANGUAGES, localized, pickLanguage, t, type Language } from './i18n';
 
 /** Small pieces shared by several pages. */
 
@@ -786,7 +786,8 @@ export function formatDate(iso: string): string {
 /** How often something runs, from its minutes: every 15 minutes, every 6 hours, every day. */
 export function formatEvery(minutes: number): string {
   if (minutes < 60) return t('ext.every.minutes', { n: minutes });
-  if (minutes < 1440) return plural(minutes / 60, 'ext.every.hours.one', 'ext.every.hours.other');
+  if (minutes === 60) return t('ext.every.hours.one');
+  if (minutes < 1440) return t('ext.every.hours.other', { n: minutes / 60 });
   return t('ext.every.day');
 }
 
@@ -930,6 +931,8 @@ export function Popover(props: {
   align?: 'start' | 'end';
   panelClass?: string;
   role?: 'menu' | 'dialog';
+  /** The panel's accessible name, when its button's would not say what it holds; else it is named by its button. */
+  panelLabel?: string;
   disabled?: boolean;
   children: (close: () => void) => ReactNode;
 }) {
@@ -988,6 +991,7 @@ export function Popover(props: {
     <div className="pop" ref={wrap}>
       <button
         ref={button}
+        id={`${id}-button`}
         type="button"
         className={props.className ?? 'btn'}
         aria-haspopup={props.role ?? 'menu'}
@@ -1005,6 +1009,9 @@ export function Popover(props: {
           id={id}
           className={`pop-panel ${props.panelClass ?? 'menu'} align-${props.align ?? 'end'} side-below`}
           role={props.role ?? 'menu'}
+          // A menu or a small form has a name: its own, or its button's.
+          aria-label={props.panelLabel}
+          aria-labelledby={props.panelLabel ? undefined : `${id}-button`}
           onKeyDown={onPanelKey}
         >
           {props.children(close)}

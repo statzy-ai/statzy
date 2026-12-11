@@ -2,4 +2,14 @@
 section: Fixes
 upgrade: false
 ---
-A page whose subject changes (another month of the assistant's spending, another team or organization) no longer shows the old figures under the new name while it loads, or after its load fails. Signing in at `/login` opens the home page instead of a tab saying the page does not exist. Going back or forward to a new address with twelve tabs open no longer closes a tab with a form not saved; the tab that closes can be reopened, and when none may close the app says so and stays where it was.
+- With `LOCALE` unset, the web app speaks each browser's language to people who have not chosen one (it said English); `/api/auth/options` gives `language`, null then. Numbers, dates and emails still default to `en-US`.
+- A language that cannot be loaded, or a pick that cannot be kept with the account, says so; the pick stays in that browser and is kept with the account the next time the app opens, instead of going back silently.
+- A page embedded in another site keeps the language it was asked for (`?lang=`) for a signed-in viewer too.
+- The app shows its mark at once while it starts, and waits at most 5 seconds for the installation's options.
+- Signing out forgets the person's tabs and recent dashboards in that browser.
+- A window that follows a team change made in another window opens that team's home page instead of keeping the other team's address.
+- A dataset's tab is named before its page loads; a tab that cannot be opened or pinned is said in the app's note; a tab keeps its unsaved changes while any form of the page has some.
+- Menus and small panels have accessible names, and the theme and language choices in the person menu are named groups.
+- A question asked while a dialog is open shows above the dialog; a dashboard on a wall screen hides its status strip.
+- French and Portuguese write the count in singular texts, which they also use for 0.
+- Selects are measured again only when a change touches one.

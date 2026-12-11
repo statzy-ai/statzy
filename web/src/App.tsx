@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { CircleHelp, Info, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { clearQueries } from './lib/query';
 import { api, errorText, isApiError, onSessionEnded, onTeamChanged, setActiveTeam, setInstallationExtras, type Me } from './api';
-import { applyLanguage, currentLanguage, keepLanguageWith, onLanguageChange, savedLanguage, t, toLanguage } from './i18n';
+import { askedLanguage, currentLanguage, followAccount, keepLanguageWith, onLanguageChange, t, toLanguage } from './i18n';
+import { onToast, type Toast } from './toast';
 import { BootLoading } from './brand';
 import { Icon, PageErrorBoundary, PageLoading } from './ui';
 import { forgetStoredWork, setStorageUser, Shell } from './shell';
@@ -106,12 +107,6 @@ function NotFound() {
 /** Who is signed in, as main.tsx asked before the first paint. */
 export type FirstMe = { me: Me } | { error: unknown };
 
-/** A short note over the app: the team changed in another window, or something failed outside any page. */
-interface Toast {
-  tone: 'info' | 'warn';
-  text: string;
-}
-
 export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   /** Who is signed in could not be read on the first load (the server is down, offline). */
@@ -131,11 +126,10 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     setStorageUser(next.user.email);
     setActiveTeam(next.active_team);
     setInstallationExtras(next);
-    // The language the person keeps with their account follows them here: signing in, or changed in another browser.
-    const kept = toLanguage(next.user.language);
-    // This browser remembers it too, so its pages before signing in follow the person's choice.
-    if (kept && (kept !== currentLanguage() || savedLanguage() !== kept)) void applyLanguage(kept);
     keepLanguageWith((language) => api.setLanguage(language));
+    // The language the person keeps with their account follows them here (signing in, or changed in another
+    // browser), except on a page embedded in another site that was asked for one (?lang=).
+    if (!askedLanguage()) followAccount(toLanguage(next.user.language));
     // Signed in at the sign-in page's own address: on to the home page, before the tabs open one for "/login".
     if (location.pathname === '/login') setAddress('/', 'replace');
     setMe(next);
@@ -200,8 +194,12 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       const next = await api.me();
       // Nothing changed: the pages are left as they are (a new object would make them read their data again).
       if (before && JSON.stringify(before) === JSON.stringify(next)) return;
+      const moved = Boolean(before && before.active_team !== next.active_team);
+      // Another team: its own tabs open at its home page, as a switch made here does; the address on screen was the
+      // other team's (a dashboard of it would not be found).
+      if (moved) setAddress('/', 'replace');
       accept(next);
-      if (before && before.active_team !== next.active_team) setToast({ tone: 'info', text: t('app.teamChanged') });
+      if (moved) setToast({ tone: 'info', text: t('app.teamChanged') });
     } catch (err) {
       if (isApiError(err, 401)) signedOut();
     } finally {
@@ -218,6 +216,8 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [follow]);
 
+  // A note shown from anywhere (a menu, the tabs, the language picker) is drawn here.
+  useEffect(() => onToast(setToast), []);
   // An info toast goes by itself after a while, but not while the pointer or the focus is on it.
   const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
@@ -413,10 +413,11 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
         return;
       }
     }
-    forgetStoredWork(true);
     // The next person to sign in here starts at the home page, not at what this one was looking at.
     setAddress('/', 'replace');
     signedOut();
+    // Last, once nothing of theirs is drawn to keep it again: their tabs and recent dashboards in this browser.
+    forgetStoredWork(true);
   };
 
   return (

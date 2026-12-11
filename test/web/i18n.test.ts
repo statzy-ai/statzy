@@ -44,6 +44,19 @@ describe('catalogs', () => {
     expect(differ).toEqual([]);
   });
 
+  it.each([
+    ['fr', fr],
+    ['pt', pt],
+  ] as const)('write the count in the singular too in %s, whose singular covers 0 and 1.5', async (language, catalog) => {
+    // Said only for exactly one: chosen by the count itself, not by the language's rules.
+    const exactlyOne = ['page.files.summary.one', 'ext.every.hours.one'];
+    const singular = Object.keys(catalog).filter((k) => (k.endsWith('.one') || k === 'ctrl.change') && !exactlyOne.includes(k));
+    expect(singular.filter((k) => !catalog[k as keyof typeof catalog].includes('{n}'))).toEqual([]);
+    await i18n.loadLanguage(language);
+    i18n.setLanguage(language);
+    expect(i18n.plural(0, 'usage.archived.one', 'usage.archived.other')).toContain('0');
+  });
+
   it.each(Object.entries(errors))('translate the same server errors, with the same values (%s)', (_, catalog) => {
     expect(Object.keys(catalog).sort()).toEqual(Object.keys(errorsEs).sort());
     const differ = Object.keys(errorsEs).filter((code) => placeholders(errorsEs[code]!).join() !== placeholders(catalog[code]!).join());
@@ -126,6 +139,12 @@ describe('choosing the language', () => {
     expect(['es-CO', 'EN', 'en-us', 'fr', '', null, undefined].map((v) => i18n.toLanguage(v))).toEqual(['es', 'en', 'en', 'fr', null, null, null]);
   });
 
+  it('takes the browser’s language when the installation sets none', () => {
+    languages(['fr-FR']);
+    expect(i18n.chooseLanguage(null)).toBe('fr');
+    expect(i18n.chooseLanguage('es-ES')).toBe('es');
+  });
+
   it('prefers the person choice, then the installation, then the browser, then English', () => {
     languages(['de-DE', 'es-MX']);
     expect(i18n.chooseLanguage()).toBe('es');
@@ -163,6 +182,32 @@ describe('choosing the language', () => {
     await i18n.pickLanguage('en');
     expect(keep).toHaveBeenCalledTimes(2);
     expect(localStorage.getItem('language')).toBe('en');
+  });
+
+  it('says so when a pick cannot be kept with the account, and keeps it in this browser until it is', async () => {
+    const toast = await import('../../web/src/toast');
+    const notes: string[] = [];
+    const stop = toast.onToast((note) => void (note && notes.push(note.text)));
+    languages(['en-US']);
+    const keep = vi.fn((_language: string): Promise<void> => Promise.reject(new Error('offline')));
+    i18n.keepLanguageWith(keep);
+    await i18n.pickLanguage('fr');
+    expect(i18n.currentLanguage()).toBe('fr');
+    expect(notes).toEqual([i18n.t('lang.notKept')]);
+    // The next visit: the account still says Spanish, the pick made here wins, and is kept with the account then.
+    expect(i18n.chooseLanguage('en-US', 'es')).toBe('fr');
+    keep.mockImplementation(() => Promise.resolve());
+    i18n.followAccount('es');
+    expect(keep).toHaveBeenLastCalledWith('fr');
+    expect(i18n.currentLanguage()).toBe('fr');
+    await vi.waitFor(() => expect(i18n.chooseLanguage('en-US', 'es')).toBe('es'));
+    // A pick not kept is that person's: signing out lets it go.
+    keep.mockImplementation(() => Promise.reject(new Error('offline')));
+    await i18n.pickLanguage('pt');
+    expect(i18n.chooseLanguage('en-US', 'es')).toBe('pt');
+    i18n.keepLanguageWith(null);
+    expect(i18n.chooseLanguage('en-US', 'es')).toBe('es');
+    stop();
   });
 
   it('follows the account language without keeping it again', async () => {
@@ -208,9 +253,14 @@ describe('choosing the language', () => {
     });
     vi.resetModules();
     i18n = await import('../../web/src/i18n');
+    const toast = await import('../../web/src/toast');
+    const notes: string[] = [];
+    toast.onToast((note) => void (note && notes.push(note.text)));
     await i18n.pickLanguage('es');
     expect(i18n.currentLanguage()).toBe('en');
     expect(localStorage.getItem('language')).toBeNull();
+    // And the person is told.
+    expect(notes).toEqual([i18n.t('lang.notLoaded', { language: i18n.LANGUAGES.es })]);
     fail = false;
     vi.resetModules();
     i18n = await import('../../web/src/i18n');

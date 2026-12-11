@@ -35,7 +35,11 @@ export interface MyAppAccount {
 
 export const account = {
   /** sso: a button with the provider's name, 'discover' (an email first, to find the provider), or null. */
-  options: () => request<{ mail: boolean; locale: string; sso?: { label: string } | 'discover' | null }>('GET', '/api/auth/options'),
+  /**
+   * Public: whether the installation sends email, its single sign-on, its locale, and the interface language it
+   * sets for people who have not chosen one (null: LOCALE is not set, their browser's language decides).
+   */
+  options: () => request<{ mail: boolean; locale: string; language?: string | null; sso?: { label: string } | 'discover' | null }>('GET', '/api/auth/options'),
   /** Starts a single sign-on: where to go to sign in with the provider. */
   ssoStart: (email?: string) => request<{ url: string }>('POST', '/api/auth/sso/start', email ? { email } : {}),
   forgot: (email: string) => request<{ ok: true; mail: boolean }>('POST', '/api/auth/forgot', { email }),

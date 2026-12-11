@@ -125,10 +125,10 @@ describe('ComponentControls', () => {
     expect(x.value).toBe('region');
     expect(x.options[x.selectedIndex]!.textContent).toBe(t('ctrl.custom', { value: 'region' }));
     await user.selectOptions(x, 'sales');
-    expect(screen.getByText(t('ctrl.change'))).toBeTruthy();
+    expect(screen.getByText(t('ctrl.change', { n: 1 }))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('ctrl.discard') }));
     expect((screen.getByRole('combobox', { name: attributeLabel('x') }) as HTMLSelectElement).value).toBe('region');
-    expect(screen.queryByText(t('ctrl.change'))).toBeNull();
+    expect(screen.queryByText(t('ctrl.change', { n: 1 }))).toBeNull();
   });
 
   it('writes columns by hand while the data has not loaded, and waits for the manifests', () => {

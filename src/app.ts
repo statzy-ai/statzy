@@ -37,6 +37,8 @@ export interface AppOptions {
   host: string;
   allowedHosts?: string[];
   locale: string;
+  /** LOCALE was set: the web app speaks its language to people who have not chosen one (else their browser's). */
+  localeChosen?: boolean | undefined;
   /** Sends invitations and recovery links. Without it, the web app shows links to copy. */
   mailer?: Mailer | undefined;
   /** Prints dashboards as PDF for scheduled deliveries. Without it, deliveries carry no PDF. */
@@ -235,7 +237,7 @@ export function createApp(input: McpServices, options: AppOptions) {
 
   // The read API for scripts and spreadsheets: a token made for it, never a session.
   v1Routes(app, services, { locale: options.locale });
-  apiRoutes(app, services, { publicUrl: services.publicUrl, locale: options.locale, mailer: options.mailer, pdf: options.pdf, ai: options.ai, trustProxy: options.trustProxy });
+  apiRoutes(app, services, { publicUrl: services.publicUrl, locale: options.locale, localeChosen: options.localeChosen, mailer: options.mailer, pdf: options.pdf, ai: options.ai, trustProxy: options.trustProxy });
   // Whatever a route of the web API throws gets its usual answer: a person's mistake its own message and
   // code, anything else an unexpected error with a reference; never Hono's plain-text page.
   // Elsewhere, an unexpected error is logged with the request's id before its plain answer.

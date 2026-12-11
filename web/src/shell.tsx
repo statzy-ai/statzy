@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useChatStatus, useLibrary } from './queries';
 import {
   ChevronsUpDown,
@@ -98,14 +98,18 @@ export const userKey = (prefix: string, team: string) => `${prefix}:${storageUse
 
 /**
  * Forgets what earlier versions kept per team only (it could be anyone's), and
- * on signing out, the creation wizard's drafts of this browser tab.
+ * on signing out, the creation wizard's drafts of this browser tab and what this
+ * browser keeps of the person: their tabs and their recent dashboards (the
+ * server keeps those with the account), so the next person at this computer
+ * finds nothing of theirs.
  */
 export function forgetStoredWork(signingOut: boolean) {
   try {
+    const mine = signingOut && storageUser ? [`recent:${storageUser}:`, `workspace-tabs:${storageUser}:`] : [];
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i) ?? '';
       // Old keys: "recent:org/team", "workspace-tabs:org/team" (a team ref has no colon).
-      if (/^(recent|workspace-tabs):[^:]+$/.test(key)) localStorage.removeItem(key);
+      if (/^(recent|workspace-tabs):[^:]+$/.test(key) || mine.some((prefix) => key.startsWith(prefix))) localStorage.removeItem(key);
     }
     if (signingOut) {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -277,6 +281,7 @@ export function Shell(props: {
   // On a phone it opens over the page, and closes on choosing.
   const [phoneOpen, setPhoneOpen] = useState(false);
   const menuRef = useRef<HTMLElement>(null);
+  const menuId = useId();
   // The button that shows the menu is in the top bar while it is hidden; the one that hides it, at the menu's top.
   const barButton = useRef<HTMLButtonElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -576,34 +581,43 @@ export function Shell(props: {
     >
           {(close) => (
             <>
-              <div className="person-card">
+              <div className="person-card" role="none">
                 <span className="ellipsis">{me.user.name}</span>
                 <span className="muted small ellipsis">{me.user.email}</span>
               </div>
               <hr className="menu-sep" />
-              <p className="menu-label">{t('nav.theme')}</p>
-              {(
-                [
-                  ['system', Monitor],
-                  ['light', Sun],
-                  ['dark', Moon],
-                ] as const
-              ).map(([c, glyph]) => (
-                <button key={c} type="button" role="menuitemradio" aria-checked={props.theme.choice === c} className="menu-item" onClick={() => props.theme.set(c)}>
-                  <Icon icon={glyph} />
-                  {t(`nav.theme.${c}` as MessageKey)}
-                </button>
-              ))}
+              {/* Each set of choices is a group named by its label, so each is one choice among its own. */}
+              <div role="group" aria-labelledby={`${menuId}-theme`}>
+                <p className="menu-label" id={`${menuId}-theme`} role="none">
+                  {t('nav.theme')}
+                </p>
+                {(
+                  [
+                    ['system', Monitor],
+                    ['light', Sun],
+                    ['dark', Moon],
+                  ] as const
+                ).map(([c, glyph]) => (
+                  <button key={c} type="button" role="menuitemradio" aria-checked={props.theme.choice === c} className="menu-item" onClick={() => props.theme.set(c)}>
+                    <Icon icon={glyph} />
+                    {t(`nav.theme.${c}` as MessageKey)}
+                  </button>
+                ))}
+              </div>
               <hr className="menu-sep" />
-              <p className="menu-label">{t('nav.language')}</p>
-              {(Object.keys(LANGUAGES) as Language[]).map((code) => (
-                <button key={code} type="button" role="menuitemradio" aria-checked={currentLanguage() === code} className="menu-item" lang={code} onClick={() => void pickLanguage(code)}>
-                  <span className="menu-code" aria-hidden="true">
-                    {code.toUpperCase()}
-                  </span>
-                  {LANGUAGES[code]}
-                </button>
-              ))}
+              <div role="group" aria-labelledby={`${menuId}-language`}>
+                <p className="menu-label" id={`${menuId}-language`} role="none">
+                  {t('nav.language')}
+                </p>
+                {(Object.keys(LANGUAGES) as Language[]).map((code) => (
+                  <button key={code} type="button" role="menuitemradio" aria-checked={currentLanguage() === code} className="menu-item" lang={code} onClick={() => void pickLanguage(code)}>
+                    <span className="menu-code" aria-hidden="true">
+                      {code.toUpperCase()}
+                    </span>
+                    {LANGUAGES[code]}
+                  </button>
+                ))}
+              </div>
               <hr className="menu-sep" />
               <Link href="/security" role="menuitem" className="menu-item" onClick={() => close()}>
                 <Icon icon={ShieldCheck} />

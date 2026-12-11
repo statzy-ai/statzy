@@ -76,7 +76,8 @@ async function eventually<T>(read: () => T | undefined): Promise<T> {
 
 beforeAll(async () => {
   world = await buildWorld();
-  withMail = createApp(world.services, { host: '127.0.0.1', locale: 'en-US', mailer }).app as unknown as Hono;
+  // One installation sets LOCALE, the other leaves it to each browser.
+  withMail = createApp(world.services, { host: '127.0.0.1', locale: 'en-US', localeChosen: true, mailer }).app as unknown as Hono;
   withoutMail = createApp(world.services, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
 });
 
@@ -377,7 +378,7 @@ describe('password recovery', () => {
 
   it('emails a one-time link that sets a new password and closes sessions', async () => {
     const old = await signedIn('forgetful@demo.com');
-    expect((await browser().req('GET', '/api/auth/options')).json).toEqual({ mail: true, locale: 'en-US', sso: null });
+    expect((await browser().req('GET', '/api/auth/options')).json).toEqual({ mail: true, locale: 'en-US', language: 'en-US', sso: null });
     expect((await browser().req('POST', '/api/auth/forgot', { email: 'forgetful@demo.com' })).json).toEqual({ ok: true, mail: true });
     const token = await eventually(() => {
       try {
@@ -401,7 +402,8 @@ describe('password recovery', () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(outbox.length).toBe(before);
     expect((await browser(false).req('POST', '/api/auth/forgot', { email: 'forgetful@demo.com' })).json).toEqual({ ok: true, mail: false });
-    expect((await browser(false).req('GET', '/api/auth/options')).json).toEqual({ mail: false, locale: 'en-US', sso: null });
+    // No LOCALE: the web app speaks each browser's language to people who have not chosen one.
+    expect((await browser(false).req('GET', '/api/auth/options')).json).toEqual({ mail: false, locale: 'en-US', language: null, sso: null });
   });
 
   it('lets the installation admin create a reset link', async () => {

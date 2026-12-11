@@ -30,6 +30,8 @@ const TWO_FACTOR_ALERTS = new Limiter('two-factor-alert', 1, 24 * 3_600_000);
 export interface ApiOptions {
   publicUrl: string;
   locale: string;
+  /** LOCALE was set: the web app speaks its language to people who have not chosen one (else their browser's). */
+  localeChosen?: boolean | undefined;
   mailer?: Mailer | undefined;
   /** Prints dashboards as PDF for scheduled deliveries. */
   pdf?: PageRenderer | undefined;

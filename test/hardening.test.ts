@@ -553,7 +553,9 @@ describe('downloads and files', () => {
 
 describe('start-up and upkeep', () => {
   it('normalises the locale, and refuses one that is not a language tag', () => {
-    expect(loadConfig({ SECRET_KEY: KEY, LOCALE: 'es_ES' }).locale).toBe('es-ES');
+    expect(loadConfig({ SECRET_KEY: KEY, LOCALE: 'es_ES' })).toMatchObject({ locale: 'es-ES', localeChosen: true });
+    // Unset: en-US for numbers and dates, and each browser's language for the web app.
+    expect(loadConfig({ SECRET_KEY: KEY })).toMatchObject({ locale: 'en-US', localeChosen: false });
     expect(() => loadConfig({ SECRET_KEY: KEY, LOCALE: 'not a locale!' })).toThrow(/LOCALE/);
     expect(loadConfig({ SECRET_KEY: KEY, PORT: '' }).port).toBe(4000);
     expect(() => loadConfig({ SECRET_KEY: KEY, SMTP_URL: 'smtps://u:pa#ss@mail.example.com:465', MAIL_FROM: 'a@b.c' })).toThrow(/percent-encoded/);

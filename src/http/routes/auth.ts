@@ -64,9 +64,12 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     return c.json({ recovery_codes: done.recovery_codes });
   });
 
-  /** Public: whether this installation sends email, so the sign-in page offers recovery, and its single sign-on. */
+  /**
+   * Public: whether this installation sends email, so the sign-in page offers recovery, and its single sign-on; its
+   * locale, and the interface language for people who have not chosen one when LOCALE sets it (null: the browser's).
+   */
   app.get('/api/auth/options', async (c) => {
-    return c.json({ mail: Boolean(options.mailer), locale: options.locale, sso: await ssoOption(db) });
+    return c.json({ mail: Boolean(options.mailer), locale: options.locale, language: options.localeChosen ? options.locale : null, sso: await ssoOption(db) });
   });
 
   /**

@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { t } from '../../web/src/i18n';
 import { navigate, useNavigate, type Location, type Navigate } from '../../web/src/router';
 import { TopBarContext, userKey } from '../../web/src/shell';
-import { TabHost, useTab, type TabApi } from '../../web/src/tabs';
+import { TabHost, useTab, useUnsaved, type TabApi } from '../../web/src/tabs';
+import { onToast } from '../../web/src/toast';
 
 /*
  * The workspace tabs: each part of the app and each dashboard in a tab of its
@@ -64,13 +65,20 @@ const menuOf = (name: string) => {
   return screen.getByRole('menu');
 };
 
+/** The app's notes shown so far (App draws them; here they are only read). */
+let notes: string[] = [];
+let stopNotes = () => {};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   later();
   pages.clear();
+  notes = [];
+  stopNotes = onToast((note) => void (note && notes.push(note.text)));
 });
 
 afterEach(() => {
+  stopNotes();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -162,6 +170,55 @@ describe('workspace tabs', () => {
     await waitFor(() => expect(names()).toHaveLength(1));
   });
 
+  it('name a dataset’s tab before its page does', () => {
+    mount('/');
+    go('/data/dataset/orders');
+    expect(front()).toBe('orders');
+    go('/data/dataset');
+    expect(front()).toBe(t('dsEditor.new'));
+    go('/data');
+    expect(front()).toBe(t('nav.data'));
+    expect(names()).not.toContain(t('notFound.title'));
+  });
+
+  it('hold changes not saved while any form of the page holds them', async () => {
+    let setDirty: (form: 'a' | 'b', dirty: boolean) => void = () => {};
+    function Form({ dirty }: { dirty: boolean }) {
+      useUnsaved(dirty);
+      return null;
+    }
+    function TwoForms() {
+      const [dirty, set] = useState({ a: false, b: false });
+      setDirty = (form, on) => set((d) => ({ ...d, [form]: on }));
+      return (
+        <>
+          <Form dirty={dirty.a} />
+          <Form dirty={dirty.b} />
+        </>
+      );
+    }
+    history.replaceState(null, '', '/admin/t/demo/spain');
+    const slot = document.body.appendChild(document.createElement('div'));
+    render(
+      <TopBarContext.Provider value={{ slot, search: () => undefined }}>
+        <TabHost team={TEAM} render={() => <TwoForms />} />
+      </TopBarContext.Provider>,
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const title = names()[0]!;
+    // One form changed, the other saved (or never changed): the tab still holds the first one's changes.
+    act(() => setDirty('a', true));
+    act(() => setDirty('b', true));
+    act(() => setDirty('b', false));
+    fireEvent.click(screen.getByTitle(t('tabs.close', { title })));
+    await waitFor(() => expect(confirm).toHaveBeenCalledWith(t('tabs.closeUnsaved', { title })));
+    // Both saved: it closes without a word.
+    confirm.mockClear();
+    act(() => setDirty('a', false));
+    fireEvent.click(screen.getByTitle(t('tabs.close', { title })));
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
   it('keep a tab with a form not saved: a link from it opens beside it, and closing it asks first', async () => {
     mount('/admin/t/demo/spain');
     act(() => pages.get('/admin/t/demo/spain')!.tab.setUnsaved(true));
@@ -219,7 +276,8 @@ describe('workspace tabs', () => {
     expect((within(menuOf('d12')).getByRole('menuitem', { name: t('tabs.pin') }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(document, { key: 'Escape' });
     go('/files');
-    expect(screen.getByRole('alert').textContent).toBe(t('tabs.full', { n: 12 }));
+    // Told in the app's note, as every other note.
+    expect(notes).toEqual([t('tabs.full', { n: 12 })]);
     expect(names()).not.toContain(t('nav.files'));
   });
 
@@ -299,7 +357,7 @@ describe('workspace tabs', () => {
     }
     back('/files');
     expect(names()).toHaveLength(12);
-    expect(screen.getByRole('alert').textContent).toBe(t('tabs.full', { n: 12 }));
+    expect(notes).toEqual([t('tabs.full', { n: 12 })]);
     expect(address()).toBe('/connect');
   });
   it('draw a conversation page again when New question asks for the address it was drawn at, and keep a dashboard as it was', () => {

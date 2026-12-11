@@ -57,6 +57,7 @@ const { app, close } = createApp(
   {
     host: config.host,
     locale: config.locale,
+    localeChosen: config.localeChosen,
     trustProxy: config.trustProxy,
     ...(config.metricsToken ? { metricsToken: config.metricsToken } : {}),
     ...(config.allowedHosts ? { allowedHosts: config.allowedHosts } : {}),

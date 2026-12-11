@@ -1,6 +1,7 @@
 import type { PluginTexts } from '../../src/shared/api/session';
 import { LANGUAGES, toLanguage, type Language } from '../../src/shared/languages';
 import { en, type MessageKey } from './locales/en';
+import { showToast } from './toast';
 
 /**
  * Interface text. English is the reference catalog; every language has the
@@ -35,6 +36,8 @@ const loaders: Record<Exclude<Language, 'en'>, () => Promise<Catalog>> = {
 };
 const loading = new Map<Language, Promise<void>>();
 const STORAGE_KEY = 'language';
+/** A pick made in this browser that could not be kept with the account yet: it stays here, and is kept when it can be. */
+const UNSAVED_KEY = 'language-unsaved';
 const CHANGE_EVENT = 'app-language';
 
 let current: Language = 'en';
@@ -67,13 +70,38 @@ export function savedLanguage(): Language | null {
   }
 }
 
+function unsavedPick(): Language | null {
+  try {
+    return toLanguage(localStorage.getItem(UNSAVED_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function markUnsaved(language: Language | null) {
+  try {
+    if (language) localStorage.setItem(UNSAVED_KEY, language);
+    else localStorage.removeItem(UNSAVED_KEY);
+  } catch {
+    // Private browsing: nothing is kept between visits anyway.
+  }
+}
+
+/** The language a page embedded in another site was asked for (/embed/…?lang=es): it wins over this browser's and the account's. */
+export function askedLanguage(): Language | null {
+  return location.pathname.startsWith('/embed/') ? toLanguage(new URLSearchParams(location.search).get('lang')) : null;
+}
+
 /**
- * The interface language: the one the signed-in person keeps with their
- * account; else the one picked in this browser; else the installation's
- * language (LOCALE); else the browser's; else English.
+ * The interface language: a pick made in this browser that its account does
+ * not have yet (keeping it failed); else the one the signed-in person keeps
+ * with their account; else the one picked in this browser; else the
+ * installation's language, when it sets one (LOCALE); else the browser's;
+ * else English.
  */
 export function chooseLanguage(installationLocale?: string | null, accountLanguage?: string | null): Language {
   return (
+    unsavedPick() ??
     toLanguage(accountLanguage) ??
     savedLanguage() ??
     toLanguage(installationLocale) ??
@@ -108,20 +136,52 @@ export function localized<K extends string>(item: { [P in K]?: string } & { text
 /** Keeps a signed-in person's choice with their account; null while nobody is signed in. */
 let keepChoice: ((language: Language) => Promise<unknown>) | null = null;
 
-/** Tells the language picker where to keep the choice of the person signed in (null: only in this browser). */
+/**
+ * Tells the language picker where to keep the choice of the person signed in (null: only in this browser). When the
+ * session ends, a pick that could not be kept is let go: it was that person's, not the next one's.
+ */
 export function keepLanguageWith(keep: ((language: Language) => Promise<unknown>) | null) {
   keepChoice = keep;
+  if (!keep) markUnsaved(null);
 }
 
 /**
  * Changes the language the person picked, and keeps it with their account
  * when they are signed in. If its text cannot be loaded (offline), the
- * language stays as it was and nothing is kept.
+ * language stays as it was, nothing is kept, and the person is told. If it
+ * cannot be kept with the account, the person is told too: this browser keeps
+ * the pick (the account's language does not take it back at the next visit)
+ * and keeps it with the account when it next can (followAccount).
  */
 export async function pickLanguage(language: Language): Promise<void> {
-  if (!(await applyLanguage(language))) return;
-  // Not waited for: the interface has changed already, and a failure only means other browsers and emails do not follow.
-  keepChoice?.(language).catch(() => undefined);
+  if (!(await applyLanguage(language))) {
+    showToast({ tone: 'warn', text: t('lang.notLoaded', { language: LANGUAGES[language] }) });
+    return;
+  }
+  const keep = keepChoice;
+  if (!keep) return;
+  try {
+    await keep(language);
+    markUnsaved(null);
+  } catch {
+    markUnsaved(language);
+    showToast({ tone: 'warn', text: t('lang.notKept') });
+  }
+}
+
+/**
+ * The language a signed-in person keeps with their account, followed here (signing in, or changed in another
+ * browser): this browser remembers it too, so its pages before signing in follow it. A pick made here that could
+ * not be kept with the account wins instead, and is kept with it now.
+ */
+export function followAccount(accountLanguage: Language | null) {
+  const pending = unsavedPick();
+  if (pending) {
+    if (pending === accountLanguage) markUnsaved(null);
+    else void keepChoice?.(pending).then(() => markUnsaved(null), () => undefined);
+    return;
+  }
+  if (accountLanguage && (accountLanguage !== current || savedLanguage() !== accountLanguage)) void applyLanguage(accountLanguage);
 }
 
 /**

@@ -230,6 +230,20 @@ describe('Popover', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('names its panel after its button, or by its own label', () => {
+    const view = render(<Menu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    expect(screen.getByRole('menu', { name: 'Actions' })).toBeTruthy();
+    view.unmount();
+    render(
+      <Popover label="3" title="Open tabs" role="dialog" panelLabel="Every open tab">
+        {() => <p>Sales</p>}
+      </Popover>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Open tabs' }));
+    expect(screen.getByRole('dialog', { name: 'Every open tab' })).toBeTruthy();
+  });
+
   it('closes when an item is picked, or on a click outside it', () => {
     render(<Menu />);
     fireEvent.click(screen.getByRole('button', { name: 'Actions' }));

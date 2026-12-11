@@ -73,6 +73,11 @@ export interface Config {
   timeZone: string;
   /** Number and date formatting in dashboards. */
   locale: string;
+  /**
+   * LOCALE was set: the web app speaks its language to people who have not chosen one. Unset (en-US for numbers and
+   * dates), their browser's language decides.
+   */
+  localeChosen: boolean;
   /** Currency of money figures for teams that set none (ISO 4217). */
   currency: string;
   /** Outgoing mail for invitations and password recovery. Without it, people get links to copy. */
@@ -166,6 +171,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     serverPlugins: serverPluginsOf(e.SERVER_PLUGINS),
     timeZone: e.TIMEZONE,
     locale,
+    localeChosen: Boolean(env.LOCALE?.trim()),
     currency: e.CURRENCY,
     trustProxy,
     pdfBrowser: pdfBrowserOf(e.PDF_BROWSER, e.PDF_BROWSER_SANDBOX),

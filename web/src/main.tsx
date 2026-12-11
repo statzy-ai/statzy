@@ -7,7 +7,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, preloadPage, type FirstMe } from './App';
 import { account, api } from './api';
-import { chooseLanguage, loadLanguage, setLanguage, toLanguage } from './i18n';
+import { BootLoading } from './brand';
+import { askedLanguage, chooseLanguage, loadLanguage, setLanguage } from './i18n';
 import { sizeSelects } from './selectWidth';
 import { watchStrips } from './stripFades';
 import { forgetStoredWork } from './shell';
@@ -22,6 +23,9 @@ sizeSelects();
 watchStrips();
 
 const root = createRoot(document.getElementById('root')!);
+// The mark while who is signed in, the installation's options and the language's text are asked: never a blank page.
+// No words yet: the language they would be in is not known.
+root.render(<BootLoading label="" />);
 
 // Who is signed in is asked at once, together with the installation's options: neither waits for the other.
 const firstMe: Promise<FirstMe> = api.me().then(
@@ -40,8 +44,7 @@ preloadPage(location.pathname);
  */
 async function start(installationLocale: string | null, accountLanguage: string | null) {
   // A page embedded in another site may be asked for a language (?lang=es), whatever this browser chose.
-  const asked = location.pathname.startsWith('/embed/') ? toLanguage(new URLSearchParams(location.search).get('lang')) : null;
-  const language = asked ?? chooseLanguage(installationLocale, accountLanguage);
+  const language = askedLanguage() ?? chooseLanguage(installationLocale, accountLanguage);
   try {
     await loadLanguage(language);
     setLanguage(language);
@@ -59,4 +62,6 @@ async function start(installationLocale: string | null, accountLanguage: string 
   );
 }
 
-void Promise.all([account.options().catch(() => null), firstMe]).then(([o, first]) => start(o?.locale ?? null, 'me' in first ? (first.me.user.language ?? null) : null));
+// The options only say the installation's language: a server slow to give them does not hold the app back for long.
+const options = Promise.race([account.options().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
+void Promise.all([options, firstMe]).then(([o, first]) => start(o?.language ?? null, 'me' in first ? (first.me.user.language ?? null) : null));

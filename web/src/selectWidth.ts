@@ -34,26 +34,46 @@ function all() {
   for (const select of document.querySelectorAll('select')) widthOf(select);
 }
 
+/**
+ * The selects a change of the page touched: one added (alone or inside what was added), or one whose options or
+ * their words changed. Anything else (a page drawn without selects, text streaming in the assistant's answers) is
+ * no reason to measure a select again.
+ */
+export function selectsTouched(records: readonly MutationRecord[]): Set<HTMLSelectElement> {
+  const touched = new Set<HTMLSelectElement>();
+  for (const r of records) {
+    const at = r.target instanceof Element ? r.target : r.target.parentElement;
+    const inside = at?.closest('select');
+    if (inside) touched.add(inside);
+    if (r.type !== 'childList') continue;
+    for (const node of r.addedNodes) {
+      if (node instanceof HTMLSelectElement) touched.add(node);
+      else if (node instanceof Element) for (const select of node.querySelectorAll('select')) touched.add(select);
+    }
+  }
+  return touched;
+}
+
 export function sizeSelects() {
   if (typeof CSS === 'undefined' || !CSS.supports('appearance', 'base-select')) return;
+  const pending = new Set<HTMLSelectElement>();
   let queued = false;
-  const later = () => {
-    if (queued) return;
+  const later = (selects: Iterable<HTMLSelectElement>) => {
+    for (const select of selects) pending.add(select);
+    if (queued || pending.size === 0) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      all();
+      const now = [...pending];
+      pending.clear();
+      for (const select of now) if (select.isConnected) widthOf(select);
     });
   };
-  // New selects and options; words changing inside an option (another language). Text streaming elsewhere
-  // (the assistant's answers) is not a reason to measure every select again.
-  new MutationObserver((records) => {
-    if (records.some((r) => r.type === 'childList' || r.target.parentElement?.closest('select'))) later();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  new MutationObserver((records) => later(selectsTouched(records))).observe(document.body, { childList: true, subtree: true, characterData: true });
   void document.fonts.ready.then(() => {
     // The fonts changed the words' width: measure every select again.
     for (const select of document.querySelectorAll('select')) measured.delete(select);
     all();
   });
-  later();
+  later(document.querySelectorAll('select'));
 }

@@ -52,7 +52,7 @@ describe('open sessions', () => {
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getAllByRole('button', { name: t('sessions.end') })[0]!);
     await waitFor(() => expect(server.to('DELETE /api/me/sessions/b0000000-0000-0000-0000-000000000000')).toHaveLength(1));
-    expect(await screen.findByText(t('sessions.ended.one'))).toBeTruthy();
+    expect(await screen.findByText(t('sessions.ended.one', { n: 1 }))).toBeTruthy();
     expect(confirm).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: t('sessions.endOthers') }));
