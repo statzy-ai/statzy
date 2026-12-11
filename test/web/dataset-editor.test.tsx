@@ -285,6 +285,55 @@ describe('the dataset editor', () => {
     expect(within(section).queryByText(t('schema.missing', { columns: 'campaign' }))).toBeNull();
   });
 
+  it('warns before a change of connection or parameters drops the certification, and asks before the tab closes', async () => {
+    fakeServer({
+      'GET /api/data': () => team(),
+      'GET /api/datasets/sales_by_campaign': () => detail(),
+    });
+    render(<DatasetEditor name="sales_by_campaign" />);
+    const select = await screen.findByRole('combobox', { name: t('dsEditor.connection') });
+    const leaving = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(leaving()).toBe(false);
+    expect(screen.queryByText(t('dsEditor.warnCertified'))).toBeNull();
+    const user = userEvent.setup();
+    await user.selectOptions(select, 'files');
+    expect(screen.getByText(t('dsEditor.warnCertified'))).toBeTruthy();
+    expect(screen.getByText(t('dsEditor.warnUsed'))).toBeTruthy();
+    expect(leaving()).toBe(true);
+    // The query is the same: there is no change of query to show.
+    expect(screen.queryByRole('region', { name: t('dsEditor.changes') })).toBeNull();
+    await user.selectOptions(select, 'replica');
+    expect(screen.queryByText(t('dsEditor.warnCertified'))).toBeNull();
+    expect(leaving()).toBe(false);
+    // A parameter's default is part of the query too.
+    const value = screen.getByDisplayValue('2026-11-01');
+    await user.clear(value);
+    await user.type(value, '2026-10-01');
+    expect(screen.getByText(t('dsEditor.warnCertified'))).toBeTruthy();
+    expect(leaving()).toBe(true);
+  });
+
+  it('shows the connection a dataset is on although this person cannot query it, and saves that one', async () => {
+    const server = fakeServer({
+      'GET /api/data': () => team(),
+      'GET /api/datasets/sales_by_campaign': () => detail({ connection: 'warehouse', certified: false }),
+      'PUT /api/datasets/sales_by_campaign': () => ({ name: 'sales_by_campaign', status: 'updated', version: 3, certified: false, connection: 'warehouse', columns: [], preview_rows: [] }),
+    });
+    render(<DatasetEditor name="sales_by_campaign" />);
+    const select = (await screen.findByRole('combobox', { name: t('dsEditor.connection') })) as HTMLSelectElement;
+    expect(select.value).toBe('warehouse');
+    expect(select.selectedOptions[0]!.textContent).toBe(t('dsEditor.connectionNotYours', { name: 'warehouse' }));
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox', { name: t('dsEditor.description') }), ' Again.');
+    await user.click(screen.getByRole('button', { name: t('dsEditor.save.version') }));
+    await waitFor(() => expect(server.to('PUT /api/datasets/sales_by_campaign')).toHaveLength(1));
+    expect(server.to('PUT /api/datasets/sales_by_campaign')[0]!.body).toMatchObject({ connection: 'warehouse' });
+  });
+
   it('lets a viewer read a dataset, without trying or saving it', async () => {
     fakeServer({
       'GET /api/data': () => team({ can_edit: false }),

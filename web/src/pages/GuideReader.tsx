@@ -4,7 +4,6 @@ import { admin, errorText, type GuideFile, type TeamGuideSummary } from '../api'
 import {
   buildTree,
   findAnchor,
-  fold,
   foldersOf,
   formatOf,
   guideIndex,
@@ -23,8 +22,9 @@ import {
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
 import { parseMarkdown } from '../../../src/shared/markdown';
 import { Link, useNavigate } from '../router';
-import { ErrorText, Icon, Popover, scrollParent, useAction, useLoad } from '../ui';
-import { GUIDE_READ, SKILL_FILE, skillFile } from '../../../src/shared/skill';
+import { ErrorText, Icon, LoadFailed, Popover, scrollParent, StaleNotice, useAction, useDialogFocus, useLoad } from '../ui';
+import { useMedia } from '../shell';
+import { GUIDE_READ, searchable, SKILL_FILE, skillFile } from '../../../src/shared/skill';
 import { GuideForm, saveFile } from './AdminGuides';
 import { CodeDocument, CopyTextButton, lineElement, MarkdownBody, type DocLinks } from './GuideDocument';
 import { FileTree, fileKey, SearchResults, type SearchState } from './GuideTree';
@@ -53,12 +53,6 @@ function flash(el: Element) {
   el.classList.add('is-flash');
   setTimeout(() => el.classList.remove('is-flash'), 2000);
 }
-
-/** Whether a search has a word to look for: two letters or more, as the server asks. */
-const searchable = (q: string) =>
-  fold(q)
-    .split(/[^\p{L}\p{N}]+/u)
-    .some((w) => w.length >= 2);
 
 /** The guide's description over its figures: a long one shows its first lines, and all of it on demand. */
 function GuideDescription({ text }: { text: string }) {
@@ -95,6 +89,8 @@ export function GuideReader(props: {
   team: string;
   name: string;
   file: string | null;
+  /** The section of the file to open at, from the address (a link someone shared). */
+  section?: string | null;
   /** Start with the tree showing only the files nothing mentions (the list of guides links here so). */
   unmentioned?: boolean;
   summary: TeamGuideSummary | undefined;
@@ -146,6 +142,12 @@ export function GuideReader(props: {
   const input = useRef<HTMLInputElement>(null);
   const filesButton = useRef<HTMLButtonElement>(null);
   const outlineBox = useRef<HTMLUListElement>(null);
+  const side = useRef<HTMLElement>(null);
+  // Below 900 px the files are a panel over the document: a modal one while it is open, which keeps the
+  // focus. What opened it already put the focus in it (the search box, or a folder's row).
+  const narrow = useMedia(MEDIA.oneColumn);
+  const panel = filesOpen && narrow;
+  useDialogFocus(side, panel, false);
 
   const files = list.data?.files;
   const removed = list.data?.removed ?? [];
@@ -235,6 +237,19 @@ export function GuideReader(props: {
   // Once the file asked for is drawn: to the line or section asked for, or to its top when another file
   // opens (from the tree, or the browser's back button). Opening the guide leaves the page where it is.
   const shown = useRef<string | null>(null);
+
+  // A section the address names (a link someone shared, or the back button): gone to once its file is
+  // drawn, and again each time the address names another one.
+  const sectionAsked = useRef<string | null>(null);
+  useEffect(() => {
+    const section = props.section || null;
+    if (section === sectionAsked.current) return;
+    sectionAsked.current = section;
+    if (!section || jump.current?.path === current) return;
+    if (text === null || shown.current !== current) jump.current = { path: current, anchor: section };
+    else goToAnchor(section, true);
+  }, [props.section, current, text, goToAnchor]);
+
   useEffect(() => {
     if (text === null) return;
     const asked = jump.current?.path === current ? jump.current : null;
@@ -293,17 +308,25 @@ export function GuideReader(props: {
 
   const listUrl = `/admin/t/${team}?tab=guides`;
 
+  /** Goes to a section of the file on screen and puts it in the address, which can then be copied to share it. */
+  const goToSection = (anchor: string, mark = false) => {
+    const h = findAnchor(outline, anchor);
+    if (!h || !goToAnchor(anchor, mark)) return;
+    sectionAsked.current = h.id.slice(3);
+    go(guideUrl(team, name, current, { section: sectionAsked.current }), { replace: true });
+  };
+
   /** Opens a file of the guide, maybe at a line or a section; the same file goes there without loading again. */
   const openFile = (path: string, at: Omit<Jump, 'path'> = {}) => {
     setFilesOpen(false);
     jump.current = { path, ...at };
     if (path === current) {
       jump.current = null;
-      if (at.anchor) goToAnchor(at.anchor, true);
+      if (at.anchor) goToSection(at.anchor, true);
       else if (at.line && body.current) goToElement(lineElement(body.current, at.line), 'center', true);
       return;
     }
-    go(guideUrl(team, name, path));
+    go(guideUrl(team, name, path, { section: at.anchor }));
   };
 
   /** Shows a folder in the tree: opened, with everything above it, focused and marked. */
@@ -321,9 +344,9 @@ export function GuideReader(props: {
   const links: DocLinks = {
     from: current,
     index,
-    urlOf: (path) => guideUrl(team, name, path),
+    urlOf: (path, section) => guideUrl(team, name, path, { section }),
     open: (target: GuideTarget) => (target.kind === 'folder' ? showFolder(target.path) : openFile(target.path, target.anchor ? { anchor: target.anchor } : {})),
-    goTo: (anchor) => void goToAnchor(anchor),
+    goTo: (anchor) => goToSection(anchor),
   };
 
   const toggle = (folder: string, on: boolean) =>
@@ -373,8 +396,11 @@ export function GuideReader(props: {
         name={name}
         onDone={async (saved) => {
           setEditing(false);
-          await Promise.all([guide.reload(), reload()]);
-          if (saved !== name) go(guideUrl(team, saved, props.file), { replace: true });
+          // Renamed: the old name is gone, so the reader goes to the new one first (which reads it) and the list after.
+          if (saved !== name) {
+            go(guideUrl(team, saved, props.file), { replace: true });
+            await reload();
+          } else await Promise.all([guide.reload(), reload()]);
         }}
         onCancel={() => setEditing(false)}
       />
@@ -403,11 +429,15 @@ export function GuideReader(props: {
     </header>
   );
 
-  if (guide.error || list.error) {
+  // A first read that fails offers to try again; a later one (after a delete, an allow, a blip) keeps the guide on
+  // screen under a notice.
+  const loadError = guide.error || list.error;
+  const readAgain = () => Promise.all([guide.reload(), list.reload()]);
+  if (loadError && (!guide.data || !files)) {
     return (
       <div className="guide-reader">
         {head}
-        <ErrorText>{guide.error || list.error}</ErrorText>
+        <LoadFailed error={loadError} retry={readAgain} />
       </div>
     );
   }
@@ -437,10 +467,14 @@ export function GuideReader(props: {
   return (
     <div className="guide-reader" data-files={filesOpen ? 'open' : undefined}>
       {head}
+      {loadError && <StaleNotice error={loadError} retry={readAgain} />}
       <div className="guide-layout">
         <aside
+          ref={side}
           id={sideId}
           className="guide-side"
+          role={panel ? 'dialog' : undefined}
+          aria-modal={panel || undefined}
           aria-label={t('team.guides.reader.filesLabel')}
           onKeyDown={(e) => {
             if (e.key !== 'Escape' || !filesOpen) return;
@@ -601,7 +635,7 @@ export function GuideReader(props: {
                           style={{ paddingLeft: 8 + (h.level - top) * 14 }}
                           onClick={() => {
                             close();
-                            goToAnchor(h.id.slice(3));
+                            goToSection(h.id.slice(3));
                           }}
                         >
                           <span className="ellipsis">{h.text}</span>
@@ -682,13 +716,14 @@ export function GuideReader(props: {
               {shownOutline.map((h) => (
                 <li key={h.id}>
                   <a
-                    href={`#${h.id}`}
+                    href={guideUrl(team, name, current, { section: h.id.slice(3) })}
                     className="guide-outline-item"
                     aria-current={active === h.id ? 'location' : undefined}
                     style={{ paddingLeft: 10 + (h.level - top) * 12 }}
                     onClick={(e) => {
+                      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                       e.preventDefault();
-                      goToAnchor(h.id.slice(3));
+                      goToSection(h.id.slice(3));
                     }}
                   >
                     {h.text}

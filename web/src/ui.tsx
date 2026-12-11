@@ -130,7 +130,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
  * marked data-autofocus, else the first control), Tab stays inside it, and the
  * focus goes back where it was when it closes. Off while its page is behind.
  */
-export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true) {
+export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true, focusFirst = true) {
   useEffect(() => {
     const box = ref.current;
     if (!active || !box) return;
@@ -139,7 +139,7 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true
       Array.from(box.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), iframe, [tabindex]:not([tabindex="-1"])')).filter(
         (el) => !el.closest('[hidden]'),
       );
-    (box.querySelector<HTMLElement>('[data-autofocus]') ?? focusable()[0] ?? box).focus();
+    if (focusFirst) (box.querySelector<HTMLElement>('[data-autofocus]') ?? focusable()[0] ?? box).focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
       const list = focusable();
@@ -157,9 +157,10 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true
     box.addEventListener('keydown', onKey);
     return () => {
       box.removeEventListener('keydown', onKey);
-      if (previous?.isConnected) previous.focus();
+      // Focus already inside when it opened (focusFirst false) has nowhere outside to go back to.
+      if (previous?.isConnected && !box.contains(previous)) previous.focus();
     };
-  }, [ref, active]);
+  }, [ref, active, focusFirst]);
 }
 
 /**
@@ -716,6 +717,21 @@ export function LoadFailed({ error, retry, compact }: { error: string; retry: ()
  * Data on screen that could not be read again (a reload after a change, a
  * network blip): it stays, forms included, with a note and a way to try again.
  */
+/** A read that failed inside a section that keeps its place: the error, with a way to try again. Nothing without one. */
+export function RetryError({ error, retry }: { error: string; retry: () => unknown }) {
+  return (
+    <ErrorText
+      action={
+        <button type="button" className="btn btn-small" onClick={() => void retry()}>
+          {t('common.retry')}
+        </button>
+      }
+    >
+      {error}
+    </ErrorText>
+  );
+}
+
 export function StaleNotice({ error, retry }: { error: string; retry: () => unknown }) {
   return (
     <Notice tone="warn">

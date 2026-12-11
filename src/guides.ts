@@ -29,6 +29,8 @@ import {
   guideNameFrom,
   guideReadMode,
   parseSkillFile,
+  searchable,
+  searchWords,
   SKILL_FILE,
   skillFile,
   type GuideFileProblem,
@@ -631,20 +633,7 @@ function fileOutline(head: { guide: string; file: string; size: number }, text: 
   };
 }
 
-/**
- * The words a search looks for: folded (no case or accents), without the
- * quotes and punctuation around them ("valid sale", → valid, sale), at most 8.
- */
-export function searchWords(query: string): string[] {
-  return [
-    ...new Set(
-      fold(query)
-        .split(/\s+/)
-        .map((w) => w.replace(/^["'“”‘’«»,;:!?¿¡()[\]{}]+|["'“”‘’«»,;:!?¿¡()[\]{}.]+$/g, ''))
-        .filter(Boolean),
-    ),
-  ].slice(0, 8);
-}
+export { searchWords };
 
 /**
  * Finds the lines of the team's guides, and their files, that hold every
@@ -661,7 +650,7 @@ export async function searchGuides(
 ) {
   const keep = Math.max(1, Math.min(Math.trunc(input.limit ?? GUIDE_READ.matches), cap));
   const words = searchWords(input.query);
-  if (!words.some((w) => w.length >= 2)) {
+  if (!searchable(input.query)) {
     throw new UserError('Search for at least one word of two or more letters.', 'invalid', 'guide.search_too_short');
   }
   if (input.guide !== undefined) await mustExist(db, teamId, input.guide);

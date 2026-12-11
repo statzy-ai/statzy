@@ -135,6 +135,26 @@ describe('a dataset that reads an application', () => {
     expect(await world.db.query("SELECT 1 FROM connections WHERE team_id = $1 AND kind = 'files'", [colombia])).toHaveLength(1);
   });
 
+  it('gets one connection when a request checks the name after another one made the connection', async () => {
+    const colombia = (await world.db.query<{ id: string }>("SELECT t.id FROM teams t WHERE t.slug = 'colombia'"))[0]!.id;
+    await world.db.query("DELETE FROM connections WHERE team_id = $1 AND kind = 'files'", [colombia]);
+    // The later request has looked for the connection and found none; it checks the name only once the other made it.
+    let made!: () => void;
+    const otherDone = new Promise<void>((r) => (made = r));
+    let calls = 0;
+    const late = Object.create(world.db) as typeof world.db;
+    late.query = (async (sql: string, params?: unknown[]) => {
+      if (++calls === 2) await otherDone;
+      return world.db.query(sql, params);
+    }) as typeof world.db.query;
+    const later = filesConnection(late, world.services.pool, colombia);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await filesConnection(world.db, world.services.pool, colombia)).toBe('files');
+    made();
+    expect(await later).toBe('files');
+    expect(await world.db.query("SELECT name FROM connections WHERE team_id = $1 AND kind = 'files'", [colombia])).toEqual([{ name: 'files' }]);
+  });
+
   it('only reads a tool enabled as read: never a sensitive one, an action, or one the team does not have', async () => {
     const nope = (sql: string) => ws.saveDataset({ name: 'nope', sql });
     await expect(nope('SELECT * FROM {{app:crm.customer_contacts(id = \'C-1\')}}')).rejects.toMatchObject({ code: 'dataset.app_not_read' });

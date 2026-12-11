@@ -2,7 +2,7 @@ import { CalendarClock, Mail, Sparkles, TriangleAlert } from 'lucide-react';
 import { admin, type TeamScheduled } from '../api';
 import { hasMessage, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useAction, useLoad } from '../ui';
+import { ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
 
 type Delivery = TeamScheduled['deliveries'][number];
@@ -62,6 +62,8 @@ export function Scheduled({ team }: { team: string }) {
 
   return (
     <>
+      {/* A reload that fails after a pause or a delete: what shows may be out of date, and says so. */}
+      {error && <StaleNotice error={error} retry={reload} />}
       <ErrorText>{action.error}</ErrorText>
       <SettingsSection wide title={plural(data.deliveries.length, 'scheduled.deliveries.one', 'scheduled.deliveries.other')} description={t('scheduled.deliveries.intro')}>
         {data.deliveries.length === 0 ? (

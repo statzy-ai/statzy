@@ -22,9 +22,11 @@ never absolute ones (`/assets/…`): a page built with Vite needs `base: './'`.
 What a page may carry: HTML, CSS, JavaScript (`.js`, `.mjs`), JSON and
 source maps (`.map`), CSV, text, Markdown, SVG, PNG, JPEG, GIF, WebP, AVIF,
 icons and fonts. Up to 200 files, 5 MB each, 10 MB together. Files of the
-system (`.DS_Store`, `__MACOSX`, dot files) are left out, and so is any
-other kind of file, and a second file with the same path (`./index.html`
-beside `index.html`); the upload says which.
+system (`.DS_Store`, `__MACOSX`, dot files and folders such as `.git`) are
+left out, and so is any other kind of file, and a second file with the same
+path (`./index.html` beside `index.html`); the upload says which (a hidden
+folder as one line). A folder is sorted in the browser before it is measured
+and sent, so what is left out never counts against those limits.
 
 The page's **Edit** opens its panel: what it is made of, whether it is allowed,
 and **Upload it again**, which saves the new files as a new draft. Uploading

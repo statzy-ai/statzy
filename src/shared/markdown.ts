@@ -29,13 +29,17 @@ export interface MdOptions {
   frontMatter?: boolean;
 }
 
-const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+// [^\n] rather than . for the rest of a line: . stops at U+2028 and U+2029, which made $ fail
+// and every split of a run of spaces be tried again.
+const ITEM = /^(\s*)([-*+]|\d+[.)])\s+([^\n]*)$/;
 /*
  * Every pattern here runs on text the model wrote, line by line, so each one is
  * linear in the length of the line: no two quantifiers can match the same
  * characters. Whatever would need that is done with a loop instead.
  */
-const HEADING_START = /^\s{0,3}(#{1,6})[ \t]+(.*)$/;
+const HEADING_START = /^\s{0,3}(#{1,6})[ \t]+([^\n]*)$/;
+/** Quotes inside quotes deeper than this are text: each level is a call, and a line of > would run out of stack. */
+const MAX_DEPTH = 20;
 const RULE_CELL = /^:?-{2,}:?$/;
 
 /** A heading line's level and text ("## Title ##" gives 2 and "Title"), or null when the line is not a heading. */
@@ -165,14 +169,17 @@ export function parseMarkdown(text: string, options: MdOptions = {}): MdBlock[] 
     const close = lines.findIndex((l, j) => j > 0 && l.trim() === '---');
     if (close > 0) {
       const header: MdBlock = { kind: 'code', lang: 'yaml', text: lines.slice(1, close).join('\n'), line: 1 };
-      return [header, ...parseLines(lines.slice(close + 1), close + 1)];
+      return [header, ...parseLines(lines.slice(close + 1), close + 1, 0)];
     }
   }
-  return parseLines(lines, 0);
+  return parseLines(lines, 0, 0);
 }
 
-/** The blocks of some lines; offset is the number of lines before the first one, so each block knows its line. */
-function parseLines(lines: string[], offset: number): MdBlock[] {
+/**
+ * The blocks of some lines; offset is the number of lines before the first one, so each block knows its line.
+ * depth counts the quotes and list items around them.
+ */
+function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
   const blocks: MdBlock[] = [];
   let i = 0;
   const lineNo = (index: number) => index + 1 + offset;
@@ -230,7 +237,7 @@ function parseLines(lines: string[], offset: number): MdBlock[] {
         const inner: string[] = [];
         while (i < lines.length && lines[i]!.trim() && indentOf(lines[i]!) > indent) inner.push(lines[i++]!);
         const cut = Math.min(...inner.map(indentOf));
-        item.children.push(...parseLines(inner.map((l) => dedent(l, cut)), start + offset));
+        item.children.push(...parseLines(inner.map((l) => dedent(l, cut)), start + offset, depth + 1));
       } else {
         item.text += `\n${line.trim()}`;
         i++;
@@ -262,11 +269,11 @@ function parseLines(lines: string[], offset: number): MdBlock[] {
       blocks.push(readFence(indentOf(line)));
       continue;
     }
-    if (isQuote(line)) {
+    if (isQuote(line) && depth < MAX_DEPTH) {
       const start = i;
       const inner: string[] = [];
       while (i < lines.length && isQuote(lines[i]!)) inner.push(unquote(lines[i++]!));
-      blocks.push({ kind: 'quote', blocks: parseLines(inner, start + offset), line: lineNo(start) });
+      blocks.push({ kind: 'quote', blocks: parseLines(inner, start + offset, depth + 1), line: lineNo(start) });
       continue;
     }
     // Before lists: "- - -" and "* * *" are rules, not items.

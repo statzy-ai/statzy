@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { Investigation, InvestigationsPage } from '../../web/src/api';
 import { relativeTime, t } from '../../web/src/i18n';
 import { InvestigationsPanel } from '../../web/src/pages/InvestigationsPanel';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** Scheduled questions beside the analysis assistant: setting one, and what each says about its last run. */
 
@@ -113,6 +113,17 @@ describe('InvestigationsPanel', () => {
     await user.click(within(sent!).getByRole('button', { name: t('inv.run') }));
     await screen.findByText(t('inv.running'));
     await waitFor(() => expect(server.to('POST /api/investigations/00000000-0000-4000-8000-000000000001/run')).toHaveLength(1));
+  });
+
+  it('offers to read the scheduled questions again after a failed read', async () => {
+    let fail = true;
+    fakeServer({ 'GET /api/investigations': () => (fail ? new Fail(503, 'The server is busy.') : page()) });
+    render(<InvestigationsPanel me="ana@demo.com" question="" />);
+    await screen.findByText('The server is busy.');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByRole('button', { name: t('inv.add') })).toBeTruthy();
+    expect(screen.queryByText('The server is busy.')).toBeNull();
   });
 
   it('offers nothing to schedule without email', async () => {

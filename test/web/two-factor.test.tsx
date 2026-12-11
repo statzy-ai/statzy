@@ -106,6 +106,21 @@ describe('SecurityPage', () => {
     expect(server.to('POST /api/me/two-factor/off')[0]!.body).toEqual({ code: '111111' });
   });
 
+  it('offers to read again what could not be read, and clears the error once it reads', async () => {
+    let fail = true;
+    fakeServer({
+      'GET /api/me/two-factor': () => (fail ? new Fail(503, 'The server is busy.') : { enabled: false, enabled_at: null, required: false, recovery_left: 0 }),
+      'GET /api/me/password': () => (fail ? new Fail(503, 'The server is busy.') : { has_password: true, allowed: true }),
+    });
+    render(<SecurityPage />);
+    const user = userEvent.setup({ delay: null });
+    await waitFor(() => expect(screen.getAllByText('The server is busy.')).toHaveLength(2));
+    fail = false;
+    for (const retry of screen.getAllByRole('button', { name: t('common.retry') })) await user.click(retry);
+    await screen.findByText(t('tf.page.off'));
+    await waitFor(() => expect(screen.queryByText('The server is busy.')).toBeNull());
+  });
+
   it('offers no way to turn it off where the organization requires it', async () => {
     fakeServer({ 'GET /api/me/two-factor': () => ({ enabled: true, enabled_at: new Date().toISOString(), required: true, recovery_left: 1 }) });
     render(<SecurityPage />);

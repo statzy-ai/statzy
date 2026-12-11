@@ -358,7 +358,7 @@ async function refreshRow(
     );
     // On a schedule, the person who set it hears of the first failure; a person who pressed Refresh sees it.
     if (error && !options.by && row.refresh_status !== 'failed' && row.source_by) {
-      await notify(db, { userIds: [row.source_by], teamId: row.team_id, kind: 'file.refresh_failed', subject: { href: '/files', table: row.name, host: row.source_host } }).catch(
+      await notify(db, { userIds: [row.source_by], teamId: row.team_id, kind: 'file.refresh_failed', subject: { href: '/data?tab=files', table: row.name, host: row.source_host } }).catch(
         () => undefined,
       );
     }

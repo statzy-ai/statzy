@@ -17,13 +17,18 @@ export { fold };
  * Where a guide, or one of its files, opens: the team's administration with
  * the guide in the address, so the browser's back button and a copied link
  * work. A file's slashes stay as they are; the instructions need no file.
- * With unmentioned, the tree starts showing only the files nothing mentions.
+ * With unmentioned, the tree starts showing only the files nothing mentions;
+ * with section, the file opens at that section (its anchor, "valid-sale").
  */
-export function guideUrl(team: string, guide: string, file?: string | null, options: { unmentioned?: boolean } = {}): string {
+export function guideUrl(team: string, guide: string, file?: string | null, options: { unmentioned?: boolean; section?: string | undefined } = {}): string {
   const path = file && file !== SKILL_FILE ? `&file=${encodeURIComponent(file).replace(/%2F/g, '/')}` : '';
+  const section = options.section ? `&${SECTION_PARAM}=${encodeURIComponent(options.section)}` : '';
   const show = options.unmentioned ? `&${SHOW_PARAM}=${SHOW_UNMENTIONED}` : '';
-  return `/admin/t/${team}?tab=guides&guide=${encodeURIComponent(guide)}${path}${show}`;
+  return `/admin/t/${team}?tab=guides&guide=${encodeURIComponent(guide)}${path}${section}${show}`;
 }
+
+/** The address's word for the section of the file to open at. */
+export const SECTION_PARAM = 'section';
 
 /** The address's word for opening a guide with its tree filtered to the files nothing mentions. */
 export const SHOW_PARAM = 'show';
@@ -260,6 +265,21 @@ export function missingFile(href: string): string | null {
   return /\.[a-z0-9]{1,8}$/i.test(path) || path.includes('/') ? path : null;
 }
 
+/** A file's ending, as guides name their files: what makes inline code a path (orders.status is not one). */
+const FILE_ENDING = /\.(md|markdown|txt|sql|json|jsonl|csv|tsv|py|js|mjs|ts|sh|r|ya?ml|toml|xml|html?)$/i;
+
+/**
+ * The path inline code names when it names a file the guide may lack: a path
+ * with a file's ending (`references/old.md`), as the assistant would read it.
+ * Code with spaces, addresses and words of code are not paths.
+ */
+export function codePath(code: string): string | null {
+  const c = code.trim();
+  if (!c || c.length > 300 || /\s/.test(c)) return null;
+  const path = missingFile(c);
+  return path && FILE_ENDING.test(path) ? path : null;
+}
+
 export function linkTarget(link: { text: string; href: string }, from: string, index: GuideIndex): LinkTarget | null {
   const web = webAddress(link.href);
   if (web) return { kind: 'web', href: web };
@@ -284,16 +304,21 @@ export function slug(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-/** The document's headings, in order, with ids that do not repeat ("examples", "examples-2"). */
+/**
+ * The document's headings, in order, with ids that do not repeat, numbered as GitHub numbers them
+ * ("examples", "examples-1"): a repeat takes the first number whose id is still free, so a heading
+ * that is itself "Examples 1" never shares one.
+ */
 export function outlineOf(blocks: MdBlock[]): OutlineEntry[] {
-  const seen = new Map<string, number>();
+  const used = new Set<string>();
   const out: OutlineEntry[] = [];
   for (const b of blocks) {
     if (b.kind !== 'heading') continue;
     const base = slug(b.text) || 'section';
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    out.push({ id: `gh-${n > 1 ? `${base}-${n}` : base}`, level: b.level, text: plainText(b.text), line: b.line });
+    let id = base;
+    for (let n = 1; used.has(id); n++) id = `${base}-${n}`;
+    used.add(id);
+    out.push({ id: `gh-${id}`, level: b.level, text: plainText(b.text), line: b.line });
   }
   return out;
 }

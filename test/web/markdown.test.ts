@@ -145,6 +145,28 @@ describe('links', () => {
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
+  it('read a long run of spaces before a line separator in time that grows with the line', () => {
+    const nasty = [`- ${' '.repeat(40_000)}x y`, `# ${' '.repeat(40_000)}x y`, `1. ${'\t'.repeat(40_000)} `];
+    const started = performance.now();
+    for (const line of nasty) parseMarkdown(line);
+    expect(performance.now() - started).toBeLessThan(500);
+    // The separator is part of the item's text, not the end of what can be an item.
+    expect(parseMarkdown('- a b')).toEqual([{ kind: 'list', ordered: false, start: 1, items: [{ text: 'a b', children: [], line: 1 }], line: 1 }]);
+  });
+
+  it('read quotes twenty deep and keep what is deeper as text, however many > a line has', () => {
+    const blocks = parseMarkdown('>'.repeat(20_000));
+    let depth = 0;
+    let at: MdBlock[] = blocks;
+    while (at[0]?.kind === 'quote') {
+      at = at[0].blocks;
+      depth++;
+    }
+    expect(depth).toBe(20);
+    expect(at).toEqual([{ kind: 'paragraph', lines: ['>'.repeat(19_980)], line: 1 }]);
+    expect(parseMarkdown('> > a')).toEqual([{ kind: 'quote', line: 1, blocks: [{ kind: 'quote', line: 1, blocks: [{ kind: 'paragraph', lines: ['a'], line: 1 }] }] }]);
+  });
+
   it('read a table, or a paragraph after a blank line, inside a list item as blocks of the item', () => {
     const text = [
       '- **Processes** on each server:',

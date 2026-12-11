@@ -5,6 +5,9 @@ import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { parseSite } from './shares.js';
 import { ZipReader, type ZipErrors } from './zip.js';
+import { cleanPath, PAGE_LIMITS, pageFileType, pathSkip, type SkipReason } from './shared/page-files.js';
+
+export { cleanPath, PAGE_LIMITS, pageFileType, type SkipReason };
 
 /**
  * Pages made outside the platform: a report someone already has (written with
@@ -29,16 +32,6 @@ import { ZipReader, type ZipErrors } from './zip.js';
  * <script type="application/json" id="platform"> in its HTML.
  */
 
-export const PAGE_LIMITS = {
-  files: 200,
-  /** All the files together, unpacked. */
-  bytes: 10 * 1024 * 1024,
-  file: 5 * 1024 * 1024,
-  sites: 10,
-  /** Characters of a file's path inside the page. */
-  path: 200,
-} as const;
-
 /** The largest upload of a page: its files in base64 (a third more than the bytes), and room for the rest of the request. */
 export const MAX_PAGE_UPLOAD_BYTES = Math.ceil((PAGE_LIMITS.bytes * 4) / 3) + 1024 * 1024;
 
@@ -49,37 +42,6 @@ export const PAGE_TOKEN_SECONDS = 24 * 3600;
 export const BRIDGE_FILE = '__platform.js';
 export const MANIFEST_FILE = 'platform.json';
 
-const TYPES: Record<string, string> = {
-  html: 'text/html; charset=utf-8',
-  htm: 'text/html; charset=utf-8',
-  js: 'text/javascript; charset=utf-8',
-  mjs: 'text/javascript; charset=utf-8',
-  css: 'text/css; charset=utf-8',
-  json: 'application/json; charset=utf-8',
-  map: 'application/json; charset=utf-8',
-  txt: 'text/plain; charset=utf-8',
-  csv: 'text/csv; charset=utf-8',
-  md: 'text/markdown; charset=utf-8',
-  svg: 'image/svg+xml',
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  ico: 'image/x-icon',
-  woff: 'font/woff',
-  woff2: 'font/woff2',
-  ttf: 'font/ttf',
-  otf: 'font/otf',
-};
-
-/** The type a page's file is served with, by its extension; null for kinds a page cannot carry. */
-export function pageFileType(path: string): string | null {
-  const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase();
-  return ext && Object.hasOwn(TYPES, ext) ? TYPES[ext]! : null;
-}
-
 const isHtml = (path: string) => /\.html?$/i.test(path);
 
 export interface PageFile {
@@ -87,32 +49,12 @@ export interface PageFile {
   content: Buffer;
 }
 
-/** duplicate: another file has the same path once both are cleaned (index.html and ./index.html, a\b.js and a/b.js). */
-export type SkipReason = 'type' | 'too_large' | 'hidden' | 'path' | 'duplicate';
-
 /** A page as uploaded: its files, the one opened first, and those left out with why. */
 export interface ReadPage {
   files: PageFile[];
   entry: string;
   skipped: { path: string; reason: SkipReason }[];
 }
-
-/**
- * A file's path inside the page, as an address names it: forward slashes, no
- * leading slash, no "." or ".." steps and nothing an address would read
- * otherwise. Null when it cannot be one.
- */
-export function cleanPath(raw: string): string | null {
-  const parts = raw.replace(/\\/g, '/').split('/').filter((p) => p !== '' && p !== '.');
-  if (!parts.length || parts.some((p) => p === '..')) return null;
-  const path = parts.join('/');
-  // Characters an address reads as something else (a query, a fragment, an escape) or that no system names a file with.
-  if (path.length > PAGE_LIMITS.path || /[\u0000-\u001f\u007f?#%\\"<>|*:]/.test(path)) return null;
-  return path;
-}
-
-/** A dot file or a folder of a system (.DS_Store, __MACOSX, .git): not part of the page. */
-const hiddenPath = (path: string) => path.split('/').some((p) => p.startsWith('.') || p === '__MACOSX');
 
 const zipErrors: ZipErrors = {
   damaged: () => new UserError('The zip could not be read: it is damaged. Make it again and try once more.', 'invalid', 'page.bad_zip'),
@@ -140,9 +82,9 @@ export function readPage(input: { files?: { path: string; content: Buffer }[]; z
   const seen = new Set<string>();
   for (const r of raw) {
     const path = cleanPath(r.path);
+    const skip = path === null ? null : pathSkip(path);
     if (!path) skipped.push({ path: r.path.slice(0, PAGE_LIMITS.path), reason: 'path' });
-    else if (hiddenPath(path)) skipped.push({ path, reason: 'hidden' });
-    else if (!pageFileType(path)) skipped.push({ path, reason: 'type' });
+    else if (skip) skipped.push({ path, reason: skip });
     // The first file of a path is the page's; another of the same path would not be kept beside it.
     else if (seen.has(path)) skipped.push({ path, reason: 'duplicate' });
     else {

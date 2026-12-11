@@ -15,12 +15,21 @@ export function MyAppsSection() {
   const section = useRef<HTMLElement>(null);
   const { data, error, reload } = useLoad(() => api.myApps(), []);
   const action = useAction();
-  // What the application's sign-in came back with: the address says it once, then forgets it.
+  // What the application's sign-in came back with: the address says it once, then forgets it. Any link can say
+  // the same, so "connected" shows only for an application the server lists as connected, and a failure is a word
+  // of the server's (refused, expired, failed) said in the page's own words.
   const [back] = useState(() => {
     const q = new URLSearchParams(location.search);
     return { app: q.get('app'), error: q.get('app_error') };
   });
-  const [notice, setNotice] = useState(back.app ? t('myApps.connected', { name: back.app }) : '');
+  const failed = back.error ? t(back.error === 'refused' ? 'myApps.error.refused' : back.error === 'expired' ? 'myApps.error.expired' : 'myApps.error.failed') : '';
+  const [notice, setNotice] = useState('');
+  const welcomed = useRef(false);
+  useEffect(() => {
+    if (welcomed.current || !back.app || !data) return;
+    welcomed.current = true;
+    if (data.apps.some((a) => a.name === back.app && a.connected_at)) setNotice(t('myApps.connected', { name: back.app }));
+  }, [back, data]);
   useEffect(() => {
     if (!back.app && !back.error) return;
     history.replaceState(history.state, '', `${location.pathname}${location.hash}`);
@@ -58,7 +67,7 @@ export function MyAppsSection() {
           <p>{notice}</p>
         </Notice>
       )}
-      {back.error && <ErrorText>{t('myApps.failed', { reason: back.error })}</ErrorText>}
+      {failed && <ErrorText>{failed}</ErrorText>}
       <ErrorText>{action.error}</ErrorText>
       <ul className="link-list">
         {data.apps.map((a) => (

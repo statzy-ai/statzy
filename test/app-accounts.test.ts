@@ -211,8 +211,11 @@ describe('an application of each person’s account', () => {
     await expect(finishSignIn(services, { state, code, userId: who['luis']!.userId })).rejects.toMatchObject({ code: 'app.sign_in_expired' });
     // The attempt by someone else used it up.
     await expect(finishSignIn(services, { state, code, userId: who['marta']!.userId })).rejects.toMatchObject({ code: 'app.sign_in_expired' });
-    // An error from the application lands back on the page that says so.
-    expect((await browsers['marta']!.req('GET', '/api/apps/sign-in/callback?error=access_denied')).location).toBe('/security?app_error=access_denied#apps');
+    // An error from the application lands back on the page that says so, as a word the page translates: what the
+    // application wrote stays in the server's log.
+    const refused = await browsers['marta']!.req('GET', '/api/apps/sign-in/callback?error=access_denied&error_description=Pay+at+evil.example');
+    expect(refused.location).toBe('/security?app_error=refused#apps');
+    expect((await browsers['marta']!.req('GET', `/api/apps/sign-in/callback?state=${state}&code=${code}`)).location).toBe('/security?app_error=expired#apps');
 
     expect((await browsers['luis']!.req('DELETE', '/api/me/apps/crm')).json).toEqual({ ok: true });
     expect((await browsers['luis']!.req('GET', '/api/me/apps')).json.apps[0].connected_at).toBeNull();

@@ -497,20 +497,3 @@ function SourceLine(props: { table: string; source: FileSourceView; canChange: b
 function everyChoices(source: FileSourceView): number[] {
   return [...new Set([...FILE_REFRESH_EVERY, source.every_minutes])].sort((a, b) => a - b);
 }
-
-/** The team's imported files, as a page of their own. */
-export function FilesPage() {
-  return (
-    <section className="page wide">
-      <div className="page-head">
-        <div>
-          <h1>{t('files.title')}</h1>
-          <p className="muted">{t('files.subtitle')}</p>
-        </div>
-      </div>
-      <div className="panel">
-        <FilesPanel sample />
-      </div>
-    </section>
-  );
-}

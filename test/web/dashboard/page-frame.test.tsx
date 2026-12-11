@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import type { OutsidePage } from '../../../web/src/api';
 import { PageFrame, pageAddressParts, steadySrc, usePageState, type PageState } from '../../../web/src/pages/dashboard/PageFrame';
 import type { FramePayload } from '../../../web/src/pages/dashboard/payload';
-import { PAGE_MAX_BYTES, pageUpload } from '../../../web/src/pages/PageUpload';
+import { PAGE_MAX_BYTES, pageUpload, PageUploadMenu } from '../../../web/src/pages/PageUpload';
+import { fakeServer } from '../fake-server';
 
 /*
  * A page made outside the platform, on the app's side: its frame, what it is
@@ -117,11 +118,62 @@ describe('reading a page to upload it', () => {
         { path: 'report/index.html', data: btoa('<h1>Hi</h1>') },
         { path: 'report/app.js', data: btoa('go()') },
       ],
+      left: [],
     });
-    expect(await pageUpload([pick('site.zip', 'PK')])).toEqual({ zip: btoa('PK') });
-    const big = new File(['x'], 'big.html');
-    Object.defineProperty(big, 'size', { value: PAGE_MAX_BYTES + 1 });
-    await expect(pageUpload([big])).rejects.toThrow('The page is larger than 10 MB.');
+    expect(await pageUpload([pick('site.zip', 'PK')])).toEqual({ zip: btoa('PK'), left: [] });
+    // Each file fits; together they are more than a page may weigh.
+    const parts = Array.from({ length: 3 }, (_, i) => {
+      const f = pick(`part-${i}.js`, 'x', 'report');
+      Object.defineProperty(f, 'size', { value: 4 * 1024 * 1024 });
+      return f;
+    });
+    await expect(pageUpload([pick('index.html', 'x', 'report'), ...parts])).rejects.toThrow('The page is larger than 10 MB.');
+    const zip = new File(['x'], 'big.zip');
+    Object.defineProperty(zip, 'size', { value: PAGE_MAX_BYTES + 1 });
+    await expect(pageUpload([zip])).rejects.toThrow('The page is larger than 10 MB.');
+  });
+
+  it('uploads a folder over the draft it was opened on, and says what was left out here with what the server left out', async () => {
+    const server = fakeServer({
+      'POST /api/pages': () => ({
+        name: 'sales',
+        title: 'Sales',
+        status: 'updated',
+        version: 5,
+        page: { bundle: 'b1', entry: 'index.html', files: 1, sites: [], allowed: true },
+        skipped: [{ path: 'big.json', reason: 'too_large' }],
+      }),
+    });
+    const onUploaded = vi.fn();
+    const { container } = render(<PageUploadMenu name="sales" baseVersion={4} label="Replace" onUploaded={onUploaded} />);
+    const folder = container.querySelector<HTMLInputElement>('input[webkitdirectory]')!;
+    Object.defineProperty(folder, 'files', { value: [pick('index.html', '<h1>Hi</h1>', 'report'), pick('HEAD', 'x', 'report/.git')] });
+    fireEvent.change(folder);
+    await waitFor(() => expect(onUploaded).toHaveBeenCalled());
+    expect(server.to('POST /api/pages')[0]!.body).toEqual({ files: [{ path: 'report/index.html', data: btoa('<h1>Hi</h1>') }], name: 'sales', base_version: 4 });
+    expect(onUploaded.mock.calls[0]![0].skipped).toEqual([
+      { path: 'report/.git/', reason: 'hidden' },
+      { path: 'big.json', reason: 'too_large' },
+    ]);
+  });
+
+  it('leaves out the files the server would, before measuring the page and counting its files', async () => {
+    // A folder whose .git holds more than the page may weigh: the page itself is small.
+    const objects = Array.from({ length: 3 }, (_, i) => {
+      const f = pick(`pack-${i}`, 'x', 'report/.git/objects');
+      Object.defineProperty(f, 'size', { value: PAGE_MAX_BYTES });
+      return f;
+    });
+    const out = await pageUpload([pick('index.html', '<h1>Hi</h1>', 'report'), ...objects, pick('.DS_Store', 'x', 'report'), pick('notes.docx', 'x', 'report')]);
+    expect(out.files).toEqual([{ path: 'report/index.html', data: btoa('<h1>Hi</h1>') }]);
+    expect(out.left).toEqual([
+      { path: 'report/.git/', reason: 'hidden' },
+      { path: 'report/.DS_Store', reason: 'hidden' },
+      { path: 'report/notes.docx', reason: 'type' },
+    ]);
+    // More files than a page may have is said before sending them.
+    const many = Array.from({ length: 201 }, (_, i) => pick(`p${i}.html`, 'x', 'report'));
+    await expect(pageUpload(many)).rejects.toThrow('A page has at most 200 files; this one has 201.');
   });
 });
 

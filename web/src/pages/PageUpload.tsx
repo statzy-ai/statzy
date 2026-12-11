@@ -3,15 +3,18 @@ import { FileInput, FileUp, FolderUp, Upload } from 'lucide-react';
 import { api, type PageSaved } from '../api';
 import { t } from '../i18n';
 import { ErrorText, Icon, Popover, useAction } from '../ui';
+import { cleanPath, PAGE_LIMITS, pathSkip } from '../../../src/shared/page-files';
 
 /**
  * Uploading a page made outside the platform: one HTML file, a zip, or a
- * folder. The browser reads the files and sends them; the server checks every
- * one again (its path, its kind, its size) and finds the page's first file.
+ * folder. The browser leaves out the files the server would (hidden ones,
+ * kinds a page cannot carry), measures and sends the rest; the server checks
+ * every one again (its path, its kind, its size) and finds the page's first file.
  */
 
 /** All of a page's files together, as the server takes them at most. */
-export const PAGE_MAX_BYTES = 10 * 1024 * 1024;
+export const PAGE_MAX_BYTES = PAGE_LIMITS.bytes;
+const MAX_TEXT = `${PAGE_LIMITS.bytes / 1024 / 1024} MB`;
 
 export function base64(bytes: ArrayBuffer): string {
   const view = new Uint8Array(bytes);
@@ -21,15 +24,46 @@ export function base64(bytes: ArrayBuffer): string {
   return btoa(text);
 }
 
-/** What the server is sent for the picked files: a zip as it is, otherwise each file by its path. */
-export async function pageUpload(picked: File[]): Promise<{ files?: { path: string; data: string }[]; zip?: string }> {
-  const total = picked.reduce((n, f) => n + f.size, 0);
-  if (total > PAGE_MAX_BYTES) throw new Error(t('page.upload.tooLarge', { max: '10 MB' }));
+/**
+ * What the server is sent for the picked files: a zip as it is, otherwise each file by its path, without the files the
+ * server would leave out (left, with why: a hidden folder once, not each file in it).
+ */
+export async function pageUpload(picked: File[]): Promise<{ files?: { path: string; data: string }[]; zip?: string; left: PageSaved['skipped'] }> {
   const only = picked.length === 1 ? picked[0]! : null;
-  if (only && /\.zip$/i.test(only.name)) return { zip: base64(await only.arrayBuffer()) };
+  if (only && /\.zip$/i.test(only.name)) {
+    if (only.size > PAGE_MAX_BYTES) throw new Error(t('page.upload.tooLarge', { max: MAX_TEXT }));
+    return { zip: base64(await only.arrayBuffer()), left: [] };
+  }
+  const left: PageSaved['skipped'] = [];
+  const hidden = new Set<string>();
+  const seen = new Set<string>();
+  const kept: { file: File; path: string }[] = [];
+  for (const f of picked) {
+    const raw = f.webkitRelativePath || f.name;
+    const path = cleanPath(raw);
+    const reason = path === null ? 'path' : (pathSkip(path) ?? (seen.has(path) ? 'duplicate' : f.size > PAGE_LIMITS.file ? 'too_large' : null));
+    if (path !== null && reason === 'hidden') {
+      // The hidden step of the path: a folder such as .git is one line, however many files it holds.
+      const parts = path.split('/');
+      const at = parts.findIndex((p) => p.startsWith('.') || p === '__MACOSX');
+      const shown = at < parts.length - 1 ? `${parts.slice(0, at + 1).join('/')}/` : path;
+      if (!hidden.has(shown)) left.push({ path: shown, reason });
+      hidden.add(shown);
+      continue;
+    }
+    if (reason) {
+      left.push({ path: path ?? raw.slice(0, PAGE_LIMITS.path), reason });
+      continue;
+    }
+    seen.add(path!);
+    kept.push({ file: f, path: raw });
+  }
+  if (kept.length > PAGE_LIMITS.files) throw new Error(t('page.upload.tooMany', { max: PAGE_LIMITS.files, n: kept.length }));
+  const total = kept.reduce((n, k) => n + k.file.size, 0);
+  if (total > PAGE_MAX_BYTES) throw new Error(t('page.upload.tooLarge', { max: MAX_TEXT }));
   const files: { path: string; data: string }[] = [];
-  for (const f of picked) files.push({ path: f.webkitRelativePath || f.name, data: base64(await f.arrayBuffer()) });
-  return { files };
+  for (const k of kept) files.push({ path: k.path, data: base64(await k.file.arrayBuffer()) });
+  return { files, left };
 }
 
 /**
@@ -54,13 +88,14 @@ export function PageUploadMenu(props: {
 
   const upload = (picked: File[]) =>
     void action.run(async () => {
-      const body = await pageUpload(picked);
+      const { left, ...body } = await pageUpload(picked);
       const saved = await api.uploadPage({
         ...body,
         ...(props.name ? { name: props.name } : {}),
         ...(props.baseVersion !== undefined ? { base_version: props.baseVersion } : {}),
       });
-      props.onUploaded(saved);
+      // What was left out here is said with what the server left out.
+      props.onUploaded(left.length ? { ...saved, skipped: [...left, ...saved.skipped] } : saved);
     });
 
   const picker = (multiple: boolean) => (e: React.ChangeEvent<HTMLInputElement>) => {

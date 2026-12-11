@@ -1,8 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { errorText, security } from '../api';
 import { t } from '../i18n';
-import { ErrorText, Icon, Notice, useAction } from '../ui';
+import { ErrorText, Icon, Notice, RetryError, useAction } from '../ui';
 import { MIN_PASSWORD_LENGTH } from '../../../src/shared/limits';
 
 
@@ -23,9 +23,14 @@ export function PasswordSection() {
   const action = useAction();
   const hint = useId();
 
-  useEffect(() => {
-    security.password().then(setState, (err: unknown) => setLoadError(errorText(err)));
+  // A failed read says so with a way to try again; one that works clears it.
+  const load = useCallback(() => {
+    setLoadError('');
+    return security.password().then(setState, (err: unknown) => setLoadError(errorText(err)));
   }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const close = () => {
     setOpen(false);
@@ -55,7 +60,7 @@ export function PasswordSection() {
         <Icon icon={KeyRound} />
         {t('password.section')}
       </h2>
-      <ErrorText>{loadError}</ErrorText>
+      <RetryError error={loadError} retry={load} />
       {done && (
         <Notice tone="good" onClose={() => setDone(false)}>
           <p>{t('password.changed')}</p>

@@ -3,9 +3,9 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { GuideFile, GuideSearch, TeamGuide } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
-import { useLocation } from '../../web/src/router';
+import { navigate, useLocation } from '../../web/src/router';
 import { GuideReader } from '../../web/src/pages/GuideReader';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /**
  * The guide reader as a lead uses it: the guide opens on its instructions,
@@ -35,7 +35,7 @@ const entry = (path: string, over: Partial<GuideFile> = {}): GuideFile => ({
   ...over,
 });
 
-const RULES = '# Rules\n\n## Refunds\n\nA refund within 30 days cancels the order.\n\n## Valid sale\n\nPaid orders count.';
+const RULES = '# Rules\n\n## Refunds\n\nA refund within 30 days cancels the order.\n\n## Valid sale\n\nPaid orders count.\n\nOlder rules were in `references/gone.md`; the state is in `orders.status`.';
 const BODIES: Record<string, string> = {
   'references/rules.md': RULES,
   'references/old.md': '# Old notes',
@@ -51,6 +51,7 @@ function Harness() {
       team="acme/sales"
       name="sales-guide"
       file={query.get('file')}
+      section={query.get('section')}
       unmentioned={query.get('show') === 'unmentioned'}
       summary={undefined}
       reload={async () => {}}
@@ -164,6 +165,22 @@ describe('the guide reader', () => {
     expect(document.activeElement).toBe(item(/^columns/));
   });
 
+  it('scrolls the tree to a file opened inside a closed folder once its row appears', async () => {
+    setup();
+    await screen.findByText('Use when someone asks about orders');
+    expect(item(/^columns/).getAttribute('aria-expanded')).toBe('false');
+    // The tree's box shows 100 pixels; the rows of the closed folder come far below.
+    const box = document.querySelector<HTMLElement>('.guide-tree-box')!;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === box) return DOMRect.fromRect({ x: 0, y: 0, width: 200, height: 100 });
+      return DOMRect.fromRect({ x: 0, y: this.getAttribute('title') === 'model/columns/c14.md' ? 900 : 0, width: 200, height: 20 });
+    });
+    box.scrollTop = 0;
+    act(() => navigate(`${START}&file=model/columns/c14.md`));
+    await waitFor(() => expect(item(/^c14\.md/).getAttribute('aria-selected')).toBe('true'));
+    expect(box.scrollTop).toBe(900 + 20 - 100 + 8);
+  });
+
   it('searches inside the files and goes to the line found, marking it', async () => {
     const server = setup();
     const user = userEvent.setup({ delay: null });
@@ -177,6 +194,80 @@ describe('the guide reader', () => {
     await waitFor(() => expect(document.querySelector('.md [data-line="5"]')?.classList.contains('is-flash')).toBe(true));
     expect(document.querySelector('.md [data-line="5"]')!.textContent).toBe('A refund within 30 days cancels the order.');
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('opens a file at the section the address names, and puts a section in the address to share it', async () => {
+    setup(`${START}&file=references/rules.md&section=valid-sale`);
+    await screen.findByText('Paid orders count.');
+    await waitFor(() => expect(document.getElementById('gh-valid-sale')?.classList.contains('is-flash')).toBe(true));
+    expect(document.getElementById('gh-refunds')!.classList.contains('is-flash')).toBe(false);
+    // The sign beside a heading is a link to the file at that section: it can open in a new tab.
+    const user = userEvent.setup({ delay: null });
+    const anchor = screen.getByRole('link', { name: t('team.guides.reader.anchor', { section: 'Refunds' }) });
+    expect(anchor.getAttribute('href')).toBe(`${START}&file=references/rules.md&section=refunds`);
+    await user.click(anchor);
+    await waitFor(() => expect(location.search).toContain('section=refunds'));
+    expect(location.search).toContain('file=references/rules.md');
+  });
+
+  it('marks a file named as code that the guide does not have, and leaves other code alone', async () => {
+    setup(`${START}&file=references/rules.md`);
+    const gone = await screen.findByText('references/gone.md');
+    expect(gone.closest('.md-link-missing')?.getAttribute('title')).toBe(t('team.guides.reader.missing', { path: 'references/gone.md' }));
+    expect(screen.getByText('orders.status').closest('.md-link-missing')).toBeNull();
+  });
+
+  it('on a narrow screen keeps the focus inside the files panel while it covers the document', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(width < 900px)', media: query, addEventListener() {}, removeEventListener() {} }));
+    setup();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('Use when someone asks about orders');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const button = screen.getByRole('button', { name: t('team.guides.reader.files') });
+    await user.click(button);
+    const panel = screen.getByRole('dialog', { name: t('team.guides.reader.filesLabel') });
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    // Opening it puts the focus in its search box.
+    await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('searchbox')));
+    // Tab past the last control of the panel comes back to its first; Shift+Tab from the first goes to the last.
+    const first = within(panel).getByRole('button', { name: t('team.guides.reader.modeNames') });
+    first.focus();
+    await user.tab({ shift: true });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(first);
+    await user.tab();
+    expect(document.activeElement).toBe(first);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('says each state of a search in one live region that is there before the search starts', async () => {
+    setup();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('Use when someone asks about orders');
+    await user.click(screen.getByRole('button', { name: t('team.guides.reader.modeContents') }));
+    const side = screen.getByRole('complementary', { name: t('team.guides.reader.filesLabel') });
+    const status = within(side).getByRole('status');
+    expect(status.textContent).toBe(t('team.guides.reader.searchShort'));
+    await user.type(screen.getByRole('searchbox'), 'refund');
+    await screen.findByRole('button', { name: /A refund within 30 days/ }, { timeout: 3000 });
+    expect(within(side).getByRole('status')).toBe(status);
+    expect(status.textContent).toMatch(/1 line/);
+  });
+
+  it('searches for words the server reads as words, such as 1.5 or c#, and waits for two characters', async () => {
+    const server = setup();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('Use when someone asks about orders');
+    await user.click(screen.getByRole('button', { name: t('team.guides.reader.modeContents') }));
+    await user.type(screen.getByRole('searchbox'), 'c');
+    expect(await screen.findByText(t('team.guides.reader.searchShort'))).toBeTruthy();
+    await user.type(screen.getByRole('searchbox'), '#');
+    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('c#'), { timeout: 3000 });
+    await user.clear(screen.getByRole('searchbox'));
+    await user.type(screen.getByRole('searchbox'), '1.5');
+    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('1.5'), { timeout: 3000 });
   });
 
   it('filters the files nothing mentions, and deleting one opens the next file', async () => {
@@ -197,6 +288,43 @@ describe('the guide reader', () => {
     // The last such file gone, the filter goes too: the whole tree shows again.
     expect(item(/^rules\.md/).getAttribute('aria-selected')).toBe('true');
     expect(item(/^SKILL\.md/)).toBeTruthy();
+  });
+
+  it('keeps the guide on screen when reading it again fails, with a way to read it again', async () => {
+    const server = setup(`${START}&file=references/old.md`);
+    const user = userEvent.setup({ delay: null });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await screen.findByRole('heading', { name: /Old notes/ });
+    const list = server.routes[`GET ${BASE}/files`]!;
+    server.routes[`GET ${BASE}/files`] = () => new Fail(503, 'The server is busy.');
+    await act(async () => {
+      await user.click(screen.getByRole('button', { name: t('team.guides.file.delete') }));
+    });
+    expect(await screen.findByText(/The server is busy\./)).toBeTruthy();
+    // The guide stays: its tree and the document are still there.
+    expect(tree()).toBeTruthy();
+    expect(item(/^SKILL\.md/)).toBeTruthy();
+    server.routes[`GET ${BASE}/files`] = list;
+    await user.click(screen.getByRole('button', { name: t('common.retry') }));
+    await waitFor(() => expect(screen.queryByText(/The server is busy\./)).toBeNull());
+    expect(within(tree()).queryByRole('treeitem', { name: /^old\.md/ })).toBeNull();
+  });
+
+  it('renamed, goes to the new name without reading the old one again', async () => {
+    const server = setup();
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('Use when someone asks about orders');
+    server.routes[`PUT ${BASE}`] = () => ({ name: 'sales-handbook', status: 'updated' });
+    await user.click(screen.getByRole('button', { name: t('team.guides.edit') }));
+    const field = await screen.findByLabelText(t('team.guides.name'));
+    await user.clear(field);
+    await user.type(field, 'sales-handbook');
+    const reads = server.to(`GET ${BASE}`).length;
+    // The old name is gone: reading it now would fail.
+    server.routes[`GET ${BASE}`] = () => new Fail(404, 'There is no guide sales-guide.');
+    await user.click(screen.getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(location.search).toContain('guide=sales-handbook'));
+    expect(server.to(`GET ${BASE}`)).toHaveLength(reads);
   });
 
   it('says which deleted files a new import leaves out, and lets them come back', async () => {

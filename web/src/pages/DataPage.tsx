@@ -5,7 +5,7 @@ import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/
 import { plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
-import { ErrorText, Icon, ListTable, PageLoading, SettingsSection, useLoad } from '../ui';
+import { Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useLoad } from '../ui';
 import { CalendarPanel } from './CalendarPanel';
 import { MetricsPanel } from './MetricsPanel';
 import { FilesPanel } from './FilesPanel';
@@ -25,7 +25,7 @@ export function DataPage() {
   const { query } = useLocation();
   const tab: Tab = (TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : 'datasets';
   // The page is drawn again for another team (its key), so it reads once.
-  const { data, error } = useLoad(() => api.teamData(), []);
+  const { data, error, reload } = useLoad(() => api.teamData(), []);
   // Datasets by their name, description or a table they read: what a change to a table reaches.
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
@@ -58,7 +58,7 @@ export function DataPage() {
           </Link>
         ))}
       </nav>
-      <ErrorText>{error}</ErrorText>
+      {/* The datasets and connections read the team's data; the other tabs read their own. */}
       {tab === 'files' ? (
         <div className="panel">
           <FilesPanel sample />
@@ -68,7 +68,7 @@ export function DataPage() {
       ) : tab === 'metrics' ? (
         <MetricsPanel />
       ) : !data ? (
-        !error && <PageLoading />
+        error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />
       ) : tab === 'datasets' ? (
         <SettingsSection
           wide

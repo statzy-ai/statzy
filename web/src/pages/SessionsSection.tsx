@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { LogOut, MonitorSmartphone } from 'lucide-react';
 import { errorText, security, type OpenSession } from '../api';
 import { plural, relativeTime, t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, Icon, Notice, useAction } from '../ui';
+import { confirmAction, ErrorText, formatDate, Icon, Notice, RetryError, useAction } from '../ui';
 
 /**
  * Where the person is signed in: each browser, from which address, since when
@@ -15,14 +15,14 @@ export function SessionsSection() {
   const [notice, setNotice] = useState('');
   const action = useAction();
 
-  const load = useCallback(
-    () =>
-      security.sessions().then(
-        (r) => setSessions(r.sessions),
-        (err: unknown) => setLoadError(errorText(err)),
-      ),
-    [],
-  );
+  // A failed read says so with a way to try again; one that works clears it.
+  const load = useCallback(() => {
+    setLoadError('');
+    return security.sessions().then(
+      (r) => setSessions(r.sessions),
+      (err: unknown) => setLoadError(errorText(err)),
+    );
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
@@ -45,7 +45,7 @@ export function SessionsSection() {
         {t('sessions.title')}
       </h2>
       <p className="muted">{t('sessions.intro')}</p>
-      <ErrorText>{loadError}</ErrorText>
+      <RetryError error={loadError} retry={load} />
       {notice && (
         <Notice tone="good" onClose={() => setNotice('')}>
           <p>{notice}</p>

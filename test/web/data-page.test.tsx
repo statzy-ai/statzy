@@ -4,13 +4,14 @@ import userEvent from '@testing-library/user-event';
 import type { TeamData } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { DataPage } from '../../web/src/pages/DataPage';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
-/** Data › Datasets: the team's datasets with the tables each one reads, found by a name or by a table. */
+/** The Data page: the team's datasets with the tables each one reads, found by a name or by a table, and its data read again on demand when that fails. */
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  history.replaceState(null, '', '/');
 });
 
 const dataset = (name: string, tables: string[], description = ''): TeamData['datasets'][number] => ({
@@ -58,5 +59,24 @@ describe('the datasets of the team', () => {
     await userEvent.clear(find);
     await userEvent.type(find, 'invoices');
     expect(screen.getByRole('status').textContent).toBe(t('data.datasets.foundNone'));
+  });
+});
+
+describe('the Data page', () => {
+  it('offers to read the team’s data again after a failed read', async () => {
+    let fail = true;
+    fakeServer({
+      'GET /api/data': () =>
+        fail
+          ? new Fail(503, 'The server is busy.')
+          : { connections: [{ name: 'replica', kind: 'clickhouse', databases: ['sales'] }], datasets: [], can_manage: false, can_edit: false, team: 'demo/spain' },
+    });
+    history.replaceState(null, '', '/data?tab=connections');
+    render(<DataPage />);
+    await screen.findByText('The server is busy.');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText('replica')).toBeTruthy();
+    expect(screen.queryByText('The server is busy.')).toBeNull();
   });
 });

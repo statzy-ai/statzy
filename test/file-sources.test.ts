@@ -207,7 +207,7 @@ describe('importing from an address', () => {
     await failNow();
     expect((await sourceRow('targets'))['refresh_error_code']).toBe('file_source.status');
     const told = await world.db.query<{ subject: Record<string, string> }>("SELECT subject FROM notifications WHERE kind = 'file.refresh_failed'");
-    expect(told).toEqual([{ subject: { href: '/files', table: 'targets', host: 'sheets.example.com' } }]);
+    expect(told).toEqual([{ subject: { href: '/data?tab=files', table: 'targets', host: 'sheets.example.com' } }]);
     const jobs = await world.db.query<{ state: string }>("SELECT state FROM jobs WHERE kind = 'file_refresh' ORDER BY created_at");
     expect(jobs.map((j) => j.state)).toEqual(['done', 'failed', 'failed']);
     // The table stays as the last good read left it.

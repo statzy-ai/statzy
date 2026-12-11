@@ -45,6 +45,28 @@ export const GUIDE_READ = {
 } as const;
 
 /**
+ * The words a search of the guides looks for: without case or accents, and
+ * without the quotes and punctuation around them ("valid sale", → valid,
+ * sale), at most 8. Split on spaces only, so 1.5, x-1 and c# are words.
+ */
+export function searchWords(query: string): string[] {
+  return [
+    ...new Set(
+      query
+        .normalize('NFD')
+        .replace(/\p{M}+/gu, '')
+        .toLowerCase()
+        .split(/\s+/)
+        .map((w) => w.replace(/^["'“”‘’«»,;:!?¿¡()[\]{}]+|["'“”‘’«»,;:!?¿¡()[\]{}.]+$/g, ''))
+        .filter(Boolean),
+    ),
+  ].slice(0, 8);
+}
+
+/** Whether a search has a word to look for: one of two or more characters. */
+export const searchable = (query: string): boolean => searchWords(query).some((w) => w.length >= 2);
+
+/**
  * How read_guide gives a file asked for without a section or lines: whole;
  * as its outline, to read one section next (a long file with headings); or
  * its start, to read a range of lines next (a long file without them). The

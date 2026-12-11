@@ -168,14 +168,20 @@ describe('the outline of a document', () => {
       { id: 'gh-3-returns', level: 2, text: '3. Returns', line: 3 },
       { id: 'gh-examples', level: 3, text: 'Examples', line: 5 },
       { id: 'gh-4-sesion-de-ventas', level: 2, text: '4. Sesión de ventas', line: 6 },
-      { id: 'gh-examples-2', level: 3, text: 'Examples', line: 7 },
+      { id: 'gh-examples-1', level: 3, text: 'Examples', line: 7 },
     ]);
+  });
+
+  it('never gives two headings one id, whatever their words', () => {
+    const ids = outlineOf(parseMarkdown('## Examples\n## Examples\n## Examples 1\n## Examples 2\n## Examples')).map((h) => h.id);
+    expect(ids).toEqual(['gh-examples', 'gh-examples-1', 'gh-examples-1-1', 'gh-examples-2', 'gh-examples-3']);
+    expect(findAnchor(outlineOf(parseMarkdown('## Examples\n## Examples\n## Examples 2')), 'examples-2')?.line).toBe(3);
   });
 
   it('finds the heading an anchor names, written as most sites write it, with accents or encoded', () => {
     const outline = outlineOf(blocks);
     expect(findAnchor(outline, '3-returns')?.line).toBe(3);
-    expect(findAnchor(outline, 'examples-2')?.line).toBe(7);
+    expect(findAnchor(outline, 'examples-1')?.line).toBe(7);
     expect(findAnchor(outline, '4-sesión-de-ventas')?.line).toBe(6);
     expect(findAnchor(outline, '4-sesi%C3%B3n-de-ventas')?.line).toBe(6);
     expect(findAnchor(outline, 'pricing')).toBeUndefined();

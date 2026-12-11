@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { errorText, security, type TwoFactorStatus } from '../api';
 import { t } from '../i18n';
-import { ErrorText, formatDate, Icon, Notice } from '../ui';
+import { ErrorText, formatDate, Icon, Notice, RetryError } from '../ui';
 import { MyAppsSection } from './MyApps';
 import { PasswordSection } from './PasswordSection';
 import { MyDeliveries } from './MyDeliveries';
@@ -51,14 +51,14 @@ export function SecurityPage() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(
-    () =>
-      security.status().then(
-        (s) => setStatus(s),
-        (err: unknown) => setError(errorText(err)),
-      ),
-    [],
-  );
+  // A failed read says so with a way to try again; one that works clears it.
+  const load = useCallback(() => {
+    setError('');
+    return security.status().then(
+      (s) => setStatus(s),
+      (err: unknown) => setError(errorText(err)),
+    );
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
@@ -81,7 +81,7 @@ export function SecurityPage() {
           {t('tf.page.section')}
         </h2>
         <p className="muted">{t('tf.page.intro')}</p>
-        <ErrorText>{error}</ErrorText>
+        <RetryError error={error} retry={load} />
         {notice && (
           <Notice tone="good" onClose={() => setNotice('')}>
             <p>{notice}</p>

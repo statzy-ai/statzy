@@ -153,7 +153,9 @@ const TYPE_TEXT: Record<ValueType, string> = {
 export async function filesConnection(db: Db, pool: ConnectorPool, teamId: string): Promise<string> {
   const rows = await db.query<{ name: string }>("SELECT name FROM connections WHERE team_id = $1 AND kind = 'files'", [teamId]);
   if (rows[0]) return rows[0].name;
-  const taken = await db.query('SELECT 1 FROM connections WHERE team_id = $1 AND name = $2', [teamId, FILES_CONNECTION]);
+  // The name is taken by a connection of another kind; one of files made meanwhile by a request beside this one is
+  // the same connection, and the insert below finds it (else both would make one, under two names).
+  const taken = await db.query("SELECT 1 FROM connections WHERE team_id = $1 AND name = $2 AND kind <> 'files'", [teamId, FILES_CONNECTION]);
   const name = taken.length ? 'imported_files' : FILES_CONNECTION;
   const settings = { url: `${FILES_URL_PREFIX}${teamId}`, username: '', timeoutMs: 30_000, maxRows: 10_000, maxConcurrent: 2 };
   // Two first requests at once (two queries that combine rows, say) both create it: the second finds the first's.

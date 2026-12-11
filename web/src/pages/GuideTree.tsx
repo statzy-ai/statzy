@@ -63,10 +63,16 @@ export function FileTree({ rows, current, focusKey, onFocusKey, reveal, onOpen, 
   // The focus stays on a row that shows: the open file's, else the first.
   const active = keys.includes(focusKey) ? focusKey : keys.includes(fileKey(current)) ? fileKey(current) : (keys[0] ?? '');
 
-  // The open file stays in view in the tree as files open from links, searches or the address.
+  // The open file stays in view in the tree as files open from links, searches or the address. Its row
+  // can come a render later, once the reader opens a closed folder around it: it is shown when it appears,
+  // once for each file opened, so closing and opening its folder again does not move the tree.
+  const shown = keys.includes(fileKey(current));
+  const revealed = useRef('');
   useEffect(() => {
+    if (!shown || revealed.current === current) return;
+    revealed.current = current;
     revealInBox(box.current, nodes.current.get(fileKey(current)) ?? null);
-  }, [current]);
+  }, [current, shown]);
 
   useEffect(() => {
     if (!reveal) return;
@@ -221,63 +227,70 @@ export type SearchState =
 /** The lines a search found, by file: the line's number, its words with the ones searched for marked, its section. */
 export function SearchResults({ state, onOpen }: { state: SearchState; onOpen: (file: string, line: number) => void }) {
   const locale = currentLanguage();
-  if (state.status === 'short') return <p className="guide-side-note muted small">{t('team.guides.reader.searchShort')}</p>;
-  if (state.status === 'loading') return <p className="guide-side-note muted small">{t('team.guides.reader.searching')}</p>;
-  if (state.status === 'error') {
-    return (
-      <div className="guide-side-note">
-        <ErrorText small>{state.error}</ErrorText>
-      </div>
-    );
-  }
-  const { result } = state;
-  if (!result.matches.length) return <p className="guide-side-note muted small">{t('team.guides.reader.searchNone')}</p>;
+  const result = state.status === 'done' ? state.result : null;
   const groups: { file: string; matches: GuideSearch['matches'] }[] = [];
-  for (const m of result.matches) {
+  for (const m of result?.matches ?? []) {
     const last = groups.at(-1);
     if (last?.file === m.file) last.matches.push(m);
     else groups.push({ file: m.file, matches: [m] });
   }
-  const lines = plural(result.total, 'count.lines.one', 'count.lines.other', { n: result.total.toLocaleString(locale) });
+  let note = '';
+  if (state.status === 'short') note = t('team.guides.reader.searchShort');
+  else if (state.status === 'loading') note = t('team.guides.reader.searching');
+  else if (result && !result.matches.length) note = t('team.guides.reader.searchNone');
+  else if (result) {
+    const lines = plural(result.total, 'count.lines.one', 'count.lines.other', { n: result.total.toLocaleString(locale) });
+    note =
+      result.total > result.matches.length
+        ? t('team.guides.reader.searchMore', { shown: result.matches.length, total: result.total.toLocaleString(locale) })
+        : t('team.guides.reader.searchCount', { lines, files: plural(groups.length, 'count.files.one', 'count.files.other') });
+  }
   return (
     <div className="guide-results">
-      <p className="guide-side-note muted small" role="status">
-        {result.total > result.matches.length
-          ? t('team.guides.reader.searchMore', { shown: result.matches.length, total: result.total.toLocaleString(locale) })
-          : t('team.guides.reader.searchCount', { lines, files: plural(groups.length, 'count.files.one', 'count.files.other') })}
+      {/* One live region for every state, there from the start: one inserted together with its words is often not
+          read out. An error is an alert of its own. */}
+      <p className={note ? 'guide-side-note muted small' : 'sr-only'} role="status">
+        {note}
       </p>
-      <ul className="guide-hits">
-        {groups.map((g) => {
-          const slash = g.file.lastIndexOf('/');
-          return (
-            <li key={g.file} className="guide-hit-group">
-              <p className="guide-hit-file" title={g.file}>
-                <Icon icon={g.file === SKILL_FILE ? BookOpen : fileIcon(g.file)} />
-                <span className="guide-hit-name">{g.file.slice(slash + 1)}</span>
-                {slash > 0 && <span className="guide-hit-dir">{g.file.slice(0, slash)}</span>}
-                <span className="count">{g.matches.length}</span>
-              </p>
-              <ul>
-                {g.matches.map((m) => (
-                  <li key={m.line}>
-                    <button type="button" className="guide-hit" onClick={() => onOpen(m.file, m.line)}>
-                      <span className="guide-hit-line tnum" aria-hidden="true">
-                        {m.line}
-                      </span>
-                      <span className="sr-only">{t('team.guides.reader.line', { n: m.line })}</span>
-                      <span className="guide-hit-text">
-                        {/* Pieces of text, the words found in <mark>: drawn as text, never as HTML. */}
-                        {highlight(m.text, result.words).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}
-                      </span>
-                      {m.heading && <span className="guide-hit-heading">{m.heading}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </li>
-          );
-        })}
-      </ul>
+      {state.status === 'error' && (
+        <div className="guide-side-note">
+          <ErrorText small>{state.error}</ErrorText>
+        </div>
+      )}
+      {result && groups.length > 0 && (
+        <ul className="guide-hits">
+          {groups.map((g) => {
+            const slash = g.file.lastIndexOf('/');
+            return (
+              <li key={g.file} className="guide-hit-group">
+                <p className="guide-hit-file" title={g.file}>
+                  <Icon icon={g.file === SKILL_FILE ? BookOpen : fileIcon(g.file)} />
+                  <span className="guide-hit-name">{g.file.slice(slash + 1)}</span>
+                  {slash > 0 && <span className="guide-hit-dir">{g.file.slice(0, slash)}</span>}
+                  <span className="count">{g.matches.length}</span>
+                </p>
+                <ul>
+                  {g.matches.map((m) => (
+                    <li key={m.line}>
+                      <button type="button" className="guide-hit" onClick={() => onOpen(m.file, m.line)}>
+                        <span className="guide-hit-line tnum" aria-hidden="true">
+                          {m.line}
+                        </span>
+                        <span className="sr-only">{t('team.guides.reader.line', { n: m.line })}</span>
+                        <span className="guide-hit-text">
+                          {/* Pieces of text, the words found in <mark>: drawn as text, never as HTML. */}
+                          {highlight(m.text, result.words).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <Fragment key={i}>{p.text}</Fragment>))}
+                        </span>
+                        {m.heading && <span className="guide-hit-heading">{m.heading}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

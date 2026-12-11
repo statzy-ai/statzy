@@ -48,6 +48,18 @@ describe('the app', () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain('/login');
   });
 
+  it('opens an old link to the files on the Data page’s files tab', async () => {
+    fakeServer({
+      'GET /api/data': () => ({ connections: [], datasets: [], can_manage: false, can_edit: false, team: 't1' }),
+      'GET /api/files': () => ({ files: [], sources: [] }),
+    });
+    history.replaceState(null, '', '/files');
+    render(<App first={Promise.resolve({ me })} />);
+    await waitFor(() => expect(`${location.pathname}${location.search}`).toBe('/data?tab=files'));
+    expect(await screen.findByRole('link', { name: t('data.tab.files'), current: 'page' })).toBeTruthy();
+    expect(screen.queryByText(t('notFound.title'))).toBeNull();
+  });
+
   it('forgets what it read once a call finds the session ended', async () => {
     fakeServer({ 'GET /api/me': () => new Fail(401, 'Sign in.') });
     render(<App first={Promise.resolve({ me })} />);

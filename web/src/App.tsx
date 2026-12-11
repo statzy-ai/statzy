@@ -6,8 +6,8 @@ import { askedLanguage, currentLanguage, followAccount, keepLanguageWith, onLang
 import { onToast, type Toast } from './toast';
 import { BootLoading } from './brand';
 import { Icon, PageErrorBoundary, PageLoading } from './ui';
-import { forgetStoredWork, setStorageUser, Shell } from './shell';
-import { Link, safeDecode, setAddress, useAddress, type Location } from './router';
+import { FILES_HOME, forgetStoredWork, setStorageUser, Shell } from './shell';
+import { Link, safeDecode, setAddress, useAddress, useNavigate, type Location } from './router';
 import { TabHost } from './tabs';
 import { useTheme } from './theme';
 import { pushedPlace, turnPushOff } from './push';
@@ -24,7 +24,6 @@ const pageFiles = {
   setup: () => import('./pages/Setup'),
   home: () => import('./pages/Home'),
   connect: () => import('./pages/Connect'),
-  files: () => import('./pages/FilesPanel'),
   data: () => import('./pages/DataPage'),
   datasetEditor: () => import('./pages/DatasetEditor'),
   dashboard: () => import('./pages/DashboardView'),
@@ -46,7 +45,6 @@ const SharedView = lazy(() => pageFiles.shared().then((m) => ({ default: m.Share
 const Setup = lazy(() => pageFiles.setup().then((m) => ({ default: m.Setup })));
 const Home = lazy(() => pageFiles.home().then((m) => ({ default: m.Home })));
 const Connect = lazy(() => pageFiles.connect().then((m) => ({ default: m.Connect })));
-const FilesPage = lazy(() => pageFiles.files().then((m) => ({ default: m.FilesPage })));
 const DataPage = lazy(() => pageFiles.data().then((m) => ({ default: m.DataPage })));
 const DatasetEditor = lazy(() => pageFiles.datasetEditor().then((m) => ({ default: m.DatasetEditor })));
 const SecurityPage = lazy(() => pageFiles.security().then((m) => ({ default: m.SecurityPage })));
@@ -70,7 +68,6 @@ const pageAt: [match: (path: string) => boolean, file: () => Promise<unknown>][]
   [(p) => p.startsWith('/admin'), pageFiles.adminHome],
   [(p) => p === '/new', pageFiles.wizard],
   [(p) => p === '/assistant' || p === '/analysis', pageFiles.chat],
-  [(p) => p === '/files', pageFiles.files],
   [(p) => p === '/data', pageFiles.data],
   [(p) => p === '/data/dataset' || p.startsWith('/data/dataset/'), pageFiles.datasetEditor],
   [(p) => p === '/connect', pageFiles.connect],
@@ -107,6 +104,13 @@ function NotFound() {
 
 /** Who is signed in, as main.tsx asked before the first paint. */
 export type FirstMe = { me: Me } | { error: unknown };
+
+/** An address that moved: the tab goes to the new one in its place. */
+function Moved({ to }: { to: string }) {
+  const go = useNavigate();
+  useEffect(() => go(to, { replace: true }), [go, to]);
+  return <PageLoading />;
+}
 
 export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -299,7 +303,8 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       // A dashboard another team shared with this one, with its data: read-only.
       if (path.startsWith('/from/')) return <SharedView key={path} source={{ kind: 'team', id: safeDecode(path.slice(6)) }} theme={theme.resolved} />;
       if (path === '/connect') return <Connect key={team.id} team={team} mcpUrl={me.mcp_url} />;
-      if (path === '/files') return <FilesPage key={team.id} />;
+      // The files were a page of their own: old links and tabs open them where they are now.
+      if (path === '/files') return <Moved to={FILES_HOME} />;
       if (path === '/data') return <DataPage key={team.id} />;
       // A dataset written by hand: a new one, or one of the team's by name.
       if (path === '/data/dataset' || path.startsWith('/data/dataset/')) {

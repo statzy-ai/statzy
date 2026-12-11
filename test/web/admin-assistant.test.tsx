@@ -5,7 +5,7 @@ import type { OrganizationAi } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { AssistantSettings } from '../../web/src/pages/AdminAssistant';
 import { ConfirmHost } from '../../web/src/ui';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The organization's assistant settings, and a model the platform no longer offers. */
 
@@ -64,6 +64,28 @@ function setup(first: OrganizationAi) {
 const modelSelect = () => screen.getByRole('combobox', { name: t('ai.model') }) as HTMLSelectElement;
 
 describe('AssistantSettings', () => {
+  it('offers to read the settings again after a failed first read, and keeps them on screen when a later read fails', async () => {
+    let fail = true;
+    const server = fakeServer({
+      'GET /api/admin/orgs/demo/ai': () => (fail ? new Fail(503, 'The server is busy.') : settings()),
+      'PUT /api/admin/orgs/demo/ai': () => {
+        fail = true;
+        return settings({ model: 'claude-fast' });
+      },
+    });
+    render(<AssistantSettings org="demo" />);
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('The server is busy.');
+    fail = false;
+    await user.click(screen.getByRole('button', { name: t('common.retry') }));
+    await user.selectOptions(await screen.findByRole('combobox', { name: t('ai.model') }), 'claude-fast');
+    await user.click(within(modelSelect().form!).getByRole('button', { name: t('common.save') }));
+    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai')).toHaveLength(1));
+    // The read after saving fails: the settings stay, under a notice.
+    expect(await screen.findByText(/could not be read again/)).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: t('ai.model') })).toBeTruthy();
+  });
+
   it('warns that the chosen model is retired, and makes the admin choose another before saving', async () => {
     const server = setup(settings({ model_retired: true }));
     await screen.findByText(t('ai.modelRetired', { model: 'claude-old' }));

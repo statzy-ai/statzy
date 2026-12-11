@@ -64,6 +64,9 @@ export interface ModuleLook {
   hue: string;
 }
 
+/** Where the team's imported files are worked with: a tab of the Data page (/files, their old page, goes there). */
+export const FILES_HOME = '/data?tab=files';
+
 export function moduleOf(path: string): ModuleLook {
   if (path.startsWith('/d/') || path.startsWith('/from/')) return { icon: LayoutDashboard, hue: 'var(--hue-dashboard)' };
   if (path === '/new') return { icon: WandSparkles, hue: 'var(--hue-create)' };
@@ -768,7 +771,7 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
     ...(props.canAdmin ? [page('settings', t('nav.settings'), '/admin')] : []),
     ...(props.team.role === 'lead' ? [{ ...page('team-settings', t('nav.teamSettings'), `/admin/t/${props.team.id}`, moduleOf('/admin')), keywords: t('palette.teamKeywords') }] : []),
     { ...page('data', t('nav.data'), '/data'), keywords: t('palette.dataKeywords') },
-    page('files', t('nav.files'), '/files'),
+    page('files', t('nav.files'), FILES_HOME, moduleOf('/files')),
     page('security', t('nav.security'), '/security'),
     page('connect', t('nav.connect'), '/connect'),
   ];

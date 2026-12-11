@@ -117,7 +117,7 @@ By default the application sees the team asking, through the team's key, so ever
 | **Each person, with their own account** | Every call goes as the person it is made for, with their account. Whoever has not connected one cannot use it, and the assistant tells them how. |
 | **Each person, or the team's key** | Whoever connected their account goes as themselves; the others go with the team's key. |
 
-Each person connects their account once, in **Security › Applications**: the platform sends them to the application's own sign-in page, and they come back with their account connected. The platform registers itself with the application the first time (dynamic client registration), uses PKCE, keeps each person's tokens encrypted, and refreshes them when they expire. If the application no longer takes them (the person signed out there, or was removed), the account is forgotten and the person is asked to connect it again.
+Each person connects their account once, in **Security › Applications**: the platform sends them to the application's own sign-in page, and they come back with their account connected. A sign-in that did not work comes back as refused, expired or failed, said in the person's language; what the application answered stays in the server's log, never in the page's address. The platform registers itself with the application the first time (dynamic client registration), uses PKCE, keeps each person's tokens encrypted, and refreshes them when they expire. If the application no longer takes them (the person signed out there, or was removed), the account is forgotten and the person is asked to connect it again.
 
 "Made for" a person means:
 

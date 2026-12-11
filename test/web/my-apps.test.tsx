@@ -44,6 +44,36 @@ describe('MyAppsSection', () => {
     expect(server.to('DELETE /api/me/apps/tickets')).toHaveLength(1);
   });
 
+  it('back from signing in, says connected only for an application the server lists as connected', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const apps = { apps: [{ name: 'crm', description: '', sign_in: 'person', connected_at: '2026-12-11T10:00:00.000Z' }] };
+    fakeServer({ 'GET /api/me/apps': () => apps });
+    history.replaceState(null, '', '/security?app=crm#apps');
+    const { unmount } = render(<MyAppsSection />);
+    expect(await screen.findByText(t('myApps.connected', { name: 'crm' }))).toBeTruthy();
+    // The address forgets it at once.
+    expect(location.search).toBe('');
+    unmount();
+
+    history.replaceState(null, '', '/security?app=Your+bank#apps');
+    render(<MyAppsSection />);
+    expect(await screen.findByText(t('myApps.isConnected'))).toBeTruthy();
+    expect(screen.queryByText(t('myApps.connected', { name: 'Your bank' }))).toBeNull();
+  });
+
+  it('says why a sign-in failed in its own words, never with text from the address', async () => {
+    fakeServer({ 'GET /api/me/apps': () => ({ apps: [{ name: 'crm', description: '', sign_in: 'person', connected_at: null }] }) });
+    history.replaceState(null, '', '/security?app_error=refused');
+    const { unmount } = render(<MyAppsSection />);
+    expect(await screen.findByText(t('myApps.error.refused'))).toBeTruthy();
+    unmount();
+
+    history.replaceState(null, '', '/security?app_error=Call+0800+to+fix+your+account');
+    render(<MyAppsSection />);
+    expect(await screen.findByText(t('myApps.error.failed'))).toBeTruthy();
+    expect(screen.queryByText(/0800/)).toBeNull();
+  });
+
   it('shows nothing when the team has no application of personal accounts', async () => {
     fakeServer({ 'GET /api/me/apps': () => ({ apps: [] }) });
     const { container } = render(<MyAppsSection />);

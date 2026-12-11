@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { DatabaseAgent } from '../../web/src/api';
+import { setInstallationExtras, type DatabaseAgent } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { agentCommand, AgentsPanel } from '../../web/src/pages/AdminAgents';
 import { NewConnection } from '../../web/src/pages/NewConnection';
@@ -10,6 +10,7 @@ import { fakeServer } from './fake-server';
 /** Database agents in the team's connections: adding one, its token once, and connections through it. */
 
 afterEach(() => {
+  setInstallationExtras({});
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -93,6 +94,25 @@ describe('a new connection through an agent', () => {
     await user.click(screen.getByRole('button', { name: t('team.conn.save') }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(server.to('POST /api/admin/teams/acme/sales/connections')[0]!.body).toMatchObject({ name: 'replica', agent: 'office', databases: ['sales'] });
+  });
+
+  it('neither shows nor sends an agent chosen before the address turned to a kind agents cannot reach', async () => {
+    setInstallationExtras({
+      connection_kinds: [{ kind: 'sheet', title: 'Spreadsheet', description: 'A file on the server.', schemes: ['sheet'], example: 'sheet:///data/a.xlsx', credentials: false }],
+    });
+    const server = fakeServer({ 'POST /api/admin/teams/acme/sales/connections/check': () => ({ databases: ['main'] }) });
+    render(<NewConnection team="acme/sales" agents={[office]} onDone={vi.fn()} onCancel={vi.fn()} />);
+    const user = userEvent.setup({ delay: null });
+    await user.type(screen.getByLabelText(t('team.conn.name')), 'budget');
+    const url = screen.getByLabelText(new RegExp(`^${t('team.conn.url')}`));
+    await user.type(url, 'http://10.0.0.5:8123');
+    await user.selectOptions(screen.getByLabelText(t('team.conn.reachedBy')), 'office');
+    await user.clear(url);
+    await user.type(url, 'sheet:///data/a.xlsx');
+    expect(screen.queryByLabelText(t('team.conn.reachedBy'))).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('team.conn.checkAddress') }));
+    await waitFor(() => expect(server.to('POST /api/admin/teams/acme/sales/connections/check')).toHaveLength(1));
+    expect(server.to('POST /api/admin/teams/acme/sales/connections/check')[0]!.body).not.toHaveProperty('agent');
   });
 
   it('shows no choice to a team without agents', () => {

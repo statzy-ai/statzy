@@ -1,7 +1,7 @@
 import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { Check, Copy, ExternalLink, Image, TriangleAlert } from 'lucide-react';
 import { parseInline, type MdBlock, type MdSpan } from '../../../src/shared/markdown';
-import { formatOf, linkTarget, missingFile, resolveGuidePath, type GuideIndex, type GuideTarget, type OutlineEntry } from '../guideReader';
+import { codePath, formatOf, linkTarget, missingFile, resolveGuidePath, type GuideIndex, type GuideTarget, type OutlineEntry } from '../guideReader';
 import { t } from '../i18n';
 import { copyText, Icon } from '../ui';
 
@@ -17,8 +17,8 @@ export interface DocLinks {
   /** The file the document is: paths in it are relative to it. */
   from: string;
   index: GuideIndex;
-  /** The address a file opens at, for its link (opening it in a new tab works too). */
-  urlOf: (path: string) => string;
+  /** The address a file opens at, maybe at a section, for its link (opening it in a new tab works too). */
+  urlOf: (path: string, section?: string) => string;
   /** Opens a file of the guide (maybe at a section), or shows a folder in the tree. */
   open: (target: GuideTarget) => void;
   /** Goes to a section of this document, by its anchor ("refunds", "3-returns"). */
@@ -40,7 +40,7 @@ function GuideLink({ target, links, children }: { target: GuideTarget; links: Do
   return (
     <a
       className="md-link guide-link"
-      href={links.urlOf(target.path)}
+      href={links.urlOf(target.path, target.anchor)}
       onClick={(e) => {
         if (!plainClick(e)) return;
         e.preventDefault();
@@ -63,6 +63,18 @@ export function Inline({ text, links, linked = true }: { text: string; links: Do
   );
 }
 
+/** Words naming a file the guide does not have, with a sign: the assistant would look for that file too. */
+function Missing({ path, children }: { path: string; children: ReactNode }) {
+  const why = t('team.guides.reader.missing', { path });
+  return (
+    <span className="md-link-missing" title={why}>
+      <Icon icon={TriangleAlert} className="md-link-ico" />
+      {children}
+      <span className="sr-only"> ({why})</span>
+    </span>
+  );
+}
+
 function Span({ span, links, linked }: { span: MdSpan; links: DocLinks; linked: boolean }) {
   switch (span.kind) {
     case 'text':
@@ -82,13 +94,16 @@ function Span({ span, links, linked }: { span: MdSpan; links: DocLinks; linked: 
     case 'code': {
       const code = <code className="md-inline-code">{span.text}</code>;
       const target = linked ? resolveGuidePath(span.text, links.from, links.index) : null;
-      return target ? (
-        <GuideLink target={target} links={links}>
-          {code}
-        </GuideLink>
-      ) : (
-        code
-      );
+      if (target) {
+        return (
+          <GuideLink target={target} links={links}>
+            {code}
+          </GuideLink>
+        );
+      }
+      // A path to a file the guide does not have, named as code: marked as a link to it would be.
+      const missing = linked ? codePath(span.text) : null;
+      return missing ? <Missing path={missing}>{code}</Missing> : code;
     }
     case 'link': {
       const words = (
@@ -101,16 +116,7 @@ function Span({ span, links, linked }: { span: MdSpan; links: DocLinks; linked: 
       if (!target) {
         // A file the guide does not have: marked, with its sign, since the assistant would look for it.
         const missing = linked ? missingFile(span.href) : null;
-        if (missing) {
-          const why = t('team.guides.reader.missing', { path: missing });
-          return (
-            <span className="md-link-missing" title={why}>
-              <Icon icon={TriangleAlert} className="md-link-ico" />
-              {words}
-              <span className="sr-only"> ({why})</span>
-            </span>
-          );
-        }
+        if (missing) return <Missing path={missing}>{words}</Missing>;
         // Unsafe or unknown addresses (javascript:, data:): just the words.
         return words;
       }
@@ -126,7 +132,7 @@ function Span({ span, links, linked }: { span: MdSpan; links: DocLinks; linked: 
         return (
           <a
             className="md-link"
-            href={`#${target.anchor}`}
+            href={links.urlOf(links.from, target.anchor)}
             onClick={(e) => {
               if (!plainClick(e)) return;
               e.preventDefault();
@@ -169,7 +175,7 @@ function Block({ block: b, ids, links }: { block: MdBlock; ids: Map<number, Outl
           {entry && (
             <a
               className="md-anchor"
-              href={`#${entry.id}`}
+              href={links.urlOf(links.from, entry.id.slice(3))}
               aria-label={t('team.guides.reader.anchor', { section: entry.text })}
               onClick={(e) => {
                 e.preventDefault();

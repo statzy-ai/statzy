@@ -122,6 +122,10 @@ export function NewConnection({
   const kind = connectionKind(form.url, kinds);
   const added = kinds.find((k) => k.kind === kind);
   const credentials = added?.credentials ?? true;
+  // A plugin's kind on a server (SQL Server) can be reached through an agent; a file cannot. An agent chosen for an
+  // address of another kind is kept for when the address changes back, but neither shown nor sent.
+  const agentsReach = !added || Boolean(added.port);
+  const agent = agentsReach ? form.agent : '';
   const [found, setFound] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const action = useAction();
@@ -132,7 +136,7 @@ export function NewConnection({
 
   const check = () =>
     void action.run(async () => {
-      const r = await admin.checkConnection(team, { url: form.url, username: form.username, password: form.password, ...(form.agent ? { agent: form.agent } : {}) });
+      const r = await admin.checkConnection(team, { url: form.url, username: form.username, password: form.password, ...(agent ? { agent } : {}) });
       setFound(r.databases);
       setChosen([]);
     });
@@ -146,7 +150,7 @@ export function NewConnection({
         url: form.url,
         username: form.username,
         password: form.password,
-        ...(form.agent ? { agent: form.agent } : {}),
+        ...(agent ? { agent } : {}),
         databases: chosen,
         timeout_s: Number(form.timeout_s),
         max_rows: Number(form.max_rows),
@@ -198,8 +202,7 @@ export function NewConnection({
         ))}
       </p>
       {added && <p className="muted small">{localized(added, 'description')}</p>}
-      {/* A plugin's kind on a server (SQL Server) can be reached through an agent; a file cannot. */}
-      {(!added || added.port) && <AgentChoice agents={agents} value={form.agent} onChange={(agent) => set('agent')({ target: { value: agent } })} />}
+      {agentsReach && <AgentChoice agents={agents} value={form.agent} onChange={(agent) => set('agent')({ target: { value: agent } })} />}
       {credentials && (
         <div className="row">
           <label className="field grow">

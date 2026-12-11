@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { OpenSession } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { SessionsSection } from '../../web/src/pages/SessionsSection';
-import { fakeServer } from './fake-server';
+import { Fail, fakeServer } from './fake-server';
 
 /** The person's open sessions on the Security page: what each is, and ending one or every other. */
 
@@ -23,6 +23,17 @@ const session = (over: Partial<OpenSession>): OpenSession => ({
 });
 
 describe('open sessions', () => {
+  it('offers to read the sessions again after a failed read, and clears the error once they come', async () => {
+    let fail = true;
+    fakeServer({ 'GET /api/me/sessions': () => (fail ? new Fail(503, 'The server is busy.') : { sessions: [session({ current: true, device: 'Chrome · Windows' })] }) });
+    render(<SessionsSection />);
+    await screen.findByText('The server is busy.');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
+    expect(await screen.findByText('Chrome · Windows')).toBeTruthy();
+    expect(screen.queryByText('The server is busy.')).toBeNull();
+  });
+
   it('shows each browser, this one marked and kept, and ends another or every other after asking', async () => {
     let list = [
       session({ id: 'a0000000-0000-0000-0000-000000000000', current: true, device: 'Chrome · Windows', address: null }),

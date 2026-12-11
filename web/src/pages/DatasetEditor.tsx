@@ -152,8 +152,17 @@ export function DatasetEditor({ name }: { name: string | null }) {
   }, [team, detail]);
 
   const diff = useMemo(() => (detail && form && form.sql !== detail.sql ? lineDiff(detail.sql, form.sql) : null), [detail, form]);
-  // A query typed and not saved: closing the tab asks first. A saved one is the start again (detail follows it).
-  const markSaved = useUnsaved(Boolean(form) && (detail ? form!.sql !== detail.sql || form!.description !== detail.description : Boolean(form!.sql.trim() || form!.name.trim())));
+  // What makes a new version on the server, and takes the certification away: the query, its connection or its
+  // parameters (compared as they would be saved). The description alone does not.
+  const newVersion = useMemo(
+    () =>
+      detail !== null &&
+      form !== null &&
+      (form.sql !== detail.sql || form.connection !== detail.connection || JSON.stringify(declarations(form.params)) !== JSON.stringify(declarations(detail.parameters.map(rowOf)))),
+    [detail, form],
+  );
+  // Changes not saved: closing the tab asks first. A saved one is the start again (detail follows it).
+  const markSaved = useUnsaved(Boolean(form) && (detail ? newVersion || form!.description !== detail.description : Boolean(form!.sql.trim() || form!.name.trim())));
 
   if (error) return <LoadFailed error={error} retry={reload} compact={false} />;
   if (!team || !form) return <PageLoading />;
@@ -226,16 +235,14 @@ export function DatasetEditor({ name }: { name: string | null }) {
     }),
   )}`;
   const changed = detail !== null && form.sql !== detail.sql;
+  // A dataset on a connection this person's area may not query: it stays an option, so the select shows what would
+  // be saved.
+  const ownConnection = detail && !team.connections.some((c) => c.name === detail.connection) ? detail.connection : null;
   // A new dataset's name: one the team already has would be that dataset, not a new one.
   const nameTaken = detail === null && team.datasets.some((d) => d.name === form.name.trim());
   const nameOk = detail !== null || (NAME.test(form.name.trim()) && !nameTaken);
   // Nothing to save: the query, description and parameters are as saved.
-  const unchanged =
-    detail !== null &&
-    !changed &&
-    form.description === detail.description &&
-    form.connection === detail.connection &&
-    JSON.stringify(declarations(form.params)) === JSON.stringify(declarations(detail.parameters.map(rowOf)));
+  const unchanged = detail !== null && !newVersion && form.description === detail.description;
 
   return (
     <section className="page wide query-editor">
@@ -308,6 +315,7 @@ export function DatasetEditor({ name }: { name: string | null }) {
           <label className="field">
             <span>{t('dsEditor.connection')}</span>
             <select value={form.connection} disabled={!canEdit} onChange={(e) => set({ connection: e.target.value })}>
+              {ownConnection && <option value={ownConnection}>{t('dsEditor.connectionNotYours', { name: ownConnection })}</option>}
               {team.connections.map((c) => (
                 <option key={c.name} value={c.name}>
                   {c.name}
@@ -370,13 +378,13 @@ export function DatasetEditor({ name }: { name: string | null }) {
             </button>
           </div>
         )}
-        {changed && detail?.certified && (
+        {newVersion && detail?.certified && (
           <p className="small warn-text">
             <Icon icon={TriangleAlert} />
             {t('dsEditor.warnCertified')}
           </p>
         )}
-        {changed && detail && detail.used_by.length > 0 && <p className="small muted">{t('dsEditor.warnUsed')}</p>}
+        {newVersion && detail && detail.used_by.length > 0 && <p className="small muted">{t('dsEditor.warnUsed')}</p>}
         <ErrorText>{save.error}</ErrorText>
       </form>
 

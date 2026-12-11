@@ -1,7 +1,7 @@
 import { useState, type FormEvent, useId } from 'react';
 import { admin, type AiProvider } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, formatUsd, Notice, SettingRow, SettingsSection, useAction, useLoad } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
 
@@ -36,10 +36,11 @@ export function AssistantSettings({ org }: { org: string }) {
   const [teamLimits, setTeamLimits] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
 
-  if (error || !data) {
+  // A first read that fails offers to try again; a later one (after a save) keeps what was read, with a notice.
+  if (!data) {
     return (
       <SettingsSection title={t('ai.title')}>
-        <div className="set-row">{error ? <ErrorText>{error}</ErrorText> : <p className="muted">{t('app.loading')}</p>}</div>
+        <div className="set-row">{error ? <LoadFailed error={error} retry={reload} /> : <p className="muted">{t('app.loading')}</p>}</div>
       </SettingsSection>
     );
   }
@@ -111,6 +112,7 @@ export function AssistantSettings({ org }: { org: string }) {
 
   return (
     <>
+      {error && <StaleNotice error={error} retry={reload} />}
       <form onSubmit={save}>
         <SettingsSection title={t('sec.ai.title')} description={t('sec.ai.desc')} info={t('ai.intro')}>
           <SettingRow

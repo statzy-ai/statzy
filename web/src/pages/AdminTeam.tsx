@@ -6,7 +6,8 @@ import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } 
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Breadcrumbs, ErrorText, formatUsd, Icon, Notice, SavedMark, useAction, useLoad, useSavedMark, WarnTag, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
-import { SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
+import { SECTION_PARAM, SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
+import { FILES_HOME } from '../shell';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
 import { AreaAccess } from './AreaAccess';
 import { Areas, Members } from './TeamPeople';
@@ -259,6 +260,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
             team={team}
             name={reading}
             file={query.get('file')}
+            section={query.get(SECTION_PARAM)}
             unmentioned={query.get(SHOW_PARAM) === SHOW_UNMENTIONED}
             summary={data.guides.find((g) => g.name === reading)}
             reload={reload}
@@ -443,7 +445,7 @@ function FilesConnectionCard({
           <Health health={conn.health} />
         </div>
         {active ? (
-          <Link href="/files" className="btn btn-small">
+          <Link href={FILES_HOME} className="btn btn-small">
             {t('team.conn.filesManage')}
           </Link>
         ) : (

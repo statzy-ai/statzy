@@ -205,13 +205,18 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
    * The application sends the person back here with a code: their account is
    * kept, and they land on their applications. A lead who connects one whose
    * tools were never read (no key of the team's) has them read with it.
+   * A failure comes back as a word the page translates (refused, expired,
+   * failed), never as text: any link can carry what an address says.
    */
   app.get(SIGN_IN_CALLBACK, async (c) => {
     const s = needSession(c);
     if (!s) return c.redirect('/login');
     const q = c.req.query();
     const back = (params: Record<string, string>) => c.redirect(`/security?${new URLSearchParams(params).toString()}#apps`);
-    if (q['error']) return back({ app_error: String(q['error_description'] ?? q['error']).slice(0, 200) });
+    if (q['error']) {
+      log.warn('apps', 'An application refused a sign-in', { error: String(q['error']).slice(0, 100), description: String(q['error_description'] ?? '').slice(0, 300) });
+      return back({ app_error: 'refused' });
+    }
     try {
       const row = await finishSignIn(accountServices(), { state: q['state'] ?? '', code: q['code'] ?? '', userId: s.userId });
       // In the application's team, whichever team the person switched to during the round trip.
@@ -228,7 +233,9 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
       }
       return back({ app: row.name });
     } catch (err) {
-      return back({ app_error: err instanceof Error ? err.message.slice(0, 200) : 'The sign-in did not work.' });
+      if (err instanceof UserError && err.code === 'app.sign_in_expired') return back({ app_error: 'expired' });
+      log.warn('apps', 'A sign-in to an application did not work', { reason: err instanceof Error ? err.message.slice(0, 300) : String(err) });
+      return back({ app_error: 'failed' });
     }
   });
 

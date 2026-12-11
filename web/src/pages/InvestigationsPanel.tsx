@@ -3,7 +3,7 @@ import { Bell, Play, TriangleAlert } from 'lucide-react';
 import { errorText, investigations, type Investigation, type InvestigationInput, type InvestigationsPage } from '../api';
 import { currentLanguage, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { confirmAction, ErrorText, formatUsd, Icon, Notice } from '../ui';
+import { confirmAction, ErrorText, formatUsd, Icon, LoadFailed, Notice } from '../ui';
 import { nextText, scheduleText, weekdayName } from './dashboard/SchedulePanel';
 import { pageChatHref } from './chat/links';
 
@@ -71,7 +71,18 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
     void load();
   }, [load]);
 
-  if (!page) return error ? <ErrorText>{error}</ErrorText> : <p className="muted small">{t('app.loading')}</p>;
+  if (!page) {
+    if (!error) return <p className="muted small">{t('app.loading')}</p>;
+    return (
+      <LoadFailed
+        error={error}
+        retry={() => {
+          setError('');
+          return load();
+        }}
+      />
+    );
+  }
 
   const act = async (id: string, work: () => Promise<unknown>, said = '') => {
     setBusy(id);
