@@ -19,3 +19,43 @@ export interface SchemaCheck {
   /** Why it failed: the database's words. */
   detail: string | null;
 }
+
+/**
+ * What a dataset's rows must hold, checked on its whole result once a day and when asked: rows, its number of rows
+ * between bounds; not_null, a column with no missing value; unique, a column with no value twice; range, a column's
+ * numbers between bounds.
+ */
+export const CHECK_KINDS = ['rows', 'not_null', 'unique', 'range'] as const;
+export type CheckKind = (typeof CHECK_KINDS)[number];
+
+/** At most this many rules on a dataset. */
+export const MAX_CHECKS = 10;
+
+/** One rule. rows and range need min, max or both; the others a column. */
+export interface CheckRule {
+  kind: CheckKind;
+  column?: string;
+  min?: number | null;
+  max?: number | null;
+}
+
+/** What one rule found: the rows, the missing values or the repeated ones (count), or the lowest and highest numbers. */
+export interface CheckResult {
+  passed: boolean;
+  count?: number;
+  low?: number | null;
+  high?: number | null;
+}
+
+/** ok: every rule holds; failed: some do not; error: the check could not run; billed: left to a person, its connection charging for every query. */
+export type ChecksStatus = 'ok' | 'failed' | 'error' | 'billed' | 'checking';
+
+/** A dataset's rules and what their last check found, one result per rule in the same order. */
+export interface DatasetChecks {
+  rules: CheckRule[];
+  status: ChecksStatus | null;
+  checked_at: string | null;
+  results: CheckResult[];
+  /** Why it could not run: the database's words. */
+  detail: string | null;
+}

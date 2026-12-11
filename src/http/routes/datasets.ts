@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { datasetUsage } from '../../catalog.js';
+import { runChecks, setChecks } from '../../dataset-checks.js';
 import { UserError } from '../../errors.js';
 import { ParamDefSchema, ParamValue } from '../../params.js';
 import { MAX_COLUMN_NOTE, Workspace } from '../../workspace.js';
@@ -20,6 +21,7 @@ const PreviewSchema = z.object({
   max_rows: z.number().int().min(1).max(PREVIEW_ROWS).optional(),
 });
 
+const ChecksSchema = z.object({ checks: z.array(z.record(z.string(), z.unknown())).max(50).nullable() });
 const FreshnessSchema = z.object({ freshness: z.object({ column: z.string().max(200), within_hours: z.number().int() }).nullable() });
 
 /** Notes on a dataset's columns: by column name, a text or null to take it away; and suggestions to drop. */
@@ -112,6 +114,19 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
   app.post('/api/datasets/:name/freshness/check', async (c) => {
     const who = editor(c);
     return c.json({ freshness: await new Workspace(services, who).checkFreshness(c.req.param('name'), c.req.raw.signal) });
+  });
+
+  /** What its rows must hold: up to ten rules, checked at once and then daily; null (or none) takes them away. */
+  app.put('/api/datasets/:name/checks', async (c) => {
+    const who = editor(c);
+    const input = parsed(ChecksSchema, await body(c));
+    return c.json(await setChecks(services.db, new Workspace(services, who), c.req.param('name'), input.checks, c.req.raw.signal));
+  });
+
+  /** Checks its rules now, as the daily check does; a connection that charges for every query is read too. */
+  app.post('/api/datasets/:name/checks/run', async (c) => {
+    const who = editor(c);
+    return c.json({ checks: await runChecks(services.db, new Workspace(services, who), c.req.param('name'), c.req.raw.signal, { asked: true }) });
   });
 
   /** Checks its columns now, as the daily check does: the ones it gives against the ones saved with it. */

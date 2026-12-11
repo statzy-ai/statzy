@@ -11,6 +11,7 @@ import type { FileStore } from './connectors/files.js';
 import { notify, teamLeads } from './notifications.js';
 import { recordHealth, statusOf, WITHIN_HOURS, type Expectation, type Freshness, type HealthStatus } from './dataset-health.js';
 import { columnsOnly, compareColumns, recordSchema, type SchemaCheck, type SchemaStatus } from './dataset-schema.js';
+import { checksView, type ChecksStatus } from './dataset-checks.js';
 import { listEvents } from './team-events.js';
 import { RESULT_BYTES, type ExportSink, type Lane, type QueryOptions, type QueryResult, type StreamResult } from './connectors/types.js';
 import { UserError } from './errors.js';
@@ -641,13 +642,15 @@ export class Workspace {
       bases: string[];
       health: HealthStatus | null;
       schema: SchemaStatus | null;
+      checks: ChecksStatus | null;
       sql: string;
       kind: string;
     }>(
       `SELECT d.name, d.description, d.parameters, c.name AS connection_name, d.certified_at IS NOT NULL AS certified, d.bases,
-              CASE WHEN d.expect IS NULL THEN NULL ELSE h.status END AS health, s.status AS schema, d.sql, c.kind
+              CASE WHEN d.expect IS NULL THEN NULL ELSE h.status END AS health, s.status AS schema,
+              CASE WHEN d.checks IS NULL THEN NULL ELSE k.status END AS checks, d.sql, c.kind
          FROM datasets d JOIN connections c ON c.id = d.connection_id LEFT JOIN dataset_health h ON h.dataset_id = d.id
-         LEFT JOIN dataset_schema s ON s.dataset_id = d.id
+         LEFT JOIN dataset_schema s ON s.dataset_id = d.id LEFT JOIN dataset_check_results k ON k.dataset_id = d.id
         WHERE d.team_id = $1 ORDER BY (d.certified_at IS NULL), d.name`,
       [this.who.teamId],
     );
@@ -669,6 +672,8 @@ export class Workspace {
         ...(d.health === 'late' || d.health === 'failed' || d.health === 'empty' ? { freshness: d.health } : {}),
         // It no longer gives the columns it was saved with, or no longer runs (the daily check).
         ...(d.schema === 'changed' || d.schema === 'failed' ? { columns_check: d.schema } : {}),
+        // A rule its rows must hold is false, or its check could not run (the daily check of its content).
+        ...(d.checks === 'failed' || d.checks === 'error' ? { checks: d.checks } : {}),
         ...(tablesOf.has(d.name) ? { tables: tablesOf.get(d.name)! } : {}),
         ...(usage ? { used_by: usage.get(d.name)!.map((u) => u.title) } : {}),
       })),
@@ -696,6 +701,7 @@ export class Workspace {
     if (!d) {
       throw new UserError(`There is no dataset "${name}" in this team. Call list_datasets without a name to see them.`, 'not_found', 'dataset.not_found', { p1: name });
     }
+    const checks = await checksView(this.#s.db, d.id);
     return {
       name: d.name,
       certified: d.certified_at !== null,
@@ -723,6 +729,8 @@ export class Workspace {
         : {}),
       // Whether it still gives the columns it was saved with: a column gone explains an empty chart.
       ...(d.schema_check ? { schema: { ...d.schema_check, checked_at: new Date(d.schema_check.checked_at).toISOString() } satisfies SchemaCheck } : {}),
+      // What its rows must hold, and what the last check found: a rule that fails explains a number that looks wrong.
+      ...(checks ? { checks } : {}),
       sql: d.sql,
       // The datasets its SQL selects from, as {{dataset:name}}: their latest versions run inside it.
       ...(d.bases.length ? { built_on: d.bases } : {}),

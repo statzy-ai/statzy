@@ -1,8 +1,9 @@
 /** Datasets written and fixed by hand: one in full, a query tried, a dataset saved. */
 
-import type { SchemaCheck } from '../../../src/shared/api/datasets';
+import type { CheckRule, DatasetChecks, SchemaCheck } from '../../../src/shared/api/datasets';
 import type { ParamDeclaration } from '../../../src/shared/params';
-export type { SchemaCheck, SchemaStatus } from '../../../src/shared/api/datasets';
+export type { CheckKind, CheckResult, CheckRule, ChecksStatus, DatasetChecks, SchemaCheck, SchemaStatus } from '../../../src/shared/api/datasets';
+export { CHECK_KINDS, MAX_CHECKS } from '../../../src/shared/api/datasets';
 import { enc, request } from './client';
 
 /** One dataset in full, with the dashboards that read it. */
@@ -22,6 +23,8 @@ export interface DatasetDetail {
   freshness?: Freshness;
   /** Whether it still gives the columns it was saved with: the daily check's finding, once there is one. */
   schema?: SchemaCheck;
+  /** What its rows must hold, and what the last check found. */
+  checks?: DatasetChecks;
   sql: string;
   built_on?: string[];
   /** The tables its query reads (without their schema). */
@@ -81,6 +84,10 @@ export const datasets = {
   checkFreshness: (name: string) => request<{ freshness: Freshness }>('POST', `/api/datasets/${enc(name)}/freshness/check`),
   /** Checks its columns now, as the daily check does (also on a connection that charges for queries). */
   checkSchema: (name: string) => request<{ schema: SchemaCheck }>('POST', `/api/datasets/${enc(name)}/schema/check`),
+  /** What its rows must hold (none, or null, takes the rules away). The answer is the first check's finding. */
+  setChecks: (name: string, checks: CheckRule[] | null) => request<{ name: string; checks: DatasetChecks | null }>('PUT', `/api/datasets/${enc(name)}/checks`, { checks }),
+  /** Checks its rules now, as the daily check does (also on a connection that charges for queries). */
+  runChecks: (name: string) => request<{ checks: DatasetChecks }>('POST', `/api/datasets/${enc(name)}/checks/run`),
   /** What its columns mean: notes written or accepted (null takes one away), and suggestions dismissed. */
   notes: (name: string, input: { notes: Record<string, string | null>; dismiss?: string[] }) =>
     request<{ name: string; column_notes: Record<string, string>; suggested_notes: Record<string, string> }>('PUT', `/api/datasets/${enc(name)}/notes`, input),

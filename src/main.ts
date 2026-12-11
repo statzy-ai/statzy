@@ -12,6 +12,7 @@ import { startInvestigations } from './investigations/service.js';
 import { startExtracts } from './extracts.js';
 import { startDatasetHealth } from './dataset-health.js';
 import { startSchemaChecks } from './dataset-schema.js';
+import { startDatasetChecks } from './dataset-checks.js';
 import { startMonthlyChecks } from './eval-monthly.js';
 import { startPush } from './push.js';
 import { startFileRefreshes } from './file-sources.js';
@@ -132,6 +133,7 @@ if (config.background) {
   timers.push(startDatasetHealth(services));
   // Datasets in use are asked for their columns once a day: one gone or changed is told to the team's leads.
   timers.push(startSchemaChecks(services));
+  timers.push(startDatasetChecks(services));
   // Teams that asked for it have their verified answers asked again on the first of each month, checked every hour.
   timers.push(startMonthlyChecks(services));
   // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come.

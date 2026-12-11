@@ -1,6 +1,6 @@
 /** The HTTP API's contract for the bell (GET /api/notifications): its kinds, and one notification as the app gets it. */
 
-export const NOTIFICATION_KINDS = ['comment.mention', 'comment.reply', 'dashboard.shared', 'component.review', 'schedule.paused', 'schedule.failing', 'dataset.late', 'file.refresh_failed', 'dataset.schema_changed', 'guide.suggestion', 'metric.proposed', 'assistant.checks', 'alert.fired'] as const;
+export const NOTIFICATION_KINDS = ['comment.mention', 'comment.reply', 'dashboard.shared', 'component.review', 'schedule.paused', 'schedule.failing', 'dataset.late', 'file.refresh_failed', 'dataset.schema_changed', 'dataset.checks_failed', 'guide.suggestion', 'metric.proposed', 'assistant.checks', 'alert.fired'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** Kinds that also come by email: a person may turn the emails off as well as the bell's. */

@@ -6,6 +6,7 @@ import { lineDiff } from '../lib/line-diff';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTabTitle, useUnsaved } from '../tabs';
 import { Breadcrumbs, ErrorText, formatDay, Icon, LoadFailed, Notice, PageLoading, useAction, useLoad } from '../ui';
+import { ChecksSection } from './DatasetChecks';
 
 /** A dataset's name: lowercase letters, digits and underscores, starting with a letter (as the server checks it). */
 const NAME = /^[a-z][a-z0-9_]{0,62}$/;
@@ -409,6 +410,7 @@ export function DatasetEditor({ name }: { name: string | null }) {
       {detail && <ColumnNotes key={`${detail.name}:${detail.version}`} detail={detail} canEdit={canEdit} onSaved={reload} />}
       {detail && <FreshnessSection key={`${detail.name}:fresh`} detail={detail} canEdit={canEdit} />}
       {detail && <SchemaSection key={`${detail.name}:schema`} detail={detail} canEdit={canEdit} />}
+      {detail && <ChecksSection key={`${detail.name}:checks`} detail={detail} canEdit={canEdit} />}
 
       {canEdit && (
         <section className="qe-preview" aria-label={t('dsEditor.preview')} aria-busy={running}>

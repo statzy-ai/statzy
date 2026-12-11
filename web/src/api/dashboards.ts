@@ -253,6 +253,8 @@ export interface TeamData {
     freshness?: 'late' | 'failed' | 'empty';
     /** The daily check of its columns: some are gone or changed type, or it no longer runs. */
     columns_check?: 'changed' | 'failed';
+    /** The daily check of what its rows must hold: a rule is false, or the check could not run. */
+    checks?: 'failed' | 'error';
   }[];
   /** A lead: changes them in the team's settings. */
   can_manage: boolean;

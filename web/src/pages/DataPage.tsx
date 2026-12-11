@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Search, Sigma } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Search, ShieldAlert, Sigma } from 'lucide-react';
 import { api } from '../api';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
 import { plural, t, type MessageKey } from '../i18n';
@@ -136,6 +136,12 @@ export function DataPage() {
                             <span className="tag warn" title={t(d.columns_check === 'failed' ? 'schema.tag.failed.title' : 'schema.tag.changed.title')}>
                               <Icon icon={Columns3} />
                               {t(d.columns_check === 'failed' ? 'schema.tag.failed' : 'schema.tag.changed')}
+                            </span>
+                          )}
+                          {d.checks && (
+                            <span className="tag warn" title={t(d.checks === 'error' ? 'checks.tag.error.title' : 'checks.tag.failed.title')}>
+                              <Icon icon={ShieldAlert} />
+                              {t(d.checks === 'error' ? 'checks.tag.error' : 'checks.tag.failed')}
                             </span>
                           )}
                         </span>

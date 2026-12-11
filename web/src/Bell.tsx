@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useId, useState } from 'react';
-import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, Sigma, TriangleAlert } from 'lucide-react';
+import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, ShieldAlert, Sigma, TriangleAlert } from 'lucide-react';
 import { api, errorText } from './api';
 import type { NotificationItem, NotificationKind, NotificationPref } from './api/dashboards';
-import { relativeTime, t, type MessageKey } from './i18n';
+import { plural, relativeTime, t, type MessageKey } from './i18n';
 import { useNavigate } from './router';
 import { ErrorText, formatDay, Icon, Popover, Switch } from './ui';
 import { pushState, turnPushOff, turnPushOn, type PushState } from './push';
@@ -24,6 +24,7 @@ const ICONS: Record<NotificationKind, typeof BellIcon> = {
   'dataset.late': Clock,
   'file.refresh_failed': FileWarning,
   'dataset.schema_changed': Columns3,
+  'dataset.checks_failed': ShieldAlert,
   'guide.suggestion': BookOpen,
   'metric.proposed': Sigma,
   'assistant.checks': ListChecks,
@@ -43,6 +44,7 @@ export function notificationText(n: Pick<NotificationItem, 'kind' | 'subject'>):
   if (n.kind === 'dataset.schema_changed') return t(s['failed'] ? 'notif.dataset.schema_failed' : s['missing'] ? 'notif.dataset.schema_changed' : 'notif.dataset.schema_types', vars);
   // The monthly check of the assistant: how its verified answers came back, or why it did not run.
   if (n.kind === 'assistant.checks') return t(`notif.assistant.checks.${s['state'] ?? 'failed'}` as MessageKey, vars);
+  if (n.kind === 'dataset.checks_failed') return plural(Number(s['failed'] ?? 1), 'notif.dataset.checks_failed.one', 'notif.dataset.checks_failed.other', vars);
   return t(`notif.${n.kind}` as MessageKey, vars);
 }
 
