@@ -355,7 +355,8 @@ function AssetField(props: { id: string; label: string; hint: string; value: str
       .finally(() => setUploading(false));
   };
   const shown = value && props.context.assets && Object.hasOwn(props.context.assets, value) ? props.context.assets[value] : undefined;
-  const choices = (assets ?? []).map((a) => ({ value: a.id, label: a.name }));
+  // The design system's logo is named as such: it is the same on every dashboard drawn with the system.
+  const choices = (assets ?? []).map((a) => ({ value: a.id, label: a.design ? t('asset.logo', { name: a.name }) : a.name }));
   const [managing, setManaging] = useState(false);
   const removing = useAction();
   // The one picked here counts as shown too: Apply has not saved it yet, and taking it away would empty the field.
@@ -409,10 +410,12 @@ function AssetField(props: { id: string; label: string; hint: string; value: str
               {assets.map((a) => (
                 <li key={a.id}>
                   <span className="ctrl-asset-name" title={a.name}>
-                    {a.name}
+                    {a.design ? t('asset.logo', { name: a.name }) : a.name}
                   </span>
                   <span className="muted small">{Math.max(1, Math.round(a.size / 1024))} KB</span>
-                  {a.used || a.id === value ? (
+                  {a.design ? (
+                    <span className="tag">{t('asset.design')}</span>
+                  ) : a.used || a.id === value ? (
                     <span className="tag" title={t('asset.inUseHint')}>
                       {t('asset.inUse')}
                     </span>

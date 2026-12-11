@@ -18,6 +18,8 @@ export interface DesignSystem extends DesignSystemInfo {
   updated_by: string | null;
   /** Teams that have it as their default. */
   teams: string[];
+  /** It has a logo, shown where a page's pt-image says src="logo". */
+  logo?: boolean;
 }
 
 /** The design systems a team's dashboards can pick, and the team's default (null: the platform's look). */

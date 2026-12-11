@@ -9,7 +9,8 @@ export const image: ComponentManifest = {
   attributes: {
     src: {
       type: 'asset',
-      description: 'The id of an image uploaded to this dashboard. Without one, its place asks for an image to be uploaded.',
+      description:
+        'The id of an image uploaded to this dashboard, or logo for the logo of the design system the dashboard is drawn with (set by the organization’s admins). Without one, its place asks for an image to be uploaded.',
     },
     alt: {
       type: 'string',

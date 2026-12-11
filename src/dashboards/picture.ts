@@ -111,7 +111,7 @@ export async function pictureDashboard(boards: Dashboards, renderer: PageRendere
     boards.pluginScripts(),
     boards.ownComponentsCode(d.version.kind === 'published' ? 'published' : 'draft'),
     boards.pageOf(doc),
-    boards.assetsOf(input.name, doc.html),
+    boards.assetsOf(input.name, doc),
   ]);
   let shot;
   try {

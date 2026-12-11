@@ -29,7 +29,7 @@ import {
 } from '../shared/template.js';
 import { ALLOWED_TAGS } from '../shared/blocks.js';
 import { linkHost, MAX_LINK } from '../shared/links.js';
-import { ASSET_ID } from '../shared/assets.js';
+import { ASSET_ID, LOGO_ASSET } from '../shared/assets.js';
 import { listItems, SYNTAX_RULES, type AttributeSyntax } from '../shared/attribute-syntax.js';
 
 /** Data sources and detail lists a page may declare, each. */
@@ -731,8 +731,10 @@ class Checker {
           break;
         }
         case 'asset':
-          // An image uploaded to the dashboard, by its id; one it does not hold draws an empty place.
-          if (!ASSET_ID.test(value)) this.error(where, `${label} must be the id of an image uploaded to this dashboard (16 letters and digits, from the block's settings), not an address.`);
+          // An image uploaded to the dashboard, by its id, or the logo of its design system; one it does not hold draws an empty place.
+          if (!ASSET_ID.test(value) && value !== LOGO_ASSET) {
+            this.error(where, `${label} must be the id of an image uploaded to this dashboard (16 letters and digits, from the block's settings) or "${LOGO_ASSET}" for its design system's logo, not an address.`);
+          }
           break;
         case 'tab':
           if (!this.tabs.has(value)) {

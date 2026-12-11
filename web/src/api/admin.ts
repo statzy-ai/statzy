@@ -780,6 +780,12 @@ export const admin = {
       ? request<DesignSystem>('POST', `/api/admin/orgs/${enc(org)}/design-systems`, input)
       : request<DesignSystem>('PUT', `/api/admin/orgs/${enc(org)}/design-systems/${enc(id)}`, input),
   deleteDesignSystem: (org: string, id: string) => request<{ ok: true }>('DELETE', `/api/admin/orgs/${enc(org)}/design-systems/${enc(id)}`),
+  /** A design system's logo: the file itself is the body. */
+  setDesignLogo: (org: string, id: string, file: File) =>
+    request<DesignSystem>('PUT', `/api/admin/orgs/${enc(org)}/design-systems/${enc(id)}/logo`, file, { headers: { 'content-type': file.type || 'application/octet-stream' } }),
+  removeDesignLogo: (org: string, id: string) => request<DesignSystem>('DELETE', `/api/admin/orgs/${enc(org)}/design-systems/${enc(id)}/logo`),
+  /** Where the admins' page shows a design system's logo; `v` makes a changed one load again. */
+  designLogoUrl: (org: string, id: string, v: string) => `/api/admin/orgs/${enc(org)}/design-systems/${enc(id)}/logo?v=${enc(v)}`,
   /** The style of a picture (a report, a page) as design tokens, for an admin to review: nothing is saved. */
   designFromImage: (org: string, file: File, language: string) =>
     request<DesignSuggestion>('POST', `/api/admin/orgs/${enc(org)}/design-systems/from-image?language=${enc(language)}`, file, {

@@ -69,11 +69,11 @@ describe('a dashboard’s images', () => {
     const shown = await boards('ana').addAsset('sales', 'shown.png', png(3));
     const other = await boards('ana').addAsset('sales', 'other.png', png(4));
     const html = `<section data-block="Logo"><pt-image src="${shown.id}" alt="Logo"></pt-image><pt-image src="0000000000000000" alt="Gone"></pt-image></section>`;
-    const urls = await boards('luis').assetsOf('sales', html);
+    const urls = await boards('luis').assetsOf('sales', { html });
     expect(Object.keys(urls)).toEqual([shown.id]);
     expect(urls[shown.id]).toBe(`data:image/png;base64,${Buffer.from(png(3)).toString('base64')}`);
     expect(other.id in urls).toBe(false);
-    expect(await boards('luis').assetsOf('sales', '<section data-block="A"></section>')).toEqual({});
+    expect(await boards('luis').assetsOf('sales', { html: '<section data-block="A"></section>' })).toEqual({});
   });
 
   it('are copied with it, and taken away by its editors', async () => {

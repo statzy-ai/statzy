@@ -18,6 +18,7 @@ import {
 import { admin, type DesignSuggestion, type DesignSystem, type DesignTokens, type PluginTheme } from '../api';
 import { currentLanguage, localized, plural, t, type MessageKey } from '../i18n';
 import { ErrorText, Icon, ListTable, SettingsSection, useAction, WarnTag } from '../ui';
+import { ASSET_TYPES, MAX_LOGO_BYTES } from '../../../src/shared/assets';
 
 /**
  * The organization's design systems: colors, type and component styles its
@@ -128,6 +129,13 @@ export function DesignSystemsSetting({
                 ),
               },
               { key: 'teams', kind: 'text', width: 'minmax(0, 2fr)', title: t('ds.col.teams'), cell: (s) => (s.teams.length ? t('ds.usedBy', { teams: s.teams.join(', ') }) : t('ds.unused')) },
+              {
+                key: 'logo',
+                kind: 'controls',
+                width: 'max-content',
+                title: t('ds.col.logo'),
+                cell: (s) => <LogoCell org={org} system={s} disabled={action.busy || editing !== null} onChange={reload} />,
+              },
               {
                 key: 'actions',
                 kind: 'controls',
@@ -243,6 +251,52 @@ export function DesignSystemsSetting({
 }
 
 /** The accent and the chart colors of a system, as dots. */
+/**
+ * A design system's logo: shown small, uploaded or changed (the file is kept at once) and taken away after asking.
+ * Pages drawn with the system show it where a pt-image says src="logo".
+ */
+function LogoCell(props: { org: string; system: DesignSystem; disabled: boolean; onChange: () => Promise<void> | void }) {
+  const { org, system: s } = props;
+  const action = useAction();
+  const input = useRef<HTMLInputElement>(null);
+  const upload = (file: File) =>
+    void action.run(async () => {
+      await admin.setDesignLogo(org, s.id, file);
+      await props.onChange();
+    });
+  const remove = () =>
+    void action.confirmRun(t('ds.logo.removeConfirm', { name: s.name }), { confirm: t('ds.logo.remove') }, async () => {
+      await admin.removeDesignLogo(org, s.id);
+      await props.onChange();
+    });
+  return (
+    <span className="ds-logo">
+      {s.logo && <img className="ds-logo-thumb" src={admin.designLogoUrl(org, s.id, s.updated_at)} alt={t('ds.logo.alt', { name: s.name })} />}
+      <button type="button" className="btn btn-small" disabled={props.disabled || action.busy} title={t('ds.logo.hint', { kb: MAX_LOGO_BYTES / 1024 })} onClick={() => input.current?.click()}>
+        {s.logo ? t('ds.logo.change') : t('ds.logo.add')}
+      </button>
+      {s.logo && (
+        <button type="button" className="btn btn-small btn-ghost" disabled={props.disabled || action.busy} aria-label={t('ds.logo.removeNamed', { name: s.name })} onClick={remove}>
+          {t('ds.logo.remove')}
+        </button>
+      )}
+      <input
+        ref={input}
+        type="file"
+        accept={ASSET_TYPES}
+        hidden
+        aria-label={t('ds.logo.uploadNamed', { name: s.name })}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) upload(file);
+        }}
+      />
+      <ErrorText small>{action.error}</ErrorText>
+    </span>
+  );
+}
+
 function Swatches({ tokens }: { tokens: DesignTokens }) {
   return (
     <span className="ds-swatches" aria-hidden="true">

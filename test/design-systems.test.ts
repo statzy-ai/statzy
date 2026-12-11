@@ -191,6 +191,40 @@ describe('design systems in the app', () => {
     expect(shown.json.design).toMatchObject({ id: 'brand', tokens: BRAND });
   });
 
+  it('carry a logo, which pages drawn with the system show where an image says src="logo"', async () => {
+    const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const logoPath = `${ORIGIN}/api/admin/orgs/demo/design-systems/brand/logo`;
+    const put = async (body: Uint8Array<ArrayBuffer> | string, type = 'image/png') =>
+      (await app.request(logoPath, { method: 'PUT', headers: { host: 'localhost', cookie: ana, origin: ORIGIN, 'content-type': type }, body })).json() as Promise<Record<string, unknown>>;
+    expect((await put('<svg/>', 'image/svg+xml'))['code']).toBe('asset.type');
+    const big = new Uint8Array(256 * 1024 + 1);
+    big.set(PNG);
+    expect((await put(big))['code']).toBe('design.logo_too_large');
+    expect(await put(PNG)).toMatchObject({ id: 'brand', logo: true });
+    const file = await app.request(logoPath, { headers: { host: 'localhost', cookie: ana } });
+    expect(file.headers.get('content-type')).toBe('image/png');
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(PNG);
+    // A team member who is not an organization admin cannot read it there.
+    expect((await req('GET', '/api/admin/orgs/demo/design-systems/brand/logo', undefined, await signIn('luis@demo.com'))).status).toBe(404);
+
+    // A page that shows it brings it as "logo"; the studio's list offers it, as the design system's.
+    const principal = (await authenticate(world.db, world.tokens.anaSpain))!;
+    const html = '<section data-block="Logo"><pt-image src="logo" alt="Our logo"></pt-image></section>';
+    await new Dashboards(world.services, principal).save({ name: 'sales', doc: { ...sampleDashboard(), html }, source: 'web' });
+    const url = `data:image/png;base64,${Buffer.from(PNG).toString('base64')}`;
+    expect((await draft()).assets).toEqual({ logo: url });
+    expect((await req('GET', '/api/dashboards/sales/assets')).json.assets).toEqual([expect.objectContaining({ id: 'logo', name: 'Brand', mime: 'image/png', design: true, used: true })]);
+    // Drawn in the platform's look, it has none.
+    await look({ design: 'platform' });
+    expect((await draft()).assets).toEqual({});
+    await look({ design: 'brand' });
+    expect((await draft()).assets).toEqual({ logo: url });
+    expect((await req('DELETE', '/api/admin/orgs/demo/design-systems/brand/logo')).json).toMatchObject({ logo: false });
+    expect((await draft()).assets).toEqual({});
+    const log = await req('GET', '/api/admin/orgs/demo/audit');
+    expect(log.json.entries.map((e: { action: string }) => e.action)).toContain('design.logo');
+  });
+
   it('made at once, take an id each and stay within the limit', async () => {
     const [org] = await world.db.query<{ id: string }>("SELECT id FROM organizations WHERE slug = 'demo'");
     const [user] = await world.db.query<{ id: string }>("SELECT id FROM users WHERE email = 'ana@demo.com'");

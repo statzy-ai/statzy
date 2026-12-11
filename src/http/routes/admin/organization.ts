@@ -2,7 +2,7 @@ import { beyondOrganization, createTeam, organizationAdminView, renameTeam } fro
 import { canManageOrganization, createInvitation, isInstallationAdmin, listInvitations, renewInvitation, revokeInvitation } from '../../../access.js';
 import { UserError } from '../../../errors.js';
 import { parseDomains } from '../../../schedules/outside.js';
-import { deleteDesignSystem, listDesignSystems, saveDesignSystem } from '../../../design-systems.js';
+import { deleteDesignSystem, designLogoFile, listDesignSystems, saveDesignSystem, setDesignLogo } from '../../../design-systems.js';
 import { removeSso, saveSso, SSO_CALLBACK_PATH, ssoSettings } from '../../../sso.js';
 import { addDomain, listDomains, removeDomain, verifyDomain } from '../../../domains.js';
 import { sessionLimitsOf, setSessionLimits } from '../../../session-limits.js';
@@ -219,6 +219,37 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
       return c.json(await saveDesignSystem(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', name: b['name'], tokens: b['tokens'] }));
+    }),
+  );
+
+  // A design system's logo: the image itself is the body. Pages drawn with the system show it where pt-image says src="logo".
+  app.put(
+    '/api/admin/orgs/:org/design-systems/:id/logo',
+    audited('design.logo'),
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      return c.json(await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes }));
+    }),
+  );
+
+  app.delete(
+    '/api/admin/orgs/:org/design-systems/:id/logo',
+    audited('design.logo'),
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      return c.json(await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes: null }));
+    }),
+  );
+
+  /** The logo as the image it is, for the admins' page to show. */
+  app.get(
+    '/api/admin/orgs/:org/design-systems/:id/logo',
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      const file = await designLogoFile(db, org.id, c.req.param('id') ?? '');
+      if (!file) throw new UserError('This design system has no logo.', 'not_found', 'design.no_logo');
+      return new Response(Buffer.from(file.bytes), { headers: { 'content-type': file.mime, 'cache-control': 'private, no-cache', 'x-content-type-options': 'nosniff' } });
     }),
   );
 

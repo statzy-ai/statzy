@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
-import { ASSET_ID, MAX_ASSET_BYTES, MAX_ASSETS, MAX_DASHBOARD_ASSET_BYTES } from '../shared/assets.js';
+import { ASSET_ID, LOGO_ASSET, MAX_ASSET_BYTES, MAX_ASSETS, MAX_DASHBOARD_ASSET_BYTES } from '../shared/assets.js';
 import type { AssetInfo } from '../shared/api/dashboards.js';
 
 /**
@@ -33,6 +33,14 @@ export function assetIdsIn(html: string): string[] {
     if (src && ASSET_ID.test(src)) out.add(src);
   }
   return [...out];
+}
+
+/** Whether a page shows its design system's logo: a pt-image whose src is "logo". */
+export function showsLogo(html: string): boolean {
+  for (const tag of html.matchAll(/<pt-image\b[^>]*>/gi)) {
+    if (/\ssrc\s*=\s*(["'])([^"']*)\1/i.exec(tag[0])?.[2] === LOGO_ASSET) return true;
+  }
+  return false;
 }
 
 /** A file's name as people see it: its last part, without what a name cannot hold, at most 120 characters. */

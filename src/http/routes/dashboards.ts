@@ -173,7 +173,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       ctx.dashboards.designOf(dashboard.doc),
       ctx.dashboards.ownComponents(dashboard.version.kind, '/api/components/own/{mode}.js'),
       DashboardComments.openCount(db, who.teamId, c.req.param('name'), seesDraft(dashboard)),
-      ctx.dashboards.assetsOf(c.req.param('name'), dashboard.doc.html),
+      ctx.dashboards.assetsOf(c.req.param('name'), dashboard.doc),
       pageView(db, services.pool.box, dashboard.doc, {
         teamId: who.teamId,
         ...(dashboard.can_edit || who.role === 'lead' ? { detail: { lead: who.role === 'lead' } } : {}),

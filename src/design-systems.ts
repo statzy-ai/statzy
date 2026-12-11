@@ -3,6 +3,8 @@ import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { slugify } from './admin.js';
 import { cleanDesign, DESIGN_SLUG, PLATFORM_SYSTEM, readTokens, type DesignTokens } from './shared/design.js';
+import { imageType } from './dashboards/assets.js';
+import { MAX_LOGO_BYTES } from './shared/assets.js';
 
 /**
  * Design systems of an organization: its admins define them, each team picks
@@ -23,6 +25,8 @@ export interface DesignSystem {
   updated_by: string | null;
   /** Teams that have it as their default. */
   teams: string[];
+  /** It has a logo: pt-image src="logo" shows it on the dashboards drawn with it. */
+  logo: boolean;
 }
 
 /** What a dashboard is drawn with: a system of its organization, or null for the platform's look. */
@@ -54,6 +58,7 @@ interface Row {
   updated_at: Date | string;
   updated_by: string | null;
   teams: string[] | null;
+  logo: boolean;
 }
 
 const asDesign = (r: Row): DesignSystem => ({
@@ -63,12 +68,13 @@ const asDesign = (r: Row): DesignSystem => ({
   updated_at: new Date(r.updated_at).toISOString(),
   updated_by: r.updated_by,
   teams: r.teams ?? [],
+  logo: r.logo,
 });
 
 /** The organization's design systems, by name, with who changed each last and the teams using it. */
 export async function listDesignSystems(db: Db, organizationId: string): Promise<DesignSystem[]> {
   const rows = await db.query<Row>(
-    `SELECT d.id, d.slug, d.name, d.tokens, d.updated_at, u.name AS updated_by,
+    `SELECT d.id, d.slug, d.name, d.tokens, d.updated_at, u.name AS updated_by, d.logo IS NOT NULL AS logo,
             (SELECT array_agg(t.name ORDER BY t.name) FROM teams t WHERE t.design_system_id = d.id) AS teams
        FROM design_systems d LEFT JOIN users u ON u.id = d.updated_by
       WHERE d.organization_id = $1
@@ -120,6 +126,48 @@ export async function saveDesignSystem(db: Db, o: { organizationId: string; user
 export async function deleteDesignSystem(db: Db, organizationId: string, id: string): Promise<void> {
   const gone = await db.query('DELETE FROM design_systems WHERE organization_id = $1 AND slug = $2 RETURNING slug', [organizationId, id]);
   if (!gone.length) throw new UserError(`There is no design system "${id}".`, 'not_found', 'design.not_found', { p1: id });
+}
+
+/** Sets a design system's logo (an image, read by its bytes) or takes it away (null). */
+export async function setDesignLogo(db: Db, o: { organizationId: string; userId: string; id: string; bytes: Uint8Array | null }): Promise<DesignSystem> {
+  let mime: string | null = null;
+  if (o.bytes) {
+    mime = imageType(o.bytes);
+    if (!mime) throw new UserError('Upload a PNG, JPEG, WebP or GIF image.', 'invalid', 'asset.type');
+    if (o.bytes.length > MAX_LOGO_BYTES) {
+      throw new UserError(`A logo may be at most ${MAX_LOGO_BYTES / 1024} KB: it travels with every page. Make it smaller first.`, 'invalid', 'design.logo_too_large', { p1: MAX_LOGO_BYTES / 1024 });
+    }
+  }
+  const updated = await db.query<{ slug: string }>(
+    'UPDATE design_systems SET logo = $3, logo_mime = $4, updated_by = $5, updated_at = now() WHERE organization_id = $1 AND slug = $2 RETURNING slug',
+    [o.organizationId, o.id, o.bytes ? Buffer.from(o.bytes) : null, mime, o.userId],
+  );
+  if (!updated.length) throw new UserError(`There is no design system "${o.id}".`, 'not_found', 'design.not_found', { p1: o.id });
+  return (await listDesignSystems(db, o.organizationId)).find((d) => d.id === o.id)!;
+}
+
+/** A design system's logo as the file it is, for its organization's admins to see; null when it has none. */
+export async function designLogoFile(db: Db, organizationId: string, id: string): Promise<{ mime: string; bytes: Uint8Array } | null> {
+  const [row] = await db.query<{ logo: Uint8Array | null; logo_mime: string | null }>('SELECT logo, logo_mime FROM design_systems WHERE organization_id = $1 AND slug = $2', [
+    organizationId,
+    id,
+  ]);
+  return row?.logo && row.logo_mime ? { mime: row.logo_mime, bytes: new Uint8Array(row.logo) } : null;
+}
+
+/**
+ * The logo of the design a team's dashboard is drawn with (see resolveDesign), as a data: address for the page, with
+ * the design's name; null when that design has none, or the dashboard has the platform's look.
+ */
+export async function designLogo(db: Db, teamId: string, design: string | undefined): Promise<{ url: string; name: string; size: number } | null> {
+  const resolved = await resolveDesign(db, teamId, design);
+  if (!resolved) return null;
+  const [row] = await db.query<{ logo: Uint8Array | null; logo_mime: string | null }>(
+    'SELECT d.logo, d.logo_mime FROM teams t JOIN design_systems d ON d.organization_id = t.organization_id WHERE t.id = $1 AND d.slug = $2',
+    [teamId, resolved.id],
+  );
+  if (!row?.logo || !row.logo_mime) return null;
+  return { url: `data:${row.logo_mime};base64,${Buffer.from(row.logo).toString('base64')}`, name: resolved.name, size: row.logo.length };
 }
 
 /** The default design system of a team: its id, or null for the platform's look. */

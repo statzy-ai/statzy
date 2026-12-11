@@ -4,7 +4,8 @@ import { log } from '../log.js';
 import type { Role } from '../admin.js';
 import type { Principal } from '../auth.js';
 import type { Db } from '../db.js';
-import { resolveDesign, type ResolvedDesign } from '../design-systems.js';
+import { designLogo, resolveDesign, type ResolvedDesign } from '../design-systems.js';
+import { LOGO_ASSET } from '../shared/assets.js';
 import { UserError } from '../errors.js';
 import type { ComponentSpec, PluginRegistry } from '../plugins.js';
 import type { ServerPlugins } from '../server-plugins.js';
@@ -80,7 +81,7 @@ import {
 } from './validate.js';
 import { recordOpen } from '../dashboard-opens.js';
 import { notify } from '../notifications.js';
-import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, type AssetInfo } from './assets.js';
+import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
 import type { ExportSink, Lane } from '../connectors/types.js';
 import { dashboardReadership } from '../readership.js';
 
@@ -1322,7 +1323,16 @@ export class Dashboards {
   async assets(slug: string): Promise<AssetInfo[]> {
     const d = await this.#editable(slug);
     const used = await this.#assetsInUse(d);
-    return (await listAssets(this.#s.db, d.id)).map((a) => ({ ...a, used: used.has(a.id) }));
+    const own = (await listAssets(this.#s.db, d.id)).map((a) => ({ ...a, used: used.has(a.id) }));
+    // The logo of the design its draft is drawn with, to pick as any image: it is the design system's, never removed here.
+    const [draft] = await this.#s.db.query<{ design: string | null; html: string | null }>(
+      "SELECT doc->'look'->>'design' AS design, doc->>'html' AS html FROM dashboard_versions WHERE dashboard_id = $1 AND version = $2",
+      [d.id, d.draft_version],
+    );
+    const logo = await designLogo(this.#s.db, this.#who.teamId, draft?.design ?? undefined);
+    if (!logo) return own;
+    const mime = /^data:([^;]+);/.exec(logo.url)?.[1] ?? 'image/png';
+    return [...own, { id: LOGO_ASSET, name: logo.name, mime, size: logo.size, created_at: new Date(0).toISOString(), used: showsLogo(draft?.html ?? ''), design: true }];
   }
 
   /** The images the latest draft or the published version shows: taking one away would leave its place empty. */
@@ -1353,12 +1363,18 @@ export class Dashboards {
     return { removed: await removeAsset(this.#s.db, d.id, id) };
   }
 
-  /** The images a version's page shows, as data: addresses, for whoever sees the dashboard. */
-  async assetsOf(slug: string, html: string): Promise<Record<string, string>> {
-    const ids = assetIdsIn(html);
-    if (!ids.length) return {};
+  /** The images a version's page shows, as data: addresses, for whoever sees the dashboard; its design system's logo as "logo". */
+  async assetsOf(slug: string, doc: Pick<DashboardDoc, 'html' | 'look'>): Promise<Record<string, string>> {
+    const ids = assetIdsIn(doc.html);
+    const logo = showsLogo(doc.html);
+    if (!ids.length && !logo) return {};
     const d = await this.#visible(slug);
-    return assetUrls(this.#s.db, d.id, ids);
+    const urls = ids.length ? await assetUrls(this.#s.db, d.id, ids) : (Object.create(null) as Record<string, string>);
+    if (logo) {
+      const found = await designLogo(this.#s.db, this.#who.teamId, doc.look?.design);
+      if (found) urls[LOGO_ASSET] = found.url;
+    }
+    return urls;
   }
 
   /** Files a dashboard under another area of the team, or under none. */

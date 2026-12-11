@@ -17,6 +17,8 @@ export interface AssetInfo {
   created_at: string;
   /** The latest draft or the published version shows it: it cannot be taken away until the page stops showing it. */
   used?: boolean;
+  /** The logo of the design system the dashboard is drawn with (id "logo"): picked as any image, changed by the organization's admins. */
+  design?: boolean;
 }
 
 /** A block of a template's page, as its picture in the gallery draws it: no data. */

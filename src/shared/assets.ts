@@ -6,6 +6,12 @@
 /** An image's id: the first 16 hex characters of its SHA-256. */
 export const ASSET_ID = /^[a-f0-9]{16}$/;
 
+/** What pt-image's src says for the logo of the design system the dashboard is drawn with, instead of an image of its own. */
+export const LOGO_ASSET = 'logo';
+
+/** Largest logo of a design system, in bytes: it travels with every page drawn with the system. */
+export const MAX_LOGO_BYTES = 256 * 1024;
+
 /** Largest image, in bytes. */
 export const MAX_ASSET_BYTES = 1024 * 1024;
 

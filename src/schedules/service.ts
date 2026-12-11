@@ -326,7 +326,7 @@ async function compose(
         look: page.doc.look,
         design: (await dashboards.designOf(page.doc))?.tokens ?? null,
         components: await dashboards.ownComponentsCode('published'),
-        assets: await dashboards.assetsOf(page.name, page.doc.html),
+        assets: await dashboards.assetsOf(page.name, page.doc),
         page: await dashboards.pageOf(page.doc),
         ...words,
         paper: paperFor(region.locale),

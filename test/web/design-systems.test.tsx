@@ -54,6 +54,27 @@ describe('the organization’s design systems', () => {
     await waitFor(() => expect(reload).toHaveBeenCalled());
   });
 
+  it('adds a logo to a system, shows it, and takes it away once the admin confirms', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const reload = vi.fn();
+    const server = fakeServer({
+      'PUT /api/admin/orgs/demo/design-systems/brand/logo': () => ({ ...SYSTEM, logo: true }),
+      'DELETE /api/admin/orgs/demo/design-systems/brand/logo': () => ({ ...SYSTEM, logo: false }),
+    });
+    const { rerender } = render(<DesignSystemsSetting org="demo" systems={[SYSTEM]} reload={reload} />);
+    const user = userEvent.setup({ delay: null });
+    expect(screen.getByRole('button', { name: t('ds.logo.add') })).toBeTruthy();
+    const file = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', { type: 'image/png' });
+    await user.upload(screen.getByLabelText(t('ds.logo.uploadNamed', { name: 'Brand' })), file);
+    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/design-systems/brand/logo')[0]?.body).toBe(file));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    rerender(<DesignSystemsSetting org="demo" systems={[{ ...SYSTEM, logo: true }]} reload={reload} />);
+    expect(screen.getByRole('img', { name: t('ds.logo.alt', { name: 'Brand' }) }).getAttribute('src')).toBe('/api/admin/orgs/demo/design-systems/brand/logo?v=2026-12-01T10%3A00%3A00Z');
+    await user.click(screen.getByRole('button', { name: t('ds.logo.removeNamed', { name: 'Brand' }) }));
+    expect(window.confirm).toHaveBeenCalledWith(t('ds.logo.removeConfirm', { name: 'Brand' }));
+    await waitFor(() => expect(server.to('DELETE /api/admin/orgs/demo/design-systems/brand/logo')).toHaveLength(1));
+  });
+
   it('changes one and deletes another, once the admin confirms', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const server = fakeServer({
