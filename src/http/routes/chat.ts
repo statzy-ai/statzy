@@ -25,6 +25,7 @@ import { claimTurn, isTurnRunning, requestStop, type RunningTurn } from '../../t
 import { attachRun, runKnown, startRun, stopRun } from '../../ai/runs.js';
 import { PROPOSE_DELIVERY, PROPOSE_QUESTION, REMEMBER } from '../../ai/platform-actions.js';
 import { addPersonalNote, personalNotes, setPersonalNotes, suggestGuideNote } from '../../assistant-memory.js';
+import { removeSavedQuestion, saveQuestion, savedQuestions } from '../../saved-questions.js';
 import { Investigations } from '../../investigations/service.js';
 import { Schedules } from '../../schedules/service.js';
 import { chosenLanguages, type Mailer } from '../../mail.js';
@@ -172,6 +173,25 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       dashboards: dashboards.map((d) => ({ name: d.name, title: d.title })),
       guides: guides.map((g) => ({ name: g.name, description: g.description })),
     });
+  });
+
+  /** The questions the person keeps to ask again, in this team: theirs alone. */
+  app.get('/api/chat/saved', async (c) => {
+    const ctx = memberOf(c);
+    return c.json({ questions: await savedQuestions(db, ctx.who) });
+  });
+
+  /** Keeps one of the person's questions: { text, mode }. The same words again are the same question. */
+  app.post('/api/chat/saved', async (c) => {
+    const ctx = memberOf(c);
+    const b = await body(c);
+    return c.json(await saveQuestion(db, ctx.who, { text: b['text'], mode: b['mode'] }));
+  });
+
+  app.delete('/api/chat/saved/:id', async (c) => {
+    const ctx = memberOf(c);
+    await removeSavedQuestion(db, ctx.who, c.req.param('id'));
+    return c.json({ ok: true });
   });
 
   /** Checks the context the web app sends against what this person can see. */

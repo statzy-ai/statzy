@@ -9,6 +9,14 @@ export const CONVERSATION_MODES = ['build', 'analysis', 'create'] as const;
 /** build: next to a dashboard. analysis: questions about the data. create: started in the creation wizard. */
 export type ConversationMode = (typeof CONVERSATION_MODES)[number];
 
+/** A question a person keeps to ask the assistant again: their words, and the kind of conversation it was asked in. */
+export interface SavedQuestion {
+  id: string;
+  text: string;
+  mode: 'build' | 'analysis';
+  created_at: string;
+}
+
 /** A table or chart of an analysis, from one of its query results. Answers kept from before some fields existed lack them. */
 export interface AnalysisVisual {
   evidence: string;

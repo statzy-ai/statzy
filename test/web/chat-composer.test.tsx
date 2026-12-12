@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AiUsage, Mentionables } from '../../web/src/api';
+import type { AiUsage, Mentionables, SavedQuestion } from '../../web/src/api';
 import { setLanguage, t } from '../../web/src/i18n';
 import { ChatPanel } from '../../web/src/pages/ChatPanel';
-import { mentionOptions, mentionsIn, menuTrigger } from '../../web/src/pages/chat/composer';
+import { CalendarClock } from 'lucide-react';
+import { commandOptions, mentionOptions, mentionsIn, menuTrigger } from '../../web/src/pages/chat/composer';
 import { eventStream, fakeServer } from './fake-server';
 
 /** Naming the team's datasets, dashboards and guides with @ in the chat box (CHAT-12). */
@@ -33,6 +34,22 @@ describe('the @ menu', () => {
     expect(menuTrigger('What does @sales mean', 21)).toBeNull();
     // Only what is before the caret counts.
     expect(menuTrigger('@sales and more', 3)).toEqual({ char: '@', start: 0, query: 'sa' });
+  });
+
+  it('opens on a / only at the start of the box, for commands and saved questions', () => {
+    expect(menuTrigger('/', 1)).toEqual({ char: '/', start: 0, query: '' });
+    expect(menuTrigger('/sch', 4)).toEqual({ char: '/', start: 0, query: 'sch' });
+    expect(menuTrigger('Read /etc', 9)).toBeNull();
+    expect(menuTrigger('/new chart', 10)).toBeNull();
+    const saved: SavedQuestion[] = [
+      { id: 'q1', text: 'How much did we sell yesterday?', mode: 'analysis', created_at: '2026-12-11T10:00:00Z' },
+      { id: 'q2', text: 'Add a chart of returns', mode: 'build', created_at: '2026-12-11T09:00:00Z' },
+    ];
+    const commands = [{ name: 'schedule', icon: CalendarClock, hint: 'Have something sent on a schedule', insert: 'Every Monday, send me ' }];
+    expect(commandOptions(commands, saved, '').map((o) => o.label)).toEqual(['/schedule', saved[0]!.text, saved[1]!.text]);
+    expect(commandOptions(commands, saved, 'sch')[0]).toMatchObject({ insert: 'Every Monday, send me ', group: t('chat.cmd.group') });
+    // A saved question is found by any of its words, and keeps the kind of conversation it was asked in.
+    expect(commandOptions(commands, saved, 'sell')).toEqual([expect.objectContaining({ id: 'saved:q1', insert: saved[0]!.text, mode: 'analysis', group: t('chat.saved.group') })]);
   });
 
   it('offers what matches, names that start with it first and certified datasets before the rest', () => {
@@ -120,5 +137,87 @@ describe('the chat box', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(server.to('POST /api/chat/c1/messages')).toHaveLength(1));
     expect((server.to('POST /api/chat/c1/messages')[0]!.body as { context: object }).context).not.toHaveProperty('mentions');
+  });
+
+  it('runs a command from the / menu: before the first message, /ask switches to Ask', async () => {
+    fakeServer({
+      'GET /api/chat': () => ({ conversations: [] }),
+      'GET /api/chat/saved': () => ({ questions: [] }),
+    });
+    render(<ChatPanel usage={usage} context={() => ({})} />);
+    const user = userEvent.setup({ delay: null });
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    await user.type(box, '/');
+    const menu = await screen.findByRole('listbox', { name: t('chat.cmd.label') });
+    expect(within(menu).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      `/build${t('chat.cmd.build')}`,
+      `/ask${t('chat.cmd.ask')}`,
+      `/schedule${t('chat.cmd.schedule')}`,
+      `/remember${t('chat.cmd.remember')}`,
+    ]);
+    await user.type(box, 'as{Enter}');
+    expect(box.value).toBe('');
+    expect(screen.getByRole('radio', { name: t('chat.mode.analysis') }).getAttribute('aria-checked')).toBe('true');
+    // Words to start a request with go in the box.
+    await user.type(box, '/rem{Tab}');
+    expect(box.value).toBe(t('chat.cmd.rememberText'));
+  });
+
+  it('keeps a question with the star on it, offers it before anything is asked and in the / menu, and lets it go', async () => {
+    let saved: SavedQuestion[] = [{ id: 'q1', text: 'Add a chart of returns', mode: 'build', created_at: '2026-12-11T09:00:00Z' }];
+    const server = fakeServer({
+      'GET /api/chat': () => ({ conversations: [] }),
+      'GET /api/chat/saved': () => ({ questions: saved }),
+      'POST /api/chat/saved': (r) => {
+        const q = { id: 'q2', created_at: '2026-12-12T09:00:00Z', ...(r.body as { text: string; mode: 'build' }) };
+        saved = [q, ...saved];
+        return q;
+      },
+      'DELETE /api/chat/saved/q1': () => ({ ok: true }),
+      'POST /api/chat': () => ({ id: 'c1' }),
+      'POST /api/chat/c1/messages': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c1' }, { type: 'done', turn: 1 }]),
+    });
+    render(<ChatPanel dashboard="sales" usage={usage} context={() => ({ dashboard: 'sales', version: 'draft' })} />);
+    const user = userEvent.setup({ delay: null });
+    // Before anything is asked: the person's saved questions, which put their words in the box.
+    await user.click(await screen.findByRole('button', { name: 'Add a chart of returns' }));
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    expect(box.value).toBe('Add a chart of returns');
+    await user.clear(box);
+    // And in the / menu.
+    await user.type(box, '/retu');
+    expect(within(await screen.findByRole('listbox')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Add a chart of returns']);
+    await user.keyboard('{Escape}');
+    await user.clear(box);
+    // One let go from there.
+    await user.click(screen.getByRole('button', { name: t('chat.saved.remove', { question: 'Add a chart of returns' }) }));
+    await waitFor(() => expect(server.to('DELETE /api/chat/saved/q1')).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'Add a chart of returns' })).toBeNull();
+    // A message sent gets a star that keeps it.
+    await user.type(box, 'How did returns go?{Enter}');
+    const star = await screen.findByRole('button', { name: t('chat.saved.save') });
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+    await user.click(star);
+    await waitFor(() => expect(screen.getByRole('button', { name: t('chat.saved.unsave') }).getAttribute('aria-pressed')).toBe('true'));
+    expect(server.to('POST /api/chat/saved')[0]!.body).toEqual({ text: 'How did returns go?', mode: 'build' });
+  });
+
+  it('sends the names a saved question brings back, reading what can be named when the menu was never opened', async () => {
+    const server = fakeServer({
+      'GET /api/chat': () => ({ conversations: [] }),
+      'GET /api/chat/saved': () => ({ questions: [{ id: 'q1', text: 'Compare @sales_raw with @sales', mode: 'build', created_at: '2026-12-11T09:00:00Z' }] }),
+      'GET /api/chat/mentions': () => known,
+      'POST /api/chat': () => ({ id: 'c1' }),
+      'POST /api/chat/c1/messages': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c1' }, { type: 'done', turn: 1 }]),
+    });
+    render(<ChatPanel dashboard="sales" usage={usage} context={() => ({ dashboard: 'sales', version: 'draft' })} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: 'Compare @sales_raw with @sales' }));
+    await user.click(screen.getByRole('button', { name: t('chat.send') }));
+    await waitFor(() => expect(server.to('POST /api/chat/c1/messages')).toHaveLength(1));
+    expect((server.to('POST /api/chat/c1/messages')[0]!.body as { context: { mentions?: unknown } }).context.mentions).toEqual([
+      { kind: 'dataset', name: 'sales_raw' },
+      { kind: 'dashboard', name: 'sales' },
+    ]);
   });
 });

@@ -943,3 +943,31 @@ describe('what a person names with @', () => {
     }
   });
 });
+
+describe('saved questions', () => {
+  it('keeps a person’s own questions once each, for them alone, up to a limit', async () => {
+    const first = await ana.req('POST', '/api/chat/saved', { text: '  ¿Cuánto vendimos ayer?  ', mode: 'analysis' });
+    expect(first.status).toBe(200);
+    expect(first.json).toMatchObject({ text: '¿Cuánto vendimos ayer?', mode: 'analysis' });
+    // The same words again are the same question.
+    const again = await ana.req('POST', '/api/chat/saved', { text: '¿Cuánto vendimos ayer?', mode: 'build' });
+    expect(again.json.id).toBe(first.json.id);
+    const second = await ana.req('POST', '/api/chat/saved', { text: 'Add a chart of returns', mode: 'odd' });
+    expect(second.json.mode).toBe('build');
+    expect((await ana.req('GET', '/api/chat/saved')).json.questions.map((q: { text: string }) => q.text)).toEqual(['Add a chart of returns', '¿Cuánto vendimos ayer?']);
+    expect((await ana.req('POST', '/api/chat/saved', { text: '   ' })).json.code).toBe('saved.empty');
+
+    // Someone else sees none of them and cannot take one away.
+    const luis = await signIn('luis@demo.com');
+    expect((await luis.req('GET', '/api/chat/saved')).json.questions).toEqual([]);
+    expect((await luis.req('DELETE', `/api/chat/saved/${first.json.id}`)).status).toBe(404);
+    expect((await luis.req('DELETE', '/api/chat/saved/not-an-id')).status).toBe(404);
+
+    expect((await ana.req('DELETE', `/api/chat/saved/${first.json.id}`)).status).toBe(200);
+    expect((await ana.req('GET', '/api/chat/saved')).json.questions).toHaveLength(1);
+    for (let i = 0; i < 30; i++) expect((await luis.req('POST', '/api/chat/saved', { text: `Question ${i}` })).status).toBe(200);
+    const over = await luis.req('POST', '/api/chat/saved', { text: 'One too many' });
+    expect(over.status).toBe(400);
+    expect(over.json).toMatchObject({ code: 'saved.too_many', params: { max: 30 } });
+  });
+});

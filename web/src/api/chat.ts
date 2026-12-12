@@ -12,7 +12,8 @@ import { t } from '../i18n';
 import { announceChange, call, enc, request } from './client';
 import { type FilterValues, type FrameSelection } from './dashboards';
 import { type UploadedFile } from './files';
-import type { ConversationMode, AnalysisAnswer, Evidence, Crossed, RatingSummary, ModelChoice, AppAction, ChatEvent, ChatItem, ConversationListItem } from '../../../src/shared/api/chat';
+import type { ConversationMode, AnalysisAnswer, Evidence, Crossed, RatingSummary, ModelChoice, AppAction, ChatEvent, ChatItem, ConversationListItem, SavedQuestion } from '../../../src/shared/api/chat';
+export type { SavedQuestion } from '../../../src/shared/api/chat';
 export type { ConversationMode, AnalysisAnswer, Evidence, Crossed, RatingSummary, ModelChoice, BlockChanges, ChatChange, Plan, Proposal, AppAction, ChatEvent, ChatItem, ConversationListItem } from '../../../src/shared/api/chat';
 
 /** A team's assistant spending this month, in US dollars. */
@@ -170,6 +171,10 @@ async function readEvents(res: Response, onEvent: (e: ChatEvent) => void) {
 export const chat = {
   status: () => request<AiUsage>('GET', '/api/ai/status'),
   mentionables: () => request<Mentionables>('GET', '/api/chat/mentions'),
+  /** The questions the person keeps to ask again; keep one (the same words again are the same one), or let it go. */
+  savedQuestions: () => request<{ questions: SavedQuestion[] }>('GET', '/api/chat/saved'),
+  saveQuestion: (text: string, mode: SavedQuestion['mode']) => request<SavedQuestion>('POST', '/api/chat/saved', { text, mode }),
+  removeSavedQuestion: (id: string) => request<{ ok: true }>('DELETE', `/api/chat/saved/${enc(id)}`),
   /** The person's conversations: pinned first, then the latest, a page at a time (next: where the following page starts). */
   list: (opts: { dashboard?: string | undefined; q?: string; mode?: ConversationMode; before?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = Object.entries(opts)

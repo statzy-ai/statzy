@@ -1855,8 +1855,16 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 .meter { width: 72px; height: 4px; background: var(--sunken); overflow: hidden; display: inline-block; }
 .meter i { display: block; height: 100%; background: var(--ai); }
 .meter.context { position: relative; width: 48px; }
-.chat-user-edit { display: block; margin: 4px 0 0 auto; opacity: 0; }
-.chat-user:hover .chat-user-edit, .chat-user-edit:focus-visible { opacity: 1; }
+.chat-user-actions { display: flex; justify-content: flex-end; align-items: center; gap: 2px; margin-top: 4px; white-space: normal; }
+.chat-user-edit, .chat-user-save { opacity: 0; }
+.chat-user:hover .chat-user-edit, .chat-user-edit:focus-visible, .chat-user:hover .chat-user-save, .chat-user-save:focus-visible { opacity: 1; }
+/* A saved question keeps its star in view, filled. */
+.chat-user .chat-user-save[aria-pressed='true'], .chat-user .chat-user-save[aria-pressed='true']:hover:not(:disabled) { opacity: 1; color: var(--accent); }
+.chat-user-save[aria-pressed='true'] svg.lucide { fill: currentColor; }
+.chat-saved-row { display: flex; align-items: center; gap: 4px; }
+.chat-saved-row .chat-suggest { flex: 1; min-width: 0; }
+/* Without a pointer that hovers (a phone), what a message offers stays in view. */
+@media (hover: none) { .chat-user-edit, .chat-user-save { opacity: 1; } }
 @media (hover: none) { .chat-user-edit { opacity: 1; } }
 .answer-actions { display: flex; gap: 6px; margin: 2px 0 8px; opacity: 0.75; }
 .answer-actions:hover, .answer-actions:focus-within { opacity: 1; }

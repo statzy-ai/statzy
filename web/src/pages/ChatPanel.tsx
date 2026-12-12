@@ -15,6 +15,7 @@ import {
   type Mention,
   type Mentionables,
   type ModelChoices,
+  type SavedQuestion,
 } from '../api';
 import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS } from '../../../src/shared/chat';
 import { ModelPicker } from './chat/ModelPicker';
@@ -31,14 +32,14 @@ import { useNavigate } from '../router';
 import { hueStyle } from '../shell';
 import { useTabBusy, useTabTitle } from '../tabs';
 import { parseInline, parseMarkdown, webAddress, type MdBlock } from '../../../src/shared/markdown';
-import { ArrowUp, History, NotebookPen, Paperclip, ScanSearch, Sparkles, Square, Star, TriangleAlert, Users } from 'lucide-react';
+import { ArrowUp, CalendarClock, History, MessageSquarePlus, NotebookPen, Paperclip, ScanSearch, Sparkles, Square, Star, TriangleAlert, Users, X } from 'lucide-react';
 import { ErrorText, formatDate, formatUsd, Icon, Popover } from '../ui';
 import { AssistantNotes } from './chat/AssistantNotes';
 import { ConversationList } from './chat/ConversationList';
 import { AttachmentTray, useAttachments } from './chat/attachments';
 import { ACCEPTED_FILES, MAX_MESSAGE_CHARS } from '../../../src/shared/limits';
 import { draftChatHref, pageChatHref } from './chat/links';
-import { ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type MenuOption } from './chat/composer';
+import { commandOptions, ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type Command, type MenuOption } from './chat/composer';
 
 /** How often a conversation whose answer runs in another server process is read again. */
 const ELSEWHERE_POLL_MS = 3_000;
@@ -284,6 +285,12 @@ interface LogProps {
   suggestions: MessageKey[];
   /** The team's reference questions, offered before anything is asked. */
   references: { question: string; owner: string }[];
+  /** The person's own saved questions of this kind of conversation, offered before anything is asked. */
+  savedQuestions: SavedQuestion[];
+  /** The words of the person's saved questions: a message of theirs with them shows a filled star. */
+  saved: ReadonlySet<string>;
+  /** Keeps a question of the person's, or lets it go; absent where they cannot (someone else's conversation). */
+  onSave?: ((text: string) => void) | undefined;
   /** Someone else's investigation, shared with the team: read only. */
   readOnly: boolean;
   hasShow: boolean;
@@ -350,6 +357,24 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
               ))}
             </div>
           )}
+          {props.savedQuestions.length > 0 && (
+            <div className="stack-tight chat-references">
+              <span className="muted small">{t('chat.saved.title')}</span>
+              {props.savedQuestions.map((q) => (
+                <span key={q.id} className="chat-saved-row">
+                  <button type="button" className="chat-suggest" onClick={() => props.onSuggest(q.text)}>
+                    <Icon icon={Star} />
+                    <span>{q.text}</span>
+                  </button>
+                  {props.onSave && (
+                    <button type="button" className="btn btn-icon btn-small btn-ghost" aria-label={t('chat.saved.remove', { question: q.text.slice(0, 60) })} onClick={() => props.onSave!(q.text)}>
+                      <Icon icon={X} />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="stack">
             {props.suggestions.map((key) => (
               <button key={key} type="button" className="chat-suggest" onClick={() => props.onSuggest(t(key))}>
@@ -406,10 +431,26 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
               >
                 {item.about && <span className="chat-about">{t('chat.about', { what: item.about })}</span>}
                 {item.text}
-                {props.onBranch && !running && (
-                  <button type="button" className="btn btn-small btn-ghost chat-user-edit" onClick={() => props.onBranch!(item.turn, item.text, false)}>
-                    {t('chat.fork.edit')}
-                  </button>
+                {((props.onBranch && !running) || props.onSave) && (
+                  <span className="chat-user-actions">
+                    {props.onBranch && !running && (
+                      <button type="button" className="btn btn-small btn-ghost chat-user-edit" onClick={() => props.onBranch!(item.turn, item.text, false)}>
+                        {t('chat.fork.edit')}
+                      </button>
+                    )}
+                    {props.onSave && (
+                      <button
+                        type="button"
+                        className="btn btn-icon btn-small btn-ghost chat-user-save"
+                        aria-pressed={props.saved.has(item.text.trim())}
+                        aria-label={t(props.saved.has(item.text.trim()) ? 'chat.saved.unsave' : 'chat.saved.save')}
+                        title={t(props.saved.has(item.text.trim()) ? 'chat.saved.unsave' : 'chat.saved.save')}
+                        onClick={() => props.onSave!(item.text)}
+                      >
+                        <Icon icon={Star} />
+                      </button>
+                    )}
+                  </span>
                 )}
               </div>
             );
@@ -587,6 +628,21 @@ export function ChatPanel(props: ChatPanelProps) {
   const [known, setKnown] = useState<Mentionables | null>(null);
   const knownAsked = useRef(false);
   const [picked, setPicked] = useState<Mention[]>([]);
+  /** What may be named with @, read once (kept for the panel's life). */
+  const readKnown = async () => {
+    knownAsked.current = true;
+    const read = await chat.mentionables().catch(() => null);
+    if (read) setKnown(read);
+    return read;
+  };
+  /** The person's saved questions in this team. */
+  const [saved, setSaved] = useState<SavedQuestion[]>([]);
+  useEffect(() => {
+    chat.savedQuestions().then(
+      (r) => setSaved(r.questions),
+      () => setSaved([]),
+    );
+  }, []);
   const [menuAt, setMenuAt] = useState(0);
   /** The @ whose menu was closed with Escape: it stays closed until another is typed. */
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -856,8 +912,8 @@ export function ChatPanel(props: ChatPanelProps) {
     // While the conversation loads, a message would be drawn and then lost.
     if (running || loading || attachments.busy) return;
     lastSent.current = body;
-    // What the message names with @ goes with it; the next one starts with none picked.
-    const mentions = mentionsIn(body, picked, known);
+    // What the message names with @ goes with it (read below); the next one starts with none picked.
+    const pickedNow = picked;
     setPicked([]);
     setRetry(null);
     // Whatever was still loading is for an earlier view: this message is what the log shows now.
@@ -905,6 +961,9 @@ export function ChatPanel(props: ChatPanelProps) {
       setItems((prev) => [...prev, ...attached, bubble]);
       newBlock.current = true;
       try {
+        // A name typed or brought back in full (a saved question) counts too: the list is read for it if it was not yet.
+        const names = known ?? (/(?:^|\s)@[a-z0-9]/i.test(body) ? await readKnown() : null);
+        const mentions = mentionsIn(body, pickedNow, names);
         await chat.send(
           id,
           body,
@@ -1036,31 +1095,79 @@ export function ChatPanel(props: ChatPanelProps) {
   // The @ being typed at the caret opens the menu of what can be named; what the team has is read the first time.
   const trigger = useMemo(() => menuTrigger(text, caret), [text, caret]);
   const menuOpen = focused && trigger !== null && dismissed !== trigger.start;
+  const mentioning = menuOpen && trigger?.char === '@';
   useEffect(() => {
-    if (!menuOpen || knownAsked.current) return;
+    if (!mentioning || knownAsked.current) return;
     knownAsked.current = true;
     chat.mentionables().then(setKnown, () => setKnown({ datasets: [], dashboards: [], guides: [] }));
-  }, [menuOpen]);
-  const options = useMemo(() => (menuOpen && known && trigger ? mentionOptions(known, trigger.query) : []), [menuOpen, known, trigger]);
-  const query = trigger?.query;
+  }, [mentioning]);
+  // A menu closed with Escape opens again once what opened it is gone and typed again.
+  const triggered = trigger !== null;
+  useEffect(() => {
+    if (!triggered) setDismissed(null);
+  }, [triggered]);
+  /** The / menu's commands: only what the panel can do now, and words to start what the assistant proposes. */
+  const commands: Command[] = [
+    ...(conv && !running ? [{ name: 'new', icon: MessageSquarePlus, hint: t('chat.cmd.new'), run: startNew }] : []),
+    ...(!conv && !props.mode
+      ? [
+          { name: 'build', icon: Sparkles, hint: t('chat.cmd.build'), run: () => setNewMode('build') },
+          { name: 'ask', icon: ScanSearch, hint: t('chat.cmd.ask'), run: () => setNewMode('analysis') },
+        ]
+      : []),
+    { name: 'schedule', icon: CalendarClock, hint: t('chat.cmd.schedule'), insert: t('chat.cmd.scheduleText') },
+    { name: 'remember', icon: NotebookPen, hint: t('chat.cmd.remember'), insert: t('chat.cmd.rememberText') },
+  ];
+  const options: MenuOption[] = !menuOpen || !trigger ? [] : trigger.char === '/' ? commandOptions(commands, saved, trigger.query) : known ? mentionOptions(known, trigger.query) : [];
+  const query = trigger ? trigger.char + trigger.query : undefined;
   useEffect(() => setMenuAt(0), [query]);
   useLayoutEffect(() => {
     if (caretAfter.current === null || !input.current) return;
     input.current.setSelectionRange(caretAfter.current, caretAfter.current);
     caretAfter.current = null;
   });
-  /** Puts what was picked in place of what was typed after the @, and keeps what it names for the message. */
+  /**
+   * Puts what was picked in place of what was typed after the @ or the /, and keeps what it names for the
+   * message; a command does what it does instead, and a saved question starts a new conversation of its kind.
+   */
   const pickOption = (option: MenuOption) => {
     if (!trigger) return;
     const end = Math.max(trigger.start + 1 + trigger.query.length, Math.min(caret, text.length));
-    const next = text.slice(0, trigger.start) + option.insert + text.slice(end);
-    const at = trigger.start + option.insert.length;
+    const insert = option.run ? '' : option.insert;
+    const next = text.slice(0, trigger.start) + insert + text.slice(end);
+    const at = trigger.start + insert.length;
     setText(next);
     setCaret(at);
     caretAfter.current = at;
     const mention = option.mention;
     if (mention) setPicked((now) => (now.some((m) => m.kind === mention.kind && m.name === mention.name) ? now : [...now, mention]));
+    if (option.mode && !conv && !props.mode) setNewMode(option.mode);
+    option.run?.();
   };
+
+  // Saved questions: a star on a message of the person's keeps it, or lets it go.
+  const savedTexts = useMemo(() => new Set(saved.map((q) => q.text)), [saved]);
+  const savedOfMode = useMemo(() => saved.filter((q) => q.mode === (mode === 'analysis' ? 'analysis' : 'build')), [saved, mode]);
+  const savedNow = useRef(saved);
+  savedNow.current = saved;
+  const modeNow = useRef(mode);
+  modeNow.current = mode;
+  const toggleSaved = useCallback((raw: string) => {
+    const text = raw.trim();
+    const known = savedNow.current.find((q) => q.text === text);
+    if (known) {
+      setSaved((now) => now.filter((q) => q.id !== known.id));
+      chat.removeSavedQuestion(known.id).catch((err: unknown) => {
+        setSaved((now) => [known, ...now]);
+        setError(errorText(err));
+      });
+      return;
+    }
+    chat.saveQuestion(text, modeNow.current === 'analysis' ? 'analysis' : 'build').then(
+      (q) => setSaved((now) => [q, ...now.filter((x) => x.id !== q.id)]),
+      (err: unknown) => setError(errorText(err)),
+    );
+  }, []);
   const menuId = `${uid}-chat-menu`;
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1201,6 +1308,9 @@ export function ChatPanel(props: ChatPanelProps) {
           tab={tab}
           suggestions={suggestions}
           references={props.references ?? NO_REFERENCES}
+          savedQuestions={savedOfMode}
+          saved={savedTexts}
+          onSave={shared === null ? toggleSaved : undefined}
           readOnly={shared !== null}
           hasShow={Boolean(props.onShow)}
           onSuggest={suggest}
@@ -1308,9 +1418,10 @@ export function ChatPanel(props: ChatPanelProps) {
           {menuOpen && (
             <ComposerMenu
               id={menuId}
+              char={trigger?.char ?? '@'}
               options={options}
               active={menuAt}
-              loading={known === null}
+              loading={mentioning && known === null}
               onPick={pickOption}
               onActive={setMenuAt}
             />

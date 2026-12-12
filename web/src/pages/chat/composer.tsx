@@ -1,15 +1,16 @@
 import { Fragment, useEffect, useRef } from 'react';
-import { BookOpen, Database, LayoutDashboard, type LucideIcon } from 'lucide-react';
+import { BookOpen, Database, LayoutDashboard, Star, type LucideIcon } from 'lucide-react';
 import { MAX_MENTIONS } from '../../../../src/shared/chat';
-import type { Mention, Mentionables } from '../../api/chat';
+import type { Mention, Mentionables, SavedQuestion } from '../../api/chat';
 import { t } from '../../i18n';
 import { Icon } from '../../ui';
 
 /**
- * The chat box's menu: typing @ offers the team's datasets, dashboards and
- * guides to name (CHAT-12). The list opens above the box, which keeps the
- * focus and the caret: the arrows move in the list, Enter or Tab picks, Escape
- * closes it.
+ * The chat box's menu (CHAT-12): typing @ offers the team's datasets,
+ * dashboards and guides to name; a / at the start of the box offers commands
+ * and the person's saved questions. The list opens above the box, which keeps
+ * the focus and the caret: the arrows move in the list, Enter or Tab picks,
+ * Escape closes it.
  */
 
 /** Options of one kind the menu shows at most: typing more finds the others. */
@@ -23,23 +24,38 @@ export interface MenuOption {
   icon: LucideIcon;
   label: string;
   hint?: string | undefined;
-  /** What goes in the box in place of what was typed. */
+  /** What goes in the box in place of what was typed (nothing, for a command that does something). */
   insert: string;
   /** What it names, for a mention. */
   mention?: Mention | undefined;
+  /** What a command does, in place of writing in the box. */
+  run?: (() => void) | undefined;
+  /** The kind of conversation a saved question was asked in: a new conversation starts as one. */
+  mode?: SavedQuestion['mode'] | undefined;
 }
 
-/** What was typed at the caret that opens the menu: @ at the start of a word, and what follows it. */
+/** What was typed at the caret that opens the menu: @ at the start of a word, or / at the start of the box, and what follows it. */
 export interface MenuTrigger {
-  char: '@';
-  /** Where the @ is. */
+  char: '@' | '/';
+  /** Where the @ or the / is. */
   start: number;
   query: string;
 }
 
-/** The word being typed at the caret, when it starts with @ (an address like ana@example.com does not). */
+/** A command of the / menu: something the panel does, or words to start a request with. */
+export interface Command {
+  name: string;
+  icon: LucideIcon;
+  hint: string;
+  run?: (() => void) | undefined;
+  insert?: string | undefined;
+}
+
+/** The word being typed at the caret, when it starts with @ (an address like ana@example.com does not), or the box so far when it is a / and a word. */
 export function menuTrigger(text: string, caret: number): MenuTrigger | null {
   const before = text.slice(0, caret);
+  const slash = /^\/([a-z]*)$/i.exec(before);
+  if (slash) return { char: '/', start: 0, query: slash[1]!.toLowerCase() };
   const m = /(?:^|\s)@([a-z0-9_-]*)$/i.exec(before);
   if (!m) return null;
   return { char: '@', start: caret - m[1]!.length - 1, query: m[1]!.toLowerCase() };
@@ -105,6 +121,23 @@ export function mentionOptions(known: Mentionables, query: string): MenuOption[]
   return [...datasets, ...dashboards, ...guides];
 }
 
+/** The / menu: the commands that match what was typed after it, then the person's saved questions that have it. */
+export function commandOptions(commands: Command[], saved: SavedQuestion[], query: string): MenuOption[] {
+  // Commands whose name starts with what was typed first, then those whose description has a word that does.
+  const score = (c: Command) => (c.name.startsWith(query) ? 0 : c.hint.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((w) => w.startsWith(query)) ? 1 : null);
+  const found = commands
+    .map((c) => ({ c, s: score(c) }))
+    .filter((x): x is { c: Command; s: number } => x.s !== null)
+    .sort((a, b) => a.s - b.s)
+    .map(({ c }) => c)
+    .map<MenuOption>((c) => ({ id: `command:${c.name}`, group: t('chat.cmd.group'), icon: c.icon, label: `/${c.name}`, hint: c.hint, insert: c.insert ?? '', run: c.run }));
+  const questions = saved
+    .filter((q) => !query || q.text.toLowerCase().includes(query))
+    .slice(0, PER_GROUP)
+    .map<MenuOption>((q) => ({ id: `saved:${q.id}`, group: t('chat.saved.group'), icon: Star, label: brief(q.text, 90), insert: q.text, mode: q.mode }));
+  return [...found, ...questions];
+}
+
 /**
  * The things a message names: those picked from the menu, then known names
  * typed in full, each while its @name is still in the text, at most
@@ -132,6 +165,7 @@ export function mentionsIn(text: string, picked: Mention[], known: Mentionables 
 /** The list of options, above the box; the box keeps the focus and points at the option chosen (aria-activedescendant). */
 export function ComposerMenu({
   id,
+  char,
   options,
   active,
   loading,
@@ -139,6 +173,7 @@ export function ComposerMenu({
   onActive,
 }: {
   id: string;
+  char: MenuTrigger['char'];
   options: MenuOption[];
   active: number;
   loading: boolean;
@@ -151,10 +186,10 @@ export function ComposerMenu({
   }, [active, options]);
   let group = '';
   return (
-    <ul className="composer-menu" id={id} role="listbox" aria-label={t('chat.mention.label')} ref={list}>
+    <ul className="composer-menu" id={id} role="listbox" aria-label={t(char === '/' ? 'chat.cmd.label' : 'chat.mention.label')} ref={list}>
       {options.length === 0 && (
         <li className="composer-menu-empty" role="presentation">
-          {t(loading ? 'chat.mention.loading' : 'chat.mention.none')}
+          {t(loading ? 'chat.mention.loading' : char === '/' ? 'chat.cmd.none' : 'chat.mention.none')}
         </li>
       )}
       {options.map((o, i) => {
