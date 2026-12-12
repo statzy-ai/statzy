@@ -86,6 +86,8 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   compute: { cutAdvice: 'Aggregate, or return fewer columns.' },
   submit_plan: { alone: true },
   submit_proposals: { alone: true },
+  // Hands a side question to a helper that only reads (delegate.ts): it runs with the other reads of its step.
+  delegate: {},
 };
 
 function named(key: keyof ToolPolicy): Set<string> {

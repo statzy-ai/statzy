@@ -66,7 +66,18 @@ export function applyItems(items: LiveItem[], cursor: Cursor, e: ChatEvent): Liv
       if (ANSWER_TOOLS.has(e.name)) return items;
       return [...items, { kind: 'tool', turn: now, id: e.id, name: e.name, ok: null }];
     case 'tool_done':
-      return items.map((i) => (i.kind === 'tool' && i.id === e.id ? { ...i, ok: e.ok, ...(e.evidence ? { evidence: e.evidence } : {}), ...(e.images ? { images: e.images } : {}) } : i));
+      return items.map((i) =>
+        i.kind === 'tool' && i.id === e.id
+          ? {
+              ...i,
+              ok: e.ok,
+              ...(e.evidence ? { evidence: e.evidence } : {}),
+              ...(e.images ? { images: e.images } : {}),
+              ...(e.task ? { task: e.task } : {}),
+              ...(e.kept?.length ? { kept: e.kept } : {}),
+            }
+          : i,
+      );
     case 'analysis':
       // Rated as soon as it arrives.
       return [...items, { kind: 'analysis', turn: now, answer: e.answer, rating: { up: 0, down: 0, mine: null, notes: [] } }];

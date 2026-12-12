@@ -75,6 +75,46 @@ describe('TeamEvals', () => {
     expect(screen.getAllByRole('link', { name: t('eval.open') })[0]!.getAttribute('href')).toBe('/analysis?chat=c1');
   });
 
+  it('starts a run with helpers for side questions, and marks it in the list', async () => {
+    const server = fakeServer({
+      'GET /api/admin/teams/demo/spain/evals': () => ({
+        cases: 1,
+        max_usd_per_question: 0.5,
+        max_repeats: 3,
+        models: [{ id: 'm1', label: 'Claude Opus 5.5', provider: 'Anthropic' }],
+        runs: [
+          {
+            id: 'r1',
+            model: 'claude-opus-5-5',
+            label: 'Claude Opus 5.5',
+            repeats: 1,
+            cases: 1,
+            delegation: true,
+            started_at: '2026-12-09T10:00:00Z',
+            finished_at: '2026-12-09T10:05:00Z',
+            passed: 1,
+            usd: 0.12,
+            results: [result('Which campaign sells most?', true)],
+          },
+        ],
+      }),
+      'POST /api/admin/teams/demo/spain/evals': () => ({ id: 'r2', cases: 1, max_usd: 0.5 }),
+    });
+    render(
+      <>
+        <TeamEvals team="demo/spain" />
+        <ConfirmHost />
+      </>,
+    );
+    const user = userEvent.setup({ delay: null });
+    expect(await screen.findByText(t('eval.helpersTag'), { selector: '.tag' })).toBeTruthy();
+    await user.click(screen.getByRole('switch', { name: t('eval.helpers') }));
+    await user.click(screen.getByRole('button', { name: t('eval.start') }));
+    await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('eval.start') }));
+    await waitFor(() => expect(server.to('POST /api/admin/teams/demo/spain/evals')).toHaveLength(1));
+    expect(server.to('POST /api/admin/teams/demo/spain/evals')[0]!.body).toEqual({ model_id: 'm1', repeats: 1, delegation: true });
+  });
+
   it('tells a team without reference questions how to get some', async () => {
     fakeServer({ 'GET /api/admin/teams/demo/spain/evals': () => ({ cases: 0, max_usd_per_question: 0.5, max_repeats: 3, models: [], runs: [] }) });
     render(<TeamEvals team="demo/spain" />);

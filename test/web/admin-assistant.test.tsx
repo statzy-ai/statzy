@@ -43,7 +43,7 @@ const settings = (over: Partial<OrganizationAi> = {}): OrganizationAi => ({
       ],
     },
   ],
-  roles: { build: 'm1', plan: 'm1', analysis: 'm1', scheduled: 'm1', vision: 'm1' },
+  roles: { build: 'm1', plan: 'm1', analysis: 'm1', scheduled: 'm1', vision: 'm1', explore: 'm1' },
   team_models: {},
   ...over,
 });
@@ -213,7 +213,7 @@ describe('more models', () => {
         ],
       },
     ],
-    roles: { build: 'm1', plan: 'm1', analysis: 'm1', scheduled: 'm1', vision: 'm1' },
+    roles: { build: 'm1', plan: 'm1', analysis: 'm1', scheduled: 'm1', vision: 'm1', explore: 'm1' },
   });
 
   function open(over: Partial<OrganizationAi>, routes: Parameters<typeof fakeServer>[0] = {}) {
@@ -226,6 +226,7 @@ describe('more models', () => {
   it('gives each task its model, offers a model to people, and narrows what a team may choose', async () => {
     const server = open(two(), {
       'PUT /api/admin/orgs/demo/ai/roles': () => settings(two()),
+      'PUT /api/admin/orgs/demo/ai/delegation': () => settings(two()),
       'PATCH /api/admin/orgs/demo/ai/models/m2': () => settings(two()),
       'PUT /api/admin/orgs/demo/teams/spain/ai/models': () => settings(two()),
     });
@@ -235,6 +236,13 @@ describe('more models', () => {
     await user.selectOptions(analysis, 'm3');
     await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai/roles')).toHaveLength(1));
     expect(server.to('PUT /api/admin/orgs/demo/ai/roles')[0]!.body).toEqual({ roles: { analysis: 'm3' } });
+    // Helpers for side questions: a task of their own, and off until an admin turns them on.
+    expect(screen.getByRole('combobox', { name: t('ai.role.explore') })).toBeTruthy();
+    const helpers = screen.getByRole('switch', { name: t('ai.delegation.label') });
+    expect(helpers.getAttribute('aria-checked')).toBe('false');
+    await user.click(helpers);
+    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai/delegation')).toHaveLength(1));
+    expect(server.to('PUT /api/admin/orgs/demo/ai/delegation')[0]!.body).toEqual({ on: true });
 
     await user.click(screen.getByRole('checkbox', { name: t('ai.models.offeredFor', { model: 'Claude Fast' }) }));
     await waitFor(() => expect(server.to('PATCH /api/admin/orgs/demo/ai/models/m2')).toHaveLength(1));

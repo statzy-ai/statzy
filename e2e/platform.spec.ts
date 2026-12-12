@@ -461,6 +461,34 @@ test('the assistant looks at the dashboard, drawn on the server, and its picture
   await expect(input).toBeHidden();
 });
 
+test('once an organization admin allows helpers, the assistant hands a side question to one, whose question and evidence show in its step', async () => {
+  const team = ((await (await page.request.get('/api/me')).json()) as { active_team: string }).active_team;
+  const org = team.split('/')[0]!;
+  const headers = { origin: new URL(BASE_URL).origin };
+  expect((await page.request.put(`/api/admin/orgs/${org}/ai/delegation`, { data: { on: true }, headers })).ok()).toBe(true);
+  try {
+    await page.getByRole('button', { name: 'Assistant' }).click();
+    await page.getByPlaceholder('Ask for a change or a figure…').fill(`Please ${SCRIPTED.helperWords}.`);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByRole('button', { name: 'Send' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(SCRIPTED.answer).last()).toBeVisible();
+    const steps = page.locator('details.chat-steps').last();
+    await steps.locator('summary').click();
+    await expect(steps.getByText('Hand a side question to a helper')).toBeVisible();
+    await expect(steps.getByText(SCRIPTED.helperTask)).toBeVisible();
+    // What the helper read is evidence of the conversation: it opens like the assistant's own.
+    await steps.getByRole('button', { name: /^E\d+$/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('sample_sales_totals');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(dialog).toBeHidden();
+  } finally {
+    await page.request.put(`/api/admin/orgs/${org}/ai/delegation`, { data: { on: false }, headers });
+  }
+  await page.getByRole('button', { name: 'Assistant' }).click();
+  await expect(page.getByPlaceholder('Ask for a change or a figure…')).toBeHidden();
+});
+
 test('a part of the page is selected and says where its data comes from', async () => {
   await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('menuitem', { name: 'Select a part' }).click();

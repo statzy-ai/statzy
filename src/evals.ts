@@ -6,9 +6,9 @@ import type { McpServices } from './mcp.js';
 import { runTurn, type ModelCall, type ToolBox } from './ai/agent.js';
 import { ANALYSIS_BUDGET, type AnalysisAnswer } from './ai/analysis.js';
 import { Conversations } from './ai/conversations.js';
-import { modelFor } from './ai/models.js';
+import { helperFor, modelFor } from './ai/models.js';
 import { contextMessage } from './ai/prompt.js';
-import { modelToProbe, type ResolvedModel } from './ai/registry.js';
+import { helperModel, modelToProbe, type ResolvedModel } from './ai/registry.js';
 import { teamUsage } from './ai/settings.js';
 import { claimTurn } from './turns.js';
 import { listGuides } from './guides.js';
@@ -148,7 +148,8 @@ async function closeStale(db: Db, teamId: string): Promise<void> {
 export async function startEval(
   services: McpServices,
   who: Principal,
-  input: { modelId: unknown; repeats: unknown; reason?: unknown },
+  /** delegation: the assistant may hand side questions to helpers in this run, to compare a run with them and one without. */
+  input: { modelId: unknown; repeats: unknown; reason?: unknown; delegation?: unknown },
   ai: EvalAi = {},
 ): Promise<{ id: string; cases: number; max_usd: number; done: Promise<void> }> {
   const repeats = typeof input.repeats === 'number' && Number.isInteger(input.repeats) && input.repeats >= 1 && input.repeats <= MAX_EVAL_REPEATS ? input.repeats : null;
@@ -166,7 +167,8 @@ export async function startEval(
   const cases = reason === 'monthly' ? all.filter((c) => c.expected) : all;
   if (!cases.length) throw new UserError('The team has no verified answers yet: a lead verifies one in Analysis, on a reference question.', 'invalid', 'eval.no_verified');
   const id = randomUUID();
-  await services.db.query('INSERT INTO eval_runs (id, team_id, started_by, model_id, model, label, repeats, cases, reason) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [
+  const delegation = input.delegation === true;
+  await services.db.query('INSERT INTO eval_runs (id, team_id, started_by, model_id, model, label, repeats, cases, reason, delegation) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)', [
     id,
     who.teamId,
     who.userId,
@@ -176,15 +178,25 @@ export async function startEval(
     repeats,
     cases.length,
     reason,
+    delegation,
   ]);
-  const done = runEval(services, who, id, cases, creds, repeats, ai).catch((err: unknown) => log.error('evals', 'an evaluation failed', err));
+  const done = runEval(services, who, id, cases, creds, repeats, ai, delegation).catch((err: unknown) => log.error('evals', 'an evaluation failed', err));
   return { id, cases: cases.length, max_usd: Math.round(cases.length * repeats * ANALYSIS_BUDGET.usd * 100) / 100, done };
 }
 
-async function runEval(services: McpServices, who: Principal, runId: string, cases: EvalCase[], creds: ResolvedModel, repeats: number, ai: EvalAi): Promise<void> {
+async function runEval(
+  services: McpServices,
+  who: Principal,
+  runId: string,
+  cases: EvalCase[],
+  creds: ResolvedModel,
+  repeats: number,
+  ai: EvalAi,
+  delegation: boolean,
+): Promise<void> {
   let complete = false;
   try {
-    complete = await askAll(services, who, runId, cases, creds, repeats, ai);
+    complete = await askAll(services, who, runId, cases, creds, repeats, ai, delegation);
   } finally {
     // Whatever happened, it ends: stopped when not every question was asked.
     await services.db
@@ -194,9 +206,20 @@ async function runEval(services: McpServices, who: Principal, runId: string, cas
 }
 
 /** Asks every question; false when it stopped first, the team's budget spent. */
-async function askAll(services: McpServices, who: Principal, runId: string, cases: EvalCase[], creds: ResolvedModel, repeats: number, ai: EvalAi): Promise<boolean> {
+async function askAll(
+  services: McpServices,
+  who: Principal,
+  runId: string,
+  cases: EvalCase[],
+  creds: ResolvedModel,
+  repeats: number,
+  ai: EvalAi,
+  delegation: boolean,
+): Promise<boolean> {
   const { db } = services;
   const conversations = new Conversations(db, who);
+  // Helpers only when the run asks for them, whatever the organization set: two runs compare with and without.
+  const helper = helperFor(await helperModel(db, services.pool.box, { organizationId: who.organizationId, teamId: who.teamId, force: delegation }), ai.model);
   // What the platform says, as for a scheduled question: the team's place and guides.
   const region = await teamRegion(services, who.teamId);
   const guides = await listGuides(db, who.teamId);
@@ -246,6 +269,7 @@ async function askAll(services: McpServices, who: Principal, runId: string, case
               provider: creds.provider,
               ...(creds.price ? { price: creds.price } : {}),
               ...(ai.toolBox ? { toolBox: ai.toolBox } : {}),
+              ...(helper ? { helper } : {}),
               // Counted as evaluations, not as scheduled questions, in the spending by task.
               purpose: 'eval',
             },
@@ -327,7 +351,8 @@ export async function teamEvals(db: Db, teamId: string, userId?: string) {
     usd: number;
     reason: 'model' | 'guide' | 'monthly';
     started_by: string | null;
-  }>('SELECT id, model, label, repeats, cases, started_at, finished_at, stopped, passed, usd, reason, started_by FROM eval_runs WHERE team_id = $1 ORDER BY started_at DESC LIMIT 20', [teamId]);
+    delegation: boolean;
+  }>('SELECT id, model, label, repeats, cases, started_at, finished_at, stopped, passed, usd, reason, started_by, delegation FROM eval_runs WHERE team_id = $1 ORDER BY started_at DESC LIMIT 20', [teamId]);
   const results = runs.length
     ? await db.query<{
         run_id: string;
@@ -354,6 +379,8 @@ export async function teamEvals(db: Db, teamId: string, userId?: string) {
     return {
       id: r.id,
       reason: r.reason,
+      // The assistant could hand side questions to helpers in this run.
+      delegation: r.delegation,
       mine: userId !== undefined && r.started_by === userId,
       // Of the verified answers asked again, how many gave the same figures.
       verified: verified.length,

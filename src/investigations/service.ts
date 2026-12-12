@@ -5,9 +5,9 @@ import { recordRun, sendNotice } from '../scheduled.js';
 import { runTurn, type ModelCall, type ToolBox } from '../ai/agent.js';
 import { ANALYSIS_BUDGET, type AnalysisAnswer } from '../ai/analysis.js';
 import { Conversations } from '../ai/conversations.js';
-import { modelFor } from '../ai/models.js';
+import { helperFor, modelFor } from '../ai/models.js';
 import { contextMessage } from '../ai/prompt.js';
-import { resolveModel } from '../ai/registry.js';
+import { helperModel, resolveModel } from '../ai/registry.js';
 import { readOtherwise } from '../connection-access.js';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
@@ -403,6 +403,8 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
   if (!who) return failure('owner_left', true);
   const creds = await resolveModel(db, services.pool.box, { organizationId: who.organizationId, role: 'scheduled' });
   if (!creds) return failure('no_ai');
+  // Side questions go to helpers when the organization lets the assistant hand them on.
+  const helper = helperFor(await helperModel(db, services.pool.box, { organizationId: who.organizationId, teamId: who.teamId }), ai.model);
   // People who left the team since are left out.
   let people = await db.query<{ user_id: string; token: string; email: string }>(
     `SELECT r.user_id, r.token, u.email FROM analysis_schedule_recipients r
@@ -465,6 +467,7 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
         provider: creds.provider,
         ...(creds.price ? { price: creds.price } : {}),
         ...(ai.toolBox ? { toolBox: ai.toolBox } : {}),
+        ...(helper ? { helper } : {}),
       },
       { conversation: conv, text: r.question, context, requireAlert: r.alert_when !== null, unattended: true },
       (e) => {

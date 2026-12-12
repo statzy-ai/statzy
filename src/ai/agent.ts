@@ -23,6 +23,7 @@ import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
 import { BUILD_BUDGET, profileFor } from './profiles.js';
 import { cutAdviceFor, DASHBOARD_TOOLS, KEEP_RESULTS_OF, LOCAL_EDITS, RUN_ALONE } from './tool-policy.js';
+import { DELEGATE, DELEGATE_TOOL, explore, EXPLORE_SYSTEM_PROMPT, exploreTools, helperBudget, helperResult, MAX_DELEGATIONS_PER_TURN, parseDelegate } from './delegate.js';
 import {
   AnalysisAnswerSchema,
   answerProblems,
@@ -160,7 +161,8 @@ export type ChatEvent =
   | { type: 'progress'; delta: string }
   | { type: 'tool'; id: string; name: string }
   /** images: the pictures the tool took, as files of the conversation (GET /api/chat/:id/files/:file). */
-  | { type: 'tool_done'; id: string; ok: boolean; evidence?: string; images?: string[] }
+  /** task and kept: the side question handed to a helper (delegate), and the evidence the helper kept in the conversation. */
+  | { type: 'tool_done'; id: string; ok: boolean; evidence?: string; images?: string[]; task?: string; kept?: string[] }
   | { type: 'analysis'; answer: AnalysisAnswer }
   | { type: 'plan'; plan: PlanView }
   | { type: 'proposals'; proposals: Proposals }
@@ -213,6 +215,8 @@ export interface ToolOutput {
   action?: ActionView | undefined;
   /** A visual for the chat (show_visual), shown once its tool is done. */
   visual?: Visual | undefined;
+  /** The evidence a helper kept in the conversation (delegate). */
+  kept?: string[] | undefined;
 }
 
 export interface ToolBox {
@@ -258,6 +262,12 @@ export async function openToolBox(services: McpServices, who: Principal): Promis
       await server.close().catch(() => undefined);
     },
   };
+}
+
+/** The side question of a delegate call, for the web app. */
+function taskOf(input: unknown): { task?: string } {
+  const task = (input as { task?: unknown } | null)?.task;
+  return typeof task === 'string' ? { task } : {};
 }
 
 /** A tool result short enough for the model; a dashboard document goes whole. */
@@ -321,6 +331,17 @@ export interface TurnDeps {
   retryDelay?: (attempt: number) => number;
   /** What the spending is counted as, when not the conversation's task: an evaluation's runs are 'eval'. */
   purpose?: 'eval' | undefined;
+  /** The model of the explore task, when the organization lets the assistant hand side questions to helpers (delegate.ts). */
+  helper?: HelperModel | undefined;
+}
+
+/** The model a helper explores with, resolved by the caller like the assistant's own. */
+export interface HelperModel {
+  model: ModelCall;
+  modelName: string;
+  modelId?: string | undefined;
+  provider?: AiProvider | undefined;
+  price?: ModelPrice | undefined;
 }
 
 export interface TurnInput {
@@ -694,10 +715,13 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   }
   // Many application tools are searched for, not all sent (MCP-8); the platform's own stay loaded.
   let appPlan = toolSearchOn ? appToolsFor(apps, { capabilities, history }) : { tools: apps.tools, note: null };
+  /** Side questions go to helpers when the organization turned that on and this kind of conversation may (delegate.ts). */
+  const helper = profile.delegates ? deps.helper : undefined;
+  const helperTools = helper ? exploreTools(box.tools) : [];
   // A question asked on a schedule does without compute for now: nobody is there to look at how a figure was derived.
   // Nor proposals to set something up, nor in a conversation shared with the team.
-  const toolsWith = (appTools: ModelTool[]): ModelTool[] =>
-    profile
+  const toolsWith = (appTools: ModelTool[]): ModelTool[] => [
+    ...profile
       .tools(box.tools, appTools)
       .filter(
         (t) =>
@@ -705,7 +729,9 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           !((input.unattended || conv.shared_at !== null) && PLATFORM_ACTIONS.has(t.name)) &&
           // Viewers do not set up schedules: not offered, rather than offered and refused.
           !(who.role === 'viewer' && SCHEDULE_ACTIONS.has(t.name)),
-      );
+      ),
+    ...(helper ? [DELEGATE_TOOL] : []),
+  ];
   const basePrompt = profile.prompt;
   let tools = toolsWith(appPlan.tools);
   let systemPrompt = appPlan.note ? `${basePrompt}\n\n${appPlan.note}` : basePrompt;
@@ -747,6 +773,8 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   /** Visuals shown in this turn (show_visual), and schedules proposed. */
   let shownVisuals = 0;
   let proposals = 0;
+  /** Helpers started in this turn. */
+  let delegations = 0;
   let retries = 0;
 
   try {
@@ -992,6 +1020,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         ...(creating ? { step: phase } : {}),
         ...(refs.length ? { files: refs.length } : {}),
         tools: Object.fromEntries(toolsUsed),
+        ...(delegations ? { delegations } : {}),
         usd: Math.round(spent * 10_000) / 10_000,
         ...(conv.dashboard_id ? { dashboard_id: conv.dashboard_id } : {}),
       },
@@ -1008,6 +1037,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     if (lastCall && use.name !== deliverTool) return { text: `The budget is spent: only ${deliverTool} can run now.`, isError: true };
     if (use.name === SUBMIT_ANALYSIS) return submit(use.input);
     if (use.name === SHOW_VISUAL) return showVisual(use.input);
+    if (use.name === DELEGATE) return delegateTo(use);
     if (use.name === COMPUTE && !input.unattended) return compute(use.input);
     if (PLATFORM_ACTIONS.has(use.name)) return propose(use);
     if (apps.has(use.name)) {
@@ -1066,7 +1096,15 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       evidence = await conversations.addEvidence(conv.id, turn, use.name, use.input, data);
       out = { text: `Evidence ${evidence}: cite it as ${evidence}.\n${out.text}`, isError: false };
     }
-    emit({ type: 'tool_done', id: use.id, ok: !out.isError, ...(evidence ? { evidence } : {}), ...(pictures.length ? { images: pictures } : {}) });
+    emit({
+      type: 'tool_done',
+      id: use.id,
+      ok: !out.isError,
+      ...(evidence ? { evidence } : {}),
+      ...(pictures.length ? { images: pictures } : {}),
+      ...(use.name === DELEGATE ? taskOf(use.input) : {}),
+      ...(out.kept?.length ? { kept: out.kept } : {}),
+    });
     if (out.action) emit({ type: 'action', id: use.id, action: out.action });
     // Shown in the model's order, whichever check ended first.
     if (out.visual && !out.isError) emit({ type: 'visual', visual: out.visual });
@@ -1113,6 +1151,56 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     } catch (err) {
       return { text: err instanceof Error ? err.message : String(err), isError: true };
     }
+  }
+
+  /**
+   * A side question handed to a helper: a loop of its own that only reads, with the model of the explore task.
+   * What it reads is kept as evidence of this conversation; what it spends counts in this answer's budget.
+   */
+  async function delegateTo(use: BetaToolUseBlock): Promise<ToolOutput> {
+    if (!helper) return { text: `${DELEGATE} is not available in this conversation.`, isError: true };
+    const parsed = parseDelegate(use.input);
+    if ('error' in parsed) return { text: parsed.error, isError: true };
+    if (delegations >= MAX_DELEGATIONS_PER_TURN) return { text: `At most ${MAX_DELEGATIONS_PER_TURN} helpers per answer: go on yourself.`, isError: true };
+    const limit = helperBudget(parsed.budget, { usd: budget.usd - spent, seconds: budget.seconds - (Date.now() - started) / 1000 });
+    if (!limit) return { text: "Too little of this answer's budget is left for a helper: go on yourself.", isError: true };
+    // Its place is taken before it runs: helpers asked for together run side by side.
+    delegations += 1;
+    const result = await explore({
+      task: parsed.task,
+      budget: limit,
+      context: input.context ?? conv.last_context ?? null,
+      model: helper.model,
+      request: (tools, msgs) => buildRequest(helper.modelName, tools, msgs, EXPLORE_SYSTEM_PROMPT, { contextManagement: contextManagementOn }),
+      replay: replayable,
+      tools: helperTools,
+      call: (name, args) => box.call(name, args, signal),
+      clip,
+      keep: (tool, args, data) => conversations.addEvidence(conv.id, turn, tool, args, data),
+      bill: async (usage, call) => {
+        const cost = costOf(usage, helper.modelName, helper.price);
+        await recordUsage(services.db, {
+          organizationId: who.organizationId,
+          teamId: who.teamId,
+          userId: who.userId,
+          conversationId: conv.id,
+          model: helper.modelName,
+          cost,
+          provider: helper.provider,
+          purpose: deps.purpose ?? 'explore',
+          modelId: helper.modelId,
+          durationMs: call.durationMs,
+          stop: call.stop,
+        }).catch((e: unknown) => log.error('ai', 'could not record usage', e));
+        return cost.usd;
+      },
+      signal,
+    });
+    spent += result.usd;
+    await conversations
+      .addDelegation(conv.id, { turn, toolUseId: use.id, task: parsed.task, model: helper.modelName, ...result })
+      .catch((err: unknown) => log.error('ai', 'could not record a helper', err));
+    return { ...helperResult(result), kept: result.evidence };
   }
 
   /** A schedule the assistant proposes: kept as an action the person confirms or rejects on a card. */

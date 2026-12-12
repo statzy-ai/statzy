@@ -18,4 +18,10 @@ export const SCRIPTED = {
   propose: 'I can delete Fabrikam (C-3) in the CRM: confirm it below.',
   /** Put after each text it translates. */
   translated: '(translated)',
+  /** A message with these words makes it hand a side question to a helper, when the organization allows helpers. */
+  helperWords: 'ask a helper',
+  /** The side question it hands on. */
+  helperTask: 'Total sales of the last 30 days, from the dataset sample_sales_totals.',
+  /** What the helper reports. */
+  helperReport: 'Scripted helper: the totals are in the evidence I kept.',
 };

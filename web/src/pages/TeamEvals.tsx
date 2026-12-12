@@ -23,6 +23,8 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
   const action = useAction();
   const [model, setModel] = useState('');
   const [repeats, setRepeats] = useState(1);
+  /** The assistant may hand side questions to helpers in this run: compared with a run without them. */
+  const [helpers, setHelpers] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const running = data?.runs.some((r) => !r.finished_at) ?? false;
 
@@ -45,7 +47,7 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
 
   const start = () => {
     void action.confirmRun(t('eval.confirm', { n: data.cases * repeats, max: formatUsd(maxUsd) }), { confirm: t('eval.start') }, async () => {
-      await admin.startEval(team, { model_id: chosen, repeats });
+      await admin.startEval(team, { model_id: chosen, repeats, ...(helpers ? { delegation: true } : {}) });
       await reload();
     });
   };
@@ -86,6 +88,12 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
                   ))}
                 </select>
               }
+            />
+            <SettingRow
+              id={`${uid}-eval-helpers`}
+              label={t('eval.helpers')}
+              description={t('eval.helpersDesc')}
+              control={<Switch id={`${uid}-eval-helpers`} checked={helpers} describedBy={`${uid}-eval-helpers-desc`} onChange={setHelpers} />}
             />
             <div className="set-foot">
               <div className="set-foot-start">
@@ -197,7 +205,8 @@ function RunRows({ run, active, open, onToggle }: { run: TeamEvalRun; active: bo
         <td>{formatDate(run.started_at)}</td>
         <td>
           {run.reason === 'guide' && <span className="tag">{t('eval.afterGuide')}</span>}
-          {run.reason === 'monthly' && <span className="tag">{t('eval.monthlyTag')}</span>}{' '}
+          {run.reason === 'monthly' && <span className="tag">{t('eval.monthlyTag')}</span>}
+          {run.delegation && <span className="tag">{t('eval.helpersTag')}</span>}{' '}
           {run.verified ? (
             // Verified answers first: the figures the team approved, given again or not.
             <span className={run.unchanged === run.verified ? '' : 'warn-text'}>

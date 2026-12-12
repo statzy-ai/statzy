@@ -84,6 +84,23 @@ describe('ChatPanel', () => {
 
   const log = () => screen.getByRole('log');
 
+  it('shows a side question handed to a helper under its step, with the evidence the helper kept', async () => {
+    setup(() =>
+      eventStream([
+        { type: 'turn', turn: 1, conversation: 'c1' },
+        { type: 'tool', id: 't1', name: 'delegate' },
+        { type: 'tool_done', id: 't1', ok: true, task: 'Count the orders in 2026.', kept: ['E1', 'E2'] },
+        { type: 'block', kind: 'text' },
+        { type: 'text', delta: 'There are 42 orders.' },
+        { type: 'done', turn: 1 },
+      ]),
+    );
+    await ask('How many orders?');
+    const step = (await within(log()).findByText(t('chat.tool.delegate'))).closest('li')!;
+    expect(within(step).getByText('Count the orders in 2026.')).toBeTruthy();
+    expect(within(step).getAllByRole('button', { hidden: true }).map((b) => b.textContent)).toEqual(['E1', 'E2']);
+  });
+
   it('offers the models the organization lets people choose, and starts the conversation on the one chosen', async () => {
     const server = fakeServer({
       'GET /api/ai/models': () => ({

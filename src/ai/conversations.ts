@@ -12,6 +12,7 @@ import { planView, PlanSchema, ProposalsSchema, savedDatasets, SUBMIT_PLAN, SUBM
 import { conversationFilesFull, MAX_CONVERSATION_FILE_CHARS, SENT_CHARS_SQL, sentChars, type FileKind, type ReadFile } from '../files.js';
 import type { DashboardDoc } from '../dashboards/validate.js';
 import { isMessageData, MENTIONS_HEADER, SELECTION_HEADER } from './prompt.js';
+import { DELEGATE, helperEvidence } from './delegate.js';
 import { FRESH_SINCE, isTurnRunning } from '../turns.js';
 import { actionsOf } from '../apps/actions.js';
 import type { ActionView } from '../apps/calls.js';
@@ -118,7 +119,8 @@ export type ChatItem =
   | { kind: 'error'; turn: number; code: string; message: string; params?: Record<string, string | number> }
   | { kind: 'text'; turn: number; text: string }
   | { kind: 'progress'; turn: number; text: string }
-  | { kind: 'tool'; turn: number; id: string; name: string; ok: boolean | null; evidence?: string; images?: string[] }
+  /** task and kept: a side question handed to a helper (delegate), and the evidence the helper kept. */
+  | { kind: 'tool'; turn: number; id: string; name: string; ok: boolean | null; evidence?: string; images?: string[]; task?: string; kept?: string[] }
   /** rating: what readers thought of it (added when the conversation is read). */
   | { kind: 'analysis'; turn: number; answer: AnalysisAnswer; rating?: RatingSummary }
   /** A table or chart the assistant showed in the chat, from one of the conversation's evidence. */
@@ -331,6 +333,11 @@ export class Conversations {
          SELECT $2, turn, attempt, started_at, ended_at, outcome, notices, error, about, model, usd FROM conversation_turns WHERE conversation_id = $1 AND turn < $3`,
         [c.id, copy, before],
       );
+      await tx.query(
+        `INSERT INTO conversation_delegations (conversation_id, turn, tool_use_id, task, model, outcome, steps, usd, seconds, tools, evidence, created_at)
+         SELECT $2, turn, tool_use_id, task, model, outcome, steps, usd, seconds, tools, evidence, created_at FROM conversation_delegations WHERE conversation_id = $1 AND turn < $3`,
+        [c.id, copy, before],
+      );
       // Only the files the copied messages send.
       await tx.query(
         `INSERT INTO conversation_files (conversation_id, id, name, media_type, kind, size, data, created_at)
@@ -352,6 +359,18 @@ export class Conversations {
       [id, turn, about],
     );
     return rows[0]!.attempt;
+  }
+
+  /** A side question the assistant handed to a helper, as it went: kept for the trace and the cost. */
+  async addDelegation(
+    id: string,
+    d: { turn: number; toolUseId: string; task: string; model: string; outcome: string; steps: number; usd: number; seconds: number; tools: Record<string, number>; evidence: string[] },
+  ): Promise<void> {
+    await this.#db.query(
+      `INSERT INTO conversation_delegations (conversation_id, turn, tool_use_id, task, model, outcome, steps, usd, seconds, tools, evidence)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb) ON CONFLICT DO NOTHING`,
+      [id, d.turn, d.toolUseId, d.task, d.model, d.outcome, d.steps, d.usd, d.seconds, JSON.stringify(d.tools), JSON.stringify(d.evidence)],
+    );
   }
 
   /** A turn ends: how, with which notices and error, which model answered, and what it cost. */
@@ -994,6 +1013,9 @@ export class Conversations {
               const text = typeof b.content === 'string' ? b.content : (parts.find((p): p is Extract<BetaContentBlockParam, { type: 'text' }> => p.type === 'text')?.text ?? '');
               const evidence = /^Evidence (E\d+)/.exec(text)?.[1];
               if (evidence) tool.evidence = evidence;
+              // What a helper kept, named on the first line of its result.
+              const kept = tool.name === DELEGATE ? helperEvidence(text) : [];
+              if (kept.length) tool.kept = kept;
               // The pictures the tool took (view_dashboard), while the conversation still has them.
               const images = parts.flatMap((p) => (p.type === 'platform_file' && files.has(p.id) ? [p.id] : []));
               if (images.length) tool.images = images;
@@ -1037,6 +1059,9 @@ export class Conversations {
           if (tool) tool.ok = b.content.type !== 'tool_search_tool_result_error';
         } else if (b.type === 'tool_use' || b.type === 'server_tool_use') {
           const tool: Extract<ChatItem, { kind: 'tool' }> = { kind: 'tool', turn: r.turn, id: b.id, name: b.name, ok: null };
+          // The side question as the assistant wrote it for its helper.
+          const task = b.name === DELEGATE ? (b.input as { task?: unknown } | null)?.task : undefined;
+          if (typeof task === 'string') tool.task = task;
           tools.set(b.id, tool);
           items.push(tool);
           const action = actions.get(b.id);

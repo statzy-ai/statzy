@@ -12,7 +12,7 @@ import {
   type ServerKind,
 } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, SettingRow, SettingsSection, useAction } from '../ui';
+import { confirmAction, ErrorText, formatDate, SettingRow, SettingsSection, Switch, useAction } from '../ui';
 
 /** A model with the provider it runs at. */
 type Listed = AiModelView & { provider: AiProviderView };
@@ -148,8 +148,8 @@ function EditProvider({ org, p, onDone, onCancel }: { org: string; p: AiProvider
 
 /**
  * More models than the main one, from the same provider or others, and which
- * model does each task: building, planning, analysis, scheduled questions and
- * reading a picture. Models the organization offers may be chosen by people
+ * model does each task: building, planning, analysis, scheduled questions,
+ * reading a picture and the helpers' side questions (whose switch is here too). Models the organization offers may be chosen by people
  * for a conversation, by every team or only by those whose list names them.
  */
 export function AiModelsSettings({ org, data, reload }: { org: string; data: OrganizationAi; reload: () => Promise<unknown> }) {
@@ -355,6 +355,21 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
             }
           />
         ))}
+        {/* Off until an organization turns it on: an evaluation with helpers and one without show whether they help. */}
+        <SettingRow
+          id={`${uid}-ai-delegation`}
+          label={t('ai.delegation.label')}
+          description={t('ai.delegation.desc', { task: t('ai.role.explore') })}
+          control={
+            <Switch
+              id={`${uid}-ai-delegation`}
+              checked={data.delegation ?? false}
+              disabled={action.busy}
+              describedBy={`${uid}-ai-delegation-desc`}
+              onChange={(on) => run(() => admin.setAiDelegation(org, on))}
+            />
+          }
+        />
       </SettingsSection>
 
       {offered.length > 0 && (

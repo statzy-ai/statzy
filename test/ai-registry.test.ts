@@ -13,12 +13,14 @@ import {
   addModel,
   addProvider,
   checkChoice,
+  helperModel,
   modelChoices,
   readAiSettings,
   removeModel,
   removeProvider,
   resolveModel,
   saveAiSettings,
+  setDelegation,
   setRoles,
   setTeamModels,
   updateModel,
@@ -89,11 +91,14 @@ describe('the migration to several providers and models', () => {
         { api_key_sealed: null, model: null, team_monthly_limit_usd: 10 },
         { api_key_sealed: null, model: null, team_monthly_limit_usd: 30 },
       ]);
-      // Then the emptied columns go (0091); the teams' limit stays.
+      // Then the emptied columns go (0091); the teams' limit stays, and helpers come later, off (0116).
       await migrate(db, all);
       const columns = await db.query<{ column_name: string }>("SELECT column_name FROM information_schema.columns WHERE table_name = 'organization_ai' ORDER BY column_name");
-      expect(columns.map((c) => c.column_name)).toEqual(['organization_id', 'team_monthly_limit_usd', 'updated_at', 'updated_by']);
-      expect(await readAiSettings(db, claude)).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-sonnet-5-5', key_hint: '…cdef', team_monthly_limit_usd: 30 });
+      expect(columns.map((c) => c.column_name)).toEqual(['delegation', 'organization_id', 'team_monthly_limit_usd', 'updated_at', 'updated_by']);
+      expect(await readAiSettings(db, claude)).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-sonnet-5-5', key_hint: '…cdef', team_monthly_limit_usd: 30, delegation: false });
+      // Helpers explore with the model of analysis questions until an admin chooses another (0116).
+      const tasks = (await readAiSettings(db, claude)).roles;
+      expect(tasks.explore).toBe(tasks.analysis);
       expect(await readAiSettings(db, none)).toMatchObject({ configured: false, providers: [] });
     } finally {
       await db.close();
@@ -213,7 +218,7 @@ describe('several providers and models', () => {
     await setRoles(world.db, { organizationId: orgId(), roles: { analysis: llama, scheduled: llama } });
     await expect(setRoles(world.db, { organizationId: orgId(), roles: { summary: llama } })).rejects.toMatchObject({ code: 'ai.bad_roles' });
     await expect(setRoles(world.db, { organizationId: orgId(), roles: { build: randomUUID() } })).rejects.toMatchObject({ code: 'ai.not_found' });
-    expect((await readAiSettings(world.db, orgId())).roles).toEqual({ build: opus, plan: opus, analysis: llama, scheduled: llama, vision: opus });
+    expect((await readAiSettings(world.db, orgId())).roles).toEqual({ build: opus, plan: opus, analysis: llama, scheduled: llama, vision: opus, explore: opus });
     expect(await resolveModel(world.db, box(), { organizationId: orgId(), role: 'analysis' })).toMatchObject({
       provider: 'openai',
       model: 'llama3.3',
@@ -236,6 +241,24 @@ describe('several providers and models', () => {
       [conv.id],
     );
     expect(usage).toEqual([{ model: 'llama3.3', provider: 'openai', purpose: 'analysis', cost_usd: 0 }]);
+  });
+
+  it('hands side questions to helpers only once an admin turns it on, with the model of the explore task', async () => {
+    const team = { organizationId: orgId(), teamId: ana.teamId };
+    expect((await readAiSettings(world.db, orgId())).delegation).toBe(false);
+    expect(await helperModel(world.db, box(), team)).toBeNull();
+    // An evaluation asks for helpers whatever the organization set.
+    expect(await helperModel(world.db, box(), { ...team, force: true })).toMatchObject({ model: 'claude-opus-5-5' });
+    await expect(setDelegation(world.db, { organizationId: orgId(), userId: ana.userId, on: 'yes' })).rejects.toMatchObject({ code: 'ai.bad_delegation' });
+    await setDelegation(world.db, { organizationId: orgId(), userId: ana.userId, on: true });
+    expect((await readAiSettings(world.db, orgId())).delegation).toBe(true);
+    await setRoles(world.db, { organizationId: orgId(), roles: { explore: llama } });
+    expect(await helperModel(world.db, box(), team)).toMatchObject({ model: 'llama3.3', provider: 'openai' });
+    await setRoles(world.db, { organizationId: orgId(), roles: { explore: opus } });
+    await setDelegation(world.db, { organizationId: orgId(), userId: ana.userId, on: false });
+    expect(await helperModel(world.db, box(), team)).toBeNull();
+    // An organization without the assistant has nothing to turn on.
+    await expect(setDelegation(world.db, { organizationId: randomUUID(), userId: ana.userId, on: true })).rejects.toMatchObject({ code: 'ai.not_configured' });
   });
 
   it("lets people choose an offered model for a conversation, within their team's list", async () => {
@@ -292,7 +315,7 @@ describe('several providers and models', () => {
     await saveAiSettings(world.db, box(), { organizationId: orgId(), userId: ana.userId, model: 'claude-sonnet-5-5' });
     let view = await readAiSettings(world.db, orgId());
     const sonnet = (await modelIds())['claude-sonnet-5-5']!;
-    expect(view.roles).toEqual({ build: sonnet, plan: sonnet, analysis: sonnet, scheduled: haiku, vision: sonnet });
+    expect(view.roles).toEqual({ build: sonnet, plan: sonnet, analysis: sonnet, scheduled: haiku, vision: sonnet, explore: sonnet });
     // Opus is offered to people, so it stays; a model nobody uses or may choose would go.
     expect(Object.keys(await modelIds()).sort()).toEqual(['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5']);
     await saveAiSettings(world.db, box(), { organizationId: orgId(), userId: ana.userId, model: 'claude-haiku-5-5' });
@@ -323,6 +346,8 @@ describe('several providers and models', () => {
     const model = await browser.req('POST', `/api/admin/orgs/demo/ai/providers/${ok.json.id}/models`, { model: 'gpt-x', price_input: 1, price_output: 4, offered: true });
     expect(model.status).toBe(200);
     expect((await browser.req('PUT', '/api/admin/orgs/demo/ai/roles', { roles: { plan: model.json.id } })).json.roles.plan).toBe(model.json.id);
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai/delegation', { on: true })).json.delegation).toBe(true);
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai/delegation', { on: false })).json.delegation).toBe(false);
     expect((await browser.req('PATCH', `/api/admin/orgs/demo/ai/providers/${ok.json.id}`, { api_key: 'sk-y' })).json.providers.find((p: { id: string }) => p.id === ok.json.id).key_hint).toBe('…');
     expect((await browser.req('DELETE', `/api/admin/orgs/demo/ai/providers/${ok.json.id}`)).json.code).toBe('ai.model_in_use');
     expect((await browser.req('PUT', '/api/admin/orgs/demo/teams/colombia/ai/models', { models: [model.json.id] })).json.team_models).toEqual({ colombia: [model.json.id] });
@@ -330,7 +355,7 @@ describe('several providers and models', () => {
     const luis = await signIn('luis@demo.com');
     expect((await luis.req('POST', '/api/admin/orgs/demo/ai/providers', { kind: 'anthropic', api_key: KEY })).status).toBe(404);
     const log = await world.db.query<{ action: string }>("SELECT action FROM audit_log WHERE action LIKE 'ai.%' ORDER BY id");
-    expect(log.map((r) => r.action)).toEqual(expect.arrayContaining(['ai.provider_add', 'ai.model_add', 'ai.roles', 'ai.provider_change', 'ai.team_models']));
+    expect(log.map((r) => r.action)).toEqual(expect.arrayContaining(['ai.provider_add', 'ai.model_add', 'ai.roles', 'ai.delegation', 'ai.provider_change', 'ai.team_models']));
   });
 
   it('sends a saved key only to the address it was saved for, and checks the API only when something changed', async () => {

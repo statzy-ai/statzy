@@ -1,13 +1,13 @@
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
-import { roleOf, runTurn, type ModelCall, type ToolBox } from '../../ai/agent.js';
+import { roleOf, runTurn, type HelperModel, type ModelCall, type ToolBox } from '../../ai/agent.js';
 import { Conversations, MAX_CROSSED } from '../../ai/conversations.js';
 import { contextMessage, MAX_MENTIONS, MENTION_KINDS, mentionData, selectionData, type ChatContext, type ChatMention, type ChatSelection, type MentionKind } from '../../ai/prompt.js';
 import { listGuides } from '../../guides.js';
 import { nodeInfo } from '../../dashboards/nodes.js';
 import { pinVisual, PinSchema } from '../../ai/pin.js';
 import { conversationUsage, teamUsage } from '../../ai/settings.js';
-import { checkChoice, modelChoices, resolveModel, type ResolvedModel } from '../../ai/registry.js';
-import { modelFor } from '../../ai/models.js';
+import { checkChoice, helperModel, modelChoices, resolveModel, type ResolvedModel } from '../../ai/registry.js';
+import { helperFor, modelFor } from '../../ai/models.js';
 import type { Principal } from '../../auth.js';
 import { Dashboards } from '../../dashboards/service.js';
 import { TeamShares } from '../../dashboards/team-shares.js';
@@ -668,6 +668,8 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     let model: ModelCall;
     /** Which model answers, whose it is, and at what price, for the turn. */
     let creds: ResolvedModel | null = null;
+    /** The model side questions go to, when the organization lets the assistant hand them to helpers. */
+    let helper: HelperModel | undefined;
     let context: string | undefined;
     /** What the person selected, sent with their message as data. */
     let selection: string | undefined;
@@ -707,6 +709,8 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       if (!creds) throw new UserError('The assistant is not set up for this organization.', 'invalid', 'ai.not_configured');
       // Claude through Anthropic's API, or a model behind an OpenAI-compatible API; tests pass their own.
       model = modelFor(creds, options.model);
+      // The creation wizard does not hand questions on.
+      if (conv.mode !== 'create') helper = helperFor(await helperModel(db, services.pool.box, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId }), options.model);
       const resolved = await resolveContext(ctx.who, b['context']);
       const message = [contextMessage(resolved), ...(wizard ? wizardLines(wizard) : [])].join('\n');
       context = message !== conv.last_context ? message : undefined;
@@ -732,6 +736,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     // The answer runs apart from this request: a reload or a closed tab does not stop it (src/ai/runs.ts).
     const runConv = conv;
     const runModel = model;
+    const runHelper = helper;
     startRun(
       runConv.id,
       async (emit, signal) => {
@@ -745,6 +750,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
               ...(creds ? { modelName: creds.model, modelId: creds.modelId, provider: creds.provider } : {}),
               ...(creds?.price ? { price: creds.price } : {}),
               ...(options.toolBox ? { toolBox: options.toolBox } : {}),
+              ...(runHelper ? { helper: runHelper } : {}),
             },
             { conversation: runConv, text, context, selection, phase: wizard?.phase, files, about: shortText(b['about'], 200) },
             emit,

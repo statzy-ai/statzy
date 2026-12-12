@@ -3,14 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { COMPUTE, SHOW_VISUAL, SUBMIT_ANALYSIS } from '../src/ai/analysis.js';
 import { PLATFORM_ACTIONS } from '../src/ai/platform-actions.js';
 import { SUBMIT_PLAN, SUBMIT_PROPOSALS } from '../src/ai/create.js';
+import { DELEGATE } from '../src/ai/delegate.js';
 import { ANALYSIS_TOOLS, EVIDENCE_TOOLS, PLANNING_TOOLS, RUN_ALONE, TOOL_POLICY } from '../src/ai/tool-policy.js';
 import { BUILD_BUDGET, profileFor } from '../src/ai/profiles.js';
 
 /** Every tool the assistant can call has one row of policy, and every row is a tool that exists. */
 
 const registered = [...readFileSync('src/mcp.ts', 'utf8').matchAll(/registerTool\(\s*'(\w+)'/g)].map((m) => m[1]!);
-/** Tools the loop itself handles: the answers that end a turn, showing a visual, computing over results. */
-const answers = [SUBMIT_ANALYSIS, SUBMIT_PLAN, SUBMIT_PROPOSALS, SHOW_VISUAL, COMPUTE, ...PLATFORM_ACTIONS];
+/** Tools the loop itself handles: the answers that end a turn, showing a visual, computing over results, handing a side question on. */
+const answers = [SUBMIT_ANALYSIS, SUBMIT_PLAN, SUBMIT_PROPOSALS, SHOW_VISUAL, COMPUTE, DELEGATE, ...PLATFORM_ACTIONS];
 
 describe('the tools’ policy', () => {
   it('has a row for every tool of the platform and every answer that ends a turn', () => {
@@ -53,5 +54,15 @@ describe('the assistant’s profiles', () => {
     expect(plan.refuses('save_dashboard')).toMatch(/not available in the plan step/);
     expect(plan.refuses('get_dashboard_guide')).toBeNull();
     expect(profileFor('create', 'build')).toMatchObject({ deliver: null, apps: false });
+  });
+
+  it('let the chat and analysis hand side questions to helpers, not the creation wizard, and helpers only read', () => {
+    expect(profileFor('build').delegates).toBe(true);
+    expect(profileFor('analysis').delegates).toBe(true);
+    expect(profileFor('create', 'plan').delegates).toBe(false);
+    expect(profileFor('create', 'build').delegates).toBe(false);
+    // A helper runs with the other reads of its step, and cannot hand anything on.
+    expect(RUN_ALONE.has(DELEGATE)).toBe(false);
+    expect(ANALYSIS_TOOLS.has(DELEGATE)).toBe(false);
   });
 });

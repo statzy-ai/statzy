@@ -10,7 +10,7 @@ import { probeModel } from '../../../ai/probe.js';
 import { ANALYSIS_BUDGET } from '../../../ai/analysis.js';
 import { MAX_EVAL_REPEATS, referenceCounts, startEval, teamEvals } from '../../../evals.js';
 import { monthlyChecks, setMonthlyChecks } from '../../../eval-monthly.js';
-import { addModel, addProvider, aiCredentials, modelChoices, modelsOf, modelToProbe, providerFor, saveProbe, readAiSettings, removeAiKey, removeModel, removeProvider, saveAiSettings, setRoles, setTeamModels, updateModel, updateProvider } from '../../../ai/registry.js';
+import { addModel, addProvider, aiCredentials, modelChoices, modelsOf, modelToProbe, providerFor, saveProbe, readAiSettings, removeAiKey, removeModel, removeProvider, saveAiSettings, setDelegation, setRoles, setTeamModels, updateModel, updateProvider } from '../../../ai/registry.js';
 import { UserError } from '../../../errors.js';
 import { body, str, type ApiApp } from '../../kit.js';
 import { classifyTool, classifyTools, createApp, deleteApp, listApps, refreshApp, updateApp } from '../../../apps/apps.js';
@@ -297,12 +297,28 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const who = await principalFor(db, s.userId, team.id);
       if (!who) throw new UserError('Only a member of the team can ask its questions again: they run with your access to its data.', 'invalid', 'eval.not_member');
       const b = await body(c);
-      const started = await startEval(services, who, { modelId: b['model_id'], repeats: b['repeats'], reason: b['reason'] === 'guide' ? 'guide' : 'model' }, { model: options.model });
+      const started = await startEval(
+        services,
+        who,
+        { modelId: b['model_id'], repeats: b['repeats'], reason: b['reason'] === 'guide' ? 'guide' : 'model', delegation: b['delegation'] === true },
+        { model: options.model },
+      );
       return c.json({ id: started.id, cases: started.cases, max_usd: started.max_usd });
     }),
   );
 
-  /** Which model does each task: { build, plan, analysis, scheduled, vision }; those left out keep theirs. */
+  /** Lets the assistant hand side questions to helpers, or stops it: { on }. */
+  app.put(
+    '/api/admin/orgs/:org/ai/delegation',
+    audited('ai.delegation'),
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      await setDelegation(db, { organizationId: org.id, userId: s.userId, on: (await body(c))['on'] });
+      return c.json(await readAiSettings(db, org.id));
+    }),
+  );
+
+  /** Which model does each task: { build, plan, analysis, scheduled, vision, explore }; those left out keep theirs. */
   app.put(
     '/api/admin/orgs/:org/ai/roles',
     audited('ai.roles'),

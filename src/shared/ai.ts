@@ -1,9 +1,10 @@
 /**
  * The tasks the assistant does, each done by the model an organization chose
  * for it: building dashboards, planning one in the creation wizard, analysis
- * conversations, questions asked on a schedule, and reading a picture.
+ * conversations, questions asked on a schedule, reading a picture, and
+ * exploring a side question the assistant handed to a helper.
  */
-export const AI_ROLES = ['build', 'plan', 'analysis', 'scheduled', 'vision'] as const;
+export const AI_ROLES = ['build', 'plan', 'analysis', 'scheduled', 'vision', 'explore'] as const;
 export type AiRole = (typeof AI_ROLES)[number];
 
 export function isAiRole(value: unknown): value is AiRole {

@@ -410,6 +410,12 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
                       <StepMark ok={e.ok} running={running && e.ok === null} />
                       <span>{toolLabel(e.name)}</span>
                       {e.evidence && conv && <EvidenceChip id={e.evidence} onOpen={props.onEvidence} />}
+                      {e.kept && conv && e.kept.map((id) => <EvidenceChip key={id} id={id} onOpen={props.onEvidence} />)}
+                      {e.task && (
+                        <span className="chat-tool-task" title={e.task}>
+                          {e.task}
+                        </span>
+                      )}
                       {e.ok === false && <span className="sr-only">{t('chat.tool.failed')}</span>}
                       {e.images && conv && <Pictures conversation={conv} images={e.images} />}
                     </li>

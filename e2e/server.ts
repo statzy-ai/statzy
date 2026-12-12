@@ -45,6 +45,12 @@ import { message } from '../test/support/model.js';
  * Anything else in the conversation is ignored.
  */
 const scriptedModel: ModelCall = async (params, on) => {
+  // A helper the assistant handed a side question to: it reads the sample's totals, then reports.
+  if (JSON.stringify(params.system).includes('You are a helper of a data assistant')) {
+    const read = params.messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result'));
+    if (read) return message([{ type: 'text', text: SCRIPTED.helperReport, citations: null }], 'end_turn', { model: params.model });
+    return message([{ type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'run_dataset', input: { name: 'sample_sales_totals' } }], 'tool_use', { model: params.model });
+  }
   // Translating a page: each numbered text comes back marked, so a test sees it changed.
   if (params.tools?.some((t) => 'name' in t && t.name === 'submit_translations')) {
     const asked = params.messages[0]?.content;
@@ -81,6 +87,8 @@ const scriptedModel: ModelCall = async (params, on) => {
   const asked = params.messages.filter((m) => m.role === 'user' && Array.isArray(m.content) && m.content.some((b) => b.type === 'text')).at(-1);
   const words = Array.isArray(asked?.content) ? asked.content.map((b) => (b.type === 'text' ? b.text : '')).join(' ').toLowerCase() : '';
   const looking = words.includes(SCRIPTED.lookWords);
+  // A side question for a helper, when the organization allows helpers.
+  const delegating = words.includes(SCRIPTED.helperWords) && params.tools?.some((t) => 'name' in t && t.name === 'delegate');
   // An action of the team's CRM, when a lead enabled it: proposed to the person, who confirms it.
   const action = words.includes(SCRIPTED.actionWords) ? params.tools?.find((t) => 'name' in t && t.name.endsWith('__delete_customer')) : undefined;
   const content: BetaContentBlock[] = answered
@@ -90,7 +98,9 @@ const scriptedModel: ModelCall = async (params, on) => {
           { type: 'text', text: SCRIPTED.propose, citations: null },
           { type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: action.name, input: { id: 'C-3' } },
         ]
-      : [
+      : delegating
+        ? [{ type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'delegate', input: { task: SCRIPTED.helperTask } }]
+        : [
         { type: 'text', text: looking ? SCRIPTED.look : SCRIPTED.first, citations: null },
         looking
           ? { type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'view_dashboard', input: { name: SAMPLE_DASHBOARD } }

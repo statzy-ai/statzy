@@ -43,6 +43,8 @@ export const TOOL_KEYS = new Set([
   'get_plugin_template',
   'save_page',
   'get_page_files',
+  // A side question handed to a helper (src/ai/delegate.ts).
+  'delegate',
 ]);
 
 /** A tool of one of the team's applications, as the assistant sees it: app_<app>__<tool>. */

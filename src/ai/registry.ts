@@ -232,6 +232,8 @@ export interface AiSettingsView {
   price_input: number | null;
   price_output: number | null;
   team_monthly_limit_usd: number;
+  /** The assistant may hand side questions to helpers, which explore with the model of the explore task. */
+  delegation: boolean;
   updated_at: string | null;
   /** The Claude models to choose from. */
   models: { id: AiModel; label: string }[];
@@ -245,7 +247,9 @@ export interface AiSettingsView {
 export async function readAiSettings(db: Db, organizationId: string): Promise<AiSettingsView> {
   const [main, settings, providers, models, roles, teams] = await Promise.all([
     roleModel(db, organizationId, 'build'),
-    db.query<{ team_monthly_limit_usd: number }>('SELECT team_monthly_limit_usd FROM organization_ai WHERE organization_id = $1', [organizationId]),
+    db.query<{ team_monthly_limit_usd: number; delegation: boolean }>('SELECT team_monthly_limit_usd, delegation FROM organization_ai WHERE organization_id = $1', [
+      organizationId,
+    ]),
     db.query<ProviderRow>('SELECT * FROM ai_providers WHERE organization_id = $1 ORDER BY created_at, name', [organizationId]),
     db.query<ModelRow & { kind: AiProvider }>(
       `SELECT m.*, p.kind FROM ai_models m JOIN ai_providers p ON p.id = m.provider_id WHERE p.organization_id = $1 ORDER BY m.created_at, m.model`,
@@ -270,6 +274,7 @@ export async function readAiSettings(db: Db, organizationId: string): Promise<Ai
     price_input: main?.price_input ?? null,
     price_output: main?.price_output ?? null,
     team_monthly_limit_usd: settings[0]?.team_monthly_limit_usd ?? DEFAULT_TEAM_LIMIT_USD,
+    delegation: settings[0]?.delegation ?? false,
     updated_at: main ? iso(main.provider_updated_at) : null,
     models: MODEL_LIST,
     providers: providers.map((p) => ({
@@ -461,6 +466,40 @@ export async function saveAiSettings(
     if (!moved || changed) await tx.query('UPDATE ai_models SET price_input = $2, price_output = $3 WHERE id = $1', [target, price?.input ?? null, price?.output ?? null]);
   });
   return readAiSettings(db, org);
+}
+
+/** Whether the organization lets the assistant hand side questions to helpers. */
+export async function delegationOn(db: Db, organizationId: string): Promise<boolean> {
+  const rows = await db.query<{ delegation: boolean }>('SELECT delegation FROM organization_ai WHERE organization_id = $1', [organizationId]);
+  return rows[0]?.delegation ?? false;
+}
+
+/** Lets the assistant hand side questions to helpers, or stops it. */
+export async function setDelegation(db: Db, input: { organizationId: string; userId: string; on: unknown }): Promise<void> {
+  if (typeof input.on !== 'boolean') throw new UserError('Say whether the assistant may hand side questions to helpers.', 'invalid', 'ai.bad_delegation');
+  const set = await db.query('SELECT 1 FROM ai_model_roles WHERE organization_id = $1 LIMIT 1', [input.organizationId]);
+  if (!set.length) throw new UserError('The assistant is not set up for this organization.', 'invalid', 'ai.not_configured');
+  await db.query(
+    `INSERT INTO organization_ai (organization_id, team_monthly_limit_usd, delegation, updated_by, updated_at) VALUES ($1, $2, $3, $4, now())
+     ON CONFLICT (organization_id) DO UPDATE SET delegation = $3, updated_by = $4, updated_at = now()`,
+    [input.organizationId, DEFAULT_TEAM_LIMIT_USD, input.on, input.userId],
+  );
+}
+
+/**
+ * The model a helper explores with, when the organization lets the assistant
+ * delegate (or an evaluation asks for helpers): the explore task's, else the
+ * analysis task's. Null when there are no helpers.
+ */
+export async function helperModel(db: Db, box: SecretBox, input: { organizationId: string; teamId: string; force?: boolean | undefined }): Promise<ResolvedModel | null> {
+  if (!(input.force ?? (await delegationOn(db, input.organizationId)))) return null;
+  // A model the platform no longer offers leaves the assistant without helpers, not without an answer.
+  const resolve = (role: AiRole) =>
+    resolveModel(db, box, { organizationId: input.organizationId, teamId: input.teamId, role }).catch((err: unknown) => {
+      if (err instanceof UserError) return null;
+      throw err;
+    });
+  return (await resolve('explore')) ?? (await resolve('analysis'));
 }
 
 /** Turns the assistant off: every provider, key and model of the organization goes. */

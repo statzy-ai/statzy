@@ -54,6 +54,8 @@ export interface AgentProfile {
   apps: boolean;
   /** Results of reading tools are kept as evidence an answer can cite. */
   evidence: boolean;
+  /** It may hand side questions to helpers (delegate.ts), when the organization turned that on. */
+  delegates: boolean;
   /** How a turn is recorded in the activity log. */
   audit: 'ai.analysis' | 'ai.question';
 }
@@ -77,6 +79,7 @@ const BUILD: AgentProfile = {
   refuses: () => null,
   apps: true,
   evidence: true,
+  delegates: true,
   audit: 'ai.question',
 };
 
@@ -94,6 +97,7 @@ const ANALYSIS: AgentProfile = {
   refuses: (tool) => (ANALYSIS_TOOLS.has(tool) ? null : `${tool} is not available here: the analysis assistant only reads.`),
   apps: true,
   evidence: true,
+  delegates: true,
   audit: 'ai.analysis',
 };
 
@@ -103,7 +107,7 @@ const ANALYSIS: AgentProfile = {
  */
 function creating(phase: WizardPhase): AgentProfile {
   const tools = <T extends Tool>(platform: T[]) => [...platform, SUBMIT_PLAN_TOOL, SUBMIT_PROPOSALS_TOOL];
-  if (phase === 'build') return { ...BUILD, prompt: CREATE_SYSTEM_PROMPT, tools, apps: false, evidence: false };
+  if (phase === 'build') return { ...BUILD, prompt: CREATE_SYSTEM_PROMPT, tools, apps: false, evidence: false, delegates: false };
   const deliver = phase === 'propose' ? SUBMIT_PROPOSALS : SUBMIT_PLAN;
   return {
     id: phase === 'propose' ? 'propose' : 'plan',
@@ -118,6 +122,7 @@ function creating(phase: WizardPhase): AgentProfile {
     refuses: (tool) => (PLANNING_TOOLS.has(tool) ? null : `${tool} is not available in the ${phase} step: you only read here. Call ${deliver} when you are ready.`),
     apps: false,
     evidence: false,
+    delegates: false,
     audit: 'ai.question',
   };
 }

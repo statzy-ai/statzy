@@ -152,7 +152,8 @@ export type ChatEvent =
   | { type: 'progress'; delta: string }
   | { type: 'tool'; id: string; name: string }
   /** images: the pictures the tool took, as files of the conversation (GET /api/chat/:id/files/:file). */
-  | { type: 'tool_done'; id: string; ok: boolean; evidence?: string; images?: string[] }
+  /** task and kept: the side question the assistant handed to a helper, and the evidence the helper kept. */
+  | { type: 'tool_done'; id: string; ok: boolean; evidence?: string; images?: string[]; task?: string; kept?: string[] }
   | { type: 'analysis'; answer: AnalysisAnswer }
   /** A table or chart the assistant shows in the chat (show_visual), from one of the conversation's evidence. */
   | { type: 'visual'; visual: AnalysisVisual }
@@ -180,7 +181,8 @@ export type ChatItem =
   | { kind: 'text'; turn: number; text: string }
   | { kind: 'progress'; turn: number; text: string }
   /** images: pictures the tool took (the assistant looking at a dashboard), as files of the conversation. */
-  | { kind: 'tool'; turn: number; id: string; name: string; ok: boolean | null; evidence?: string; images?: string[] }
+  /** task and kept: the side question the assistant handed to a helper, and the evidence the helper kept. */
+  | { kind: 'tool'; turn: number; id: string; name: string; ok: boolean | null; evidence?: string; images?: string[]; task?: string; kept?: string[] }
   /** rating: what readers thought of it (added when the conversation is read). */
   | { kind: 'analysis'; turn: number; answer: AnalysisAnswer; rating?: RatingSummary }
   | { kind: 'visual'; turn: number; visual: AnalysisVisual }

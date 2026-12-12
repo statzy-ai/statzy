@@ -421,6 +421,8 @@ export interface OrganizationAi {
   /** The platform no longer offers the chosen model: the assistant stops until an admin chooses another. */
   model_retired?: boolean;
   team_monthly_limit_usd: number;
+  /** The assistant may hand side questions to helpers, which explore with the model of the explore task. */
+  delegation?: boolean;
   updated_at: string | null;
   models: { id: string; label: string }[];
   teams: { team: string; name: string; used_usd: number; limit_usd: number | null }[];
@@ -468,6 +470,8 @@ export interface TeamEvalRun {
   usd: number;
   /** Why it ran: to try a model, to check the answers after the team's guides changed, or the monthly check. */
   reason?: 'model' | 'guide' | 'monthly';
+  /** The assistant could hand side questions to helpers in this run. */
+  delegation?: boolean;
   /** The person reading started it: its answers are their conversations, theirs to open. */
   mine?: boolean;
   /** Of the verified answers asked again, how many, and how many gave the same figures. */
@@ -989,7 +993,7 @@ export const admin = {
   /** Adds a suggestion to a guide (as it is, or with text changed) or rejects it. */
   decideSuggestion: (team: string, id: string, input: { accept: boolean; guide?: string; text?: string }) =>
     request<{ suggestion: GuideSuggestion }>('POST', `${teamPath(team)}/guide-suggestions/${enc(id)}`, input),
-  startEval: (team: string, input: { model_id: string; repeats: number; reason?: 'model' | 'guide' }) => request<{ id: string; cases: number; max_usd: number }>('POST', `${teamPath(team)}/evals`, input),
+  startEval: (team: string, input: { model_id: string; repeats: number; reason?: 'model' | 'guide'; delegation?: boolean }) => request<{ id: string; cases: number; max_usd: number }>('POST', `${teamPath(team)}/evals`, input),
   aiSpending: (org: string, month?: string) => request<AiSpending>('GET', `/api/admin/orgs/${enc(org)}/ai/usage${month ? `?month=${enc(month)}` : ''}`),
   addAiProvider: (org: string, input: { kind: AiProvider; name?: string; base_url?: string; api_key?: string; server?: ServerKind }) =>
     request<OrganizationAi & { id: string }>('POST', `/api/admin/orgs/${enc(org)}/ai/providers`, input),
@@ -1012,6 +1016,7 @@ export const admin = {
   testAiModel: (org: string, id: string) => request<OrganizationAi>('POST', `/api/admin/orgs/${enc(org)}/ai/models/${enc(id)}/test`),
   removeAiModel: (org: string, id: string) => request<OrganizationAi>('DELETE', `/api/admin/orgs/${enc(org)}/ai/models/${enc(id)}`),
   setAiRoles: (org: string, roles: Partial<Record<AiRole, string>>) => request<OrganizationAi>('PUT', `/api/admin/orgs/${enc(org)}/ai/roles`, { roles }),
+  setAiDelegation: (org: string, on: boolean) => request<OrganizationAi>('PUT', `/api/admin/orgs/${enc(org)}/ai/delegation`, { on }),
   setTeamAiModels: (org: string, team: string, models: string[]) =>
     request<OrganizationAi>('PUT', `/api/admin/orgs/${enc(org)}/teams/${enc(team)}/ai/models`, { models }),
 };
