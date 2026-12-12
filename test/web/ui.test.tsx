@@ -285,6 +285,27 @@ describe('Popover', () => {
       delete proto['checkVisibility'];
     }
   });
+
+  it('leaves the focus in a field clicked before the panel’s first frame, as on a slow machine', () => {
+    // The frame that would take the focus to the first item comes when the test says.
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => frames.push(cb));
+    render(
+      <Popover label="Views" role="dialog">
+        {() => (
+          <>
+            <button type="button">North</button>
+            <input aria-label="Save as" />
+          </>
+        )}
+      </Popover>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Views' }));
+    const field = screen.getByRole('textbox', { name: 'Save as' });
+    field.focus();
+    act(() => frames.splice(0).forEach((frame) => frame(0)));
+    expect(document.activeElement).toBe(field);
+  });
 });
 
 describe('router', () => {

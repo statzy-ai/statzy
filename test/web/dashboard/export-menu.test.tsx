@@ -45,7 +45,7 @@ describe('the browser’s Print shortcut on a dashboard', () => {
     const { rerender } = renderHook(({ on }: { on: boolean }) => usePrintShortcut(on), { initialProps: { on: true } });
     const press = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true, cancelable: true }));
     expect(press()).toBe(false);
-    await waitFor(() => expect(seen).toEqual([{ width: true, ready: true }]), { timeout: 4000 });
+    await waitFor(() => expect(seen).toEqual([{ width: true, ready: true }]));
     window.dispatchEvent(new Event('afterprint'));
     expect(document.documentElement.classList.contains('print-ready')).toBe(false);
     // A dashboard behind another tab leaves the shortcut to the browser.

@@ -275,10 +275,11 @@ describe('an embedded dashboard and its site', () => {
       await waitFor(() => expect(toSite.mock.calls.some(([m]) => (m as { type: string }).type === 'pt-embed-ready')).toBe(true));
       window.dispatchEvent(new MessageEvent('message', { data: { type: 'pt-embed-set-filters', filters: { period: 'this_month', country: 'FR' } }, source: site }));
       await waitFor(() => expect((screen.getByRole('combobox', { name: 'Period' }) as HTMLSelectElement).value).toBe('this_month'));
-      const told = toSite.mock.calls.map(([m]) => m as { type: string; filters?: Record<string, unknown> }).filter((m) => m.type === 'pt-embed-filters');
-      expect(told.at(-1)!.filters).toMatchObject({ period: 'this_month' });
+      // The site is told once the page has drawn the change, a moment after it shows.
+      const lastTold = () => toSite.mock.calls.map(([m]) => m as { type: string; filters?: Record<string, unknown> }).filter((m) => m.type === 'pt-embed-filters').at(-1);
+      await waitFor(() => expect(lastTold()?.filters).toMatchObject({ period: 'this_month' }));
       // The token fixes the country: the site cannot set it, and is not told it.
-      expect(told.at(-1)!.filters).not.toHaveProperty('country');
+      expect(lastTold()!.filters).not.toHaveProperty('country');
     } finally {
       Object.defineProperty(window, 'parent', { value: window, configurable: true });
     }

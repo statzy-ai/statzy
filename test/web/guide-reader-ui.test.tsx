@@ -187,7 +187,7 @@ describe('the guide reader', () => {
     await screen.findByText('Use when someone asks about orders');
     await user.click(screen.getByRole('button', { name: t('team.guides.reader.modeContents') }));
     await user.type(screen.getByRole('searchbox'), 'refund');
-    const hit = await screen.findByRole('button', { name: /A refund within 30 days/ }, { timeout: 3000 });
+    const hit = await screen.findByRole('button', { name: /A refund within 30 days/ });
     expect(server.to(`GET ${BASE}/search`).at(-1)!.query.get('q')).toBe('refund');
     expect(within(hit).getByText('refund').tagName).toBe('MARK');
     await user.click(hit);
@@ -251,7 +251,7 @@ describe('the guide reader', () => {
     const status = within(side).getByRole('status');
     expect(status.textContent).toBe(t('team.guides.reader.searchShort'));
     await user.type(screen.getByRole('searchbox'), 'refund');
-    await screen.findByRole('button', { name: /A refund within 30 days/ }, { timeout: 3000 });
+    await screen.findByRole('button', { name: /A refund within 30 days/ });
     expect(within(side).getByRole('status')).toBe(status);
     expect(status.textContent).toMatch(/1 line/);
   });
@@ -264,10 +264,10 @@ describe('the guide reader', () => {
     await user.type(screen.getByRole('searchbox'), 'c');
     expect(await screen.findByText(t('team.guides.reader.searchShort'))).toBeTruthy();
     await user.type(screen.getByRole('searchbox'), '#');
-    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('c#'), { timeout: 3000 });
+    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('c#'));
     await user.clear(screen.getByRole('searchbox'));
     await user.type(screen.getByRole('searchbox'), '1.5');
-    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('1.5'), { timeout: 3000 });
+    await waitFor(() => expect(server.to(`GET ${BASE}/search`).at(-1)?.query.get('q')).toBe('1.5'));
   });
 
   it('filters the files nothing mentions, and deleting one opens the next file', async () => {

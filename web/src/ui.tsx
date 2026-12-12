@@ -993,8 +993,12 @@ export function Popover(props: {
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     window.addEventListener('blur', onBlur);
-    // The first item takes the focus, so the keyboard can go on from there.
-    requestAnimationFrame(() => shownIn(wrap.current, '.pop-panel [role^="menuitem"], .pop-panel input, .pop-panel button')[0]?.focus());
+    // The first item takes the focus, so the keyboard can go on from there: unless the person already went into
+    // the panel (a field clicked before the next frame, on a slow machine), whose focus is left where they put it.
+    requestAnimationFrame(() => {
+      if (wrap.current?.querySelector('.pop-panel')?.contains(document.activeElement)) return;
+      shownIn(wrap.current, '.pop-panel [role^="menuitem"], .pop-panel input, .pop-panel button')[0]?.focus();
+    });
     return () => {
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);

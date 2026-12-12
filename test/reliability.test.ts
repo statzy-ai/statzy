@@ -22,15 +22,18 @@ import { buildWorld, sampleDashboard, type World } from './helpers.js';
  * database does.
  */
 
-const TIMEOUT_MS = 3_000;
-/** What a query may take past its time limit before it is stopped (clickhouse.ts), and some room. */
-const LIMIT_MS = TIMEOUT_MS + 2_000 + 1_500;
 /**
- * Fast, as opposed to held up: a view kept waiting behind a broken connection waits a whole time limit, so a
- * third of it tells the two apart, even on a machine busy with other tests (a few hundred ms at worst there;
- * tens of ms alone). `SHOW_LOAD=1` prints the real timings.
+ * Long enough that a view held up behind a broken connection and a fast view on a busy machine are far apart:
+ * the first waits a whole time limit, the second tens of ms alone, and over a second when the whole suite and
+ * more share the machine, as each of its steps queues behind the storm's in the one embedded database.
  */
-const FAST_MS = TIMEOUT_MS / 3;
+const TIMEOUT_MS = 6_000;
+/** Fast, as opposed to held up: half a time limit tells the two apart. `SHOW_LOAD=1` prints the real timings. */
+const FAST_MS = TIMEOUT_MS / 2;
+/** What a query may take past its time limit before it is stopped (kernel.ts), and the room a fast view has. */
+const LIMIT_MS = TIMEOUT_MS + 2_000 + FAST_MS;
+/** How long a database that stopped answering is taken as silent: one time limit, at least 5 s (pool.ts). */
+const SILENT_MS = Math.max(5_000, TIMEOUT_MS);
 
 const lines = (rows: unknown[][]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
 const SELECT_ONE_AST = ['SelectWithUnionQuery (children 1)', ' ExpressionList (children 1)', '  SelectQuery (children 1)', '   ExpressionList (children 1)', '    Literal UInt64_1'];
@@ -184,8 +187,8 @@ describe('a connection that is down, under load', () => {
     await expect(boards.data('stuck', 'published', {}, undefined, { fresh: true }).then(failed)).rejects.toThrow(/not answering/);
     expect(performance.now() - told).toBeLessThan(FAST_MS);
     stuck.state.stuck = false;
-    // Tried again once the time it is taken as silent (one time limit, at least 5 s) has passed.
-    await new Promise((resolve) => setTimeout(resolve, 5_200));
+    // Tried again once the time it is taken as silent has passed.
+    await new Promise((resolve) => setTimeout(resolve, SILENT_MS + 200));
     const started = performance.now();
     const data = await boards.data('stuck', 'published', {}, undefined, { fresh: true });
     expect(Object.values(data.data).every((d) => !('error' in d))).toBe(true);

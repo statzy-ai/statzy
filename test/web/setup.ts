@@ -1,5 +1,5 @@
 import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { clearQueries } from '../../web/src/lib/query';
 
 /*
@@ -43,6 +43,13 @@ if (!('innerText' in HTMLElement.prototype)) {
     },
   });
 }
+
+/*
+ * What a test waits for on screen (findBy…, waitFor) may take a few seconds: alone it comes in milliseconds, but
+ * with the whole suite on the machine a click, the typing and the answer that follows take more than the one
+ * second the testing library gives by default.
+ */
+configure({ asyncUtilTimeout: 5_000 });
 
 afterEach(() => {
   // What one test read from its fake server is not another's.

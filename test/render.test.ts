@@ -14,8 +14,25 @@ import { sampleDashboard } from './helpers.js';
  * Skipped where no such browser is installed.
  */
 
-const renderer = createPageRenderer(PluginRegistry.load(resolve('plugins'), () => undefined));
+/*
+ * One browser for every page and picture here, started once and closed once, after the last of them: on a
+ * machine busy with the rest of the suite, Chromium can take tens of seconds to start or to stop. It reaches
+ * this machine as it would any other site (Chromium's own check for that is off), so the test of a page made
+ * outside the platform shows that the renderer alone keeps it closed.
+ *
+ * On such a machine Chromium also, now and then, holds a page's first request for a minute or more, while it waits
+ * for the processor: the server gives that drawing up at its time limit, as it should. Here the limit is 20 s
+ * rather than the server's minute (a page takes under a second alone, several seconds at worst on a busy
+ * machine), and a drawing test that ran into it is tried again (`retry`).
+ */
+const renderer = createPageRenderer(PluginRegistry.load(resolve('plugins'), () => undefined), {
+  launchArgs: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests'],
+  timeoutMs: 20_000,
+});
+/** Tries for a drawing test: see above. */
+const RETRY = 2;
 let ready = false;
+afterAll(() => renderer.close(), 120_000);
 
 const sales = {
   columns: [
@@ -112,11 +129,10 @@ describe("Chromium's sandbox", () => {
   });
 });
 
-describe('a dashboard as a PDF', () => {
+describe('a dashboard as a PDF', { retry: RETRY }, () => {
   beforeAll(async () => {
     ready = await renderer.available();
   });
-  afterAll(() => renderer.close());
   beforeEach((ctx) => {
     if (!ready) ctx.skip();
   });
@@ -153,18 +169,14 @@ describe('a dashboard as a PDF', () => {
       new Image().src = 'http://${at}/image';
       platform.onData(function (s) { document.getElementById('out').textContent = 'rows: ' + s.data.sales.rows.length; });
     </script></body></html>`;
-    // Chromium keeps pages of other sites from this machine by itself: without that check, this server stands for any site.
-    const open = createPageRenderer(PluginRegistry.load(resolve('plugins'), () => undefined), {
-      launchArgs: ['--disable-features=LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults,BlockInsecurePrivateNetworkRequests'],
-    });
+    // The file's browser has Chromium's own check for pages of other sites on this machine off: this server stands for any site.
     try {
-      const pdf = await open.pdf(page({ html: '', page: { entry: 'index.html', files: [{ path: 'index.html', content: Buffer.from(html) }] } }));
+      const pdf = await renderer.pdf(page({ html: '', page: { entry: 'index.html', files: [{ path: 'index.html', content: Buffer.from(html) }] } }));
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
       // A moment for anything still on its way.
       await new Promise((done) => setTimeout(done, 300));
       expect(asked).toEqual([]);
     } finally {
-      await open.close();
       await new Promise<void>((done) => listener.close(() => done()));
     }
   }, 60_000);
@@ -213,7 +225,7 @@ function jpegSize(jpeg: Buffer): { width: number; height: number } {
   throw new Error('No frame header');
 }
 
-describe('a dashboard pictured for the assistant', () => {
+describe('a dashboard pictured for the assistant', { retry: RETRY }, () => {
   let shotsReady = false;
   const shotOf = (over: Partial<ShotPage> = {}): ShotPage => ({
     html: sampleDashboard().html,
@@ -230,7 +242,6 @@ describe('a dashboard pictured for the assistant', () => {
   beforeAll(async () => {
     shotsReady = await renderer.available();
   });
-  afterAll(() => renderer.close());
   beforeEach((ctx) => {
     if (!shotsReady) ctx.skip();
   });
@@ -298,16 +309,22 @@ describe('a dashboard pictured for the assistant', () => {
   }, 90_000);
 });
 
-describe('drawings that take too long, and how places are shared', () => {
-  /** Short limits, so a stuck page is given up in seconds. */
-  const quick = createPageRenderer(PluginRegistry.load(resolve('plugins'), () => undefined), { timeoutMs: 4_000, waitMs: 1_500 });
+describe('drawings that take too long, and how places are shared', { retry: RETRY }, () => {
+  /**
+   * Short limits, so a stuck page is given up in seconds: long enough still for a page drawn beside a stuck one
+   * on a machine busy with the rest of the suite, where one takes several seconds.
+   */
+  const LIMIT_MS = 12_000;
+  const quick = createPageRenderer(PluginRegistry.load(resolve('plugins'), () => undefined), { timeoutMs: LIMIT_MS, waitMs: 1_500 });
   /** A page whose own code never ends. */
   const stuck = (over: Partial<PdfPage> = {}) => page({ components: 'while (true) {}', ...over });
   let can = false;
   beforeAll(async () => {
+    // One browser at a time: the file's is closed first, rather than on its own a minute after its last page.
+    await renderer.close();
     can = await quick.available();
-  });
-  afterAll(() => quick.close());
+  }, 120_000);
+  afterAll(() => quick.close(), 120_000);
   beforeEach((ctx) => {
     if (!can) ctx.skip();
   });
@@ -322,22 +339,30 @@ describe('drawings that take too long, and how places are shared', () => {
     expect((await quick.pdf(page())).subarray(0, 5).toString()).toBe('%PDF-');
   }, 60_000);
 
+  // A test that fails halfway still waits for its stuck drawings (`finally`): they end before the next test, or a
+  // try again of this one, asks for a place.
   it('tells whoever waits too long for a place that the server is busy', async () => {
-    const both = [quick.pdf(stuck()), quick.pdf(stuck())];
-    const third = quick.pdf(page());
-    await expect(third).rejects.toMatchObject({ code: 'render.busy' });
-    await Promise.allSettled(both);
+    const both = Promise.allSettled([quick.pdf(stuck()), quick.pdf(stuck())]);
+    try {
+      await expect(quick.pdf(page())).rejects.toMatchObject({ code: 'render.busy' });
+    } finally {
+      await both;
+    }
   }, 60_000);
 
   it('keeps a place for a person while unattended drawings run', async () => {
-    const unattended = [quick.pdf(stuck({ lane: 'background' })), quick.pdf(stuck({ lane: 'background' }))];
-    const started = Date.now();
-    // The second unattended drawing waits; the person's page gets the other place at once.
-    expect((await quick.pdf(page())).subarray(0, 5).toString()).toBe('%PDF-');
-    expect(Date.now() - started).toBeLessThan(4_000);
-    const [first, second] = await Promise.allSettled(unattended);
-    expect((first as PromiseRejectedResult).reason).toMatchObject({ code: 'render.timeout' });
-    // The second waited past its limit for the place the person kept.
-    expect((second as PromiseRejectedResult).reason).toMatchObject({ code: 'render.busy' });
+    const unattended = Promise.allSettled([quick.pdf(stuck({ lane: 'background' })), quick.pdf(stuck({ lane: 'background' }))]);
+    try {
+      const started = Date.now();
+      // The second unattended drawing waits; the person's page gets the other place at once, never after a stuck one is given up.
+      expect((await quick.pdf(page())).subarray(0, 5).toString()).toBe('%PDF-');
+      expect(Date.now() - started).toBeLessThan(LIMIT_MS);
+      const [first, second] = await unattended;
+      expect((first as PromiseRejectedResult).reason).toMatchObject({ code: 'render.timeout' });
+      // The second waited past its limit for the place the person kept.
+      expect((second as PromiseRejectedResult).reason).toMatchObject({ code: 'render.busy' });
+    } finally {
+      await unattended;
+    }
   }, 60_000);
 });

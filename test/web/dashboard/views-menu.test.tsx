@@ -54,13 +54,12 @@ describe('the views menu', () => {
     await screen.findAllByRole('button', { name: /North/ });
     await user.type(screen.getByRole('textbox', { name: t('views.saveAs') }), 'North');
     await user.click(screen.getByRole('button', { name: t('views.save') }));
-    // Typing a name and the question that follows take more than a second when the whole suite runs at once.
-    const asked = await screen.findByRole('alertdialog', {}, { timeout: 5000 });
+    const asked = await screen.findByRole('alertdialog');
     expect(asked.textContent).toContain(t('views.replaceConfirm', { name: 'North' }));
     await user.click(within(asked).getByRole('button', { name: t('common.cancel') }));
     expect(server.requests.some((r) => r.method === 'POST')).toBe(false);
     await user.click(screen.getByRole('button', { name: t('views.save') }));
-    await user.click(within(await screen.findByRole('alertdialog', {}, { timeout: 5000 })).getByRole('button', { name: t('views.replace') }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: t('views.replace') }));
     await waitFor(() => expect(server.requests.filter((r) => r.method === 'POST')).toHaveLength(1));
   });
 

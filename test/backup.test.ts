@@ -2,8 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
-import { backup, keyFingerprint, MANIFEST, pgConnection, restore, verifyBackup } from '../src/backup.js';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { backup, type BackupManifest, keyFingerprint, MANIFEST, pgConnection, restore, verifyBackup } from '../src/backup.js';
 import { createOrganization } from '../src/admin.js';
 import { loadConfig } from '../src/config.js';
 import { openDb } from '../src/db.js';
@@ -26,23 +26,36 @@ const key = randomBytes(32).toString('base64');
 const configFor = (dataDir: string, secret = key) => loadConfig({ SECRET_KEY: secret, DATA_DIR: dataDir });
 
 describe('a backup of an installation on the embedded database', () => {
-  it('copies the database, the imported files and the installed plugins, and says what key it needs', async () => {
-    const data = temp();
+  /*
+   * One installation, backed up once, for every test here: its database is a folder of some 1,500 files, slow to
+   * migrate, copy and hash when the whole suite shares the machine. The tests that change the copy put it back.
+   */
+  let data: string;
+  let out: string;
+  let manifest: BackupManifest;
+  /** A file of several pieces, hashed whole. */
+  const big = randomBytes(3 * 1024 * 1024 + 17);
+  beforeAll(async () => {
+    data = temp();
     const db = await openDb({ dataDir: data });
     await createOrganization(db, { name: 'Acme', slug: 'acme' });
     await db.close();
     mkdirSync(join(data, 'files'), { recursive: true });
     writeFileSync(join(data, 'files', 'team.duckdb'), 'imported rows');
+    writeFileSync(join(data, 'files', 'big.duckdb'), big);
     mkdirSync(join(data, 'plugins', 'gauge'), { recursive: true });
     writeFileSync(join(data, 'plugins', 'gauge', 'plugin.json'), '{}');
+    out = join(temp(), 'copy');
+    manifest = await backup(configFor(data), out);
+  }, 120_000);
 
-    const out = join(temp(), 'copy');
-    const manifest = await backup(configFor(data), out);
+  it('copies the database, the imported files and the installed plugins, and says what key it needs', async () => {
     expect(manifest).toMatchObject({ database: 'pglite', key_fingerprint: keyFingerprint(Buffer.from(key, 'base64')) });
     const names = manifest.files.map((f) => f.name);
     expect(names).toContain('files/team.duckdb');
     expect(names).toContain('plugins/gauge/plugin.json');
     expect(names.some((n) => n.startsWith('database/'))).toBe(true);
+    expect(manifest.files.find((f) => f.name === 'files/big.duckdb')?.sha256).toBe(createHash('sha256').update(big).digest('hex'));
     expect(verifyBackup(out).problems).toEqual([]);
     // Never into a folder that holds something.
     await expect(backup(configFor(data), out)).rejects.toThrow(/not empty/);
@@ -53,31 +66,28 @@ describe('a backup of an installation on the embedded database', () => {
       expect(statSync(join(out, 'files', 'team.duckdb')).mode & 0o777).toBe(0o600);
       expect(statSync(join(out, MANIFEST)).mode & 0o777).toBe(0o600);
     }
+  }, 60_000);
 
-    // A changed file is found.
+  it('finds a file changed, even by one byte near the end of a large one, and a plugin put in after it was made, which it is not restored with', async () => {
     writeFileSync(join(out, 'files', 'team.duckdb'), 'tampered');
     expect(verifyBackup(out).problems).toEqual(['changed: files/team.duckdb']);
     writeFileSync(join(out, 'files', 'team.duckdb'), 'imported rows');
 
-    // So is a plugin put in after it was made, and the backup is not restored with it.
+    const changed = Buffer.from(big);
+    changed[changed.length - 2] = changed[changed.length - 2]! ^ 1;
+    writeFileSync(join(out, 'files', 'big.duckdb'), changed);
+    expect(verifyBackup(out).problems).toEqual(['changed: files/big.duckdb']);
+    writeFileSync(join(out, 'files', 'big.duckdb'), big);
+
     mkdirSync(join(out, 'plugins', 'added'), { recursive: true });
     writeFileSync(join(out, 'plugins', 'added', 'index.js'), 'globalThis.x = 1');
     expect(verifyBackup(out).problems).toEqual(['not in the manifest: plugins/added/index.js']);
     await expect(restore(configFor(temp()), out)).rejects.toThrow(/not in the manifest: plugins\/added\/index\.js/);
     rmSync(join(out, 'plugins', 'added'), { recursive: true });
+    expect(verifyBackup(out).problems).toEqual([]);
+  }, 60_000);
 
-    // A file of several pieces is hashed whole: a byte changed near its end is found too.
-    const big = randomBytes(3 * 1024 * 1024 + 17);
-    const bigOut = join(temp(), 'big');
-    writeFileSync(join(data, 'files', 'big.duckdb'), big);
-    const bigManifest = await backup(configFor(data), bigOut);
-    expect(bigManifest.files.find((f) => f.name === 'files/big.duckdb')?.sha256).toBe(createHash('sha256').update(big).digest('hex'));
-    big[big.length - 2] = big[big.length - 2]! ^ 1;
-    writeFileSync(join(bigOut, 'files', 'big.duckdb'), big);
-    expect(verifyBackup(bigOut).problems).toEqual(['changed: files/big.duckdb']);
-    rmSync(join(data, 'files', 'big.duckdb'));
-
-    // Put back in a new installation with the same key: the organization is there.
+  it('is put back in a new installation with the same key, and over one with data only when forced, keeping the old one aside', async () => {
     const fresh = temp();
     await restore(configFor(fresh), out);
     const restored = await openDb({ dataDir: fresh });
@@ -85,26 +95,18 @@ describe('a backup of an installation on the embedded database', () => {
     await restored.close();
     expect(existsSync(join(fresh, 'files', 'team.duckdb'))).toBe(true);
 
-    // Not over an installation that has data, unless forced; then the old one is kept aside.
     await expect(restore(configFor(fresh), out)).rejects.toThrow(/--force/);
     await restore(configFor(fresh), out, { force: true });
     expect(readdirSync(fresh).some((n) => n.startsWith('pg.before-restore-'))).toBe(true);
-    // Embedded databases on disk, backed up three times and restored twice: slow when the whole suite shares the machine.
   }, 90_000);
 
   it('is not put back with another key', async () => {
-    const data = temp();
-    const db = await openDb({ dataDir: data });
-    await db.close();
-    const out = join(temp(), 'copy');
-    await backup(configFor(data), out);
     await expect(restore(configFor(temp(), randomBytes(32).toString('base64')), out)).rejects.toThrow(/another encryption key/);
     // The previous key, while it is still accepted, opens it.
     const other = randomBytes(32).toString('base64');
     const cfg = loadConfig({ SECRET_KEY: other, SECRET_KEY_PREVIOUS: key, DATA_DIR: temp() });
     await expect(restore(cfg, out)).resolves.toMatchObject({ database: 'pglite' });
-    // Three embedded databases opened and migrated: as long as the test before, under a full run's load.
-  }, 90_000);
+  }, 60_000);
 });
 
 describe('a backup of an installation on PostgreSQL', () => {
