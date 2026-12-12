@@ -697,7 +697,7 @@ export interface ConnectionInput {
 }
 
 /** What a plugin adds, in the gallery's words. */
-export type PluginAdds = 'components' | 'themes' | 'connectors' | 'formats' | 'templates' | 'guides';
+export type PluginAdds = 'components' | 'themes' | 'connectors' | 'formats' | 'templates' | 'guides' | 'files';
 
 /** The installation's plugins and its gallery, for the installation's admins. */
 export interface PluginsAdmin {

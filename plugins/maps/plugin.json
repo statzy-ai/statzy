@@ -1,32 +1,38 @@
 {
   "name": "maps",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "title": "Maps",
-  "description": "A world map with each country shaded by its value. The country shapes (Natural Earth, public domain, via world-atlas) weigh about 100 KB, so only teams that enable this plugin load them.",
+  "description": "Maps with each place shaded by its value: the countries of the world, or the regions inside a country from a plugin of regions (one per country, in the gallery). The shapes are data files a page loads only when it draws a map: the world's (Natural Earth, public domain, via world-atlas) weigh about 100 KB.",
   "entry": "index.js",
-  "platform": 2,
+  "platform": 3,
   "components": [
     {
       "tag": "pt-map",
-      "title": "Map by country",
-      "description": "An amount per country on a world map, each country shaded from the lightest to the darkest value, with the scale under it. It frames the countries that have data, unless focus is world. Countries not found are named under the map.",
+      "title": "Map",
+      "description": "An amount per place on a map, each place shaded from the lightest to the darkest value, with the scale under it: countries on the world map, or the regions of a map of regions (provinces, states). It frames the places that have data, unless focus is all. Places not found are named under the map.",
       "attributes": {
         "data": {
           "type": "data",
           "required": true,
-          "description": "Data source, one row per country (rows of the same country are combined)."
+          "description": "Data source, one row per place (rows of the same place are combined)."
         },
         "region": {
           "type": "column",
           "of": "data",
           "required": true,
-          "description": "Column with the country: its ISO code (ES or ESP) or its name in English, Spanish, Portuguese, French, German, Italian or the page's language."
+          "description": "Column with the place: on the world map, a country's ISO code (ES or ESP) or its name in English, Spanish, Portuguese, French, German, Italian or the page's language; on a map of regions, its code or its name as that map gives them."
         },
         "value": {
           "type": "column",
           "of": "data",
           "required": true,
           "description": "Column with the value that shades each country."
+        },
+        "map": {
+          "type": "enum",
+          "files": "map",
+          "default": "world",
+          "description": "Which map: world (the countries), or a map of regions from a plugin of regions installed (one per country, in the gallery)."
         },
         "aggregate": {
           "type": "enum",
@@ -40,7 +46,7 @@
             "last"
           ],
           "default": "sum",
-          "description": "How rows of the same country combine."
+          "description": "How rows of the same place combine."
         },
         "format": {
           "type": "format",
@@ -50,10 +56,11 @@
           "type": "enum",
           "values": [
             "data",
+            "all",
             "world"
           ],
           "default": "data",
-          "description": "data frames the countries with data (Latin America, Europe…); world shows the whole map."
+          "description": "data frames the places with data (Latin America, Europe, a few provinces…); all shows the whole map (world is its older name)."
         },
         "title": {
           "type": "string",
@@ -71,18 +78,43 @@
       "example": "<pt-map data=\"sales_by_country\" region=\"country\" value=\"revenue\" format=\"money0\" title=\"Revenue by country\"></pt-map>"
     }
   ],
+  "files": [
+    {
+      "name": "world",
+      "path": "geo/world.json",
+      "kind": "map",
+      "title": "Countries of the world",
+      "description": "The countries of the world (without Antarctica): rows name them by ISO code (ES, ESP) or by name in several languages.",
+      "license": "Natural Earth 1:110m (public domain), prepared by world-atlas 2.0.2 (ISC licence, © Michael Bostock)."
+    }
+  ],
   "translations": {
     "es": {
       "title": "Mapas",
-      "description": "Un mapa del mundo con cada país sombreado según su valor. Las formas de los países (Natural Earth, dominio público, vía world-atlas) pesan unos 100 KB, así que solo las cargan los equipos que activan este plugin."
+      "description": "Mapas con cada lugar sombreado según su valor: los países del mundo, o las regiones de un país con un plugin de regiones (uno por país, en la galería). Las formas son ficheros de datos que una página carga solo cuando dibuja un mapa: las del mundo (Natural Earth, dominio público, vía world-atlas) pesan unos 100 KB.",
+      "files": {
+        "world": {
+          "title": "Países del mundo"
+        }
+      }
     },
     "pt": {
       "title": "Mapas",
-      "description": "Um mapa do mundo com cada país sombreado conforme o valor dele. As formas dos países (Natural Earth, domínio público, via world-atlas) pesam cerca de 100 KB, então só as equipes que ativam este plugin as carregam."
+      "description": "Mapas com cada lugar sombreado conforme o valor dele: os países do mundo, ou as regiões de um país com um plugin de regiões (um por país, na galeria). As formas são arquivos de dados que uma página carrega só quando desenha um mapa: as do mundo (Natural Earth, domínio público, via world-atlas) pesam cerca de 100 KB.",
+      "files": {
+        "world": {
+          "title": "Países do mundo"
+        }
+      }
     },
     "fr": {
       "title": "Cartes",
-      "description": "Une carte du monde avec chaque pays ombré selon sa valeur. Les formes des pays (Natural Earth, domaine public, via world-atlas) pèsent environ 100 Ko : seules les équipes qui activent ce plugin les chargent donc."
+      "description": "Des cartes où chaque lieu est ombré selon sa valeur : les pays du monde, ou les régions d’un pays avec un plugin de régions (un par pays, dans la galerie). Les formes sont des fichiers de données qu’une page ne charge que lorsqu’elle dessine une carte : celles du monde (Natural Earth, domaine public, via world-atlas) pèsent environ 100 Ko.",
+      "files": {
+        "world": {
+          "title": "Pays du monde"
+        }
+      }
     }
   }
 }

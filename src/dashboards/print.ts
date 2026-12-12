@@ -34,7 +34,7 @@ export async function printDashboard(
   );
   return renderer.pdf({
     html: numberNodes(page.doc.html),
-    plugins: await dashboards.pluginScripts(),
+    plugins: await dashboards.framePlugins(),
     data: result.data,
     filters: result.filters,
     tab: tab?.id,

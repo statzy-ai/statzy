@@ -7,5 +7,7 @@
  * Changes that keep older components working do not raise it.
  *
  * 2: a manifest may add templates (dashboards with sample data) and guides.
+ * 3: a manifest may add data files (files), which components read with
+ *    ctx.file(name) when they draw; render may then return a promise.
  */
-export const PLATFORM_CONTRACT = 2;
+export const PLATFORM_CONTRACT = 3;

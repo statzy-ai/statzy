@@ -1,6 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { RenderMessage } from '../../../../src/shared/frame-protocol';
-import { answerScriptRequest } from '../../frameScripts';
+import { answerFrameRequest } from '../../frameScripts';
 
 /**
  * The page's side of a small frame (an analysis answer's chart, a component's
@@ -23,7 +23,7 @@ export function useFrameHost(
       const frame = ref.current?.contentWindow;
       if (!frame || event.source !== frame) return;
       const msg = event.data as { type?: string; height?: unknown } | null;
-      if (answerScriptRequest(msg, frame, ref.current?.getAttribute('src') ?? '')) return;
+      if (answerFrameRequest(msg, frame, ref.current?.getAttribute('src') ?? '')) return;
       if (msg?.type === 'ready') setReady(true);
       if (msg?.type === 'height' && typeof msg.height === 'number') setHeight(Math.min(Math.max(msg.height, min), max));
     };

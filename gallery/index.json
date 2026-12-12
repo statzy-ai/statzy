@@ -13,6 +13,20 @@
       "sha256": "b0810b26ef8bada54a51296b352d09c068fce60342e14b94ba617f5c7225d125",
       "size": 3116,
       "url": "gauge-1.0.0.zip"
+    },
+    {
+      "name": "map-spain",
+      "version": "1.0.0",
+      "title": "Map of Spain",
+      "description": "Spain's 52 provinces and 19 autonomous communities and cities for the map component (pt-map, in the Maps plugin): map=\"es-provinces\" or map=\"es-communities\". Rows name them by ISO 3166-2 code, INE number or name. The Canary Islands are drawn next to the peninsula.",
+      "platform": 3,
+      "adds": [
+        "files"
+      ],
+      "server": false,
+      "sha256": "dd43eb24c5e6f5b9d70f8b4ee1460db35ba5d007e931e16025127ae0900a2b90",
+      "size": 17694,
+      "url": "map-spain-1.0.0.zip"
     }
   ]
 }

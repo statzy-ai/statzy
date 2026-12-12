@@ -108,7 +108,7 @@ export async function pictureDashboard(boards: Dashboards, renderer: PageRendere
     boards.data(input.name, ref, {}, signal, { tab }),
     boards.regionOf(doc),
     boards.designOf(doc),
-    boards.pluginScripts(),
+    boards.framePlugins(),
     boards.ownComponentsCode(d.version.kind === 'published' ? 'published' : 'draft'),
     boards.pageOf(doc),
     boards.assetsOf(input.name, doc),

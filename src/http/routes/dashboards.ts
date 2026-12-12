@@ -185,12 +185,12 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     const { texts, ...doc } = shown.doc;
     const dashboard = { ...read, doc };
     // What the answer needs besides the dashboard does not depend on itself: it is read at once.
-    const [, region, pluginScripts, design, components, comments, assets, page, defaultView] = await Promise.all([
+    const [, region, framePlugins, design, components, comments, assets, page, defaultView] = await Promise.all([
       // Reading it in the app (?open=1, sent by the reading view) is kept with the person: their recents, and the
       // team's usage (a visit counts once in half an hour). Loading it to copy its look or pin an answer is not a read.
       c.req.query('open') === '1' ? ctx.dashboards.opened(c.req.param('name')) : null,
       ctx.dashboards.regionOf(dashboard.doc),
-      ctx.dashboards.pluginScripts(),
+      ctx.dashboards.framePlugins(),
       ctx.dashboards.designOf(dashboard.doc),
       ctx.dashboards.ownComponents(dashboard.version.kind, '/api/components/own/{mode}.js'),
       DashboardComments.openCount(db, who.teamId, c.req.param('name'), seesDraft(dashboard)),
@@ -205,7 +205,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       ...dashboard,
       // The page as the frame draws it: every element numbered, so a selection can name it.
       frame_html: numberNodes(dashboard.doc.html),
-      frame_plugins: pluginScripts,
+      frame_plugins: framePlugins,
       // Data the page lets people change (its "edits"): any member but a viewer.
       can_change_data: who.role !== 'viewer',
       filter_deps: followedFilters(dashboard.doc),

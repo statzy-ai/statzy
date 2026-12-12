@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
- * answerScriptRequest: the app page fetches what a dashboard frame needs to
- * start (scripts, stylesheet, fonts) and posts it to the frame. The frame runs
- * page code, so only the files the server names are ever fetched.
+ * answerFrameRequest: the app page fetches what a dashboard frame needs to
+ * start (scripts, stylesheet, fonts), and the data files its components draw
+ * with, and posts them to the frame. The frame runs page code, so only the
+ * files the server names are ever fetched.
  */
 
-type Answer = typeof import('../../web/src/frameScripts').answerScriptRequest;
+type Answer = typeof import('../../web/src/frameScripts').answerFrameRequest;
 let answer: Answer;
 let fetchMock: ReturnType<typeof vi.fn>;
 let frame: { postMessage: ReturnType<typeof vi.fn> };
@@ -17,7 +18,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 beforeEach(async () => {
   // Each test starts with an empty cache: the module keeps what it fetched for every frame after.
   vi.resetModules();
-  answer = (await import('../../web/src/frameScripts')).answerScriptRequest;
+  answer = (await import('../../web/src/frameScripts')).answerFrameRequest;
   fetchMock = vi.fn(async (address: string) => (address.includes('broken') ? new Response('', { status: 503 }) : new Response(`text of ${address}`)));
   vi.stubGlobal('fetch', fetchMock);
   frame = { postMessage: vi.fn() };
@@ -29,7 +30,7 @@ const ask = (msg: unknown, address = ADDRESS) => answer(msg, frame as unknown as
 const script = (src: string, v = 'abc123') => ({ src, v });
 const core = [script('/static/vendor/echarts.min.js'), script('/static/frame/frame.js'), script('/plugins/core/index.js')];
 
-describe('answerScriptRequest', () => {
+describe('answerFrameRequest', () => {
   it('only answers the frame asking for its scripts', () => {
     expect(ask(null)).toBe(false);
     expect(ask('scripts-needed')).toBe(false);
@@ -155,5 +156,39 @@ describe('answerScriptRequest', () => {
     ask({ type: 'scripts-needed', scripts });
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock).toHaveBeenLastCalledWith('/plugins/broken/index.js?v=abc123', { credentials: 'same-origin' });
+  });
+
+  it('hands a component a data file of a plugin the frame names, by its request’s number', async () => {
+    const address = '/frame?plugins=core%2Cmaps%2Cmap-spain';
+    expect(ask({ type: 'file-needed', id: 7, src: '/plugin-files/map-spain/es-provinces', v: 'abc' }, address)).toBe(true);
+    await vi.waitFor(() => expect(frame.postMessage).toHaveBeenCalledTimes(1));
+    expect(fetchMock).toHaveBeenCalledWith('/plugin-files/map-spain/es-provinces?v=abc', { credentials: 'same-origin' });
+    expect(frame.postMessage).toHaveBeenCalledWith({ type: 'file', id: 7, text: 'text of /plugin-files/map-spain/es-provinces?v=abc' }, '*');
+    // The next frame that asks is answered from what was fetched.
+    ask({ type: 'file-needed', id: 1, src: '/plugin-files/map-spain/es-provinces', v: 'abc' }, address);
+    await vi.waitFor(() => expect(frame.postMessage).toHaveBeenCalledTimes(2));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches no data file of a plugin the frame does not name, nor anything that is not one, and says why', async () => {
+    const address = '/frame?plugins=core%2Cmaps';
+    for (const src of ['/plugin-files/map-spain/es-provinces', '/plugins/maps/geo/world.json', '/plugin-files/maps/../core/x', '/api/me', 42]) {
+      ask({ type: 'file-needed', id: 3, src, v: 'abc' }, address);
+    }
+    ask({ type: 'file-needed', id: 4, src: '/plugin-files/maps/world', v: '../x' }, address);
+    // Without a number, there is nobody to answer.
+    ask({ type: 'file-needed', src: '/plugin-files/maps/world', v: 'abc' }, address);
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(frame.postMessage.mock.calls.map(([m]) => m)).toEqual([
+      ...Array.from({ length: 5 }, () => ({ type: 'file', id: 3, error: 'not a file of this frame' })),
+      { type: 'file', id: 4, error: 'not a file of this frame' },
+    ]);
+  });
+
+  it('tells the component when its file cannot be fetched', async () => {
+    ask({ type: 'file-needed', id: 9, src: '/plugin-files/broken/shapes', v: 'abc' });
+    await vi.waitFor(() => expect(frame.postMessage).toHaveBeenCalledTimes(1));
+    expect(frame.postMessage).toHaveBeenCalledWith({ type: 'file', id: 9, error: '/plugin-files/broken/shapes?v=abc: 503' }, '*');
   });
 });

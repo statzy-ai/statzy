@@ -1,0 +1,18 @@
+{
+  "sales_by_country": {
+    "columns": [
+      { "name": "country", "type": "String" },
+      { "name": "revenue", "type": "Float64" }
+    ],
+    "rows": [
+      ["ES", 182000],
+      ["PT", 64000],
+      ["FR", 121000],
+      ["Deutschland", 98000],
+      ["ITA", 87000],
+      ["Mexico", 143000],
+      ["Colombia", 76000],
+      ["AR", 58000]
+    ]
+  }
+}

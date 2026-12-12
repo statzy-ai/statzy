@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FrameSelection, TouchEdit } from '../../api';
 import { FRAME_MAX_HEIGHT, type FrameClick } from '../../../../src/shared/frame-protocol';
-import { answerScriptRequest } from '../../frameScripts';
+import { answerFrameRequest } from '../../frameScripts';
 import { t } from '../../i18n';
 import type { FramePayload } from './payload';
 import { WIDTH_ORDER } from '../../../../src/shared/blocks';
@@ -338,7 +338,7 @@ export function DashboardFrame({
       if (!ref.current || event.source !== ref.current.contentWindow) return;
       const msg = event.data as Record<string, unknown> | null;
       if (!msg || typeof msg !== 'object') return;
-      if (answerScriptRequest(msg, ref.current.contentWindow!, ref.current.getAttribute('src') ?? '')) return;
+      if (answerFrameRequest(msg, ref.current.contentWindow!, ref.current.getAttribute('src') ?? '')) return;
       const type = msg['type'];
       const mode = modes.current;
       if (type === 'ready') setReady(true);

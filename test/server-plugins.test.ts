@@ -96,7 +96,7 @@ describe('a plugin’s manifest', () => {
     expect(why('tongue')).toMatch(/translations/);
     // Themes are for organizations to add; a plugin without components loads no script in the frame.
     expect(registry.themes()).toEqual([expect.objectContaining({ plugin: 'looks', id: 'calm', name: 'Calm', tokens: theme() })]);
-    expect(registry.scriptsFor(['looks', 'twin-a'])).toEqual([]);
+    expect(registry.framePlugins(['looks', 'twin-a'])).toEqual([]);
     // Its server code is never sent to browsers.
     expect(registry.isServerFile('twin-a', 'server/index.js')).toBe(true);
     expect(registry.isServerFile('twin-a', 'plugin.json')).toBe(false);

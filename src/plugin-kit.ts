@@ -319,6 +319,12 @@ const PREVIEW_PAGE = `<!doctype html>
       const css = d.style ? await get(d.style.src + '?v=' + d.style.v) : null;
       const fonts = await Promise.all((d.fonts || []).map((src) => get(src, 'bytes')));
       e.source.postMessage({ type: 'scripts', texts: all, ...(css ? { css, fonts } : {}) }, '*');
+    } else if (d.type === 'file-needed') {
+      // A data file of a plugin (a map's geography), as the app hands it over.
+      const ok = typeof d.src === 'string' && /^\\/plugin-files\\/[a-z0-9][a-z0-9_-]*\\/[a-z][a-z0-9-]{1,40}$/.test(d.src) && typeof d.v === 'string';
+      const res = ok ? await fetch(d.src + '?v=' + encodeURIComponent(d.v)).catch(() => null) : null;
+      const text = res && res.ok ? await res.text() : null;
+      e.source.postMessage(text === null ? { type: 'file', id: d.id, error: 'not found' } : { type: 'file', id: d.id, text }, '*');
     } else if (d.type === 'ready') draw(f);
     else if (d.type === 'height') f.frame.style.height = Math.min(d.height, 2000) + 'px';
     else if (d.type === 'error') f.problems.textContent = String(d.message || '');

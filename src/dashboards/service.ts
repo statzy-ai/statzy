@@ -384,9 +384,9 @@ export class Dashboards {
     });
   }
 
-  /** Plugin scripts the dashboard frame must load for this team. */
-  async pluginScripts(): Promise<string[]> {
-    return this.#s.plugins.scriptsFor(await this.#enabledPlugins());
+  /** The plugins the dashboard frame names for this team: their scripts, and data files its components may read. */
+  async framePlugins(): Promise<string[]> {
+    return this.#s.plugins.framePlugins(await this.#enabledPlugins());
   }
 
   /**

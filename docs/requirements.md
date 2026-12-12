@@ -189,7 +189,7 @@ Catalog families (CMP-6):
 | Time and people | Calendar of days, timeline per person, profile cards | |
 | Structure | Tabs, card, note, columns, accordion, divider | |
 | Filters | Dates, list (also following other filters), search, number range, what-if parameter (a number the viewer sets, never sent to the data) | |
-| Maps | Map by country (maps plugin) | Regions inside a country |
+| Maps | Map by country, or by region inside a country with a plugin of regions per country (maps plugin; Spain's provinces and communities in the gallery) | Maps of regions of other countries |
 
 ### 5.6 Trust the numbers
 

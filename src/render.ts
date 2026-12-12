@@ -145,7 +145,7 @@ export interface PageRenderer {
 /** Where the browser thinks the frame lives. The name never resolves: every request is answered here. */
 const ORIGIN = 'http://render.invalid';
 /** The frame's files: the only addresses the browser gets an answer for. */
-const FRAME_FILES = /^\/(?:frame|static\/frame\/[\w.-]+|static\/vendor\/echarts\.min\.js|plugins\/[\w.-]+\/[\w./-]+|assets\/[\w.-]+\.woff2?)$/;
+const FRAME_FILES = /^\/(?:frame|static\/frame\/[\w.-]+|static\/vendor\/echarts\.min\.js|plugins\/[\w.-]+\/[\w./-]+|plugin-files\/[\w-]+\/[\w-]+|assets\/[\w.-]+\.woff2?)$/;
 /** Where the frame asks for the team's own components; answered here from the page's input. */
 const OWN_SRC = '/api/components/own/draft.js';
 /** A page that takes longer (code in it that never ends) is given up. */
@@ -221,6 +221,7 @@ declare const window: {
   __ptReady?: boolean;
   __ptDrawn?: { type: string; message?: unknown } | null;
   __ptFiles(asked: unknown): Promise<{ texts: string[]; css?: string }>;
+  __ptFile(asked: unknown): Promise<string>;
   scrollX: number;
   scrollY: number;
   addEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
@@ -253,6 +254,12 @@ function listen() {
         (files) => window.postMessage({ type: 'scripts', texts: files.texts, css: files.css }, '*'),
         // Unanswered, the frame loads the same files by address after a moment.
         () => undefined,
+      );
+    } else if (d.type === 'file-needed') {
+      const id = (d as { id?: unknown }).id;
+      window.__ptFile(d).then(
+        (text) => window.postMessage({ type: 'file', id, text }, '*'),
+        (err: unknown) => window.postMessage({ type: 'file', id, error: err instanceof Error ? err.message : String(err) }, '*'),
       );
     } else if (d.type === 'ready') window.__ptReady = true;
     else if (d.type === 'rendered' || d.type === 'error') window.__ptDrawn = d as { type: string; message?: unknown };
@@ -354,6 +361,15 @@ function askedFiles(asked: unknown): { scripts: string[]; style: string | null }
   const scripts = a.scripts.map(address);
   if (scripts.some((s) => s === null)) return null;
   return { scripts: scripts as string[], style: a.style ? address(a.style) : null };
+}
+
+/** The address of a data file the frame asks for (a map's geography): one of a plugin the page names, by its version; null for anything else. */
+export function askedDataFile(asked: unknown, plugins: readonly string[]): string | null {
+  if (!asked || typeof asked !== 'object') return null;
+  const { src, v } = asked as { src?: unknown; v?: unknown };
+  if (typeof src !== 'string' || typeof v !== 'string' || !/^[\w-]{1,32}$/.test(v)) return null;
+  const plugin = /^\/plugin-files\/([a-z0-9][a-z0-9_-]*)\/[a-z][a-z0-9-]{1,40}$/.exec(src)?.[1];
+  return plugin !== undefined && plugins.includes(plugin) ? `${src}?v=${encodeURIComponent(v)}` : null;
 }
 
 /**
@@ -653,6 +669,11 @@ export function createPageRenderer(
       const wanted = askedFiles(asked);
       if (!wanted) throw new Error('Not files of the frame');
       return { texts: await Promise.all(wanted.scripts.map((a) => ownText(a) ?? text(a))), ...(wanted.style ? { css: await text(wanted.style) } : {}) };
+    });
+    await context.exposeBinding('__ptFile', async (_source, asked: unknown) => {
+      const address = askedDataFile(asked, input.plugins);
+      if (!address) throw new Error('Not a file of this frame');
+      return text(address);
     });
     await context.addInitScript(listen);
     const page = await context.newPage();

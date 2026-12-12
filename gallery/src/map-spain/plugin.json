@@ -1,0 +1,63 @@
+{
+  "name": "map-spain",
+  "version": "1.0.0",
+  "title": "Map of Spain",
+  "description": "Spain's 52 provinces and 19 autonomous communities and cities for the map component (pt-map, in the Maps plugin): map=\"es-provinces\" or map=\"es-communities\". Rows name them by ISO 3166-2 code, INE number or name. The Canary Islands are drawn next to the peninsula.",
+  "platform": 3,
+  "files": [
+    {
+      "name": "es-provinces",
+      "path": "geo/es-provinces.json",
+      "kind": "map",
+      "title": "Spain · provinces",
+      "description": "Spain's 52 provinces, with Ceuta and Melilla: rows name them by ISO 3166-2 code (ES-M), INE number (28 or 01) or name (Madrid, A Coruña or La Coruña, Bizkaia or Vizcaya).",
+      "license": "Natural Earth 1:10m states and provinces (public domain), simplified; the Canary Islands moved next to the peninsula."
+    },
+    {
+      "name": "es-communities",
+      "path": "geo/es-communities.json",
+      "kind": "map",
+      "title": "Spain · autonomous communities",
+      "description": "Spain's 17 autonomous communities and the cities of Ceuta and Melilla: rows name them by ISO 3166-2 code (ES-AN), INE number (01) or name (Andalucía, Catalunya or Cataluña, Euskadi or País Vasco).",
+      "license": "Natural Earth 1:10m states and provinces (public domain), provinces joined into communities and simplified; the Canary Islands moved next to the peninsula."
+    }
+  ],
+  "translations": {
+    "es": {
+      "title": "Mapa de España",
+      "description": "Las 52 provincias y las 19 comunidades y ciudades autónomas de España para el componente de mapa (pt-map, del plugin Mapas): map=\"es-provinces\" o map=\"es-communities\". Las filas las nombran por código ISO 3166-2, número del INE o nombre. Canarias se dibuja junto a la península.",
+      "files": {
+        "es-provinces": {
+          "title": "España · provincias"
+        },
+        "es-communities": {
+          "title": "España · comunidades autónomas"
+        }
+      }
+    },
+    "pt": {
+      "title": "Mapa da Espanha",
+      "description": "As 52 províncias e as 19 comunidades e cidades autônomas da Espanha para o componente de mapa (pt-map, do plugin Mapas): map=\"es-provinces\" ou map=\"es-communities\". As linhas as nomeiam pelo código ISO 3166-2, pelo número do INE ou pelo nome. As Canárias são desenhadas junto à península.",
+      "files": {
+        "es-provinces": {
+          "title": "Espanha · províncias"
+        },
+        "es-communities": {
+          "title": "Espanha · comunidades autônomas"
+        }
+      }
+    },
+    "fr": {
+      "title": "Carte de l’Espagne",
+      "description": "Les 52 provinces et les 19 communautés et villes autonomes d’Espagne pour le composant de carte (pt-map, du plugin Cartes) : map=\"es-provinces\" ou map=\"es-communities\". Les lignes les nomment par code ISO 3166-2, numéro de l’INE ou nom. Les Canaries sont dessinées près de la péninsule.",
+      "files": {
+        "es-provinces": {
+          "title": "Espagne · provinces"
+        },
+        "es-communities": {
+          "title": "Espagne · communautés autonomes"
+        }
+      }
+    }
+  }
+}

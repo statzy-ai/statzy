@@ -542,7 +542,7 @@ Prefer the existing components: propose one only for what they cannot show. Requ
               const region = await boards.regionOf({});
               const shot = await services.renderer.screenshot({
                 html: `<section data-block="Preview">${args.example}</section>`,
-                plugins: await boards.pluginScripts(),
+                plugins: await boards.framePlugins(),
                 data: Object.fromEntries(Object.entries(args.sample).map(([k, v]) => [k, { ...v, truncated: false }])),
                 filters: {},
                 locale: region.locale,

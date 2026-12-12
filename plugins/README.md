@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A plugin adds components (`<pt-...>` tags) that dashboards can use, and can also add design themes, connectors to databases, download formats, and dashboard templates with sample data and guides (a template pack): see [docs/plugins.md](../docs/plugins.md) for those, and the `themes`, `sqlite`, `sqlserver`, `bigquery`, `excel`, `support-desk` and `sales-pipeline` plugins here as examples. A plugin of components is a folder in `PLUGINS_DIR` (default `./plugins`) with two files:
+A plugin adds components (`<pt-...>` tags) that dashboards can use, and can also add design themes, connectors to databases, download formats, dashboard templates with sample data and guides (a template pack), and data files its components draw with (a map's geography): see [docs/plugins.md](../docs/plugins.md) for those, and the `themes`, `sqlite`, `sqlserver`, `bigquery`, `excel`, `support-desk` and `sales-pipeline` plugins here as examples. A plugin of components is a folder in `PLUGINS_DIR` (default `./plugins`) with two files:
 
 ```
 plugins/my-plugin/
@@ -64,6 +64,7 @@ Attribute types, and what the platform checks before a dashboard is saved:
 | `condition` (with `of`) | A condition such as `leads == 0` or `status != 'won'` over columns of that data source |
 | `drill` | A detail list declared in the dashboard's `drill` |
 | `number` (with `min`, `max`), `boolean`, `enum` (with `values`) | The value has that type and range |
+| `enum` (with `files`, a kind of data file such as `map`) | The name of a data file of that kind among the team's plugins |
 | `edit` | An editable table declared in the dashboard's `edits`, whose key and columns are in the component's `data` |
 | `filters` | `filter:column` pairs, comma separated: declared filters, and columns of the component's `data` |
 | `tab` | A tab declared in the dashboard's `tabs` |
@@ -93,7 +94,7 @@ A `string` attribute that holds structure of its own, such as `formats="spend:mo
 
 `window.platform.defineComponent(tag, { render })` registers a component. The tag starts with `pt-` and has lower-case letters, digits and dashes. A wrong tag, a missing `render`, or a tag already defined (by `core` or another plugin) is refused with a warning in the browser console; the first definition stays.
 
-`render(ctx)` draws the component inside `ctx.el` and may return a cleanup function, called before the component is drawn again (a new drawing, a theme change for printing). If `render` throws, the frame shows "This component failed to draw" with the error's message in the component's place. The frame gives every component element the class `pt-component`, which makes it a block.
+`render(ctx)` draws the component inside `ctx.el` and may return a cleanup function, called before the component is drawn again (a new drawing, a theme change for printing). A component that waits for a data file (`ctx.file`) returns a promise instead, resolving to its cleanup: the page counts as drawn once it settles. If `render` throws, the frame shows "This component failed to draw" with the error's message in the component's place. The frame gives every component element the class `pt-component`, which makes it a block.
 
 What `ctx` gives a component:
 
@@ -126,6 +127,8 @@ What `ctx` gives a component:
 | `editable(name)` | An editable table the page declared (`{ key, columns }`), or `undefined` when this person may not change it |
 | `saveEdit(name, key, values)` | Saves a change the person just made to a row of an editable table; settles when saved, fails with the reason |
 | `asset(id)` | An image uploaded to the dashboard, as a `data:` address, or `null` |
+| `file(name)` | A data file of the team's plugins (a map's geography), parsed, as a promise: asked for only now, and once per frame; read it, never change it |
+| `signal` | Aborted when this drawing is undone: check it before drawing what a promise brought |
 | `events()` | The team's calendar for the days the page shows; empty on a share link, an embed or paper |
 | `mark(part, point)` | Says which data a part of the component shows (`{ label, column, row }`: a cell, a bar), so a person can select it |
 | `hover(point)` | For drawings without an element per data point (charts): the point under the pointer, or `null` |

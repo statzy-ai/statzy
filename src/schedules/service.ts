@@ -321,7 +321,7 @@ async function compose(
       const words = pdfText({ title: page.doc.title, team: runAs.teamName, periods, loadedAt, timeZone: region.timeZone }, region, tab?.label);
       const file = await pdf.pdf({
         html: numberNodes(page.doc.html),
-        plugins: await dashboards.pluginScripts(),
+        plugins: await dashboards.framePlugins(),
         data: result.data,
         filters: result.filters,
         tab: tab?.id,

@@ -1,6 +1,6 @@
 # Plugins
 
-A plugin adds to the platform without changing its code. It can add six things:
+A plugin adds to the platform without changing its code. It can add seven things:
 
 - **Components** that draw what a dashboard shows: charts, tables, figures. They run in the dashboard's isolated frame. Team leads turn a plugin's components on for their team.
 - **Themes**: design tokens (accent, chart colors, type, corners, cards, tables). An organization admin adds one to the organization's design systems, as a copy to change.
@@ -8,10 +8,11 @@ A plugin adds to the platform without changing its code. It can add six things:
 - **Download formats** for data, besides CSV.
 - **Templates**: dashboards to start from for a line of work, with sample data to try them on (a *template pack*).
 - **Guides** for the assistant, which a team lead adds to the team's guides.
+- **Data files** its components draw with: a map's geography (the countries of the world, or the regions inside a country), which a page loads only when a component draws with it.
 
 Connectors and formats are code that runs in the server, with the server's own rights. So that code is loaded only for the plugins whoever runs the server names in `SERVER_PLUGINS` (unset: the ones that ship with the platform, `bigquery`, `excel`, `snowflake`, `sqlite` and `sqlserver`). Themes are data, and components run sandboxed.
 
-Components also come from a team's own components (written by the assistant and approved by a team lead). Everything follows the same contract, version 2 (version 2 added templates and guides; a plugin written for version 1 loads as it did).
+Components also come from a team's own components (written by the assistant and approved by a team lead). Everything follows the same contract, version 3 (version 2 added templates and guides, version 3 data files; a plugin written for an older version loads as it did).
 
 ## A plugin
 
@@ -19,8 +20,8 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
 
 - `plugin.json`: the manifest. Its fields:
   - `name` (the folder's), `version`, `title`, `description`;
-  - `platform`: the contract version it was written for (1 when left out; 2 for a plugin with templates or guides);
-  - any of `components`, `themes`, `connectors`, `formats`, `templates` and `guides`, at least one;
+  - `platform`: the contract version it was written for (1 when left out; 2 for a plugin with templates or guides; 3 for one with data files);
+  - any of `components`, `themes`, `connectors`, `formats`, `templates`, `guides` and `files`, at least one;
   - `entry`: the browser script that draws the components;
   - `server`: the server module with the connectors and formats;
   - `translations`: what people read in other languages, by language code. The manifest's own texts are English, and the assistant always reads those:
@@ -33,14 +34,15 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
         "connectors": { "sqlite": { "title": "SQLite", "description": "…" } },
         "themes": { "ledger": { "name": "Libro de cuentas", "description": "…" } },
         "formats": { "xlsx": { "title": "Excel" } },
-        "templates": { "support-desk": { "title": "Mesa de soporte", "description": "…", "good_for": "…" } }
+        "templates": { "support-desk": { "title": "Mesa de soporte", "description": "…", "good_for": "…" } },
+        "files": { "es-provinces": { "title": "España · provincias" } }
       }
     }
     ```
 
-    Each part is optional, and a translation may only name connectors, themes, formats and templates the plugin has. The interface shows them in its language, and the English text where a plugin gives none.
+    Each part is optional, and a translation may only name connectors, themes, formats, templates and files the plugin has. The interface shows them in its language, and the English text where a plugin gives none.
 
-  A plugin written for a newer contract than the server knows is not loaded, and the log says why. So is one that reuses a component tag, connector kind, address scheme or format of a plugin loaded before it, or of the platform.
+  A plugin written for a newer contract than the server knows is not loaded, and the log says why. So is one that reuses a component tag, connector kind, address scheme, format or data file name of a plugin loaded before it, or of the platform.
 - the entry file: plain JavaScript run inside the dashboard's isolated frame.
 - the server module: an ES module, in a folder of its own (`server/`): the platform never sends that folder to browsers. A server module beside `plugin.json` is refused, since the files it imports from there would be sent to them.
 - `sample-data.json` (for the kit): data sources by name, `{ "columns": [{ "name", "type" }], "rows": [[…]] }`, to draw the examples and try the formats with. Up to 40 sources of up to 200 rows; give every source an example names. The core plugin's (`plugins/core/sample-data.json`) is a working one.
@@ -153,6 +155,24 @@ Where teams meet them:
 
 The texts of a template's dashboard are the pack's own (English in the shipped ones); its title, description and what it is good for take the plugin's `translations`.
 
+## Data files
+
+A plugin carries data its components draw with in `files` (contract 3: say `"platform": 3`): JSON files of its folder, which a page loads only when a component asks for one, instead of in a script every frame reads. A map's geography is one: the `maps` plugin keeps the countries of the world in `geo/world.json`, about 100 KB that a page without a map never loads.
+
+`files`: a list of `{ name, path, kind, title, description, license }`:
+
+- `name`: how components ask for it (`ctx.file('world')`). Names are the platform's, like component tags: a plugin that reuses one another plugin has is not loaded.
+- `path`: a `.json` file inside the plugin's folder (never in its server module's folder), 8 MB at most.
+- `kind` (optional): `map`, for a geography the map component draws. A component's `enum` attribute with `"files": "map"` takes the names of every map the team's plugins carry as its choices: `pt-map`'s `map` attribute offers `world`, and each map of regions installed.
+- `title`, `description`: what it holds, and for a map how rows name its places; the assistant reads the description when it writes a page.
+- `license`: where its contents come from and under what terms. A map must say it.
+
+The server serves a file only by the name its manifest gives it (`/plugin-files/<plugin>/<name>`), and lists the files of the plugins a frame names in the frame's page, each with its version. The frame cannot fetch anything, so it asks the page around it, which fetches the file through its cache and hands it over; the server's browser (paper, pictures) does the same. A page with a map counts as drawn once its map arrived.
+
+A map file is TopoJSON (its first object) or GeoJSON (a `FeatureCollection`) of polygons. Each place's properties: `code` (how rows name it; unique in the map), `name` (shown), and optionally `codes` and `names` (other codes and spellings rows may use). Rows are matched without accents or case, and a number with or without its leading zeros (`01` and `1`). A place whose code is two capital letters is a country: it is found, and shown, by its name in the page's language too.
+
+A plugin's files go with its components to the teams that enable it. A plugin of files alone has nothing to enable, as one of themes has not: its files are every team's. Maps of regions are such plugins, one per country, in the gallery: `map-spain` adds Spain's provinces (`es-provinces`) and autonomous communities (`es-communities`), from Natural Earth (public domain). Each states where its shapes come from in `license` and in its README.
+
 ## The gallery
 
 A gallery is an index of plugins others wrote: each one a zip at an address,
@@ -247,10 +267,11 @@ A component is a manifest (what it is, its attributes, an example) and code that
 
 - tag: pt-… in lowercase letters, digits and hyphens. A team's own component starts with pt-x- (pt-x-cohort-grid); plugins never use pt-x-.
 - title, description: what it shows and when to use it, for whoever writes pages (the assistant reads them to choose).
-- attributes: by name (lowercase, hyphens), each { type, description, required?, values?, of?, min?, max?, default?, syntax?, text? }. Types: string, number, boolean, enum, data, column, columns, format, condition, drill, edit, filters, tab, asset.
+- attributes: by name (lowercase, hyphens), each { type, description, required?, values?, of?, min?, max?, default?, syntax?, text?, files? }. Types: string, number, boolean, enum, data, column, columns, format, condition, drill, edit, filters, tab, asset.
   - data: the name of one of the page's data sources. Most components have a required "data". A component that reads data names its main source "data" (where, money formats, filters and edit read that one); it may read more sources under other names.
   - column / columns / condition: a column (columns: a comma-separated list; condition: like "leads == 0") of the data source that the attribute named in "of" holds.
   - enum: one of "values". format: a number format (num, int, pct, money, money:EUR…). drill: a detail list of the page. edit: a table of the page's "edits", whose cells people may change.
+  - files: for an enum whose choices are the data files of that kind the team's plugins carry ("map": the maps, such as world or a map of regions), without "values" of its own: each team gets the names of its own.
   - filters: filter:column pairs, comma separated (person:ext): a click sets each filter to that column's value in the row clicked. tab: one of the page's tabs.
   - syntax: for a string attribute written in a small language the platform knows, checked when a page is saved (its columns against the data source in "of", data by default): column-formats (revenue:money), name-formats (Revenue:money0), column-pairs (campaign:campaign_id), column-values (leads:all), input-columns (campaign_ref, brand:brand_name), lights (margin:up:0.3:0.15), compare (spend:spend_prev:down), ratios (ctr=clicks/impressions*100), tones (Paid:good), better (Revenue:up), dates (2026-12-25), colors (s6, neutral).
   - text: for a string attribute people read, so the page's translations change it: "words" (a label, a caption), "list" (labels comma separated, such as a table's headers) or "keyed" (key:Label items comma separated, more :parts after maybe, such as a switch's column:Label:format: only each Label is translated). Not with syntax: what the platform reads is never translated.
@@ -289,6 +310,7 @@ What render(ctx) gets:
 - ctx.t(key, vars, fallback): text in the viewer's language ('data.empty' is "No data for this selection."), which may differ from ctx.locale, the region numbers and dates are written in. In a fallback or a platform message, {name|one|other} picks the word that agrees with the number in vars.name ("{n} {n|row|rows}").
 - ctx.mark(element, { label, column, row }): makes a part selectable (a cell, a bar); ctx.hover(point) does it for charts without an element per point.
 - ctx.asset(id): an image uploaded to the dashboard (the value of an attribute of type asset; `logo` for the logo of its design system), as a data: address, or null when the page has none for it. The frame loads nothing from anywhere: images only arrive this way.
+- ctx.file(name): a data file of the team's plugins (a map's geography: world, or a map of regions), parsed from its JSON, as a promise that fails with the reason when the page has none by that name. The frame asks its parent for it only then, and once: every component that reads it gets the same object, to read and never change. A component that waits for one returns the promise from render (resolving to its cleanup, if it has one): the page counts as drawn, for paper and pictures, once it settles. Meanwhile it keeps its room (a placeholder of its size), and before drawing what arrived it checks ctx.signal.aborted: true when this drawing was undone, the page drawn again.
 - ctx.events(): the team's calendar for the days the page shows, in order: [{ day, end_day, label, kind }] (YYYY-MM-DD days, end_day null for one day; kind launch, incident, campaign, holiday or note), to mark dated events on a time chart. Empty on a share link, an embed or paper: the notes are the team's own.
 - ctx.drill(name, inputs, title): opens a detail list the page declared. ctx.download(source, view?): downloads a data source as CSV; with a view ({ columns, headers, rows }) only what the component shows, in its order.
 - ctx.setFilters(values, tab): sets the page's filters, by name, to these values (a list gets that one choice, a search that text, a date range that day, YYYY-MM-DD) and, with tab, opens that tab: for a view of one person, client or day. Only right after the person clicked or typed.

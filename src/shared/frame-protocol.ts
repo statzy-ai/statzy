@@ -91,6 +91,7 @@ export interface FrameClick {
 export const FROM_FRAME = [
   'ready',
   'scripts-needed',
+  'file-needed',
   'height',
   'rendered',
   'error',
@@ -113,7 +114,7 @@ export const FROM_FRAME = [
 export type FromFrameType = (typeof FROM_FRAME)[number];
 
 /** Messages the page sends to its frame. */
-export const TO_FRAME = ['scripts', 'render', 'data-edit-done', 'select-mode', 'edit-mode', 'presence', 'edit-pick', 'select-clear', 'snapshot', 'select-path'] as const;
+export const TO_FRAME = ['scripts', 'file', 'render', 'data-edit-done', 'select-mode', 'edit-mode', 'presence', 'edit-pick', 'select-clear', 'snapshot', 'select-path'] as const;
 export type ToFrameType = (typeof TO_FRAME)[number];
 
 /** The tallest a frame grows (px): past it, its page scrolls inside. */

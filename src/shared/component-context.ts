@@ -114,6 +114,17 @@ export interface ComponentContext {
   /** An image uploaded to the dashboard, by its id (an attribute of type asset), as a data: address; null when it has none. */
   asset(id: string | undefined): string | null;
   /**
+   * A data file of the team's plugins, by its name (a map's geography: world, or a map of regions), parsed from
+   * its JSON. The frame asks for it only now, and once: every component that reads it gets the same object, to
+   * read and never change. Fails with the reason when the page has no such file or it cannot be had.
+   */
+  file(name: string): Promise<unknown>;
+  /**
+   * Aborted when this drawing is undone (the page drawn again, in another theme, or gone): a component that
+   * waits (for a file) checks it before drawing what arrived.
+   */
+  signal: AbortSignal;
+  /**
    * The team's calendar for the days the page shows (launches, incidents, campaigns, holidays, notes), in order of
    * their day: empty where the page is seen through a share link or an embed, or drawn on paper.
    */
@@ -129,8 +140,11 @@ export interface ComponentContext {
 export type ComponentSize = 'xs' | 'sm' | 'md' | 'lg';
 
 export interface ComponentImpl {
-  /** Draws the component. May return a cleanup function. */
-  render(ctx: ComponentContext): void | (() => void);
+  /**
+   * Draws the component. May return a cleanup function; or a promise of one, when it waits for something (a data
+   * file) before drawing all of it: the page counts as drawn (for paper, for a picture) once it settles.
+   */
+  render(ctx: ComponentContext): void | (() => void) | Promise<void | (() => void)>;
   /**
    * Whether it draws with ctx.libs.echarts. A page whose components all say false starts without the chart library
    * (about a megabyte to read); left out, the frame loads it before drawing a page with this component.

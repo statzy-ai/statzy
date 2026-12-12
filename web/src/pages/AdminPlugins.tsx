@@ -11,6 +11,7 @@ const ADDS: Record<PluginAdds, MessageKey> = {
   formats: 'plugins.adds.formats',
   templates: 'plugins.adds.templates',
   guides: 'plugins.adds.guides',
+  files: 'plugins.adds.files',
 };
 const adds = (list: PluginAdds[]) => list.map((a) => t(ADDS[a])).join(', ');
 

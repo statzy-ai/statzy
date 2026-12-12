@@ -25,7 +25,7 @@ import { ZipReader, zipFiles } from './zip.js';
  */
 
 /** What a plugin adds, as a gallery says it. */
-export const PLUGIN_ADDS = ['components', 'themes', 'connectors', 'formats', 'templates', 'guides'] as const;
+export const PLUGIN_ADDS = ['components', 'themes', 'connectors', 'formats', 'templates', 'guides', 'files'] as const;
 
 const EntrySchema = z
   .object({

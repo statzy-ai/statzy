@@ -20,6 +20,15 @@ import { DESIGN_SLUG, readTokens, type DesignTokens } from './shared/design.js';
 
 export const ATTRIBUTE_TYPES = ['string', 'number', 'boolean', 'enum', 'data', 'column', 'columns', 'format', 'condition', 'drill', 'edit', 'filters', 'tab', 'asset'] as const;
 
+/**
+ * What a plugin's data file is, when components of other plugins may draw it: map, a geography (GeoJSON or
+ * TopoJSON) the map component draws, of countries or of the regions inside one.
+ */
+export const FILE_KINDS = ['map'] as const;
+export type FileKind = (typeof FILE_KINDS)[number];
+/** Past this, a data file is too heavy to hand to every frame that draws it. */
+export const MAX_DATA_FILE_BYTES = 8 * 1024 * 1024;
+
 export { PLATFORM_CONTRACT };
 
 const AttributeSpec = z
@@ -40,6 +49,11 @@ const AttributeSpec = z
      * by commas (more :parts may follow), of which each Label is translated. Never a value the data must match.
      */
     text: z.enum(['words', 'list', 'keyed']).optional(),
+    /**
+     * An enum of the data files of this kind the team's plugins carry (files with "kind": "map"): its values are
+     * their names, worked out for each team, so a map of regions installed later is one more choice.
+     */
+    files: z.enum(FILE_KINDS).optional(),
   })
   .strict();
 export type AttributeSpec = z.infer<typeof AttributeSpec>;
@@ -139,6 +153,27 @@ const TemplateSpecSchema = z
   .strict();
 export type TemplateSpec = z.infer<typeof TemplateSpecSchema>;
 
+/**
+ * A data file a plugin carries for components (a map's geography): JSON its components read with ctx.file(name)
+ * when they draw, so a page without them never loads it. Names are the platform's, like component tags: two
+ * plugins never have one name.
+ */
+const FileSpecSchema = z
+  .object({
+    name: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'File names use lowercase letters, digits and hyphens'),
+    /** Its path in the plugin's folder. */
+    path: z.string().regex(/^[\w-]+(?:\/[\w-]+)*\.json$/, 'A data file is a .json file of the plugin, such as geo/world.json'),
+    /** What it is, for components of other plugins that take any file of that kind (FILE_KINDS). */
+    kind: z.enum(FILE_KINDS).optional(),
+    title: z.string().min(1).max(80),
+    /** What it holds, for whoever writes pages (the assistant): for a map, its places and how rows name them. */
+    description: z.string().min(1).max(300).optional(),
+    /** Where its contents come from and under what terms; a map must say it. */
+    license: z.string().min(1).max(300).optional(),
+  })
+  .strict();
+export type FileSpec = z.infer<typeof FileSpecSchema>;
+
 const text = (max: number) => z.string().min(1).max(max).optional();
 /** Texts of one language: what people read of the plugin, its connectors, themes and formats (the assistant reads components in English). */
 const TranslationSchema = z
@@ -153,6 +188,8 @@ const TranslationSchema = z
     formats: z.record(z.string(), z.object({ title: text(60) }).strict()).optional(),
     /** By id. */
     templates: z.record(z.string(), z.object({ title: text(80), description: text(500), good_for: text(300) }).strict()).optional(),
+    /** By name. */
+    files: z.record(z.string(), z.object({ title: text(80) }).strict()).optional(),
   })
   .strict();
 export type Translation = z.infer<typeof TranslationSchema>;
@@ -179,6 +216,8 @@ const Manifest = z
     templates: z.array(TemplateSpecSchema).max(10).default([]),
     /** Guides for the assistant, as skill folders a team lead adds to the team's guides (contract 2): their paths. */
     guides: z.array(z.string().regex(FOLDER, 'A guide is a folder of the plugin, such as guides/support-metrics')).max(10).default([]),
+    /** Data files its components read when they draw (contract 3): a map's geography. */
+    files: z.array(FileSpecSchema).max(50).default([]),
     /**
      * What people read in other languages, by language code ("es"). The
      * manifest's own texts are English, and the assistant always reads them.
@@ -194,7 +233,7 @@ export function pluginTexts(p: Pick<ManifestData, 'translations'>): Texts<'title
 }
 
 /** The texts of one part of a plugin (a connector, a theme, a format), by language. */
-export function partTexts<K extends string>(p: Pick<ManifestData, 'translations'>, part: 'connectors' | 'themes' | 'formats' | 'templates', id: string): Texts<K> {
+export function partTexts<K extends string>(p: Pick<ManifestData, 'translations'>, part: 'connectors' | 'themes' | 'formats' | 'templates' | 'files', id: string): Texts<K> {
   return Object.fromEntries(
     Object.entries(p.translations ?? {}).flatMap(([lang, t]) => {
       const found = (t[part] as Record<string, Partial<Record<K, string>>> | undefined)?.[id];
@@ -226,7 +265,9 @@ export function componentProblems(c: ComponentSpec): string[] {
   const problems: string[] = [];
   for (const [name, spec] of Object.entries(c.attributes)) {
     if (GENERIC_COMPONENT_ATTRIBUTES.has(name)) problems.push(`${c.tag}: "${name}" is reserved`);
-    if (spec.type === 'enum' && !spec.values) problems.push(`${c.tag}.${name}: enum needs "values"`);
+    if (spec.type === 'enum' && !spec.values && !spec.files) problems.push(`${c.tag}.${name}: enum needs "values"`);
+    if (spec.files && spec.type !== 'enum') problems.push(`${c.tag}.${name}: only an enum takes its values from "files"`);
+    if (spec.files && spec.values) problems.push(`${c.tag}.${name}: an enum of "files" has no "values" of its own: they are the names of the files`);
     if (spec.syntax && spec.type !== 'string') problems.push(`${c.tag}.${name}: only a string attribute has a "syntax"`);
     if (spec.text && spec.type !== 'string') problems.push(`${c.tag}.${name}: only a string attribute is "text"`);
     if (spec.text && spec.syntax) problems.push(`${c.tag}.${name}: an attribute with a "syntax" is not "text": it is written for the platform, not for people`);
@@ -246,9 +287,13 @@ export function componentProblems(c: ComponentSpec): string[] {
 /** What is wrong with a manifest beyond its shape; empty when the plugin can load. */
 export function manifestProblems(plugin: ManifestData): string[] {
   const problems = plugin.components.flatMap(componentProblems);
-  if (!plugin.components.length && !plugin.themes.length && !plugin.connectors.length && !plugin.formats.length && !plugin.templates.length && !plugin.guides.length) {
-    problems.push('it adds nothing: give it components, themes, connectors, formats, templates or guides');
+  if (!plugin.components.length && !plugin.themes.length && !plugin.connectors.length && !plugin.formats.length && !plugin.templates.length && !plugin.guides.length && !plugin.files.length) {
+    problems.push('it adds nothing: give it components, themes, connectors, formats, templates, guides or files');
   }
+  if ((plugin.files.length || plugin.components.some((c) => Object.values(c.attributes).some((a) => a.files))) && (plugin.platform ?? 1) < 3) {
+    problems.push('data files came with version 3 of the platform\'s contract: say "platform": 3');
+  }
+  for (const f of plugin.files) if (f.kind === 'map' && !f.license) problems.push(`file ${f.name}: a map says where its shapes come from and under what terms, in "license"`);
   // A server that does not know templates and guides must say to update, not that the manifest is wrong.
   if ((plugin.templates.length || plugin.guides.length) && (plugin.platform ?? 1) < 2) {
     problems.push('templates and guides came with version 2 of the platform\'s contract: say "platform": 2');
@@ -273,6 +318,7 @@ export function manifestProblems(plugin: ManifestData): string[] {
   for (const id of twice(plugin.connectors.map((c) => c.kind))) problems.push(`connector ${id} is there twice`);
   for (const id of twice(plugin.templates.map((t) => t.id))) problems.push(`template ${id} is there twice`);
   for (const folder of twice(plugin.guides)) problems.push(`guide ${folder} is there twice`);
+  for (const name of twice(plugin.files.map((f) => f.name))) problems.push(`file ${name} is there twice`);
   // Two components with one tag: the server would keep one spec and the frame the other's drawing.
   for (const tag of twice(plugin.components.map((c) => c.tag))) problems.push(`component ${tag} is there twice`);
   for (const scheme of twice(plugin.connectors.flatMap((c) => c.schemes))) problems.push(`the scheme ${scheme} is in two of its connectors`);
@@ -288,8 +334,9 @@ export function manifestProblems(plugin: ManifestData): string[] {
       themes: new Set(plugin.themes.map((x) => x.id)),
       formats: new Set(plugin.formats.map((f) => f.id)),
       templates: new Set(plugin.templates.map((x) => x.id)),
+      files: new Set(plugin.files.map((f) => f.name)),
     };
-    for (const part of ['connectors', 'themes', 'formats', 'templates'] as const) {
+    for (const part of ['connectors', 'themes', 'formats', 'templates', 'files'] as const) {
       for (const id of Object.keys(t[part] ?? {})) if (!has[part].has(id)) problems.push(`translations.${lang}.${part}: it has no ${part.slice(0, -1)} ${id}`);
     }
   }
@@ -334,13 +381,21 @@ export function folderProblems(folder: string, manifest: ManifestData, has: (pat
     if (!inside(g)) problems.push(`guide ${g} must be inside the plugin's folder`);
     else if (!has(`${g}/SKILL.md`)) problems.push(`guide ${g}: ${g}/SKILL.md not found`);
   }
+  // A data file goes to browsers: never one of the server module's folder.
+  const serverFolder = manifest.server ? dirname(resolve(root, manifest.server)) : null;
+  for (const f of manifest.files) {
+    if (!inside(f.path)) problems.push(`file ${f.name}: ${f.path} must be inside the plugin's folder`);
+    else if (serverFolder && serverFolder !== root && resolve(root, f.path).startsWith(serverFolder + sep)) problems.push(`file ${f.name}: ${f.path} is in the server module's folder, which browsers never get`);
+    else if (!has(f.path)) problems.push(`file ${f.name}: ${f.path} not found`);
+  }
   return problems;
 }
 
 /** What a plugin would take that other plugins have: component tags, connector kinds, address schemes and formats. */
-export function pluginClashes(plugin: Pick<ManifestData, 'components' | 'connectors' | 'formats'>, others: readonly Plugin[]): string[] {
+export function pluginClashes(plugin: Pick<ManifestData, 'components' | 'connectors' | 'formats'> & { files?: readonly FileSpec[] }, others: readonly Plugin[]): string[] {
   const out: string[] = [];
   for (const o of others) {
+    for (const f of plugin.files ?? []) if (o.files.some((x) => x.name === f.name)) out.push(`the file ${f.name} is the plugin "${o.name}"'s`);
     for (const c of plugin.components) if (o.components.some((x) => x.tag === c.tag)) out.push(`the component ${c.tag} is the plugin "${o.name}"'s`);
     for (const c of plugin.connectors) {
       if (o.connectors.some((x) => x.kind === c.kind)) out.push(`the connector ${c.kind} is the plugin "${o.name}"'s`);
@@ -379,6 +434,7 @@ export class PluginRegistry {
     const kinds = new Set<string>();
     const schemes = new Set<string>();
     const formats = new Set<string>();
+    const files = new Set<string>();
     const skipped = new Map<string, string>();
     const [first, ...more] = typeof dirs === 'string' ? [dirs] : dirs;
     for (const dir of [first, ...more]) {
@@ -402,7 +458,7 @@ export class PluginRegistry {
           skipped.set(name, reason);
           log(`Plugin "${name}" skipped: ${reason}`);
         };
-        const plugin = PluginRegistry.#read(dir, name, { tags, kinds, schemes, formats }, skip);
+        const plugin = PluginRegistry.#read(dir, name, { tags, kinds, schemes, formats, files }, skip);
         if (plugin) plugins.push({ ...plugin, source });
       }
     }
@@ -414,14 +470,14 @@ export class PluginRegistry {
     return this.#skipped.get(name);
   }
 
-  /** One plugin folder, checked against what the plugins before it took (tags, kinds, schemes, formats); null when skipped. */
+  /** One plugin folder, checked against what the plugins before it took (tags, kinds, schemes, formats, files); null when skipped. */
   static #read(
     dir: string,
     name: string,
-    taken: { tags: Set<string>; kinds: Set<string>; schemes: Set<string>; formats: Set<string> },
+    taken: { tags: Set<string>; kinds: Set<string>; schemes: Set<string>; formats: Set<string>; files: Set<string> },
     skip: (reason: string) => void,
   ): Plugin | null {
-    const { tags, kinds, schemes, formats } = taken;
+    const { tags, kinds, schemes, formats, files } = taken;
     {
       const folder = join(dir, name);
       const manifestFile = join(folder, 'plugin.json');
@@ -451,6 +507,10 @@ export class PluginRegistry {
         for (const scheme of c.schemes) if (schemes.has(scheme)) problems.push(`the scheme ${scheme} is already another plugin's`);
       }
       for (const f of parsed.formats) if (formats.has(f.id)) problems.push(`format ${f.id} already defined by another plugin`);
+      for (const f of parsed.files) {
+        if (files.has(f.name)) problems.push(`file ${f.name} already defined by another plugin`);
+        else if (!problems.length && statSync(join(folder, f.path)).size > MAX_DATA_FILE_BYTES) problems.push(`file ${f.name}: ${f.path} is larger than ${MAX_DATA_FILE_BYTES / 1048576} MB`);
+      }
       if (problems.length) {
         skip(problems.join('; '));
         return null;
@@ -461,6 +521,7 @@ export class PluginRegistry {
         for (const scheme of c.schemes) schemes.add(scheme);
       }
       for (const f of parsed.formats) formats.add(f.id);
+      for (const f of parsed.files) files.add(f.name);
       return pluginFrom(parsed, resolve(folder), BUILTIN_PLUGINS.has(parsed.name));
     }
   }
@@ -473,24 +534,34 @@ export class PluginRegistry {
     return this.#plugins.get(name);
   }
 
-  /** Components available to a team: built-in plugins plus the ones the team enabled. */
+  /**
+   * Components available to a team: built-in plugins plus the ones the team enabled. An attribute that takes a
+   * kind of data file (a map) takes the names of the files of that kind those plugins carry.
+   */
   components(enabled: Iterable<string>): Map<string, ComponentSpec & { plugin: string }> {
     const on = new Set(enabled);
+    const mine = this.list().filter((p) => forTeam(p, on));
     const out = new Map<string, ComponentSpec & { plugin: string }>();
-    for (const p of this.#plugins.values()) {
-      if (!p.builtin && !on.has(p.name)) continue;
-      for (const spec of p.components) out.set(spec.tag, { ...spec, plugin: p.name });
+    for (const p of mine) {
+      for (const spec of p.components) out.set(spec.tag, { ...withFiles(spec, mine), plugin: p.name });
     }
     return out;
   }
 
-  /** Plugin names whose scripts a team's dashboards load, built-in first. */
-  scriptsFor(enabled: Iterable<string>): string[] {
+  /** Plugin names a team's dashboard frames name, built-in first: those with components to draw, and those with data files for them. */
+  framePlugins(enabled: Iterable<string>): string[] {
     const on = new Set(enabled);
     return this.list()
-      .filter((p) => p.entry && p.components.length && (p.builtin || on.has(p.name)))
+      .filter((p) => ((p.entry && p.components.length) || p.files.length) && forTeam(p, on))
       .sort((a, b) => Number(b.builtin) - Number(a.builtin) || a.name.localeCompare(b.name))
       .map((p) => p.name);
+  }
+
+  /** A data file of a plugin, by its name, with where it is on disk; undefined when the manifest names none. */
+  dataFile(plugin: string, name: string): { spec: FileSpec; path: string } | undefined {
+    const spec = this.#plugins.get(plugin)?.files.find((f) => f.name === name);
+    const path = spec ? this.file(plugin, spec.path) : undefined;
+    return spec && path ? { spec, path } : undefined;
   }
 
   /** Absolute path of a file inside a plugin, or undefined if it escapes the folder. */
@@ -525,6 +596,29 @@ export function pluginFrom(parsed: ManifestData, dir: string, builtin: boolean):
     return { ...t, tokens: read.tokens };
   });
   return { ...parsed, themes, dir, builtin };
+}
+
+/**
+ * Whether a plugin's parts are a team's: built-in ones are everyone's, a plugin of components the team's when it
+ * enabled it, and one without components (themes, maps of regions…) everyone's, as there is nothing to enable.
+ */
+function forTeam(p: Plugin, enabled: ReadonlySet<string>): boolean {
+  return p.builtin || enabled.has(p.name) || !p.components.length;
+}
+
+/** A component whose attributes that take a kind of data file list the names of those files among these plugins. */
+function withFiles(spec: ComponentSpec, plugins: readonly Pick<ManifestData, 'files'>[]): ComponentSpec {
+  if (!Object.values(spec.attributes).some((a) => a.files)) return spec;
+  const attributes = Object.fromEntries(
+    Object.entries(spec.attributes).map(([name, a]) => {
+      if (!a.files) return [name, a];
+      const files = plugins.flatMap((p) => p.files.filter((f) => f.kind === a.files));
+      // Whoever writes the page reads what each one holds: which places, and how rows name them.
+      const said = files.map((f) => `${f.name}: ${f.description ?? f.title}`).join(' ');
+      return [name, { ...a, values: files.map((f) => f.name), ...(said ? { description: `${a.description} ${said}` } : {}) }];
+    }),
+  );
+  return { ...spec, attributes };
 }
 
 export { GENERIC_COMPONENT_ATTRIBUTES };

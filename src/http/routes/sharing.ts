@@ -230,7 +230,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
             html: doc.html,
           },
           frame_html: numberNodes(doc.html),
-          frame_plugins: await s.dashboards.pluginScripts(),
+          frame_plugins: await s.dashboards.framePlugins(),
           filter_deps: followedFilters(doc),
           locale: region.locale,
           currency: region.currency,

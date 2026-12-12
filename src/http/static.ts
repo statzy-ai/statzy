@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, extname, join, resolve, sep } from 'node:path';
+import { basename, dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { brotliCompress, constants as zlib, gzip } from 'node:zlib';
@@ -432,6 +432,17 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
   });
 
   /**
+   * A plugin's data file (a map's geography), by the name its manifest gives it: only the files a manifest names
+   * are served here, and a frame's parent fetches one only when a component asks for it (web/src/frameScripts.ts).
+   */
+  app.get('/plugin-files/:plugin/:name', async (c) => {
+    const found = plugins.dataFile(c.req.param('plugin'), c.req.param('name'));
+    if (!found) return c.notFound();
+    const res = await sendFile(c, dirname(found.path), basename(found.path), { ...PUBLIC_ASSET, 'cache-control': versioned(c, 'no-cache') });
+    return res ?? c.notFound();
+  });
+
+  /**
    * The document a dashboard is drawn in. It is always embedded with
    * sandbox="allow-scripts", so it runs in an opaque origin: no cookies, no
    * session, no network. The parent page sends it the page and its data.
@@ -479,6 +490,15 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
       const sha256 = ownHash.replace(/-/g, '+').replace(/_/g, '/').replace(/=?$/, '=');
       scripts.push({ src: own, v: ownHash.slice(0, 16), sha256 });
     }
+    // The data files of the plugins it names, by name: the frame asks its parent for one when a component needs it.
+    const data: { name: string; src: string; v: string }[] = [];
+    for (const n of new Set(requested)) {
+      for (const f of plugins.get(n)!.files) {
+        const found = plugins.dataFile(n, f.name);
+        const cached = found ? await load(found.path) : null;
+        if (cached) data.push({ name: f.name, src: `/plugin-files/${n}/${f.name}`, v: cached.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_') });
+      }
+    }
     const chartsFile = await load(echarts);
     const charts = chartsFile
       ? { src: '/static/vendor/echarts.min.js', v: chartsFile.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_'), sha256: chartsFile.sha256 }
@@ -501,6 +521,7 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
     const boot = JSON.stringify({
       scripts: scripts.map(({ src, v }) => ({ src, v })),
       charts: { src: charts.src, v: charts.v },
+      files: data,
       style: stylesheet ? { src: '/static/frame/frame.css', v: stylesheet.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_') } : null,
       fonts: stylesheet ? await frameFonts(stylesheet) : [],
     }).replace(/</g, '\\u003c');

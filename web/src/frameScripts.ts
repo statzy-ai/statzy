@@ -11,6 +11,10 @@
  * posted can only run if it is exactly the file the server named. The frame
  * runs page code, so the page fetches only what it put in the frame's address:
  * the plugins it named and the team's components it named, never another.
+ *
+ * A plugin's data file (a map's geography) is asked for apart, when a
+ * component draws with it: only a file a manifest names (the server's
+ * /plugin-files/ address), of a plugin named in the frame's address.
  */
 
 /** A file's text, by its path: only its latest version is kept, so a frame naming many versions keeps none of them for good. */
@@ -24,6 +28,8 @@ const SCRIPT = /^\/(static\/vendor\/echarts\.min\.js|static\/frame\/frame\.js|pl
 const OWN_COMPONENTS =
   /^\/api\/(components\/own\/(draft|published|pt-x-[a-z][a-z0-9-]{1,40}\/\d{1,6})|shared\/[A-Za-z0-9_-]{8,100}\/components|team-shares\/[0-9a-f-]{36}\/components)\.js$/;
 const STYLE = /^\/static\/frame\/frame\.css$/;
+/** A plugin's data file, by the plugin's name and the file's (src/http/static.ts). */
+const DATA_FILE = /^\/plugin-files\/([a-z0-9][a-z0-9_-]*)\/[a-z][a-z0-9-]{1,40}$/;
 const FONT = /^\/(assets|static\/frame)\/[\w-]+\.woff2$/;
 const VERSION = /^[\w-]{1,32}$/;
 const MAX_FILES = 20;
@@ -81,12 +87,18 @@ function isVersioned(item: unknown, pattern: RegExp): item is { src: string; v: 
 }
 
 /**
- * Answers a frame that asks for what it needs. `address` is the frame's own
- * (its iframe's src): only what it names is fetched. True when the message was
- * that request (handled, or ignored because it named something else: the frame
- * then loads everything by address after a moment).
+ * Answers a frame that asks for what it needs: its scripts to start, or a data
+ * file a component draws with. `address` is the frame's own (its iframe's
+ * src): only what it names is fetched. True when the message was such a
+ * request (handled, or ignored because it named something else: the frame
+ * then loads its scripts by address after a moment, or says the file is
+ * missing).
  */
-export function answerScriptRequest(msg: unknown, frame: Window, address: string): boolean {
+export function answerFrameRequest(msg: unknown, frame: Window, address: string): boolean {
+  if (msg && typeof msg === 'object' && (msg as { type?: unknown }).type === 'file-needed') {
+    answerFileRequest(msg as { id?: unknown; src?: unknown; v?: unknown }, frame, address);
+    return true;
+  }
   if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== 'scripts-needed') return false;
   const { scripts, style, fonts } = msg as { scripts?: unknown; style?: unknown; fonts?: unknown };
   if (!Array.isArray(scripts) || scripts.length === 0 || scripts.length > MAX_FILES || !scripts.every((s) => isVersioned(s, SCRIPT) || isVersioned(s, OWN_COMPONENTS))) return true;
@@ -107,4 +119,19 @@ export function answerScriptRequest(msg: unknown, frame: Window, address: string
     () => undefined,
   );
   return true;
+}
+
+/** A data file for a component, by its request's number: its text, or why it could not be had. */
+function answerFileRequest({ id, src, v }: { id?: unknown; src?: unknown; v?: unknown }, frame: Window, address: string) {
+  if (typeof id !== 'number' || !Number.isSafeInteger(id)) return;
+  const reply = (body: { text: string } | { error: string }) => frame.postMessage({ type: 'file', id, ...body }, '*');
+  const plugin = typeof src === 'string' ? DATA_FILE.exec(src)?.[1] : undefined;
+  if (plugin === undefined || typeof v !== 'string' || !VERSION.test(v) || !namedIn(address).plugins.has(plugin)) {
+    reply({ error: 'not a file of this frame' });
+    return;
+  }
+  fetchedText({ src: src as string, v }).then(
+    (text) => reply({ text }),
+    (err: unknown) => reply({ error: err instanceof Error ? err.message : String(err) }),
+  );
 }

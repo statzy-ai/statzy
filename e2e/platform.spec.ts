@@ -985,6 +985,8 @@ test('an installation admin installs a plugin from the gallery, and is told it l
   await expect(installed.getByRole('row').filter({ hasText: 'Excel' })).toContainText('Comes with the platform');
   const gauge = gallery.getByRole('row').filter({ hasText: 'A figure on a half-circle dial' });
   await expect(gauge).toContainText('Adds components.');
+  // A plugin of nothing but maps, for the map component.
+  await expect(gallery.getByRole('row').filter({ hasText: 'Map of Spain' })).toContainText('Adds maps for the map component.');
   await gauge.getByRole('button', { name: 'Install' }).click();
   await expect(installed.getByText('Gauge is installed. Start the server again to load it.')).toBeVisible();
   await expect(installed.getByText('gauge 1.0.0, installed')).toBeVisible();

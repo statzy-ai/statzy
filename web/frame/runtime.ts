@@ -51,6 +51,7 @@ import { linkHost, linkTarget } from '../../src/shared/links.js';
 import { MESSAGES } from './messages.js';
 import { pictureOf, SNAPSHOT_MAX_ELEMENTS, SNAPSHOT_MAX_SIDE, styledCopy } from './snapshot.js';
 import { chartsLater, loadCharts, needsCharts } from './charts.js';
+import { dataFile } from './files.js';
 export type { ColumnKind, ComponentContext, ComponentImpl, ComponentSize, DownloadView, SelectionPoint, Table, Theme };
 
 type Column = { name: string; type: string };
@@ -216,6 +217,8 @@ interface PageState {
   cleanups: Map<HTMLElement, (() => void)[]>;
   /** The components of the page, in its order, waiting to be drawn. */
   pending: HTMLElement[];
+  /** Components still drawing after render returned (waiting for a data file): the page is drawn once they settle. */
+  drawing: Promise<void>[];
   /** What each column holds, per data source. */
   kinds: WeakMap<Table, Map<string, ColumnKind>>;
   /**
@@ -245,6 +248,7 @@ function newPageState(tables = new Map<string, Table>()): PageState {
     tables,
     cleanups: new Map(),
     pending: [],
+    drawing: [],
     kinds: new WeakMap(),
     codeCache: new WeakMap(),
     filteredCache: new WeakMap(),
@@ -707,6 +711,9 @@ function drawComponent(el: HTMLElement, theme: Theme) {
   }
   const undo: (() => void)[] = [];
   pageState.cleanups.set(el, undo);
+  // Undoing this drawing tells a component still waiting (for a data file) not to draw what arrives.
+  const drawing = new AbortController();
+  undo.push(() => drawing.abort());
   const dataName = (attribute = 'data') => el.getAttribute(attribute) ?? undefined;
   const ctx: ComponentContext = {
     el,
@@ -800,6 +807,8 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     saveEdit: (name, key, values) => askEdit(name, key, values),
     download: (source, view) => toParent({ type: 'download', source, ...(view ? { view: viewOf(view) } : {}) }),
     asset: (id) => (typeof id === 'string' && Object.hasOwn(assets, id) ? assets[id]! : null),
+    file: (name) => dataFile(name),
+    signal: drawing.signal,
     events: () => events.map((e) => ({ ...e })),
     t: translate,
     mark: (part, point) => {
@@ -817,12 +826,30 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     errorBox(el, source.error);
     return;
   }
-  try {
-    const cleanup = impl.render(ctx);
-    if (typeof cleanup === 'function') undo.push(cleanup);
-  } catch (err) {
+  const failed = (err: unknown) => {
     disposeCharts(el);
     errorBox(el, translate('component.failed', { message: err instanceof Error ? err.message : String(err) }));
+  };
+  try {
+    const out = impl.render(ctx);
+    if (typeof out === 'function') undo.push(out);
+    else if (out && typeof (out as PromiseLike<unknown>).then === 'function') {
+      // It draws when what it waits for arrives: its cleanup comes then, and runs at once if the drawing was undone meanwhile.
+      pageState.drawing.push(
+        Promise.resolve(out).then(
+          (cleanup) => {
+            if (typeof cleanup !== 'function') return;
+            if (drawing.signal.aborted) runCleanups([cleanup]);
+            else undo.push(cleanup);
+          },
+          (err: unknown) => {
+            if (!drawing.signal.aborted) failed(err);
+          },
+        ),
+      );
+    }
+  } catch (err) {
+    failed(err);
   }
 }
 
@@ -1944,11 +1971,29 @@ function applyRender(msg: RenderMessage) {
   }
   try {
     render(msg);
-    window.parent.postMessage({ type: 'rendered' }, '*');
   } catch (err) {
     window.parent.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) }, '*');
+    return;
   }
+  const drawnNow = pageState;
+  if (!drawnNow.drawing.length) {
+    window.parent.postMessage({ type: 'rendered' }, '*');
+    return;
+  }
+  // Components that wait for a data file: the page is drawn (for paper, a picture) once they have, or after a while
+  // without them. A page drawn again meanwhile says so itself.
+  let timer = 0;
+  const late = new Promise<void>((resolve) => {
+    timer = window.setTimeout(resolve, DRAWING_WAIT_MS);
+  });
+  void Promise.race([Promise.all(drawnNow.drawing), late]).then(() => {
+    clearTimeout(timer);
+    if (pageState === drawnNow) window.parent.postMessage({ type: 'rendered' }, '*');
+  });
 }
+
+/** The longest a page waits for components still drawing before it counts as drawn. */
+const DRAWING_WAIT_MS = 25_000;
 
 // Started by the frame's bootstrap (scripts posted by the parent), which says
 // "ready" itself once every script ran; loaded by address, it says so here.
