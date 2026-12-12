@@ -1,0 +1,88 @@
+{
+  "data": {
+    "agents": {
+      "dataset": "sample_support_desk_by_agent",
+      "label": "Agents",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "previous_from": "{{filters.period.previous_from}}",
+        "previous_to": "{{filters.period.previous_to}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "backlog": {
+      "dataset": "sample_support_desk_backlog",
+      "params": {
+        "channels": "{{filters.channel}}"
+      }
+    },
+    "by_channel": {
+      "dataset": "sample_support_desk_by_channel",
+      "label": "Channels",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "categories": {
+      "dataset": "sample_support_desk_by_category",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "channels": {
+      "dataset": "sample_support_desk_channels",
+      "params": {}
+    },
+    "daily": {
+      "dataset": "sample_support_desk_by_day",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "hours": {
+      "dataset": "sample_support_desk_by_hour",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "totals": {
+      "dataset": "sample_support_desk_totals",
+      "params": {
+        "channels": "{{filters.channel}}",
+        "from": "{{filters.period.from}}",
+        "previous_from": "{{filters.period.previous_from}}",
+        "previous_to": "{{filters.period.previous_to}}",
+        "to": "{{filters.period.to}}"
+      }
+    }
+  },
+  "description": "Tickets that come in and get solved, how fast the team answers and solves them, what customers think of it, and what is still open. Sample data of a made-up help desk, open every day.",
+  "filters": [
+    {
+      "default": "last_30_days",
+      "label": "Period",
+      "name": "period",
+      "type": "date_range"
+    },
+    {
+      "label": "Channel",
+      "name": "channel",
+      "options": {
+        "column": "channel",
+        "count": "tickets",
+        "data": "channels"
+      },
+      "type": "list"
+    }
+  ],
+  "title": "Support desk"
+}

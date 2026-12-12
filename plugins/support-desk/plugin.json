@@ -1,0 +1,53 @@
+{
+  "name": "support-desk",
+  "version": "1.0.0",
+  "title": "Support desk",
+  "description": "A template pack for teams that answer customers' tickets: a dashboard of volume, first response, resolution, satisfaction and backlog, sample data to try it, and a guide to how a help desk is measured.",
+  "platform": 2,
+  "templates": [
+    {
+      "id": "support-desk",
+      "title": "Support desk",
+      "description": "Tickets created and solved, median first response and resolution, satisfied customers, open tickets by priority, agents, channels and when tickets arrive.",
+      "good_for": "A team that answers customers' tickets by email, chat, phone or a web form, with agents, priorities and ratings.",
+      "dashboard": "templates/support-desk",
+      "sample": "templates/support-desk/sample"
+    }
+  ],
+  "guides": ["guides/support-metrics"],
+  "translations": {
+    "es": {
+      "title": "Mesa de soporte",
+      "description": "Un paquete de plantillas para equipos que atienden tickets de clientes: un tablero de volumen, primera respuesta, resolución, satisfacción y pendientes, datos de ejemplo para probarlo y una guía de cómo se mide una mesa de ayuda.",
+      "templates": {
+        "support-desk": {
+          "title": "Mesa de soporte",
+          "description": "Tickets creados y resueltos, mediana de primera respuesta y de resolución, clientes satisfechos, tickets abiertos por prioridad, agentes, canales y cuándo llegan los tickets.",
+          "good_for": "Un equipo que atiende tickets de clientes por correo, chat, teléfono o formulario web, con agentes, prioridades y valoraciones."
+        }
+      }
+    },
+    "fr": {
+      "title": "Service client",
+      "description": "Un pack de modèles pour les équipes qui traitent les tickets des clients : un tableau de bord du volume, de la première réponse, de la résolution, de la satisfaction et du stock, des données d’exemple pour l’essayer et un guide sur la mesure d’un support.",
+      "templates": {
+        "support-desk": {
+          "title": "Service client",
+          "description": "Tickets créés et résolus, première réponse et résolution médianes, clients satisfaits, tickets ouverts par priorité, agents, canaux et moments d’arrivée des tickets.",
+          "good_for": "Une équipe qui traite les tickets des clients par e-mail, chat, téléphone ou formulaire web, avec des agents, des priorités et des notes."
+        }
+      }
+    },
+    "pt": {
+      "title": "Central de suporte",
+      "description": "Um pacote de modelos para equipes que atendem chamados de clientes: um painel de volume, primeira resposta, resolução, satisfação e pendências, dados de exemplo para experimentá-lo e um guia de como se mede uma central de ajuda.",
+      "templates": {
+        "support-desk": {
+          "title": "Central de suporte",
+          "description": "Chamados abertos e resolvidos, mediana da primeira resposta e da resolução, clientes satisfeitos, chamados em aberto por prioridade, agentes, canais e quando os chamados chegam.",
+          "good_for": "Uma equipe que atende chamados de clientes por e-mail, chat, telefone ou formulário web, com agentes, prioridades e avaliações."
+        }
+      }
+    }
+  }
+}

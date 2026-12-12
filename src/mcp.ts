@@ -16,6 +16,7 @@ import { ParamDefSchema, ParamValue, PARAM_TYPES } from './params.js';
 import { EVENT_KINDS } from './shared/api/events.js';
 import { PICTURES, pictureDashboard, TOO_MANY_PICTURES } from './dashboards/picture.js';
 import { componentGuide } from './plugin-contract.js';
+import { enabledPlugins, templateForAssistant } from './plugin-templates.js';
 import { bundleOf, TeamComponents } from './team-components.js';
 import { MAX_SHOTS, SHOT_DEVICES, type PageRenderer } from './render.js';
 import { TOOL_ROW_LIMIT, Workspace } from './workspace.js';
@@ -570,6 +571,18 @@ Use it after visual changes (widths, charts, styles, a new layout) to check and 
       annotations: read,
     },
     (args) => guard(() => new TeamShares(services, who).template(args.id)),
+  );
+
+  server.registerTool(
+    'get_plugin_template',
+    {
+      title: 'Get a template a plugin offers',
+      description:
+        "A dashboard a plugin offers to start from, for a line of work: its page, filters and look, and what each of its data sources held in the template's sample data (a description, the sample's SQL and its parameters). The sample's tables are not the team's data: build the same with this team's own. The plugin and id come from the creation wizard.",
+      inputSchema: z.object({ plugin: z.string().max(60), id: z.string().max(60) }),
+      annotations: read,
+    },
+    (args) => guard(async () => templateForAssistant(services.plugins, await enabledPlugins(services.db, who.teamId), args.plugin, args.id)),
   );
 
   server.registerTool(

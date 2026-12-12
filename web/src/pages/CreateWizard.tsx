@@ -14,18 +14,19 @@ import {
   type DashboardSummary,
   type Look,
   type Plan,
+  type PluginTemplate,
   type Proposal,
   type SharedTemplate,
   type TeamTemplate,
   type WizardChoices,
 } from '../api';
 import { STARTER_FORMATS, STARTER_LAYOUTS, Wireframe } from './Wireframe';
-import { currentLanguage, t, type MessageKey } from '../i18n';
+import { currentLanguage, localized, t, translateError, type MessageKey } from '../i18n';
 import { Link, useNavigate } from '../router';
 import { useTab, useTabBusy } from '../tabs';
 import { AppWindow, Check, TriangleAlert } from 'lucide-react';
 import { FilesPanel } from './FilesPanel';
-import { AssistantOff, ErrorText, FilePicker, formatUsd, Icon, Notice } from '../ui';
+import { AssistantOff, ErrorText, FilePicker, formatUsd, Icon, Notice, useAction } from '../ui';
 import { applyItems, nextCursor, type LiveItem } from './chat/events';
 import { StepMark, toolLabel } from './chat/steps';
 import { LookPicker, useDesignChoices } from './LookPicker';
@@ -44,8 +45,12 @@ type Step = 'start' | 'data' | 'look' | 'draft';
 const STEPS: Step[] = ['start', 'data', 'look', 'draft'];
 type Start = NonNullable<WizardChoices['start']>;
 const START_KINDS: Start[] = ['describe', 'report', 'template', 'explore'];
-/** A dashboard of the team, a template another team shares with it, or a common layout. */
-type Template = { dashboard: string; title: string } | { shared: string; title: string; team: string } | { starter: string };
+/** A dashboard of the team, a template another team shares with it, one a plugin offers, or a common layout. */
+type Template =
+  | { dashboard: string; title: string }
+  | { shared: string; title: string; team: string }
+  | { plugin: string; id: string; title: string }
+  | { starter: string };
 
 /** What the server reads, written once (src/shared/limits.ts). */
 const ACCEPT = ACCEPTED_FILES;
@@ -212,8 +217,20 @@ export function CreateWizard({
   const startTemplate = useRef(restored ? null : (template ?? null));
   /** The team's dashboard to start from, likewise. */
   const startFrom = useRef(restored ? null : (from ?? null));
-  /** The template gallery: the team's templates and those other teams share. */
-  const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[] } | null>(null);
+  /** The template gallery: the team's templates, those other teams share and those plugins offer. */
+  const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] } | null>(null);
+  /** A plugin's template tried on its sample data: its draft opens once made. */
+  const trying = useAction();
+  const [triedWhich, setTriedWhich] = useState<string | null>(null);
+  const tryTemplate = (x: PluginTemplate) => {
+    setTriedWhich(`${x.plugin}/${x.id}`);
+    void trying.run(async () => {
+      const r = await api.tryTemplate(x.plugin, x.id);
+      const e = r.dashboard.error;
+      if (r.dashboard.status === 'failed') throw new Error(e ? translateError(e.message, e.code ?? undefined, e.params ?? undefined) : t('wizard.template.tryFailed'));
+      navigate(`/d/${encodeURIComponent(r.name)}`);
+    });
+  };
   /**
    * A description written on the home page is already the first step's answer: the wizard opens on the data,
    * with the first step done. Making the plan stays a click of the person's own, since it uses the assistant.
@@ -353,7 +370,16 @@ export function CreateWizard({
     start: s.start,
     ...(s.connection ? { connection: s.connection } : {}),
     ...(s.start === 'template' && s.template
-      ? { template: 'dashboard' in s.template ? { dashboard: s.template.dashboard } : 'shared' in s.template ? { shared: s.template.shared } : { starter: s.template.starter } }
+      ? {
+          template:
+            'dashboard' in s.template
+              ? { dashboard: s.template.dashboard }
+              : 'shared' in s.template
+                ? { shared: s.template.shared }
+                : 'plugin' in s.template
+                  ? { plugin: s.template.plugin, id: s.template.id }
+                  : { starter: s.template.starter },
+        }
       : {}),
     ...(phase === 'build' ? { look: s.look } : {}),
   });
@@ -763,6 +789,43 @@ export function CreateWizard({
                           <span className="muted small">{t('wizard.template.from', { team: x.team })}</span>
                         </button>
                       ))}
+                    </div>
+                  </div>
+                )}
+                {(gallery?.plugins.length ?? 0) > 0 && (
+                  <div className="stack">
+                    <h3 className="subhead">{t('wizard.template.plugins')}</h3>
+                    <p className="muted small">{t('wizard.template.pluginsHint')}</p>
+                    <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.plugins')}>
+                      {gallery!.plugins.map((x) => {
+                        const title = localized(x, 'title');
+                        const plugin = localized({ title: x.plugin_title, texts: x.plugin_texts }, 'title');
+                        const key = `${x.plugin}/${x.id}`;
+                        return (
+                          <div key={key} className="tpl-pack">
+                            <button
+                              type="button"
+                              role="radio"
+                              className="choice tpl-choice"
+                              aria-checked={!!s.template && 'plugin' in s.template && s.template.plugin === x.plugin && s.template.id === x.id}
+                              onClick={() => choose({ template: { plugin: x.plugin, id: x.id, title } })}
+                            >
+                              <Wireframe blocks={x.layout} />
+                              <strong>{title}</strong>
+                              <span className="small">{localized(x, 'description')}</span>
+                              <span className="muted small">{t('wizard.template.goodFor', { what: localized(x, 'good_for') })}</span>
+                              {/* A pack named as its only template says nothing more by naming its plugin. */}
+                              {plugin !== title && <span className="muted small">{t('wizard.template.fromPlugin', { plugin })}</span>}
+                            </button>
+                            {x.sample && options?.can_save_datasets && (
+                              <button type="button" className="btn btn-small" disabled={trying.busy} onClick={() => tryTemplate(x)}>
+                                {trying.busy && triedWhich === key ? t('wizard.template.trying') : t('wizard.template.try')}
+                              </button>
+                            )}
+                            {triedWhich === key && <ErrorText small>{trying.error}</ErrorText>}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

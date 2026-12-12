@@ -38,6 +38,7 @@ export const TOOL_KEYS = new Set([
   'get_component_guide',
   'search_guides',
   'get_shared_template',
+  'get_plugin_template',
   'save_page',
   'get_page_files',
 ]);

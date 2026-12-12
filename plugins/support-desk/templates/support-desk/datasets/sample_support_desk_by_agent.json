@@ -1,0 +1,33 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Per agent: tickets solved (and in the period before), median first response and resolution in seconds, share of good ratings and tickets reopened.",
+  "parameters": [
+    {
+      "default": "2026-11-11",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": "2026-10-12",
+      "name": "previous_from",
+      "type": "date"
+    },
+    {
+      "default": "2026-11-10",
+      "name": "previous_to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Channels; none means all.",
+      "name": "channels",
+      "type": "string[]"
+    }
+  ]
+}

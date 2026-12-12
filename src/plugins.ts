@@ -110,6 +110,29 @@ const FormatSpecSchema = z
   .strict();
 export type FormatSpec = z.infer<typeof FormatSpecSchema>;
 
+/** A folder of the plugin, by its path inside it. */
+const FOLDER = /^[\w-]+(?:\/[\w-]+)*$/;
+
+/**
+ * A dashboard a plugin offers to start from, for a line of work: its page as a bundle (the format of
+ * dashboards as files, src/dashboards/bundle.ts) and, optionally, sample data to try it with. Teams try it
+ * on the sample, or the assistant rebuilds it on their own data.
+ */
+const TemplateSpecSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][a-z0-9-]{1,40}$/, 'Template ids use lowercase letters, digits and hyphens'),
+    title: z.string().min(1).max(80),
+    description: z.string().min(1).max(500),
+    /** Whose work it suits, for whoever chooses it and for the assistant that rebuilds it. */
+    good_for: z.string().min(1).max(300),
+    /** The folder of the plugin that holds its dashboard as a bundle: manifest.json, dashboard.json, datasets/… */
+    dashboard: z.string().regex(FOLDER, 'A template\'s dashboard is a folder of the plugin, such as templates/support'),
+    /** The folder of its sample data: one CSV file per table, named as the table (sample_<plugin>_tickets.csv). */
+    sample: z.string().regex(FOLDER, 'A template\'s sample is a folder of the plugin, such as templates/support/sample').optional(),
+  })
+  .strict();
+export type TemplateSpec = z.infer<typeof TemplateSpecSchema>;
+
 const text = (max: number) => z.string().min(1).max(max).optional();
 /** Texts of one language: what people read of the plugin, its connectors, themes and formats (the assistant reads components in English). */
 const TranslationSchema = z
@@ -122,6 +145,8 @@ const TranslationSchema = z
     themes: z.record(z.string(), z.object({ name: text(60), description: text(300) }).strict()).optional(),
     /** By id. */
     formats: z.record(z.string(), z.object({ title: text(60) }).strict()).optional(),
+    /** By id. */
+    templates: z.record(z.string(), z.object({ title: text(80), description: text(500), good_for: text(300) }).strict()).optional(),
   })
   .strict();
 export type Translation = z.infer<typeof TranslationSchema>;
@@ -144,6 +169,10 @@ const Manifest = z
     themes: z.array(ThemeSpecSchema).max(20).default([]),
     connectors: z.array(ConnectorSpecSchema).max(10).default([]),
     formats: z.array(FormatSpecSchema).max(10).default([]),
+    /** Dashboards to start from, with sample data (contract 2). */
+    templates: z.array(TemplateSpecSchema).max(10).default([]),
+    /** Guides for the assistant, as skill folders a team lead adds to the team's guides (contract 2): their paths. */
+    guides: z.array(z.string().regex(FOLDER, 'A guide is a folder of the plugin, such as guides/support-metrics')).max(10).default([]),
     /**
      * What people read in other languages, by language code ("es"). The
      * manifest's own texts are English, and the assistant always reads them.
@@ -159,7 +188,7 @@ export function pluginTexts(p: Pick<ManifestData, 'translations'>): Texts<'title
 }
 
 /** The texts of one part of a plugin (a connector, a theme, a format), by language. */
-export function partTexts<K extends string>(p: Pick<ManifestData, 'translations'>, part: 'connectors' | 'themes' | 'formats', id: string): Texts<K> {
+export function partTexts<K extends string>(p: Pick<ManifestData, 'translations'>, part: 'connectors' | 'themes' | 'formats' | 'templates', id: string): Texts<K> {
   return Object.fromEntries(
     Object.entries(p.translations ?? {}).flatMap(([lang, t]) => {
       const found = (t[part] as Record<string, Partial<Record<K, string>>> | undefined)?.[id];
@@ -209,8 +238,12 @@ export function componentProblems(c: ComponentSpec): string[] {
 /** What is wrong with a manifest beyond its shape; empty when the plugin can load. */
 export function manifestProblems(plugin: ManifestData): string[] {
   const problems = plugin.components.flatMap(componentProblems);
-  if (!plugin.components.length && !plugin.themes.length && !plugin.connectors.length && !plugin.formats.length) {
-    problems.push('it adds nothing: give it components, themes, connectors or formats');
+  if (!plugin.components.length && !plugin.themes.length && !plugin.connectors.length && !plugin.formats.length && !plugin.templates.length && !plugin.guides.length) {
+    problems.push('it adds nothing: give it components, themes, connectors, formats, templates or guides');
+  }
+  // A server that does not know templates and guides must say to update, not that the manifest is wrong.
+  if ((plugin.templates.length || plugin.guides.length) && (plugin.platform ?? 1) < 2) {
+    problems.push('templates and guides came with version 2 of the platform\'s contract: say "platform": 2');
   }
   if (plugin.components.length && !plugin.entry) problems.push('its components need an "entry": the script that draws them');
   if ((plugin.connectors.length || plugin.formats.length) && !plugin.server) problems.push('its connectors and formats need a "server" module');
@@ -227,6 +260,8 @@ export function manifestProblems(plugin: ManifestData): string[] {
   for (const id of twice(plugin.themes.map((t) => t.id))) problems.push(`theme ${id} is there twice`);
   for (const id of twice(plugin.formats.map((f) => f.id))) problems.push(`format ${id} is there twice`);
   for (const id of twice(plugin.connectors.map((c) => c.kind))) problems.push(`connector ${id} is there twice`);
+  for (const id of twice(plugin.templates.map((t) => t.id))) problems.push(`template ${id} is there twice`);
+  for (const folder of twice(plugin.guides)) problems.push(`guide ${folder} is there twice`);
   // Two components with one tag: the server would keep one spec and the frame the other's drawing.
   for (const tag of twice(plugin.components.map((c) => c.tag))) problems.push(`component ${tag} is there twice`);
   for (const scheme of twice(plugin.connectors.flatMap((c) => c.schemes))) problems.push(`the scheme ${scheme} is in two of its connectors`);
@@ -241,8 +276,9 @@ export function manifestProblems(plugin: ManifestData): string[] {
       connectors: new Set(plugin.connectors.map((c) => c.kind)),
       themes: new Set(plugin.themes.map((x) => x.id)),
       formats: new Set(plugin.formats.map((f) => f.id)),
+      templates: new Set(plugin.templates.map((x) => x.id)),
     };
-    for (const part of ['connectors', 'themes', 'formats'] as const) {
+    for (const part of ['connectors', 'themes', 'formats', 'templates'] as const) {
       for (const id of Object.keys(t[part] ?? {})) if (!has[part].has(id)) problems.push(`translations.${lang}.${part}: it has no ${part.slice(0, -1)} ${id}`);
     }
   }
@@ -276,6 +312,16 @@ export function folderProblems(folder: string, manifest: ManifestData, has: (pat
     else if (!has(relative(root, full).split(sep).join('/'))) problems.push(`${what} file ${file} not found`);
     // Browsers never get the server module's folder; beside the manifest, the files it imports would be sent to them.
     else if (what === 'server' && dirname(full) === root) problems.push(`server file ${file} must be in a folder of its own, such as server/index.js`);
+  }
+  // Templates and guides: folders inside it, with the file that makes each what it is.
+  const inside = (path: string) => resolve(root, path).startsWith(root + sep);
+  for (const t of manifest.templates) {
+    if (!inside(t.dashboard) || (t.sample !== undefined && !inside(t.sample))) problems.push(`template ${t.id}: its folders must be inside the plugin's folder`);
+    else if (!has(`${t.dashboard}/manifest.json`)) problems.push(`template ${t.id}: ${t.dashboard}/manifest.json not found (its dashboard, as a bundle)`);
+  }
+  for (const g of manifest.guides) {
+    if (!inside(g)) problems.push(`guide ${g} must be inside the plugin's folder`);
+    else if (!has(`${g}/SKILL.md`)) problems.push(`guide ${g}: ${g}/SKILL.md not found`);
   }
   return problems;
 }

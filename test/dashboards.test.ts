@@ -40,9 +40,11 @@ describe('plugins', () => {
       ['excel', false],
       ['funnel', false],
       ['maps', false],
+      ['sales-pipeline', false],
       ['snowflake', false],
       ['sqlite', false],
       ['sqlserver', false],
+      ['support-desk', false],
       ['themes', false],
     ]);
     // Plugins without components (a format, a connector, themes) load no script in the frame.

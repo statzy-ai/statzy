@@ -397,6 +397,21 @@ describe('the creation wizard', () => {
     expect((await luis.req('POST', `/api/chat/${conv}/files?name=a.png`, undefined, { bytes: PNG, type: 'image/png' })).status).toBe(404);
   });
 
+  it('rebuilds a template a plugin brings: the assistant is told to read it, and an unknown one is not passed on', async () => {
+    const c = (await ana.req('POST', '/api/chat', { mode: 'create' })).json.id as string;
+    const calls = seen.length;
+    replies.push({ content: [{ type: 'text', text: 'Reading the template.' }], stop_reason: 'end_turn' }, { content: [{ type: 'text', text: 'Hi.' }], stop_reason: 'end_turn' });
+    await ana.say(c, 'Our support desk.', { language: 'en', wizard: { phase: 'plan', start: 'template', template: { plugin: 'support-desk', id: 'support-desk' } } });
+    const sent = JSON.stringify(seen[calls]!.messages);
+    expect(sent).toContain('Template: \\"Support desk\\", which the plugin \\"support-desk\\" offers');
+    expect(sent).toContain('get_plugin_template (plugin \\"support-desk\\", id \\"support-desk\\")');
+    expect(seen[calls]!.tools!.map((t) => ('name' in t ? t.name : ''))).toContain('get_plugin_template');
+    await ana.say(c, 'Another one.', { language: 'en', wizard: { phase: 'plan', start: 'template', template: { plugin: 'support-desk', id: 'nope' } } });
+    const next = JSON.stringify(seen[calls + 1]!.messages.at(-1));
+    expect(next).toContain('Creation wizard, step: plan');
+    expect(next).not.toContain('Template:');
+  });
+
   it('plans only with saved datasets for a viewer', async () => {
     const luis = await signIn('luis@demo.com');
     const c = (await luis.req('POST', '/api/chat', { mode: 'create' })).json.id as string;

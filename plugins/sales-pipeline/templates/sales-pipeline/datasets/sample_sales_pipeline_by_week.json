@@ -1,0 +1,23 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Per week: revenue won, deals won and deals lost, by the day they closed.",
+  "parameters": [
+    {
+      "default": "2026-09-12",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Customer segments; none means all.",
+      "name": "segments",
+      "type": "string[]"
+    }
+  ]
+}

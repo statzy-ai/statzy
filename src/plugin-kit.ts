@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 import { staticRoutes } from './http/static.js';
 import { componentGuide } from './plugin-contract.js';
 import { folderProblems, parseManifest, PLATFORM_CONTRACT, pluginClashes, pluginFrom, PluginRegistry, type Plugin } from './plugins.js';
+import { checkTemplates } from './plugin-templates-check.js';
 import { createPageRenderer } from './render.js';
 import { ServerPlugins } from './server-plugins.js';
 import { PluginSampleSchema, SAMPLE_FILE, type Sample } from './team-components.js';
@@ -224,6 +225,12 @@ export async function checkPlugin(o: {
         lines.push(`✗ format ${f.id}: ${err instanceof Error ? err.message : err}`);
       }
     }
+  }
+  // Templates tried on their sample and drawn, and guides read.
+  if (plugin.templates.length || plugin.guides.length) {
+    const checked = await checkTemplates({ plugin, registry, pluginsDir: o.pluginsDir, pictures: o.pictures, browser: o.browser });
+    lines.push(...checked.lines);
+    if (!checked.ok) ok = false;
   }
   // Only components are drawn: a plugin without them needs no browser.
   if (!plugin.components.length) return { ok, lines };

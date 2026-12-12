@@ -287,6 +287,53 @@ describe('CreateWizard', () => {
     expect(server.to('POST /api/chat/c9/messages')).toHaveLength(1);
   });
 
+  it('offers the templates plugins bring: chosen, the assistant rebuilds one; tried, its sample draft opens', async () => {
+    const pack = {
+      plugin: 'support-desk',
+      plugin_title: 'Service templates',
+      plugin_texts: { es: { title: 'Plantillas de servicio' } },
+      id: 'support-desk',
+      title: 'Support desk',
+      description: 'Tickets created and solved.',
+      good_for: 'A team that answers tickets.',
+      sample: true,
+      tables: ['sample_support_desk_tickets'],
+      layout: [{ label: 'Summary', width: 'full', kind: 'figures' }],
+    };
+    const server = setup([{ type: 'turn', turn: 1, conversation: 'c9' }, { type: 'plan', plan }, { type: 'done', turn: 1 }], null, {
+      'GET /api/templates': () => ({ team: [], shared: [], plugins: [pack] }),
+      'POST /api/templates/plugins/support-desk/support-desk/try': () => ({
+        name: 'sample-support-desk',
+        title: 'Support desk',
+        dashboard: { status: 'created', version: 1, error: null },
+        datasets: [],
+        components: [],
+        images: { saved: 0, failed: 0 },
+        page: null,
+        tables: ['sample_support_desk_tickets'],
+        shifted_days: 3,
+      }),
+    });
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('radio', { name: new RegExp(t('wizard.start.template')) }));
+    const card = await screen.findByRole('radio', { name: /Tickets created and solved/ });
+    expect(card.textContent).toContain(t('wizard.template.goodFor', { what: 'A team that answers tickets.' }));
+    // The plugin is named when its name says more than the template's own (a pack named as it is not).
+    expect(card.textContent).toContain(t('wizard.template.fromPlugin', { plugin: 'Service templates' }));
+    await user.click(card);
+    await user.click(screen.getByRole('button', { name: t('wizard.next.data') }));
+    await screen.findByText('Leads by campaign');
+    expect(server.to('POST /api/chat/c9/messages')[0]!.body).toEqual({
+      text: t('wizard.msg.template', { name: 'Support desk' }),
+      context: { language: 'en', wizard: { phase: 'plan', start: 'template', connection: 'warehouse', template: { plugin: 'support-desk', id: 'support-desk' } } },
+    });
+    // Back on the first step, trying it on its sample makes the draft and opens it.
+    await user.click(screen.getByRole('button', { name: t('wizard.back') }));
+    await user.click(await screen.findByRole('button', { name: t('wizard.template.try') }));
+    await waitFor(() => expect(location.pathname).toBe('/d/sample-support-desk'));
+    expect(server.to('POST /api/templates/plugins/support-desk/support-desk/try')).toHaveLength(1);
+  });
+
   it('asks for a few words before going on', async () => {
     setup([]);
     const user = userEvent.setup({ delay: null });

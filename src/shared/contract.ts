@@ -5,5 +5,7 @@
  * plugin names the version it was written for ("platform" in its manifest),
  * and one written for a newer contract than the server knows is not loaded.
  * Changes that keep older components working do not raise it.
+ *
+ * 2: a manifest may add templates (dashboards with sample data) and guides.
  */
-export const PLATFORM_CONTRACT = 1;
+export const PLATFORM_CONTRACT = 2;

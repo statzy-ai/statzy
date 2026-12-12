@@ -13,6 +13,7 @@ import { savePage } from '../../page-upload.js';
 import { pageView } from '../pages.js';
 import { TouchEditSchema } from '../../dashboards/touch.js';
 import { script, type RouteContext } from './context.js';
+import { enabledPlugins, offeredTemplates, tryTemplate } from '../../plugin-templates.js';
 
 /** A page's files as an upload sends them: each with its path and its bytes in base64, or one zip in base64. */
 function uploadedPage(b: Record<string, unknown>): { files?: PageFile[]; zip?: Buffer } {
@@ -87,7 +88,16 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       description: tpl.doc.description ?? null,
       layout: layoutOf(tpl.doc.html, tpl.doc.tabs),
     }));
-    return c.json({ team: await ctx.dashboards.templates(), shared });
+    // And those plugins offer (template packs), for every team but those that need a plugin the team has not enabled.
+    const plugins = offeredTemplates(services.plugins, await enabledPlugins(db, ctx.session.principal!.teamId));
+    return c.json({ team: await ctx.dashboards.templates(), shared, plugins });
+  });
+
+  /** A plugin's template tried on its sample data: the sample's tables, its datasets and its dashboard, as a draft. */
+  app.post('/api/templates/plugins/:plugin/:id/try', async (c) => {
+    const ctx = withTeam(c);
+    const who = ctx.session.principal!;
+    return c.json(await tryTemplate(services, who, await enabledPlugins(db, who.teamId), c.req.param('plugin') ?? '', c.req.param('id') ?? ''));
   });
 
   housekeeping(

@@ -59,6 +59,7 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   list_components: { planning: true, keepResult: true },
   get_component_guide: {},
   get_shared_template: { planning: true },
+  get_plugin_template: { planning: true },
   list_dashboard_versions: { cutAdvice: 'Ask for fewer versions with limit.' },
   validate_dashboard: {},
   view_dashboard: {},

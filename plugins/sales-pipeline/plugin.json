@@ -1,0 +1,53 @@
+{
+  "name": "sales-pipeline",
+  "version": "1.0.0",
+  "title": "Sales pipeline",
+  "description": "A template pack for teams that sell to other businesses: a dashboard of revenue won, win rate, days to win and the open pipeline by stage, owner and source, sample data to try it, and a guide to how a pipeline is measured.",
+  "platform": 2,
+  "templates": [
+    {
+      "id": "sales-pipeline",
+      "title": "Sales pipeline",
+      "description": "Revenue and deals won, win rate, average deal and days to win, won and lost per week, the open pipeline by stage, deal owners, lead sources and why deals are lost.",
+      "good_for": "A sales team that tracks deals through stages in a CRM, from lead to won or lost, with an owner, a source and an amount each.",
+      "dashboard": "templates/sales-pipeline",
+      "sample": "templates/sales-pipeline/sample"
+    }
+  ],
+  "guides": ["guides/pipeline-metrics"],
+  "translations": {
+    "es": {
+      "title": "Embudo de ventas",
+      "description": "Un paquete de plantillas para equipos que venden a otras empresas: un tablero de ingresos ganados, tasa de cierre, días hasta ganar y el embudo abierto por etapa, comercial y origen, datos de ejemplo para probarlo y una guía de cómo se mide un embudo.",
+      "templates": {
+        "sales-pipeline": {
+          "title": "Embudo de ventas",
+          "description": "Ingresos y oportunidades ganadas, tasa de cierre, oportunidad media y días hasta ganar, ganadas y perdidas por semana, el embudo abierto por etapa, comerciales, orígenes y por qué se pierden.",
+          "good_for": "Un equipo comercial que sigue oportunidades por etapas en un CRM, de contacto a ganada o perdida, cada una con un responsable, un origen y un importe."
+        }
+      }
+    },
+    "fr": {
+      "title": "Pipeline commercial",
+      "description": "Un pack de modèles pour les équipes qui vendent à des entreprises : un tableau de bord du chiffre gagné, du taux de conversion, des jours pour gagner et du pipeline ouvert par étape, commercial et source, des données d’exemple pour l’essayer et un guide sur la mesure d’un pipeline.",
+      "templates": {
+        "sales-pipeline": {
+          "title": "Pipeline commercial",
+          "description": "Chiffre et affaires gagnés, taux de conversion, affaire moyenne et jours pour gagner, gagnées et perdues par semaine, le pipeline ouvert par étape, les commerciaux, les sources et les raisons des pertes.",
+          "good_for": "Une équipe commerciale qui suit des affaires par étapes dans un CRM, du contact à gagnée ou perdue, chacune avec un responsable, une source et un montant."
+        }
+      }
+    },
+    "pt": {
+      "title": "Funil de vendas",
+      "description": "Um pacote de modelos para equipes que vendem para outras empresas: um painel de receita ganha, taxa de conversão, dias até ganhar e o funil aberto por etapa, vendedor e origem, dados de exemplo para experimentá-lo e um guia de como se mede um funil.",
+      "templates": {
+        "sales-pipeline": {
+          "title": "Funil de vendas",
+          "description": "Receita e negócios ganhos, taxa de conversão, ticket médio e dias até ganhar, ganhos e perdidos por semana, o funil aberto por etapa, vendedores, origens e por que se perdem negócios.",
+          "good_for": "Uma equipe de vendas que acompanha negócios por etapas em um CRM, do contato a ganho ou perdido, cada um com um responsável, uma origem e um valor."
+        }
+      }
+    }
+  }
+}

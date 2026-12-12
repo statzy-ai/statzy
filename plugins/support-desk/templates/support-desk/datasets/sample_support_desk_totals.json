@@ -1,0 +1,37 @@
+{
+  "column_notes": {
+    "first_response": "Median seconds from a ticket being created to its first answer, over tickets created in the period.",
+    "resolution": "Median seconds from a ticket being created to being solved, over tickets solved in the period.",
+    "satisfaction": "Share of the ratings given to tickets solved in the period that are 4 or 5 (of 5)."
+  },
+  "connection": "files",
+  "description": "Sample data. Tickets created and solved, the median first response and resolution (in seconds), and the share of ratings of 4 or 5, in a period and in the period it is compared with.",
+  "parameters": [
+    {
+      "default": "2026-11-11",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": "2026-10-12",
+      "name": "previous_from",
+      "type": "date"
+    },
+    {
+      "default": "2026-11-10",
+      "name": "previous_to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Channels; none means all.",
+      "name": "channels",
+      "type": "string[]"
+    }
+  ]
+}

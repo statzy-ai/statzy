@@ -161,7 +161,12 @@ export interface WizardContext {
   /** A connection of the team, by name. */
   connection?: string | undefined;
   /** A dashboard of the team, a template another team shared with it, or one of the common layouts. */
-  template?: { dashboard: string; title: string; note?: string } | { shared: string; title: string; team: string } | { starter: Starter } | undefined;
+  template?:
+    | { dashboard: string; title: string; note?: string }
+    | { shared: string; title: string; team: string }
+    | { plugin: string; id: string; title: string; good_for: string }
+    | { starter: Starter }
+    | undefined;
   look?: Look | undefined;
   /** False for viewers: they cannot save datasets, so plans use saved ones only. */
   canSaveDatasets: boolean;
@@ -181,6 +186,10 @@ export function wizardLines(w: WizardContext): string[] {
   } else if (w.template && 'shared' in w.template) {
     lines.push(
       `- Template: "${w.template.title}", which the team ${JSON.stringify(w.template.team)} shared with this team. Read it with get_shared_template (id "${w.template.shared}") and keep its layout, blocks, components and filters, with this team's data from the plan: its data sources name the other team's datasets, which do not exist here, so plan this team's own (its description of each says what it held).`,
+    );
+  } else if (w.template && 'plugin' in w.template) {
+    lines.push(
+      `- Template: "${w.template.title}", which the plugin ${JSON.stringify(w.template.plugin)} offers for ${JSON.stringify(w.template.good_for)}. Read it with get_plugin_template (plugin "${w.template.plugin}", id "${w.template.id}") and keep its layout, blocks, components and filters, with this team's data from the plan: its data sources read the template's sample tables, which are not this team's data, so plan this team's own (its description and sample SQL of each say what it held).`,
     );
   } else if (w.template) {
     lines.push(`- Template: ${STARTERS[w.template.starter]}`);

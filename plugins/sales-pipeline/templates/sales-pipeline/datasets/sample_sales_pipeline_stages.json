@@ -1,0 +1,13 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. The open pipeline now: deals not won or lost yet, and their amount, by stage in order.",
+  "parameters": [
+    {
+      "default": [],
+      "description": "Customer segments; none means all.",
+      "name": "segments",
+      "type": "string[]"
+    }
+  ]
+}

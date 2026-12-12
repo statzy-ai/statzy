@@ -1,0 +1,25 @@
+<section data-block="Summary" data-width="full">
+  <div class="kpis">
+    <pt-kpi label="Revenue won" data="totals" value="won_revenue" format="money0" compare="won_revenue_prev" better="up"></pt-kpi>
+    <pt-kpi label="Deals won" data="totals" value="won_deals" format="int" compare="won_deals_prev" better="up"></pt-kpi>
+    <pt-kpi label="Win rate" data="totals" value="win_rate" format="pct" compare="win_rate_prev" better="up" change="points"></pt-kpi>
+    <pt-kpi label="Average deal" data="totals" value="avg_deal" format="money0" compare="avg_deal_prev" better="up"></pt-kpi>
+    <pt-kpi label="Days to win" data="totals" value="cycle_days" format="dec1" compare="cycle_days_prev" better="down"></pt-kpi>
+    <pt-kpi label="Open pipeline" data="totals" value="open_pipeline" format="money0" note="Deals not won or lost yet"></pt-kpi>
+  </div>
+</section>
+<section data-block="Won per week" data-width="two-thirds">
+  <pt-combo-chart data="weekly" x="week" bars="won_revenue" lines="won_deals,lost_deals" bar-labels="Revenue won" line-labels="Deals won,Deals lost" format="money0" line-format="int" title="Won and lost per week"></pt-combo-chart>
+</section>
+<section data-block="Open pipeline" data-width="third">
+  <pt-bar-chart data="stages" x="stage" y="amount" format="money0" title="Open pipeline by stage"></pt-bar-chart>
+</section>
+<section data-block="Deal owners" data-width="full">
+  <pt-leaderboard data="owners" name="owner" value="won_revenue" compare="won_revenue_prev" better="up" format="money0" fields="won_deals,win_rate,open_pipeline,cycle_days" headers="Deals won,Win rate,Open pipeline,Days to win" formats="won_deals:int,win_rate:pct,open_pipeline:money0,cycle_days:dec1" title="Revenue won by deal owner"></pt-leaderboard>
+</section>
+<section data-block="Lead sources" data-width="half">
+  <pt-table data="sources" title="Lead sources" columns="source,created,won_revenue,win_rate" headers="Source,Deals created,Revenue won,Win rate" formats="created:int,won_revenue:money0,win_rate:pct" totals="created,won_revenue"></pt-table>
+</section>
+<section data-block="Why deals are lost" data-width="half">
+  <pt-breakdown data="lost" group="reason" value="deals" format="int" total-label="Deals lost" title="Why deals are lost"></pt-breakdown>
+</section>

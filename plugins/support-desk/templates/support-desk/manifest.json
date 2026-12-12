@@ -1,0 +1,27 @@
+{
+  "format": "statzy-dashboard",
+  "format_version": 1,
+  "platform": "0.3.0",
+  "exported": "published",
+  "name": "sample-support-desk",
+  "title": "Support desk",
+  "connections": [
+    {
+      "name": "files",
+      "kind": "files",
+      "dialect": "duckdb"
+    }
+  ],
+  "datasets": [
+    "sample_support_desk_totals",
+    "sample_support_desk_by_day",
+    "sample_support_desk_by_agent",
+    "sample_support_desk_by_channel",
+    "sample_support_desk_by_category",
+    "sample_support_desk_backlog",
+    "sample_support_desk_by_hour",
+    "sample_support_desk_channels"
+  ],
+  "components": [],
+  "images": []
+}

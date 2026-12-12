@@ -1,0 +1,23 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Per channel: tickets created, median first response in seconds and share of good ratings.",
+  "parameters": [
+    {
+      "default": "2026-11-11",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Channels; none means all.",
+      "name": "channels",
+      "type": "string[]"
+    }
+  ]
+}

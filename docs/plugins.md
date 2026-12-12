@@ -1,15 +1,17 @@
 # Plugins
 
-A plugin adds to the platform without changing its code. It can add four things:
+A plugin adds to the platform without changing its code. It can add six things:
 
 - **Components** that draw what a dashboard shows: charts, tables, figures. They run in the dashboard's isolated frame. Team leads turn a plugin's components on for their team.
 - **Themes**: design tokens (accent, chart colors, type, corners, cards, tables). An organization admin adds one to the organization's design systems, as a copy to change.
 - **Connectors** to kinds of database the platform does not have.
 - **Download formats** for data, besides CSV.
+- **Templates**: dashboards to start from for a line of work, with sample data to try them on (a *template pack*).
+- **Guides** for the assistant, which a team lead adds to the team's guides.
 
 Connectors and formats are code that runs in the server, with the server's own rights. So that code is loaded only for the plugins whoever runs the server names in `SERVER_PLUGINS` (unset: the ones that ship with the platform, `bigquery`, `excel`, `snowflake`, `sqlite` and `sqlserver`). Themes are data, and components run sandboxed.
 
-Components also come from a team's own components (written by the assistant and approved by a team lead). Everything follows the same contract, version 1.
+Components also come from a team's own components (written by the assistant and approved by a team lead). Everything follows the same contract, version 2 (version 2 added templates and guides; a plugin written for version 1 loads as it did).
 
 ## A plugin
 
@@ -17,8 +19,8 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
 
 - `plugin.json`: the manifest. Its fields:
   - `name` (the folder's), `version`, `title`, `description`;
-  - `platform`: the contract version it was written for (1 when left out);
-  - any of `components`, `themes`, `connectors` and `formats`, at least one;
+  - `platform`: the contract version it was written for (1 when left out; 2 for a plugin with templates or guides);
+  - any of `components`, `themes`, `connectors`, `formats`, `templates` and `guides`, at least one;
   - `entry`: the browser script that draws the components;
   - `server`: the server module with the connectors and formats;
   - `translations`: what people read in other languages, by language code. The manifest's own texts are English, and the assistant always reads those:
@@ -30,12 +32,13 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
         "description": "Tres estilos de los que partir…",
         "connectors": { "sqlite": { "title": "SQLite", "description": "…" } },
         "themes": { "ledger": { "name": "Libro de cuentas", "description": "…" } },
-        "formats": { "xlsx": { "title": "Excel" } }
+        "formats": { "xlsx": { "title": "Excel" } },
+        "templates": { "support-desk": { "title": "Mesa de soporte", "description": "…", "good_for": "…" } }
       }
     }
     ```
 
-    Each part is optional, and a translation may only name connectors, themes and formats the plugin has. The interface shows them in its language, and the English text where a plugin gives none.
+    Each part is optional, and a translation may only name connectors, themes, formats and templates the plugin has. The interface shows them in its language, and the English text where a plugin gives none.
 
   A plugin written for a newer contract than the server knows is not loaded, and the log says why. So is one that reuses a component tag, connector kind, address scheme or format of a plugin loaded before it, or of the platform.
 - the entry file: plain JavaScript run inside the dashboard's isolated frame.
@@ -131,6 +134,25 @@ A format appears next to CSV:
 
 Writing one file has 30 seconds, and only a writer that waits (an `async` function, or one that writes in a worker or another process) can be stopped there: one that works without pausing holds the whole server until it ends. Data is as people may read it: never put anything in a file that runs when it is opened (a formula, a macro).
 
+## Templates and guides
+
+A template pack is a plugin with `templates` and `guides` (contract 2: say `"platform": 2`, so that an older server says to update instead of refusing what it does not know). The platform ships two, `support-desk` and `sales-pipeline`, as working examples.
+
+`templates`: a list of `{ id, title, description, good_for, dashboard, sample }`:
+
+- `good_for`: whose work it suits, in a sentence. People read it when they choose, and the assistant when it rebuilds the template.
+- `dashboard`: a folder of the plugin holding the dashboard as a bundle, the format of dashboards as files (`manifest.json`, `dashboard.json`, `dashboard.html`, `datasets/…`; see [docs/dashboards-as-files.md](dashboards-as-files.md)). The easiest way to write one is to build the dashboard in a team on the sample data and export it (`pnpm run cli dashboard export`). It is drawn with blocks (not a page made outside), carries no team components, and its datasets run on one connection.
+- `sample` (optional): a folder of CSV files, one per table, each named as its table. A template's tables and datasets are named `sample_<plugin>_…`, with the plugin's hyphens as underscores (`sample_support_desk_tickets`): trying a template never replaces a table or dataset of the team's own, nor another plugin's. With a sample, the datasets read those tables, on a connection of kind `files` (DuckDB's SQL).
+
+Where teams meet them:
+
+- **The creation wizard** lists them under "From plugins" in its template step, with what each is good for. Chosen, the assistant reads the template (`get_plugin_template`: its page, filters and what each data source held, with the sample's SQL) and rebuilds it on the team's own data, as it does a template another team shared. A template that draws its plugin's own components is offered only to teams that enabled the plugin; one that uses the built-in components only, to every team.
+- **"Try it with its sample data"** (editors and leads) imports the sample's tables into the team's imported files, with their dates moved so that the last day is today, then the bundle on them: its datasets saved and its dashboard as a draft of the person, which opens. Trying it again moves the sample's dates again and keeps the dashboard as it is.
+
+`guides`: folders of the plugin, each a skill folder with its `SKILL.md` (and any files it reads), as a team imports one. A team lead finds them under "Guides from plugins" in the team's guides and adds one; from then on it is the team's guide, to change or delete. One whose name the team already has is not added over it.
+
+The texts of a template's dashboard are the pack's own (English in the shipped ones); its title, description and what it is good for take the plugin's `translations`.
+
 ## The gallery
 
 A gallery is an index of plugins others wrote: each one a zip at an address,
@@ -145,7 +167,8 @@ before anything is written:
 
 - its fingerprint and size are the ones the gallery gives;
 - its files stay inside the plugin's folder and are of the kinds a plugin
-  carries (code, styles, data, pictures, fonts, texts), within 60 MB, with the
+  carries (code, styles, data, pictures, fonts, texts, and a template's SQL,
+  blocks and CSV sample), within 60 MB, with the
   manifest at the top of the zip and its server code inside a `server` folder;
 - its manifest loads as the server will read it, with the name, version, what
   it adds and whether it has server code that the gallery says;
@@ -201,7 +224,7 @@ takes plugins by pull request: see [gallery/README.md](../gallery/README.md).
 From the platform's folder, built (`pnpm build`):
 
 - `pnpm run cli plugin new <name> [--dir <folder>]`: a new plugin with one working component, sample data and a README, to start from.
-- `pnpm run cli plugin check <folder> [--pictures <folder>] [--browser <path>]`: reads it as the server will (manifest, where its files are, contract version, code that compiles, tags, kinds of database, schemes and formats no other plugin has, the platform's or one installed in `DATA_DIR/plugins`, themes' colors), loads its server module and writes a file in each format with the sample data, and draws every component's example with the sample data, light and dark, in a headless Chromium; it lists what is wrong and exits with an error when something is. `--pictures` keeps the drawings and the files.
+- `pnpm run cli plugin check <folder> [--pictures <folder>] [--browser <path>]`: reads it as the server will (manifest, where its files are, contract version, code that compiles, tags, kinds of database, schemes and formats no other plugin has, the platform's or one installed in `DATA_DIR/plugins`, themes' colors, templates' bundles and samples, guides' `SKILL.md`), loads its server module and writes a file in each format with the sample data, draws every component's example with the sample data, light and dark, in a headless Chromium, and tries each template on its sample in a throwaway installation (a database in a temporary folder, deleted after) and draws its dashboard there, light and dark; it lists what is wrong and exits with an error when something is. `--pictures` keeps the drawings and the files.
 - `pnpm run cli plugin preview <folder> [--port <n>]`: a page (http://127.0.0.1:4180 by default) that draws each example in the real frame, wide and narrow, light or dark, and draws it again on every save.
 - `pnpm run cli plugin guide`: the contract, as below.
 - `pnpm run cli plugin pack <folder> [--index <index.json>]`: the plugin as a zip for a gallery, and its entry (see the gallery above).

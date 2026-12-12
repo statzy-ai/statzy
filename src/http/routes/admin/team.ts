@@ -8,6 +8,7 @@ import { teamRegion } from '../../../workspace.js';
 import { teamUsage } from '../../../ai/settings.js';
 import { UserError } from '../../../errors.js';
 import { decideSuggestion, listSuggestions } from '../../../assistant-memory.js';
+import { addPluginGuide, offeredGuides } from '../../../plugin-templates.js';
 import { allowRemovedFiles, deleteGuide, deleteGuideFile, GUIDE_ADMIN_MATCHES, importGuide, guideZip, listGuideFiles, listGuidesForAdmin, readGuide, removedGuideFiles, readGuideFile, saveGuide, searchGuides, searchWords } from '../../../guides.js';
 import { datasetRuns, deleteDataset, renameDataset, setCertified, setDatasetCache, teamDataset, teamDatasets } from '../../../catalog.js';
 import { setTeamDesignSystem, teamDesignChoices } from '../../../design-systems.js';
@@ -362,6 +363,30 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const b = await body(c);
       const guide = { name: str(b, 'name') ?? '', description: str(b, 'description') ?? '', body: str(b, 'body') ?? '' };
       return c.json(await saveGuide(db, { teamId: team.id, userId: s.userId, guide }));
+    }),
+  );
+
+  /** The guides plugins offer (template packs), and whether the team has one of that name. */
+  app.get(
+    '/api/admin/teams/:org/:team/plugin-guides',
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const names = new Set((await db.query<{ name: string }>('SELECT name FROM team_guides WHERE team_id = $1', [team.id])).map((r) => r.name));
+      return c.json({ guides: offeredGuides(services.plugins, names) });
+    }),
+  );
+
+  /** Adds a plugin's guide to the team's guides: { plugin, folder }. Never over one the team has. */
+  app.post(
+    '/api/admin/teams/:org/:team/plugin-guides',
+    audited('guide.import', (r, b) => ({
+      target: typeof r['name'] === 'string' ? r['name'] : '',
+      details: { plugin: b['plugin'], status: r['status'], files: r['files'], characters: r['characters'], skipped: Array.isArray(r['skipped']) ? r['skipped'].length : 0 },
+    })),
+    guarded(async (c, s) => {
+      const team = await managedTeam(c, s.userId);
+      const b = await body(c);
+      return c.json(await addPluginGuide(services, { teamId: team.id, userId: s.userId, plugin: str(b, 'plugin') ?? '', folder: str(b, 'folder') ?? '' }));
     }),
   );
 

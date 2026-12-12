@@ -1,0 +1,1909 @@
+deal_id,created_on,closed_on,stage,owner,source,segment,amount,lost_reason
+D-1001,2025-12-11,2026-01-06,Lost,Quinn Larsen,Partner,SMB,7200,Price
+D-1002,2025-12-11,2026-02-04,Lost,Drew Okafor,Outbound,Mid-market,20300,Price
+D-1003,2025-12-11,2026-01-03,Lost,Jamie Novak,Referral,SMB,5300,Price
+D-1004,2025-12-11,2026-03-08,Won,Riley Chen,Referral,Enterprise,91500,
+D-1005,2025-12-11,2026-03-11,Lost,Jamie Novak,Partner,Enterprise,125000,Competitor
+D-1006,2025-12-11,2026-01-11,Lost,Riley Chen,Referral,SMB,5300,No decision
+D-1007,2025-12-11,2026-02-21,Lost,Riley Chen,Partner,Enterprise,151800,Timing
+D-1008,2025-12-12,2026-01-07,Won,Drew Okafor,Inbound,SMB,7000,
+D-1009,2025-12-12,2026-01-07,Won,Avery Santos,Partner,SMB,6600,
+D-1010,2025-12-12,2026-01-16,Lost,Avery Santos,Referral,Mid-market,34200,No decision
+D-1011,2025-12-12,2025-12-28,Lost,Drew Okafor,Outbound,SMB,6100,Timing
+D-1012,2025-12-12,2026-01-15,Won,Riley Chen,Partner,SMB,6400,
+D-1013,2025-12-12,2025-12-28,Won,Jamie Novak,Inbound,SMB,7700,
+D-1014,2025-12-12,2026-02-27,Lost,Drew Okafor,Partner,Enterprise,148500,Competitor
+D-1015,2025-12-12,2026-02-08,Lost,Avery Santos,Inbound,Mid-market,34000,Timing
+D-1016,2025-12-15,2026-01-18,Lost,Quinn Larsen,Partner,Mid-market,28600,Competitor
+D-1017,2025-12-15,2026-01-11,Lost,Quinn Larsen,Outbound,SMB,5700,No decision
+D-1018,2025-12-15,2026-03-05,Won,Jamie Novak,Inbound,Enterprise,195200,
+D-1019,2025-12-15,2026-01-02,Lost,Jamie Novak,Outbound,SMB,6200,Price
+D-1020,2025-12-15,2026-01-16,Lost,Quinn Larsen,Inbound,SMB,5700,Price
+D-1021,2025-12-15,2026-02-10,Lost,Avery Santos,Outbound,Mid-market,32600,Timing
+D-1022,2025-12-15,2026-01-11,Lost,Jamie Novak,Outbound,SMB,6400,Timing
+D-1023,2025-12-15,2026-01-01,Lost,Quinn Larsen,Outbound,SMB,8700,No decision
+D-1024,2025-12-16,2026-01-08,Lost,Quinn Larsen,Outbound,SMB,6300,Competitor
+D-1025,2025-12-16,2026-02-09,Lost,Jamie Novak,Inbound,Mid-market,27800,Timing
+D-1026,2025-12-16,2026-01-15,Lost,Drew Okafor,Outbound,SMB,8400,Price
+D-1027,2025-12-16,2026-01-10,Lost,Jamie Novak,Outbound,SMB,5400,Price
+D-1028,2025-12-16,2026-01-02,Lost,Riley Chen,Partner,SMB,9400,Price
+D-1029,2025-12-16,2026-02-16,Lost,Quinn Larsen,Referral,Mid-market,39600,No decision
+D-1030,2025-12-16,2026-03-29,Won,Avery Santos,Outbound,Enterprise,141100,
+D-1031,2025-12-17,2026-03-12,Lost,Avery Santos,Outbound,Enterprise,136000,No decision
+D-1032,2025-12-17,2025-12-30,Lost,Quinn Larsen,Inbound,SMB,6400,Competitor
+D-1033,2025-12-17,2026-02-10,Lost,Riley Chen,Outbound,Mid-market,26000,Price
+D-1034,2025-12-17,2026-02-04,Lost,Drew Okafor,Partner,Mid-market,28400,No decision
+D-1035,2025-12-17,2026-01-18,Lost,Quinn Larsen,Outbound,SMB,6000,Price
+D-1036,2025-12-17,2025-12-31,Won,Jamie Novak,Outbound,SMB,5700,
+D-1037,2025-12-17,2026-01-12,Lost,Avery Santos,Partner,SMB,6100,No decision
+D-1038,2025-12-17,2026-01-07,Lost,Drew Okafor,Partner,SMB,7100,Competitor
+D-1039,2025-12-17,2025-12-31,Lost,Riley Chen,Outbound,SMB,5700,No decision
+D-1040,2025-12-18,2026-01-20,Lost,Quinn Larsen,Partner,SMB,4800,Timing
+D-1041,2025-12-18,2026-01-09,Lost,Quinn Larsen,Partner,SMB,4800,Timing
+D-1042,2025-12-18,2026-01-29,Lost,Quinn Larsen,Referral,Mid-market,24200,No decision
+D-1043,2025-12-18,2026-02-02,Lost,Jamie Novak,Partner,Mid-market,24500,No decision
+D-1044,2025-12-18,2026-01-07,Won,Quinn Larsen,Partner,SMB,8900,
+D-1045,2025-12-19,2026-01-05,Lost,Jamie Novak,Outbound,SMB,4500,Price
+D-1046,2025-12-19,2026-01-26,Lost,Drew Okafor,Inbound,Mid-market,21300,No decision
+D-1047,2025-12-19,2026-01-03,Lost,Jamie Novak,Inbound,SMB,7500,Price
+D-1048,2025-12-19,2026-02-09,Lost,Quinn Larsen,Partner,Mid-market,30900,Timing
+D-1049,2025-12-19,2026-01-08,Lost,Riley Chen,Referral,SMB,5800,Price
+D-1050,2025-12-20,2026-01-06,Lost,Riley Chen,Outbound,SMB,6400,Competitor
+D-1051,2025-12-22,2026-02-07,Lost,Drew Okafor,Partner,Mid-market,33100,Price
+D-1052,2025-12-22,2026-01-30,Won,Riley Chen,Partner,Mid-market,22200,
+D-1053,2025-12-22,2026-01-22,Lost,Riley Chen,Referral,SMB,6900,Competitor
+D-1054,2025-12-22,2026-01-06,Lost,Jamie Novak,Referral,SMB,9800,Competitor
+D-1055,2025-12-22,2026-01-12,Lost,Drew Okafor,Partner,SMB,5300,Price
+D-1056,2025-12-22,2026-01-07,Lost,Quinn Larsen,Partner,SMB,6300,Timing
+D-1057,2025-12-23,2026-01-10,Won,Riley Chen,Referral,SMB,5500,
+D-1058,2025-12-23,2026-01-16,Won,Quinn Larsen,Inbound,SMB,4400,
+D-1059,2025-12-23,2026-01-08,Lost,Avery Santos,Inbound,SMB,4500,Competitor
+D-1060,2025-12-23,2026-01-13,Lost,Drew Okafor,Inbound,SMB,4300,No decision
+D-1061,2025-12-23,2026-02-01,Lost,Drew Okafor,Inbound,Mid-market,50400,Competitor
+D-1062,2025-12-23,2026-01-15,Won,Avery Santos,Partner,SMB,6500,
+D-1063,2025-12-24,2026-01-09,Lost,Quinn Larsen,Inbound,SMB,5700,No decision
+D-1064,2025-12-24,2026-01-15,Lost,Riley Chen,Inbound,SMB,6500,Timing
+D-1065,2025-12-24,2026-02-04,Lost,Riley Chen,Inbound,Mid-market,30500,Competitor
+D-1066,2025-12-24,2026-01-28,Lost,Riley Chen,Inbound,Mid-market,25900,No decision
+D-1067,2025-12-24,2026-02-09,Lost,Jamie Novak,Outbound,Mid-market,21900,No decision
+D-1068,2025-12-24,2026-01-13,Won,Avery Santos,Partner,SMB,6000,
+D-1069,2025-12-24,2026-01-15,Won,Quinn Larsen,Inbound,SMB,6900,
+D-1070,2025-12-24,2026-01-23,Won,Quinn Larsen,Inbound,SMB,4900,
+D-1071,2025-12-25,2026-03-13,Won,Jamie Novak,Inbound,Enterprise,110400,
+D-1072,2025-12-25,2026-02-26,Lost,Avery Santos,Inbound,Mid-market,27500,Competitor
+D-1073,2025-12-25,2026-01-13,Lost,Quinn Larsen,Partner,SMB,7600,Timing
+D-1074,2025-12-25,2026-02-01,Lost,Riley Chen,Referral,Mid-market,26400,No decision
+D-1075,2025-12-25,2026-01-06,Won,Riley Chen,Inbound,SMB,5500,
+D-1076,2025-12-26,2026-01-21,Lost,Quinn Larsen,Outbound,Mid-market,26800,No decision
+D-1077,2025-12-26,2026-01-18,Lost,Drew Okafor,Outbound,SMB,7000,Timing
+D-1078,2025-12-26,2026-02-05,Lost,Jamie Novak,Outbound,Mid-market,23300,Price
+D-1079,2025-12-26,2026-01-23,Lost,Drew Okafor,Inbound,SMB,5300,Timing
+D-1080,2025-12-26,2026-02-24,Lost,Jamie Novak,Outbound,Mid-market,44100,No decision
+D-1081,2025-12-26,2026-01-13,Lost,Quinn Larsen,Referral,SMB,5200,Price
+D-1082,2025-12-26,2026-01-10,Lost,Avery Santos,Inbound,SMB,5100,Competitor
+D-1083,2025-12-26,2026-01-11,Lost,Jamie Novak,Referral,SMB,6000,Competitor
+D-1084,2025-12-26,2026-01-18,Lost,Quinn Larsen,Inbound,SMB,5700,No decision
+D-1085,2025-12-29,2026-01-25,Lost,Avery Santos,Referral,SMB,7600,No decision
+D-1086,2025-12-29,2026-01-17,Lost,Riley Chen,Inbound,SMB,5600,No decision
+D-1087,2025-12-29,2026-03-14,Won,Riley Chen,Referral,Enterprise,89000,
+D-1088,2025-12-29,2026-01-18,Lost,Jamie Novak,Inbound,SMB,4900,Competitor
+D-1089,2025-12-29,2026-01-21,Lost,Avery Santos,Inbound,SMB,8600,Timing
+D-1090,2025-12-29,2026-02-15,Lost,Avery Santos,Outbound,Mid-market,28000,No decision
+D-1091,2025-12-29,2026-02-11,Lost,Quinn Larsen,Inbound,Mid-market,26100,Competitor
+D-1092,2025-12-29,2026-01-14,Won,Quinn Larsen,Inbound,SMB,6800,
+D-1093,2025-12-30,2026-02-22,Lost,Jamie Novak,Inbound,Mid-market,30800,Price
+D-1094,2025-12-30,2026-02-11,Lost,Quinn Larsen,Outbound,Mid-market,27400,Timing
+D-1095,2025-12-30,2026-02-15,Lost,Quinn Larsen,Inbound,Mid-market,26000,No decision
+D-1096,2025-12-30,2026-02-05,Won,Jamie Novak,Partner,Mid-market,31000,
+D-1097,2025-12-30,2026-01-29,Lost,Quinn Larsen,Outbound,SMB,5900,Timing
+D-1098,2025-12-30,2026-01-20,Lost,Drew Okafor,Inbound,SMB,5600,Competitor
+D-1099,2025-12-31,2026-02-06,Lost,Avery Santos,Referral,Mid-market,18400,Price
+D-1100,2025-12-31,2026-01-23,Lost,Quinn Larsen,Inbound,SMB,5200,No decision
+D-1101,2025-12-31,2026-02-08,Lost,Drew Okafor,Referral,Mid-market,31000,Timing
+D-1102,2025-12-31,2026-02-08,Lost,Avery Santos,Referral,Mid-market,37200,No decision
+D-1103,2025-12-31,2026-01-23,Lost,Avery Santos,Outbound,SMB,6700,No decision
+D-1104,2025-12-31,2026-02-23,Won,Avery Santos,Inbound,Mid-market,26900,
+D-1105,2026-01-01,2026-01-31,Lost,Jamie Novak,Outbound,SMB,6300,No decision
+D-1106,2026-01-01,2026-03-12,Lost,Avery Santos,Inbound,Enterprise,137300,Price
+D-1107,2026-01-01,2026-02-21,Lost,Quinn Larsen,Referral,Mid-market,25000,Price
+D-1108,2026-01-01,2026-01-24,Lost,Jamie Novak,Partner,SMB,5200,No decision
+D-1109,2026-01-01,2026-01-27,Won,Drew Okafor,Partner,SMB,4800,
+D-1110,2026-01-01,2026-02-01,Lost,Jamie Novak,Partner,SMB,7600,Timing
+D-1111,2026-01-01,2026-01-25,Lost,Jamie Novak,Partner,SMB,5400,Price
+D-1112,2026-01-01,2026-01-26,Lost,Drew Okafor,Inbound,SMB,3900,Price
+D-1113,2026-01-01,2026-01-24,Won,Jamie Novak,Outbound,SMB,7200,
+D-1114,2026-01-02,2026-05-07,Lost,Quinn Larsen,Outbound,Enterprise,139500,Price
+D-1115,2026-01-02,2026-01-30,Lost,Jamie Novak,Partner,SMB,5900,Price
+D-1116,2026-01-02,2026-01-26,Lost,Jamie Novak,Partner,SMB,6100,No decision
+D-1117,2026-01-02,2026-01-25,Lost,Jamie Novak,Outbound,SMB,5000,No decision
+D-1118,2026-01-02,2026-02-17,Won,Avery Santos,Partner,Mid-market,21600,
+D-1119,2026-01-02,2026-02-01,Lost,Jamie Novak,Outbound,SMB,6100,Price
+D-1120,2026-01-02,2026-01-21,Lost,Jamie Novak,Partner,SMB,6300,Timing
+D-1121,2026-01-04,2026-01-22,Won,Avery Santos,Outbound,SMB,5900,
+D-1122,2026-01-05,2026-01-31,Lost,Riley Chen,Outbound,SMB,9100,No decision
+D-1123,2026-01-05,2026-01-29,Lost,Quinn Larsen,Inbound,SMB,5200,Price
+D-1124,2026-01-05,2026-01-24,Lost,Drew Okafor,Outbound,SMB,6000,Price
+D-1125,2026-01-05,2026-03-30,Lost,Jamie Novak,Referral,Enterprise,153000,No decision
+D-1126,2026-01-05,2026-03-15,Lost,Drew Okafor,Referral,Enterprise,84000,Timing
+D-1127,2026-01-05,2026-04-13,Won,Riley Chen,Inbound,Enterprise,119100,
+D-1128,2026-01-05,2026-02-08,Lost,Avery Santos,Inbound,SMB,6800,No decision
+D-1129,2026-01-05,2026-03-17,Lost,Quinn Larsen,Inbound,Enterprise,80300,Timing
+D-1130,2026-01-06,2026-03-27,Lost,Quinn Larsen,Outbound,Mid-market,20400,No decision
+D-1131,2026-01-06,2026-02-05,Lost,Quinn Larsen,Referral,SMB,5400,No decision
+D-1132,2026-01-06,2026-01-29,Won,Riley Chen,Referral,SMB,4800,
+D-1133,2026-01-06,2026-01-28,Won,Riley Chen,Referral,SMB,3300,
+D-1134,2026-01-06,2026-01-29,Lost,Jamie Novak,Partner,SMB,4500,Competitor
+D-1135,2026-01-06,2026-01-31,Lost,Jamie Novak,Inbound,SMB,4700,Price
+D-1136,2026-01-06,2026-02-25,Lost,Jamie Novak,Inbound,Mid-market,31400,No decision
+D-1137,2026-01-06,2026-01-28,Lost,Quinn Larsen,Outbound,SMB,7200,Competitor
+D-1138,2026-01-06,2026-02-09,Lost,Riley Chen,Inbound,SMB,6500,Competitor
+D-1139,2026-01-07,2026-01-22,Lost,Jamie Novak,Inbound,SMB,9800,No decision
+D-1140,2026-01-07,2026-02-03,Lost,Jamie Novak,Inbound,SMB,5100,Price
+D-1141,2026-01-07,2026-02-03,Lost,Jamie Novak,Inbound,SMB,4500,No decision
+D-1142,2026-01-07,2026-02-28,Lost,Quinn Larsen,Outbound,Mid-market,35100,Timing
+D-1143,2026-01-07,2026-02-11,Won,Jamie Novak,Partner,Mid-market,34000,
+D-1144,2026-01-08,2026-01-27,Lost,Drew Okafor,Referral,SMB,7600,Timing
+D-1145,2026-01-08,2026-03-04,Lost,Avery Santos,Referral,Enterprise,158200,Competitor
+D-1146,2026-01-08,2026-02-24,Lost,Riley Chen,Inbound,Mid-market,21800,Timing
+D-1147,2026-01-08,2026-01-28,Won,Jamie Novak,Inbound,SMB,3900,
+D-1148,2026-01-08,2026-02-11,Lost,Drew Okafor,Partner,Mid-market,34100,Timing
+D-1149,2026-01-09,2026-02-09,Lost,Riley Chen,Referral,SMB,4100,Price
+D-1150,2026-01-09,2026-01-28,Lost,Avery Santos,Inbound,SMB,6600,Price
+D-1151,2026-01-09,2026-03-02,Lost,Drew Okafor,Outbound,Mid-market,31700,No decision
+D-1152,2026-01-09,2026-03-04,Lost,Jamie Novak,Partner,Mid-market,28500,No decision
+D-1153,2026-01-09,2026-02-01,Won,Riley Chen,Inbound,SMB,8600,
+D-1154,2026-01-09,2026-02-05,Lost,Jamie Novak,Referral,SMB,5500,No decision
+D-1155,2026-01-10,2026-02-10,Lost,Avery Santos,Inbound,SMB,6200,Timing
+D-1156,2026-01-12,2026-01-30,Lost,Quinn Larsen,Outbound,SMB,5200,Price
+D-1157,2026-01-12,2026-01-26,Lost,Drew Okafor,Inbound,SMB,5600,Competitor
+D-1158,2026-01-12,2026-02-05,Lost,Drew Okafor,Outbound,SMB,6400,No decision
+D-1159,2026-01-12,2026-02-12,Won,Quinn Larsen,Inbound,SMB,5200,
+D-1160,2026-01-12,2026-01-25,Won,Jamie Novak,Inbound,SMB,6300,
+D-1161,2026-01-12,2026-02-05,Lost,Quinn Larsen,Outbound,SMB,8500,Price
+D-1162,2026-01-13,2026-02-01,Won,Quinn Larsen,Outbound,SMB,5600,
+D-1163,2026-01-13,2026-02-06,Lost,Quinn Larsen,Inbound,SMB,10500,Timing
+D-1164,2026-01-13,2026-03-10,Lost,Drew Okafor,Outbound,Mid-market,21100,No decision
+D-1165,2026-01-13,2026-01-26,Lost,Drew Okafor,Outbound,SMB,4500,No decision
+D-1166,2026-01-13,2026-02-12,Lost,Avery Santos,Inbound,SMB,5000,No decision
+D-1167,2026-01-13,2026-02-26,Won,Jamie Novak,Inbound,Mid-market,18400,
+D-1168,2026-01-13,2026-02-13,Won,Drew Okafor,Inbound,SMB,3400,
+D-1169,2026-01-13,2026-02-03,Lost,Quinn Larsen,Referral,SMB,4800,Price
+D-1170,2026-01-13,2026-02-07,Lost,Quinn Larsen,Outbound,SMB,8100,Timing
+D-1171,2026-01-14,2026-02-25,Won,Riley Chen,Referral,Mid-market,34500,
+D-1172,2026-01-14,2026-03-18,Won,Avery Santos,Inbound,Mid-market,39700,
+D-1173,2026-01-14,2026-02-21,Lost,Jamie Novak,Outbound,Mid-market,27000,No decision
+D-1174,2026-01-14,2026-02-22,Won,Jamie Novak,Inbound,Mid-market,25100,
+D-1175,2026-01-14,2026-02-10,Lost,Avery Santos,Partner,SMB,8400,Timing
+D-1176,2026-01-14,2026-01-30,Lost,Riley Chen,Inbound,SMB,9000,Price
+D-1177,2026-01-14,2026-03-04,Won,Avery Santos,Inbound,Mid-market,28200,
+D-1178,2026-01-14,2026-01-29,Lost,Jamie Novak,Inbound,SMB,7700,Price
+D-1179,2026-01-14,2026-02-09,Won,Jamie Novak,Outbound,SMB,9700,
+D-1180,2026-01-15,2026-03-24,Won,Jamie Novak,Partner,Mid-market,27700,
+D-1181,2026-01-15,2026-02-24,Lost,Avery Santos,Inbound,Mid-market,26400,Timing
+D-1182,2026-01-15,2026-04-15,Won,Jamie Novak,Partner,Enterprise,98600,
+D-1183,2026-01-15,2026-03-28,Lost,Jamie Novak,Inbound,Enterprise,156900,Competitor
+D-1184,2026-01-15,2026-02-04,Won,Avery Santos,Partner,SMB,6100,
+D-1185,2026-01-15,2026-03-04,Lost,Riley Chen,Partner,Enterprise,110600,Competitor
+D-1186,2026-01-16,2026-02-08,Lost,Avery Santos,Outbound,SMB,5800,Timing
+D-1187,2026-01-16,2026-02-08,Won,Jamie Novak,Partner,SMB,5500,
+D-1188,2026-01-16,2026-02-02,Lost,Jamie Novak,Outbound,SMB,4800,Timing
+D-1189,2026-01-16,2026-05-10,Lost,Jamie Novak,Outbound,Enterprise,114100,Price
+D-1190,2026-01-16,2026-02-20,Lost,Drew Okafor,Referral,Mid-market,33600,Competitor
+D-1191,2026-01-16,2026-03-08,Lost,Jamie Novak,Partner,Mid-market,16000,Price
+D-1192,2026-01-16,2026-03-10,Won,Riley Chen,Partner,Mid-market,20600,
+D-1193,2026-01-16,2026-05-10,Won,Jamie Novak,Referral,Enterprise,132400,
+D-1194,2026-01-16,2026-02-22,Lost,Quinn Larsen,Outbound,Mid-market,30600,Competitor
+D-1195,2026-01-17,2026-03-11,Won,Jamie Novak,Referral,Mid-market,21900,
+D-1196,2026-01-18,2026-02-21,Lost,Quinn Larsen,Inbound,Mid-market,22500,Timing
+D-1197,2026-01-19,2026-02-12,Won,Avery Santos,Inbound,SMB,3800,
+D-1198,2026-01-19,2026-02-02,Lost,Avery Santos,Referral,SMB,6200,No decision
+D-1199,2026-01-19,2026-02-03,Lost,Drew Okafor,Referral,SMB,8200,No decision
+D-1200,2026-01-19,2026-03-29,Lost,Jamie Novak,Inbound,Mid-market,52000,Timing
+D-1201,2026-01-19,2026-02-20,Lost,Avery Santos,Referral,SMB,7200,Timing
+D-1202,2026-01-19,2026-05-01,Lost,Jamie Novak,Inbound,Enterprise,71600,Competitor
+D-1203,2026-01-19,2026-02-08,Lost,Quinn Larsen,Outbound,SMB,6900,No decision
+D-1204,2026-01-19,2026-02-15,Won,Riley Chen,Partner,SMB,5800,
+D-1205,2026-01-20,2026-02-13,Won,Jamie Novak,Partner,SMB,8100,
+D-1206,2026-01-20,2026-02-04,Lost,Riley Chen,Outbound,SMB,8400,No decision
+D-1207,2026-01-20,2026-03-14,Lost,Quinn Larsen,Referral,Mid-market,26300,Competitor
+D-1208,2026-01-20,2026-02-09,Lost,Quinn Larsen,Inbound,SMB,5400,No decision
+D-1209,2026-01-20,2026-03-10,Won,Riley Chen,Referral,Mid-market,33200,
+D-1210,2026-01-20,2026-02-06,Lost,Avery Santos,Outbound,SMB,5900,Competitor
+D-1211,2026-01-20,2026-02-25,Lost,Drew Okafor,Inbound,Mid-market,31500,No decision
+D-1212,2026-01-21,2026-03-01,Lost,Quinn Larsen,Outbound,Mid-market,24500,No decision
+D-1213,2026-01-21,2026-02-18,Lost,Drew Okafor,Outbound,Mid-market,20100,Competitor
+D-1214,2026-01-21,2026-03-06,Lost,Riley Chen,Outbound,Mid-market,46000,Timing
+D-1215,2026-01-21,2026-03-14,Lost,Avery Santos,Outbound,Enterprise,70700,No decision
+D-1216,2026-01-21,2026-02-19,Lost,Avery Santos,Inbound,SMB,10100,Competitor
+D-1217,2026-01-21,2026-02-08,Lost,Avery Santos,Referral,SMB,5500,Price
+D-1218,2026-01-21,2026-04-17,Won,Riley Chen,Referral,Enterprise,148800,
+D-1219,2026-01-22,2026-02-11,Won,Drew Okafor,Referral,SMB,5000,
+D-1220,2026-01-22,2026-04-27,Lost,Drew Okafor,Partner,Enterprise,154500,Competitor
+D-1221,2026-01-22,2026-02-18,Won,Avery Santos,Partner,SMB,5800,
+D-1222,2026-01-22,2026-03-14,Lost,Riley Chen,Referral,Mid-market,38300,Timing
+D-1223,2026-01-22,2026-02-12,Lost,Drew Okafor,Outbound,SMB,6400,Timing
+D-1224,2026-01-22,2026-02-13,Lost,Quinn Larsen,Outbound,SMB,6400,Price
+D-1225,2026-01-22,2026-02-24,Lost,Quinn Larsen,Outbound,SMB,5900,Price
+D-1226,2026-01-22,2026-02-18,Lost,Jamie Novak,Referral,SMB,5900,Price
+D-1227,2026-01-22,2026-04-01,Lost,Drew Okafor,Outbound,Mid-market,29500,Competitor
+D-1228,2026-01-23,2026-03-19,Lost,Avery Santos,Outbound,Mid-market,33100,No decision
+D-1229,2026-01-23,2026-02-07,Lost,Quinn Larsen,Outbound,SMB,4300,Competitor
+D-1230,2026-01-23,2026-02-25,Lost,Avery Santos,Inbound,SMB,7200,Competitor
+D-1231,2026-01-23,2026-02-11,Won,Riley Chen,Outbound,SMB,8900,
+D-1232,2026-01-23,2026-03-24,Won,Avery Santos,Referral,Mid-market,26300,
+D-1233,2026-01-23,2026-02-11,Lost,Jamie Novak,Outbound,SMB,7900,Price
+D-1234,2026-01-23,2026-02-12,Lost,Jamie Novak,Inbound,SMB,8300,No decision
+D-1235,2026-01-23,2026-03-19,Won,Riley Chen,Inbound,Enterprise,120200,
+D-1236,2026-01-26,2026-02-19,Lost,Drew Okafor,Partner,SMB,6800,No decision
+D-1237,2026-01-26,2026-02-15,Won,Riley Chen,Inbound,SMB,6500,
+D-1238,2026-01-26,2026-03-07,Won,Jamie Novak,Inbound,Mid-market,17700,
+D-1239,2026-01-26,2026-02-16,Lost,Quinn Larsen,Outbound,SMB,5800,Price
+D-1240,2026-01-26,2026-03-26,Lost,Avery Santos,Inbound,Mid-market,25900,No decision
+D-1241,2026-01-26,2026-04-25,Won,Quinn Larsen,Inbound,Enterprise,119800,
+D-1242,2026-01-26,2026-02-10,Lost,Drew Okafor,Partner,SMB,4400,No decision
+D-1243,2026-01-26,2026-02-24,Won,Jamie Novak,Outbound,SMB,4700,
+D-1244,2026-01-27,2026-04-07,Lost,Jamie Novak,Outbound,Enterprise,108100,No decision
+D-1245,2026-01-27,2026-04-10,Lost,Avery Santos,Inbound,Mid-market,35100,No decision
+D-1246,2026-01-27,2026-02-16,Lost,Riley Chen,Inbound,SMB,7900,No decision
+D-1247,2026-01-27,2026-02-18,Lost,Drew Okafor,Outbound,SMB,4900,No decision
+D-1248,2026-01-27,2026-02-15,Lost,Quinn Larsen,Outbound,SMB,6800,No decision
+D-1249,2026-01-27,2026-02-14,Lost,Avery Santos,Outbound,SMB,9300,No decision
+D-1250,2026-01-27,2026-02-16,Lost,Riley Chen,Inbound,SMB,4200,Price
+D-1251,2026-01-28,2026-02-28,Lost,Avery Santos,Inbound,SMB,6500,Price
+D-1252,2026-01-28,2026-03-03,Lost,Avery Santos,Outbound,Mid-market,28100,Timing
+D-1253,2026-01-28,2026-02-22,Lost,Avery Santos,Inbound,SMB,7300,Competitor
+D-1254,2026-01-28,2026-04-23,Lost,Drew Okafor,Partner,Enterprise,148200,Price
+D-1255,2026-01-28,2026-02-21,Won,Quinn Larsen,Inbound,SMB,8500,
+D-1256,2026-01-28,2026-02-12,Lost,Riley Chen,Outbound,SMB,9800,Timing
+D-1257,2026-01-28,2026-03-20,Lost,Avery Santos,Inbound,Mid-market,23800,Price
+D-1258,2026-01-29,2026-02-20,Lost,Jamie Novak,Partner,SMB,9200,Price
+D-1259,2026-01-29,2026-03-31,Lost,Avery Santos,Partner,Mid-market,41900,No decision
+D-1260,2026-01-29,2026-02-17,Lost,Riley Chen,Inbound,SMB,6500,No decision
+D-1261,2026-01-29,2026-03-10,Lost,Drew Okafor,Outbound,Mid-market,43700,Competitor
+D-1262,2026-01-29,2026-02-13,Lost,Riley Chen,Outbound,SMB,6500,Timing
+D-1263,2026-01-29,2026-05-02,Lost,Jamie Novak,Outbound,Enterprise,90700,Competitor
+D-1264,2026-01-30,2026-03-08,Lost,Avery Santos,Inbound,Mid-market,50600,No decision
+D-1265,2026-01-30,2026-03-20,Lost,Drew Okafor,Outbound,Mid-market,30600,No decision
+D-1266,2026-01-30,2026-03-01,Won,Jamie Novak,Outbound,SMB,7000,
+D-1267,2026-01-30,2026-02-24,Won,Jamie Novak,Inbound,SMB,5500,
+D-1268,2026-01-30,2026-02-22,Lost,Riley Chen,Referral,SMB,7300,Competitor
+D-1269,2026-01-30,2026-02-25,Lost,Drew Okafor,Referral,SMB,6800,Timing
+D-1270,2026-01-30,2026-02-21,Lost,Avery Santos,Outbound,SMB,6500,Competitor
+D-1271,2026-01-31,2026-03-24,Lost,Jamie Novak,Inbound,Mid-market,29400,Competitor
+D-1272,2026-02-02,2026-03-18,Lost,Quinn Larsen,Outbound,Mid-market,21900,No decision
+D-1273,2026-02-02,2026-02-14,Lost,Drew Okafor,Outbound,SMB,5600,Competitor
+D-1274,2026-02-02,2026-04-18,Lost,Jamie Novak,Outbound,Enterprise,105600,No decision
+D-1275,2026-02-02,2026-02-23,Lost,Riley Chen,Referral,SMB,6000,No decision
+D-1276,2026-02-02,2026-02-23,Lost,Drew Okafor,Outbound,SMB,5800,No decision
+D-1277,2026-02-02,2026-02-15,Lost,Drew Okafor,Partner,SMB,5600,No decision
+D-1278,2026-02-02,2026-02-19,Lost,Jamie Novak,Inbound,SMB,4500,Competitor
+D-1279,2026-02-03,2026-02-23,Lost,Avery Santos,Inbound,SMB,8000,No decision
+D-1280,2026-02-03,2026-02-24,Lost,Avery Santos,Partner,SMB,5400,Price
+D-1281,2026-02-03,2026-03-11,Won,Riley Chen,Partner,Mid-market,27100,
+D-1282,2026-02-03,2026-02-20,Won,Jamie Novak,Inbound,SMB,4900,
+D-1283,2026-02-03,2026-02-20,Won,Quinn Larsen,Inbound,SMB,3800,
+D-1284,2026-02-03,2026-04-28,Lost,Riley Chen,Inbound,Enterprise,93700,Timing
+D-1285,2026-02-04,2026-03-03,Lost,Avery Santos,Outbound,SMB,5400,Price
+D-1286,2026-02-04,2026-02-23,Lost,Drew Okafor,Inbound,SMB,5800,No decision
+D-1287,2026-02-04,2026-03-04,Lost,Avery Santos,Outbound,Mid-market,42300,Timing
+D-1288,2026-02-04,2026-03-24,Won,Drew Okafor,Referral,Mid-market,20000,
+D-1289,2026-02-04,2026-02-27,Lost,Riley Chen,Partner,SMB,7600,Competitor
+D-1290,2026-02-04,2026-04-18,Won,Drew Okafor,Inbound,Enterprise,126000,
+D-1291,2026-02-04,2026-02-24,Lost,Jamie Novak,Outbound,SMB,4600,No decision
+D-1292,2026-02-04,2026-03-30,Lost,Avery Santos,Inbound,Mid-market,25400,Price
+D-1293,2026-02-05,2026-03-06,Lost,Drew Okafor,Inbound,SMB,5500,Competitor
+D-1294,2026-02-05,2026-03-08,Lost,Avery Santos,Outbound,Mid-market,27400,No decision
+D-1295,2026-02-05,2026-03-12,Lost,Riley Chen,Inbound,Mid-market,28500,Competitor
+D-1296,2026-02-05,2026-03-21,Lost,Quinn Larsen,Outbound,Mid-market,31300,No decision
+D-1297,2026-02-05,2026-02-24,Lost,Jamie Novak,Outbound,SMB,4400,Competitor
+D-1298,2026-02-05,2026-03-28,Lost,Riley Chen,Partner,Mid-market,23000,Timing
+D-1299,2026-02-06,2026-02-26,Lost,Jamie Novak,Outbound,SMB,6700,No decision
+D-1300,2026-02-06,2026-05-03,Lost,Jamie Novak,Outbound,Enterprise,154200,Timing
+D-1301,2026-02-06,2026-02-23,Lost,Avery Santos,Outbound,SMB,5000,No decision
+D-1302,2026-02-06,2026-03-13,Lost,Avery Santos,Inbound,Mid-market,30100,Competitor
+D-1303,2026-02-06,2026-03-26,Lost,Drew Okafor,Partner,Mid-market,28000,No decision
+D-1304,2026-02-06,2026-02-25,Won,Quinn Larsen,Inbound,SMB,5600,
+D-1305,2026-02-06,2026-03-17,Won,Jamie Novak,Inbound,Mid-market,17800,
+D-1306,2026-02-06,2026-03-06,Lost,Jamie Novak,Outbound,SMB,7300,No decision
+D-1307,2026-02-06,2026-02-20,Won,Riley Chen,Outbound,SMB,6900,
+D-1308,2026-02-09,2026-05-05,Lost,Quinn Larsen,Outbound,Enterprise,76300,Competitor
+D-1309,2026-02-09,2026-03-01,Lost,Avery Santos,Referral,SMB,9100,No decision
+D-1310,2026-02-09,2026-03-02,Lost,Quinn Larsen,Inbound,SMB,5200,No decision
+D-1311,2026-02-09,2026-02-27,Won,Drew Okafor,Referral,SMB,7800,
+D-1312,2026-02-09,2026-03-28,Lost,Drew Okafor,Outbound,Mid-market,27200,No decision
+D-1313,2026-02-09,2026-03-18,Lost,Avery Santos,Inbound,SMB,7500,No decision
+D-1314,2026-02-09,2026-03-08,Won,Drew Okafor,Outbound,SMB,7600,
+D-1315,2026-02-10,2026-03-05,Won,Quinn Larsen,Inbound,SMB,5000,
+D-1316,2026-02-10,2026-04-01,Lost,Quinn Larsen,Partner,Mid-market,44500,Timing
+D-1317,2026-02-10,2026-02-26,Won,Quinn Larsen,Inbound,SMB,9700,
+D-1318,2026-02-10,2026-04-07,Lost,Drew Okafor,Inbound,Enterprise,140700,Price
+D-1319,2026-02-10,2026-03-05,Lost,Drew Okafor,Inbound,SMB,5000,Price
+D-1320,2026-02-11,2026-03-15,Lost,Quinn Larsen,Referral,Mid-market,30700,No decision
+D-1321,2026-02-11,2026-05-17,Lost,Quinn Larsen,Outbound,Enterprise,139000,Price
+D-1322,2026-02-11,2026-03-02,Won,Riley Chen,Partner,SMB,6000,
+D-1323,2026-02-11,2026-03-07,Won,Drew Okafor,Outbound,SMB,5600,
+D-1324,2026-02-11,2026-03-29,Lost,Jamie Novak,Referral,Mid-market,28000,Price
+D-1325,2026-02-12,2026-03-09,Lost,Riley Chen,Partner,SMB,7500,Competitor
+D-1326,2026-02-12,2026-03-01,Won,Avery Santos,Inbound,SMB,5700,
+D-1327,2026-02-12,2026-03-18,Lost,Riley Chen,Inbound,Mid-market,44300,Price
+D-1328,2026-02-12,2026-03-04,Won,Quinn Larsen,Outbound,SMB,5000,
+D-1329,2026-02-12,2026-04-11,Lost,Riley Chen,Referral,Mid-market,26600,Competitor
+D-1330,2026-02-12,2026-03-08,Won,Riley Chen,Partner,SMB,8000,
+D-1331,2026-02-13,2026-03-03,Won,Drew Okafor,Referral,SMB,9600,
+D-1332,2026-02-13,2026-02-27,Lost,Riley Chen,Partner,SMB,6700,No decision
+D-1333,2026-02-13,2026-03-29,Lost,Jamie Novak,Inbound,Mid-market,26900,Price
+D-1334,2026-02-13,2026-04-02,Lost,Jamie Novak,Referral,Mid-market,26300,Timing
+D-1335,2026-02-13,2026-04-25,Won,Riley Chen,Inbound,Enterprise,86400,
+D-1336,2026-02-13,2026-03-28,Lost,Riley Chen,Outbound,Mid-market,23400,No decision
+D-1337,2026-02-15,2026-03-14,Lost,Jamie Novak,Outbound,SMB,9500,Competitor
+D-1338,2026-02-16,2026-03-06,Lost,Quinn Larsen,Inbound,SMB,7400,Price
+D-1339,2026-02-16,2026-04-07,Lost,Drew Okafor,Inbound,Mid-market,28700,Timing
+D-1340,2026-02-16,2026-03-06,Lost,Quinn Larsen,Outbound,SMB,8000,Competitor
+D-1341,2026-02-16,2026-05-09,Lost,Quinn Larsen,Partner,Enterprise,98600,No decision
+D-1342,2026-02-16,2026-03-08,Lost,Drew Okafor,Outbound,SMB,6900,No decision
+D-1343,2026-02-16,2026-03-06,Won,Drew Okafor,Partner,SMB,5100,
+D-1344,2026-02-16,2026-03-11,Lost,Drew Okafor,Outbound,SMB,7600,No decision
+D-1345,2026-02-17,2026-04-28,Won,Quinn Larsen,Inbound,Enterprise,133500,
+D-1346,2026-02-17,2026-03-04,Lost,Avery Santos,Referral,SMB,5700,Competitor
+D-1347,2026-02-17,2026-04-16,Lost,Riley Chen,Inbound,Mid-market,39700,Price
+D-1348,2026-02-17,2026-03-08,Won,Jamie Novak,Outbound,SMB,8300,
+D-1349,2026-02-17,2026-03-17,Lost,Quinn Larsen,Outbound,SMB,6200,Price
+D-1350,2026-02-17,2026-03-03,Lost,Avery Santos,Inbound,SMB,6300,Price
+D-1351,2026-02-18,2026-03-16,Lost,Jamie Novak,Inbound,SMB,5100,Timing
+D-1352,2026-02-18,2026-05-16,Lost,Avery Santos,Referral,Enterprise,154900,Competitor
+D-1353,2026-02-18,2026-05-12,Lost,Riley Chen,Partner,Enterprise,62600,No decision
+D-1354,2026-02-18,2026-03-24,Lost,Quinn Larsen,Referral,SMB,4300,Price
+D-1355,2026-02-18,2026-03-11,Lost,Avery Santos,Outbound,SMB,3900,No decision
+D-1356,2026-02-18,2026-03-29,Lost,Jamie Novak,Partner,Mid-market,36700,Timing
+D-1357,2026-02-18,2026-03-16,Lost,Riley Chen,Outbound,SMB,8300,Timing
+D-1358,2026-02-19,2026-03-14,Lost,Riley Chen,Outbound,SMB,5700,No decision
+D-1359,2026-02-19,2026-04-05,Lost,Riley Chen,Outbound,Enterprise,192900,Price
+D-1360,2026-02-19,2026-04-01,Lost,Jamie Novak,Inbound,Mid-market,25200,Timing
+D-1361,2026-02-19,2026-04-19,Lost,Riley Chen,Outbound,Mid-market,31800,Timing
+D-1362,2026-02-19,2026-03-13,Lost,Quinn Larsen,Outbound,SMB,9300,No decision
+D-1363,2026-02-20,2026-03-07,Lost,Jamie Novak,Inbound,SMB,5600,Competitor
+D-1364,2026-02-20,2026-04-02,Lost,Avery Santos,Outbound,Mid-market,36600,Competitor
+D-1365,2026-02-20,2026-03-16,Won,Drew Okafor,Inbound,SMB,8600,
+D-1366,2026-02-20,2026-03-19,Lost,Avery Santos,Inbound,Mid-market,28200,Competitor
+D-1367,2026-02-20,2026-05-11,Lost,Jamie Novak,Inbound,Enterprise,132600,Price
+D-1368,2026-02-20,2026-04-07,Lost,Riley Chen,Inbound,Mid-market,25900,Competitor
+D-1369,2026-02-20,2026-03-15,Lost,Avery Santos,Inbound,SMB,5300,Timing
+D-1370,2026-02-20,2026-03-10,Won,Jamie Novak,Referral,SMB,7900,
+D-1371,2026-02-20,2026-03-09,Won,Avery Santos,Inbound,SMB,3600,
+D-1372,2026-02-21,2026-03-11,Lost,Drew Okafor,Inbound,SMB,5300,Price
+D-1373,2026-02-22,2026-03-16,Lost,Jamie Novak,Outbound,SMB,5300,Competitor
+D-1374,2026-02-23,2026-03-16,Lost,Avery Santos,Inbound,SMB,5800,Price
+D-1375,2026-02-23,2026-03-27,Lost,Drew Okafor,Inbound,SMB,10200,Price
+D-1376,2026-02-23,2026-04-10,Lost,Avery Santos,Inbound,Mid-market,29400,Price
+D-1377,2026-02-23,2026-03-19,Lost,Riley Chen,Referral,SMB,3600,Competitor
+D-1378,2026-02-23,2026-03-09,Lost,Drew Okafor,Outbound,SMB,9900,Timing
+D-1379,2026-02-23,2026-03-07,Lost,Drew Okafor,Outbound,SMB,5200,Timing
+D-1380,2026-02-23,2026-03-18,Won,Avery Santos,Referral,SMB,7600,
+D-1381,2026-02-24,2026-06-06,Lost,Riley Chen,Inbound,Enterprise,77400,Competitor
+D-1382,2026-02-24,2026-03-22,Lost,Avery Santos,Outbound,SMB,7400,No decision
+D-1383,2026-02-24,2026-03-14,Lost,Jamie Novak,Inbound,SMB,8100,No decision
+D-1384,2026-02-24,2026-04-17,Won,Drew Okafor,Inbound,Mid-market,20600,
+D-1385,2026-02-24,2026-04-20,Lost,Quinn Larsen,Outbound,Mid-market,24400,No decision
+D-1386,2026-02-24,2026-03-15,Lost,Jamie Novak,Outbound,SMB,7000,No decision
+D-1387,2026-02-24,2026-03-22,Lost,Jamie Novak,Inbound,SMB,6500,Price
+D-1388,2026-02-24,2026-03-18,Lost,Drew Okafor,Referral,SMB,6500,Timing
+D-1389,2026-02-24,2026-05-11,Lost,Drew Okafor,Inbound,Enterprise,130100,Price
+D-1390,2026-02-25,2026-03-10,Lost,Riley Chen,Outbound,SMB,7100,Timing
+D-1391,2026-02-25,2026-03-17,Lost,Riley Chen,Outbound,SMB,4400,No decision
+D-1392,2026-02-25,2026-04-12,Won,Jamie Novak,Referral,Mid-market,21800,
+D-1393,2026-02-25,2026-03-12,Lost,Quinn Larsen,Outbound,SMB,6500,No decision
+D-1394,2026-02-25,2026-03-15,Lost,Avery Santos,Referral,SMB,8300,No decision
+D-1395,2026-02-25,2026-04-10,Won,Avery Santos,Inbound,Mid-market,22500,
+D-1396,2026-02-25,2026-03-30,Won,Jamie Novak,Inbound,SMB,6200,
+D-1397,2026-02-26,2026-03-15,Won,Drew Okafor,Inbound,SMB,6100,
+D-1398,2026-02-26,2026-05-12,Lost,Drew Okafor,Inbound,Enterprise,138800,No decision
+D-1399,2026-02-26,2026-03-19,Lost,Jamie Novak,Partner,SMB,5900,No decision
+D-1400,2026-02-26,2026-03-21,Lost,Avery Santos,Inbound,SMB,8100,Timing
+D-1401,2026-02-26,2026-04-13,Lost,Avery Santos,Outbound,Mid-market,44900,Timing
+D-1402,2026-02-26,2026-03-16,Lost,Riley Chen,Referral,SMB,5300,No decision
+D-1403,2026-02-26,2026-04-19,Lost,Avery Santos,Referral,Mid-market,24400,Competitor
+D-1404,2026-02-26,2026-05-01,Lost,Quinn Larsen,Outbound,Mid-market,30600,No decision
+D-1405,2026-02-27,2026-05-20,Lost,Riley Chen,Outbound,Mid-market,38900,Competitor
+D-1406,2026-02-27,2026-03-22,Lost,Avery Santos,Inbound,SMB,7500,No decision
+D-1407,2026-02-27,2026-03-21,Lost,Quinn Larsen,Inbound,SMB,5100,No decision
+D-1408,2026-02-27,2026-04-04,Lost,Drew Okafor,Partner,Mid-market,42200,No decision
+D-1409,2026-02-27,2026-05-17,Lost,Drew Okafor,Inbound,Enterprise,101100,No decision
+D-1410,2026-02-27,2026-03-18,Lost,Jamie Novak,Inbound,SMB,5700,Timing
+D-1411,2026-02-27,2026-03-15,Lost,Riley Chen,Inbound,SMB,6500,No decision
+D-1412,2026-02-27,2026-03-23,Won,Drew Okafor,Partner,SMB,5900,
+D-1413,2026-03-02,2026-05-22,Lost,Quinn Larsen,Referral,Enterprise,113600,No decision
+D-1414,2026-03-02,2026-03-29,Won,Riley Chen,Inbound,Mid-market,34200,
+D-1415,2026-03-02,2026-04-17,Lost,Quinn Larsen,Inbound,Mid-market,34000,Competitor
+D-1416,2026-03-02,2026-05-22,Won,Drew Okafor,Referral,Enterprise,94800,
+D-1417,2026-03-02,2026-04-25,Won,Drew Okafor,Referral,Enterprise,62100,
+D-1418,2026-03-02,2026-03-22,Won,Avery Santos,Referral,SMB,4200,
+D-1419,2026-03-03,2026-03-20,Lost,Quinn Larsen,Inbound,SMB,4200,Timing
+D-1420,2026-03-03,2026-03-20,Won,Avery Santos,Referral,SMB,5900,
+D-1421,2026-03-03,2026-04-20,Lost,Avery Santos,Outbound,Mid-market,35300,Competitor
+D-1422,2026-03-03,2026-04-14,Lost,Drew Okafor,Outbound,Mid-market,44500,Timing
+D-1423,2026-03-03,2026-04-30,Lost,Jamie Novak,Inbound,Mid-market,26200,Price
+D-1424,2026-03-03,2026-05-16,Lost,Avery Santos,Inbound,Enterprise,210800,Competitor
+D-1425,2026-03-04,2026-04-23,Lost,Avery Santos,Referral,Mid-market,42800,Competitor
+D-1426,2026-03-04,2026-03-26,Won,Jamie Novak,Inbound,SMB,4500,
+D-1427,2026-03-04,2026-03-23,Lost,Quinn Larsen,Outbound,SMB,4800,Timing
+D-1428,2026-03-04,2026-03-22,Lost,Jamie Novak,Inbound,SMB,4100,No decision
+D-1429,2026-03-04,2026-04-18,Won,Jamie Novak,Inbound,Mid-market,25200,
+D-1430,2026-03-04,2026-03-21,Lost,Drew Okafor,Inbound,SMB,6800,Price
+D-1431,2026-03-04,2026-04-01,Lost,Riley Chen,Inbound,SMB,4200,No decision
+D-1432,2026-03-04,2026-03-30,Lost,Avery Santos,Inbound,SMB,9200,No decision
+D-1433,2026-03-04,2026-03-30,Lost,Riley Chen,Referral,SMB,5000,No decision
+D-1434,2026-03-05,2026-03-23,Won,Avery Santos,Inbound,SMB,7400,
+D-1435,2026-03-05,2026-05-15,Lost,Quinn Larsen,Outbound,Enterprise,94600,Price
+D-1436,2026-03-05,2026-04-02,Lost,Drew Okafor,Inbound,SMB,5900,No decision
+D-1437,2026-03-05,2026-03-26,Won,Jamie Novak,Referral,SMB,7900,
+D-1438,2026-03-05,2026-04-02,Won,Drew Okafor,Referral,SMB,7300,
+D-1439,2026-03-05,2026-04-29,Lost,Riley Chen,Inbound,Mid-market,32100,Competitor
+D-1440,2026-03-05,2026-05-09,Lost,Quinn Larsen,Outbound,Enterprise,156200,No decision
+D-1441,2026-03-05,2026-04-21,Lost,Quinn Larsen,Partner,Mid-market,32100,Competitor
+D-1442,2026-03-06,2026-05-11,Won,Quinn Larsen,Referral,Mid-market,26000,
+D-1443,2026-03-06,2026-03-25,Lost,Avery Santos,Inbound,SMB,4500,Price
+D-1444,2026-03-06,2026-04-05,Lost,Drew Okafor,Inbound,Mid-market,23800,Competitor
+D-1445,2026-03-06,2026-04-21,Lost,Quinn Larsen,Outbound,Mid-market,26300,No decision
+D-1446,2026-03-06,2026-07-01,Lost,Drew Okafor,Inbound,Enterprise,144000,Timing
+D-1447,2026-03-06,2026-03-23,Won,Drew Okafor,Inbound,SMB,5300,
+D-1448,2026-03-06,2026-04-11,Lost,Jamie Novak,Inbound,Mid-market,32200,No decision
+D-1449,2026-03-06,2026-04-30,Lost,Jamie Novak,Outbound,Mid-market,41300,No decision
+D-1450,2026-03-07,2026-04-13,Lost,Avery Santos,Referral,Mid-market,34800,Competitor
+D-1451,2026-03-09,2026-04-23,Lost,Quinn Larsen,Outbound,Mid-market,28000,No decision
+D-1452,2026-03-09,2026-03-31,Lost,Avery Santos,Inbound,SMB,8100,No decision
+D-1453,2026-03-09,2026-03-29,Lost,Riley Chen,Outbound,SMB,6500,Price
+D-1454,2026-03-09,2026-03-25,Won,Riley Chen,Referral,SMB,9600,
+D-1455,2026-03-09,2026-04-11,Lost,Drew Okafor,Referral,Mid-market,28500,Timing
+D-1456,2026-03-09,2026-04-03,Lost,Quinn Larsen,Partner,SMB,5800,Timing
+D-1457,2026-03-09,2026-04-30,Lost,Drew Okafor,Partner,Mid-market,24500,Timing
+D-1458,2026-03-09,2026-04-07,Lost,Jamie Novak,Outbound,Mid-market,31100,No decision
+D-1459,2026-03-10,2026-03-31,Won,Riley Chen,Referral,SMB,7300,
+D-1460,2026-03-10,2026-03-29,Won,Quinn Larsen,Inbound,SMB,7500,
+D-1461,2026-03-10,2026-04-25,Lost,Quinn Larsen,Inbound,Mid-market,29900,Competitor
+D-1462,2026-03-10,2026-06-02,Won,Jamie Novak,Inbound,Enterprise,117400,
+D-1463,2026-03-10,2026-04-18,Won,Quinn Larsen,Outbound,SMB,4200,
+D-1464,2026-03-10,2026-03-28,Lost,Riley Chen,Inbound,SMB,5500,Timing
+D-1465,2026-03-10,2026-03-29,Won,Avery Santos,Partner,SMB,7700,
+D-1466,2026-03-11,2026-03-27,Lost,Riley Chen,Inbound,SMB,6700,Price
+D-1467,2026-03-11,2026-05-19,Won,Avery Santos,Inbound,Enterprise,108600,
+D-1468,2026-03-11,2026-06-27,Lost,Jamie Novak,Outbound,Enterprise,127500,Price
+D-1469,2026-03-11,2026-04-06,Won,Drew Okafor,Outbound,SMB,5200,
+D-1470,2026-03-11,2026-05-09,Lost,Drew Okafor,Referral,Mid-market,29300,Competitor
+D-1471,2026-03-12,2026-04-30,Lost,Avery Santos,Referral,Mid-market,41900,Competitor
+D-1472,2026-03-12,2026-05-01,Won,Jamie Novak,Inbound,Mid-market,24500,
+D-1473,2026-03-12,2026-04-09,Won,Avery Santos,Referral,SMB,3600,
+D-1474,2026-03-12,2026-05-17,Lost,Quinn Larsen,Outbound,Enterprise,145700,No decision
+D-1475,2026-03-12,2026-03-28,Lost,Riley Chen,Outbound,SMB,7900,Timing
+D-1476,2026-03-12,2026-04-04,Lost,Jamie Novak,Outbound,SMB,5900,Competitor
+D-1477,2026-03-12,2026-05-03,Lost,Avery Santos,Inbound,Mid-market,24600,Competitor
+D-1478,2026-03-12,2026-04-24,Lost,Avery Santos,Outbound,Mid-market,37900,Competitor
+D-1479,2026-03-13,2026-05-04,Lost,Riley Chen,Inbound,Mid-market,16900,No decision
+D-1480,2026-03-13,2026-04-29,Lost,Riley Chen,Inbound,Mid-market,35500,Price
+D-1481,2026-03-13,2026-06-13,Lost,Drew Okafor,Inbound,Enterprise,113100,Timing
+D-1482,2026-03-13,2026-04-03,Lost,Avery Santos,Inbound,SMB,4800,No decision
+D-1483,2026-03-13,2026-04-05,Lost,Avery Santos,Inbound,SMB,7400,No decision
+D-1484,2026-03-13,2026-04-25,Lost,Jamie Novak,Inbound,Mid-market,32300,Timing
+D-1485,2026-03-13,2026-04-01,Lost,Riley Chen,Outbound,SMB,6000,Competitor
+D-1486,2026-03-13,2026-04-13,Lost,Avery Santos,Inbound,Mid-market,26000,Price
+D-1487,2026-03-14,2026-04-28,Lost,Jamie Novak,Outbound,Mid-market,18500,No decision
+D-1488,2026-03-16,2026-04-05,Lost,Avery Santos,Outbound,SMB,8600,Price
+D-1489,2026-03-16,2026-05-08,Lost,Jamie Novak,Inbound,Enterprise,89500,Price
+D-1490,2026-03-16,2026-05-13,Lost,Jamie Novak,Referral,Mid-market,16700,Price
+D-1491,2026-03-16,2026-03-29,Lost,Avery Santos,Outbound,SMB,8700,No decision
+D-1492,2026-03-16,2026-05-15,Lost,Riley Chen,Inbound,Mid-market,39000,No decision
+D-1493,2026-03-16,2026-04-07,Won,Jamie Novak,Partner,SMB,6900,
+D-1494,2026-03-16,2026-05-10,Lost,Drew Okafor,Inbound,Mid-market,28100,No decision
+D-1495,2026-03-16,2026-05-16,Lost,Riley Chen,Inbound,Enterprise,178900,No decision
+D-1496,2026-03-17,2026-04-09,Lost,Jamie Novak,Outbound,SMB,5800,Competitor
+D-1497,2026-03-17,2026-04-13,Lost,Jamie Novak,Inbound,SMB,5700,Timing
+D-1498,2026-03-17,2026-05-06,Lost,Drew Okafor,Inbound,Mid-market,25600,No decision
+D-1499,2026-03-17,2026-04-14,Lost,Quinn Larsen,Inbound,SMB,7500,Competitor
+D-1500,2026-03-17,2026-04-13,Lost,Jamie Novak,Inbound,SMB,3700,No decision
+D-1501,2026-03-17,2026-04-28,Lost,Quinn Larsen,Outbound,Mid-market,23900,No decision
+D-1502,2026-03-17,2026-04-07,Lost,Riley Chen,Inbound,SMB,8800,No decision
+D-1503,2026-03-17,2026-06-09,Won,Quinn Larsen,Outbound,Enterprise,138200,
+D-1504,2026-03-18,2026-04-13,Won,Riley Chen,Inbound,SMB,5200,
+D-1505,2026-03-18,2026-04-05,Lost,Quinn Larsen,Referral,SMB,5800,Competitor
+D-1506,2026-03-18,2026-04-04,Lost,Avery Santos,Referral,SMB,6400,No decision
+D-1507,2026-03-18,2026-04-19,Lost,Quinn Larsen,Partner,SMB,5600,No decision
+D-1508,2026-03-18,2026-05-13,Won,Quinn Larsen,Outbound,Mid-market,26100,
+D-1509,2026-03-18,2026-04-08,Lost,Jamie Novak,Outbound,SMB,5900,Price
+D-1510,2026-03-19,2026-04-26,Won,Riley Chen,Outbound,Mid-market,29000,
+D-1511,2026-03-19,2026-04-03,Lost,Riley Chen,Referral,SMB,4900,Price
+D-1512,2026-03-19,2026-04-29,Won,Drew Okafor,Inbound,Mid-market,32300,
+D-1513,2026-03-19,2026-04-13,Lost,Riley Chen,Partner,SMB,5000,Competitor
+D-1514,2026-03-19,2026-04-01,Lost,Drew Okafor,Inbound,SMB,4100,Price
+D-1515,2026-03-19,2026-05-20,Won,Riley Chen,Inbound,Mid-market,30300,
+D-1516,2026-03-19,2026-04-12,Won,Riley Chen,Inbound,SMB,7600,
+D-1517,2026-03-20,2026-04-20,Lost,Quinn Larsen,Partner,SMB,7100,Timing
+D-1518,2026-03-20,2026-04-06,Lost,Riley Chen,Inbound,SMB,8200,Competitor
+D-1519,2026-03-20,2026-04-06,Lost,Quinn Larsen,Inbound,SMB,6700,Price
+D-1520,2026-03-20,2026-04-14,Lost,Jamie Novak,Outbound,SMB,9300,Competitor
+D-1521,2026-03-20,2026-05-31,Lost,Avery Santos,Referral,Enterprise,124800,No decision
+D-1522,2026-03-20,2026-05-19,Lost,Drew Okafor,Outbound,Mid-market,28100,Timing
+D-1523,2026-03-20,2026-04-22,Lost,Avery Santos,Outbound,Mid-market,20600,Competitor
+D-1524,2026-03-23,2026-04-11,Lost,Quinn Larsen,Inbound,SMB,7100,Price
+D-1525,2026-03-23,2026-04-10,Won,Avery Santos,Inbound,SMB,6500,
+D-1526,2026-03-23,2026-04-13,Lost,Quinn Larsen,Inbound,SMB,8000,Competitor
+D-1527,2026-03-23,2026-04-12,Won,Drew Okafor,Partner,SMB,10400,
+D-1528,2026-03-23,2026-04-08,Lost,Drew Okafor,Inbound,SMB,5600,Price
+D-1529,2026-03-23,2026-05-27,Lost,Quinn Larsen,Outbound,Enterprise,120900,No decision
+D-1530,2026-03-23,2026-05-03,Lost,Quinn Larsen,Inbound,Mid-market,29600,Price
+D-1531,2026-03-23,2026-04-06,Lost,Jamie Novak,Outbound,SMB,6700,Competitor
+D-1532,2026-03-23,2026-04-30,Lost,Drew Okafor,Outbound,SMB,7400,No decision
+D-1533,2026-03-24,2026-04-20,Lost,Jamie Novak,Inbound,SMB,6300,Competitor
+D-1534,2026-03-24,2026-05-09,Lost,Avery Santos,Inbound,Mid-market,31400,Competitor
+D-1535,2026-03-24,2026-05-05,Lost,Jamie Novak,Outbound,Mid-market,31900,Competitor
+D-1536,2026-03-24,2026-04-21,Lost,Quinn Larsen,Partner,SMB,4900,No decision
+D-1537,2026-03-24,2026-04-20,Lost,Jamie Novak,Inbound,SMB,4900,Price
+D-1538,2026-03-24,2026-04-13,Lost,Riley Chen,Outbound,SMB,4700,Price
+D-1539,2026-03-24,2026-06-26,Lost,Riley Chen,Inbound,Enterprise,87500,Price
+D-1540,2026-03-24,2026-04-09,Lost,Jamie Novak,Inbound,SMB,8000,No decision
+D-1541,2026-03-24,2026-04-26,Won,Riley Chen,Outbound,SMB,3900,
+D-1542,2026-03-25,2026-04-13,Lost,Riley Chen,Partner,SMB,8000,Price
+D-1543,2026-03-25,2026-04-16,Won,Quinn Larsen,Referral,SMB,5700,
+D-1544,2026-03-25,2026-04-16,Won,Drew Okafor,Referral,SMB,6000,
+D-1545,2026-03-25,2026-04-18,Lost,Avery Santos,Inbound,SMB,5000,Timing
+D-1546,2026-03-25,2026-04-20,Lost,Drew Okafor,Inbound,SMB,8900,No decision
+D-1547,2026-03-25,2026-05-11,Lost,Avery Santos,Inbound,Mid-market,23500,Competitor
+D-1548,2026-03-26,2026-04-11,Lost,Avery Santos,Outbound,SMB,5100,Competitor
+D-1549,2026-03-26,2026-05-20,Lost,Avery Santos,Inbound,Enterprise,99100,Competitor
+D-1550,2026-03-26,2026-04-17,Lost,Quinn Larsen,Partner,SMB,6700,No decision
+D-1551,2026-03-26,2026-05-19,Lost,Quinn Larsen,Inbound,Mid-market,24600,Timing
+D-1552,2026-03-26,2026-04-24,Lost,Jamie Novak,Outbound,Mid-market,20100,Price
+D-1553,2026-03-26,2026-05-11,Lost,Avery Santos,Outbound,Mid-market,18700,Timing
+D-1554,2026-03-26,2026-04-17,Lost,Jamie Novak,Referral,SMB,6900,Competitor
+D-1555,2026-03-26,2026-05-10,Lost,Avery Santos,Inbound,Mid-market,26400,Competitor
+D-1556,2026-03-27,2026-04-16,Lost,Quinn Larsen,Outbound,SMB,7900,Price
+D-1557,2026-03-27,2026-05-06,Lost,Avery Santos,Inbound,Mid-market,37400,No decision
+D-1558,2026-03-27,2026-04-15,Lost,Avery Santos,Partner,SMB,5500,Price
+D-1559,2026-03-27,2026-05-14,Lost,Drew Okafor,Partner,Mid-market,24100,Timing
+D-1560,2026-03-27,2026-07-24,Won,Riley Chen,Partner,Enterprise,129300,
+D-1561,2026-03-27,2026-04-11,Lost,Riley Chen,Inbound,SMB,6300,No decision
+D-1562,2026-03-27,2026-04-27,Lost,Jamie Novak,Outbound,Mid-market,43600,Price
+D-1563,2026-03-27,2026-05-06,Lost,Avery Santos,Referral,Mid-market,27900,Price
+D-1564,2026-03-27,2026-05-02,Won,Quinn Larsen,Outbound,Mid-market,25800,
+D-1565,2026-03-28,2026-06-15,Lost,Riley Chen,Referral,Enterprise,86500,No decision
+D-1566,2026-03-29,2026-05-28,Lost,Drew Okafor,Partner,Enterprise,173600,Competitor
+D-1567,2026-03-30,2026-06-07,Lost,Drew Okafor,Inbound,Enterprise,144700,Price
+D-1568,2026-03-30,2026-06-01,Lost,Jamie Novak,Inbound,Mid-market,19100,Competitor
+D-1569,2026-03-30,2026-04-18,Lost,Quinn Larsen,Outbound,SMB,8000,No decision
+D-1570,2026-03-30,2026-05-04,Lost,Riley Chen,Outbound,Mid-market,17700,No decision
+D-1571,2026-03-30,2026-04-20,Lost,Riley Chen,Outbound,SMB,6500,Timing
+D-1572,2026-03-30,2026-06-05,Lost,Jamie Novak,Inbound,Enterprise,149700,Competitor
+D-1573,2026-03-30,2026-05-31,Lost,Jamie Novak,Outbound,Mid-market,29800,No decision
+D-1574,2026-03-30,2026-04-19,Lost,Jamie Novak,Inbound,SMB,3500,No decision
+D-1575,2026-03-31,2026-04-25,Lost,Riley Chen,Outbound,Mid-market,17200,No decision
+D-1576,2026-03-31,2026-06-09,Won,Jamie Novak,Referral,Mid-market,17600,
+D-1577,2026-03-31,2026-05-01,Lost,Quinn Larsen,Inbound,SMB,4100,Competitor
+D-1578,2026-03-31,2026-04-20,Lost,Riley Chen,Outbound,SMB,4800,Timing
+D-1579,2026-03-31,2026-04-21,Lost,Jamie Novak,Referral,SMB,5800,No decision
+D-1580,2026-03-31,2026-05-22,Lost,Jamie Novak,Inbound,Mid-market,18700,Price
+D-1581,2026-03-31,2026-04-19,Won,Avery Santos,Partner,SMB,4900,
+D-1582,2026-03-31,2026-05-16,Lost,Riley Chen,Outbound,Mid-market,33100,Price
+D-1583,2026-03-31,2026-04-24,Lost,Avery Santos,Inbound,SMB,4800,No decision
+D-1584,2026-04-01,2026-05-22,Lost,Jamie Novak,Inbound,Mid-market,35700,Price
+D-1585,2026-04-01,2026-05-23,Lost,Quinn Larsen,Referral,Mid-market,38000,Price
+D-1586,2026-04-01,2026-04-25,Won,Jamie Novak,Outbound,SMB,8700,
+D-1587,2026-04-01,2026-04-15,Lost,Riley Chen,Inbound,SMB,5900,No decision
+D-1588,2026-04-01,2026-04-19,Lost,Avery Santos,Partner,SMB,6900,No decision
+D-1589,2026-04-02,2026-04-23,Lost,Drew Okafor,Partner,SMB,7300,Competitor
+D-1590,2026-04-02,2026-04-23,Won,Avery Santos,Inbound,SMB,5800,
+D-1591,2026-04-02,2026-05-28,Lost,Jamie Novak,Inbound,Mid-market,42400,Timing
+D-1592,2026-04-02,2026-04-23,Won,Drew Okafor,Inbound,SMB,5900,
+D-1593,2026-04-02,2026-05-07,Lost,Avery Santos,Inbound,Mid-market,32500,No decision
+D-1594,2026-04-02,2026-04-17,Lost,Avery Santos,Inbound,SMB,8100,No decision
+D-1595,2026-04-02,2026-05-06,Lost,Avery Santos,Inbound,Mid-market,42500,Timing
+D-1596,2026-04-03,2026-04-15,Lost,Drew Okafor,Inbound,SMB,6400,Competitor
+D-1597,2026-04-03,2026-06-02,Lost,Riley Chen,Referral,Enterprise,93800,No decision
+D-1598,2026-04-03,2026-06-08,Lost,Riley Chen,Partner,Mid-market,23500,Competitor
+D-1599,2026-04-03,2026-05-31,Lost,Jamie Novak,Outbound,Mid-market,24800,Competitor
+D-1600,2026-04-03,2026-04-24,Lost,Avery Santos,Inbound,SMB,4500,Competitor
+D-1601,2026-04-03,2026-05-12,Lost,Jamie Novak,Inbound,Mid-market,28900,Timing
+D-1602,2026-04-06,2026-04-20,Lost,Quinn Larsen,Outbound,SMB,8000,No decision
+D-1603,2026-04-06,2026-05-06,Won,Drew Okafor,Referral,SMB,5700,
+D-1604,2026-04-06,2026-05-13,Lost,Quinn Larsen,Outbound,Mid-market,37900,Competitor
+D-1605,2026-04-06,2026-04-30,Lost,Jamie Novak,Inbound,SMB,7200,Competitor
+D-1606,2026-04-06,2026-05-05,Lost,Quinn Larsen,Inbound,SMB,5500,Timing
+D-1607,2026-04-06,2026-05-10,Lost,Jamie Novak,Inbound,Mid-market,49600,No decision
+D-1608,2026-04-07,2026-05-05,Lost,Drew Okafor,Referral,Mid-market,28900,Competitor
+D-1609,2026-04-07,2026-06-05,Lost,Quinn Larsen,Outbound,Mid-market,28100,Price
+D-1610,2026-04-07,2026-06-01,Won,Jamie Novak,Inbound,Mid-market,30800,
+D-1611,2026-04-07,2026-05-23,Won,Avery Santos,Inbound,Mid-market,35000,
+D-1612,2026-04-07,2026-05-22,Lost,Quinn Larsen,Referral,Mid-market,44900,Price
+D-1613,2026-04-07,2026-05-11,Won,Quinn Larsen,Referral,Mid-market,25100,
+D-1614,2026-04-07,2026-05-22,Won,Riley Chen,Referral,Mid-market,20000,
+D-1615,2026-04-08,2026-05-18,Lost,Avery Santos,Inbound,Mid-market,38200,Competitor
+D-1616,2026-04-08,2026-05-07,Won,Drew Okafor,Referral,Mid-market,25400,
+D-1617,2026-04-08,2026-06-14,Lost,Riley Chen,Partner,Enterprise,119600,No decision
+D-1618,2026-04-08,2026-05-13,Lost,Avery Santos,Partner,Mid-market,26100,Competitor
+D-1619,2026-04-08,2026-05-23,Lost,Avery Santos,Partner,Mid-market,34600,Competitor
+D-1620,2026-04-08,2026-05-01,Won,Avery Santos,Inbound,SMB,5600,
+D-1621,2026-04-08,2026-05-22,Lost,Drew Okafor,Outbound,Mid-market,28800,No decision
+D-1622,2026-04-08,2026-04-27,Lost,Drew Okafor,Referral,SMB,4300,No decision
+D-1623,2026-04-09,2026-05-10,Lost,Jamie Novak,Inbound,SMB,9000,Timing
+D-1624,2026-04-09,2026-04-26,Lost,Drew Okafor,Referral,SMB,5700,No decision
+D-1625,2026-04-09,2026-05-22,Won,Riley Chen,Referral,Mid-market,21300,
+D-1626,2026-04-09,2026-05-08,Won,Avery Santos,Referral,SMB,7800,
+D-1627,2026-04-09,2026-04-25,Lost,Jamie Novak,Partner,SMB,4800,Price
+D-1628,2026-04-09,2026-05-23,Won,Riley Chen,Outbound,Mid-market,35500,
+D-1629,2026-04-09,2026-04-27,Won,Riley Chen,Outbound,SMB,5800,
+D-1630,2026-04-09,2026-06-03,Lost,Jamie Novak,Referral,Mid-market,26500,Competitor
+D-1631,2026-04-09,2026-05-13,Won,Avery Santos,Outbound,Mid-market,28300,
+D-1632,2026-04-10,2026-05-01,Won,Riley Chen,Inbound,SMB,7000,
+D-1633,2026-04-10,2026-05-02,Lost,Riley Chen,Referral,SMB,4700,Timing
+D-1634,2026-04-10,2026-05-01,Lost,Jamie Novak,Partner,SMB,9400,No decision
+D-1635,2026-04-10,2026-05-09,Won,Avery Santos,Inbound,SMB,6600,
+D-1636,2026-04-10,2026-04-25,Won,Avery Santos,Outbound,SMB,8300,
+D-1637,2026-04-10,2026-05-29,Lost,Quinn Larsen,Inbound,Mid-market,18300,Timing
+D-1638,2026-04-12,2026-05-03,Lost,Jamie Novak,Inbound,SMB,5700,No decision
+D-1639,2026-04-13,2026-05-20,Lost,Jamie Novak,Outbound,Mid-market,25300,No decision
+D-1640,2026-04-13,2026-05-11,Lost,Drew Okafor,Outbound,SMB,6500,Timing
+D-1641,2026-04-13,2026-04-27,Lost,Avery Santos,Outbound,SMB,6300,Price
+D-1642,2026-04-13,2026-04-30,Lost,Avery Santos,Inbound,SMB,9900,Competitor
+D-1643,2026-04-13,2026-05-17,Lost,Riley Chen,Referral,SMB,9200,Timing
+D-1644,2026-04-13,2026-05-09,Won,Jamie Novak,Partner,SMB,6700,
+D-1645,2026-04-14,2026-05-21,Won,Drew Okafor,Outbound,Mid-market,27300,
+D-1646,2026-04-14,2026-05-11,Lost,Jamie Novak,Inbound,SMB,8000,Price
+D-1647,2026-04-14,2026-05-03,Lost,Riley Chen,Outbound,SMB,3900,Timing
+D-1648,2026-04-14,2026-06-06,Lost,Quinn Larsen,Inbound,Mid-market,23100,No decision
+D-1649,2026-04-14,2026-05-12,Lost,Quinn Larsen,Outbound,SMB,7800,Competitor
+D-1650,2026-04-14,2026-05-11,Lost,Riley Chen,Inbound,SMB,6400,Price
+D-1651,2026-04-14,2026-05-08,Lost,Avery Santos,Referral,SMB,5200,No decision
+D-1652,2026-04-14,2026-06-18,Lost,Jamie Novak,Inbound,Mid-market,21400,Timing
+D-1653,2026-04-15,2026-05-08,Lost,Jamie Novak,Inbound,SMB,5300,Price
+D-1654,2026-04-15,2026-05-08,Lost,Jamie Novak,Inbound,SMB,5300,No decision
+D-1655,2026-04-15,2026-05-01,Lost,Quinn Larsen,Partner,SMB,5300,No decision
+D-1656,2026-04-15,2026-05-07,Lost,Jamie Novak,Inbound,SMB,5900,Timing
+D-1657,2026-04-15,2026-05-16,Lost,Avery Santos,Inbound,SMB,5100,No decision
+D-1658,2026-04-15,2026-07-18,Won,Quinn Larsen,Outbound,Enterprise,132900,
+D-1659,2026-04-16,2026-05-11,Lost,Quinn Larsen,Outbound,SMB,5300,Price
+D-1660,2026-04-16,2026-06-21,Won,Riley Chen,Referral,Mid-market,27900,
+D-1661,2026-04-16,2026-05-08,Lost,Avery Santos,Inbound,SMB,7500,Timing
+D-1662,2026-04-16,2026-05-06,Won,Jamie Novak,Referral,SMB,6300,
+D-1663,2026-04-16,2026-05-13,Lost,Avery Santos,Inbound,SMB,8300,Price
+D-1664,2026-04-16,2026-05-05,Lost,Drew Okafor,Inbound,SMB,4400,Price
+D-1665,2026-04-16,2026-05-03,Won,Quinn Larsen,Referral,SMB,4200,
+D-1666,2026-04-16,2026-05-24,Lost,Riley Chen,Partner,Mid-market,30700,Price
+D-1667,2026-04-17,2026-05-16,Lost,Avery Santos,Outbound,SMB,4800,No decision
+D-1668,2026-04-17,2026-05-14,Lost,Riley Chen,Inbound,SMB,7600,Timing
+D-1669,2026-04-17,2026-06-22,Lost,Jamie Novak,Referral,Mid-market,24700,Price
+D-1670,2026-04-17,2026-06-14,Lost,Jamie Novak,Referral,Mid-market,23900,Competitor
+D-1671,2026-04-17,2026-05-18,Lost,Riley Chen,Outbound,SMB,8200,No decision
+D-1672,2026-04-17,2026-05-03,Won,Riley Chen,Partner,SMB,6300,
+D-1673,2026-04-17,2026-05-12,Lost,Jamie Novak,Outbound,SMB,7200,Timing
+D-1674,2026-04-17,2026-05-30,Lost,Jamie Novak,Inbound,SMB,6900,Price
+D-1675,2026-04-18,2026-08-18,Lost,Avery Santos,Inbound,Enterprise,242200,Price
+D-1676,2026-04-20,2026-05-14,Won,Jamie Novak,Partner,Mid-market,23600,
+D-1677,2026-04-20,2026-05-24,Lost,Avery Santos,Partner,Mid-market,25600,Timing
+D-1678,2026-04-20,2026-05-10,Lost,Jamie Novak,Outbound,SMB,5800,Price
+D-1679,2026-04-20,2026-05-16,Won,Drew Okafor,Inbound,SMB,7300,
+D-1680,2026-04-20,2026-05-21,Lost,Avery Santos,Outbound,SMB,6400,No decision
+D-1681,2026-04-20,2026-06-21,Lost,Jamie Novak,Outbound,Mid-market,27400,No decision
+D-1682,2026-04-21,2026-06-01,Lost,Avery Santos,Referral,Mid-market,33300,No decision
+D-1683,2026-04-21,2026-05-18,Won,Drew Okafor,Referral,SMB,3500,
+D-1684,2026-04-21,2026-06-24,Won,Drew Okafor,Inbound,Mid-market,30700,
+D-1685,2026-04-21,2026-05-28,Lost,Quinn Larsen,Inbound,Mid-market,29100,Timing
+D-1686,2026-04-21,2026-05-11,Lost,Quinn Larsen,Inbound,SMB,6800,No decision
+D-1687,2026-04-21,2026-05-24,Won,Riley Chen,Referral,SMB,6300,
+D-1688,2026-04-21,2026-05-17,Won,Riley Chen,Inbound,Mid-market,20000,
+D-1689,2026-04-21,2026-05-11,Lost,Jamie Novak,Outbound,SMB,5500,Price
+D-1690,2026-04-21,2026-05-16,Lost,Quinn Larsen,Inbound,SMB,5100,Price
+D-1691,2026-04-22,2026-05-19,Lost,Riley Chen,Inbound,SMB,4500,Price
+D-1692,2026-04-22,2026-06-02,Lost,Drew Okafor,Outbound,Mid-market,31900,No decision
+D-1693,2026-04-22,2026-05-19,Lost,Drew Okafor,Inbound,SMB,8600,Price
+D-1694,2026-04-22,2026-07-18,Lost,Jamie Novak,Referral,Enterprise,88000,Competitor
+D-1695,2026-04-22,2026-05-05,Lost,Jamie Novak,Outbound,SMB,7600,No decision
+D-1696,2026-04-22,2026-05-20,Lost,Avery Santos,Outbound,SMB,5100,Price
+D-1697,2026-04-23,2026-07-03,Won,Avery Santos,Inbound,Mid-market,28500,
+D-1698,2026-04-23,2026-06-06,Won,Drew Okafor,Inbound,Mid-market,30400,
+D-1699,2026-04-23,2026-05-19,Won,Drew Okafor,Referral,SMB,6700,
+D-1700,2026-04-23,2026-06-19,Lost,Avery Santos,Inbound,Mid-market,26100,No decision
+D-1701,2026-04-23,2026-06-30,Lost,Jamie Novak,Outbound,Mid-market,21000,Price
+D-1702,2026-04-23,2026-05-14,Lost,Drew Okafor,Partner,SMB,6700,Timing
+D-1703,2026-04-23,2026-05-13,Lost,Jamie Novak,Inbound,SMB,8600,Competitor
+D-1704,2026-04-24,2026-05-17,Lost,Drew Okafor,Inbound,SMB,6900,No decision
+D-1705,2026-04-24,2026-06-25,Lost,Quinn Larsen,Outbound,Enterprise,131400,No decision
+D-1706,2026-04-24,2026-06-09,Won,Riley Chen,Referral,Mid-market,27000,
+D-1707,2026-04-24,2026-05-18,Lost,Avery Santos,Inbound,SMB,5600,Price
+D-1708,2026-04-24,2026-07-04,Won,Avery Santos,Partner,Enterprise,229100,
+D-1709,2026-04-24,2026-05-27,Lost,Jamie Novak,Inbound,Mid-market,23500,Price
+D-1710,2026-04-24,2026-05-22,Lost,Riley Chen,Inbound,SMB,10400,Timing
+D-1711,2026-04-24,2026-06-26,Lost,Avery Santos,Inbound,Enterprise,69700,Competitor
+D-1712,2026-04-27,2026-08-06,Lost,Avery Santos,Inbound,Enterprise,95000,No decision
+D-1713,2026-04-27,2026-08-04,Lost,Quinn Larsen,Partner,Enterprise,117100,Competitor
+D-1714,2026-04-27,2026-07-16,Lost,Quinn Larsen,Inbound,Enterprise,205900,Price
+D-1715,2026-04-27,2026-05-21,Lost,Quinn Larsen,Inbound,SMB,5500,Price
+D-1716,2026-04-27,2026-07-26,Lost,Riley Chen,Inbound,Enterprise,149400,No decision
+D-1717,2026-04-28,2026-06-09,Lost,Avery Santos,Inbound,Mid-market,22400,Price
+D-1718,2026-04-28,2026-07-11,Lost,Avery Santos,Inbound,Mid-market,36000,No decision
+D-1719,2026-04-28,2026-05-21,Lost,Jamie Novak,Outbound,SMB,4200,Competitor
+D-1720,2026-04-28,2026-05-18,Lost,Quinn Larsen,Inbound,SMB,6700,Price
+D-1721,2026-04-28,2026-05-15,Won,Riley Chen,Inbound,SMB,5000,
+D-1722,2026-04-28,2026-05-19,Lost,Quinn Larsen,Inbound,SMB,6300,Price
+D-1723,2026-04-29,2026-07-12,Lost,Drew Okafor,Partner,Enterprise,153300,No decision
+D-1724,2026-04-29,2026-06-22,Lost,Quinn Larsen,Outbound,Mid-market,34000,No decision
+D-1725,2026-04-29,2026-05-18,Lost,Avery Santos,Outbound,SMB,7500,Price
+D-1726,2026-04-29,2026-06-24,Lost,Quinn Larsen,Outbound,Mid-market,30900,Price
+D-1727,2026-04-29,2026-05-28,Lost,Quinn Larsen,Inbound,SMB,5500,Competitor
+D-1728,2026-04-30,2026-05-17,Lost,Jamie Novak,Inbound,SMB,6800,Competitor
+D-1729,2026-04-30,2026-06-29,Lost,Drew Okafor,Inbound,Mid-market,23300,No decision
+D-1730,2026-04-30,2026-05-23,Lost,Drew Okafor,Outbound,SMB,3800,No decision
+D-1731,2026-04-30,2026-05-20,Lost,Riley Chen,Partner,SMB,5000,Competitor
+D-1732,2026-04-30,2026-06-15,Lost,Drew Okafor,Inbound,Mid-market,32000,Price
+D-1733,2026-04-30,2026-06-11,Lost,Avery Santos,Outbound,Mid-market,25800,No decision
+D-1734,2026-04-30,2026-05-23,Lost,Avery Santos,Partner,SMB,8000,No decision
+D-1735,2026-04-30,2026-05-14,Lost,Drew Okafor,Outbound,SMB,5100,Competitor
+D-1736,2026-05-01,2026-06-12,Lost,Avery Santos,Outbound,Mid-market,34200,Price
+D-1737,2026-05-01,2026-05-28,Lost,Riley Chen,Outbound,SMB,5400,Competitor
+D-1738,2026-05-01,2026-05-20,Lost,Quinn Larsen,Inbound,SMB,6600,No decision
+D-1739,2026-05-01,2026-05-23,Won,Riley Chen,Outbound,SMB,6200,
+D-1740,2026-05-01,2026-06-29,Won,Avery Santos,Referral,Mid-market,23400,
+D-1741,2026-05-01,2026-05-26,Lost,Avery Santos,Outbound,SMB,5400,Timing
+D-1742,2026-05-01,2026-05-20,Lost,Avery Santos,Inbound,SMB,5800,No decision
+D-1743,2026-05-02,2026-05-28,Won,Jamie Novak,Partner,SMB,5700,
+D-1744,2026-05-04,2026-06-08,Won,Drew Okafor,Inbound,Mid-market,26900,
+D-1745,2026-05-04,2026-05-18,Won,Drew Okafor,Inbound,SMB,6400,
+D-1746,2026-05-04,2026-05-21,Lost,Riley Chen,Referral,SMB,5500,No decision
+D-1747,2026-05-04,2026-05-27,Won,Quinn Larsen,Referral,SMB,5900,
+D-1748,2026-05-04,2026-05-29,Lost,Quinn Larsen,Outbound,SMB,6400,Timing
+D-1749,2026-05-05,2026-05-19,Won,Riley Chen,Inbound,SMB,4600,
+D-1750,2026-05-05,2026-05-26,Lost,Quinn Larsen,Inbound,SMB,3600,No decision
+D-1751,2026-05-05,2026-05-24,Lost,Jamie Novak,Referral,SMB,7800,Price
+D-1752,2026-05-05,2026-05-16,Won,Drew Okafor,Inbound,SMB,7600,
+D-1753,2026-05-05,2026-06-10,Lost,Jamie Novak,Outbound,SMB,6000,No decision
+D-1754,2026-05-05,2026-06-04,Won,Quinn Larsen,Outbound,SMB,5900,
+D-1755,2026-05-05,2026-05-24,Lost,Drew Okafor,Outbound,SMB,3900,Price
+D-1756,2026-05-05,2026-08-03,Lost,Quinn Larsen,Outbound,Enterprise,83000,Timing
+D-1757,2026-05-05,2026-06-26,Won,Jamie Novak,Referral,Mid-market,20500,
+D-1758,2026-05-06,2026-05-30,Lost,Drew Okafor,Outbound,SMB,10700,No decision
+D-1759,2026-05-06,2026-05-22,Lost,Quinn Larsen,Outbound,SMB,6100,Timing
+D-1760,2026-05-06,2026-06-29,Lost,Avery Santos,Outbound,Mid-market,18700,No decision
+D-1761,2026-05-06,2026-05-24,Lost,Quinn Larsen,Inbound,SMB,3900,Price
+D-1762,2026-05-06,2026-07-07,Lost,Quinn Larsen,Partner,Mid-market,33900,No decision
+D-1763,2026-05-06,2026-05-22,Lost,Riley Chen,Outbound,SMB,6300,No decision
+D-1764,2026-05-06,2026-05-28,Lost,Drew Okafor,Inbound,SMB,6300,Price
+D-1765,2026-05-06,2026-08-12,Lost,Avery Santos,Partner,Enterprise,157700,No decision
+D-1766,2026-05-07,2026-08-22,Lost,Drew Okafor,Inbound,Enterprise,134100,No decision
+D-1767,2026-05-07,2026-07-12,Lost,Avery Santos,Outbound,Enterprise,122400,Timing
+D-1768,2026-05-07,2026-05-31,Won,Drew Okafor,Inbound,SMB,4600,
+D-1769,2026-05-07,2026-06-07,Lost,Avery Santos,Inbound,SMB,6600,Price
+D-1770,2026-05-07,2026-06-25,Lost,Drew Okafor,Outbound,Mid-market,28600,Competitor
+D-1771,2026-05-07,2026-05-30,Won,Drew Okafor,Referral,SMB,5900,
+D-1772,2026-05-07,2026-05-29,Lost,Drew Okafor,Inbound,SMB,5700,Price
+D-1773,2026-05-07,2026-05-21,Lost,Jamie Novak,Outbound,SMB,4600,Competitor
+D-1774,2026-05-08,2026-05-30,Lost,Jamie Novak,Partner,SMB,9500,No decision
+D-1775,2026-05-08,2026-05-27,Lost,Avery Santos,Outbound,SMB,7000,No decision
+D-1776,2026-05-08,2026-05-26,Lost,Quinn Larsen,Inbound,SMB,4100,Competitor
+D-1777,2026-05-08,2026-06-22,Lost,Jamie Novak,Inbound,Mid-market,42500,Timing
+D-1778,2026-05-08,2026-07-09,Lost,Avery Santos,Inbound,Mid-market,19300,Timing
+D-1779,2026-05-08,2026-05-30,Won,Jamie Novak,Partner,SMB,8500,
+D-1780,2026-05-08,2026-06-03,Lost,Drew Okafor,Outbound,Mid-market,25000,No decision
+D-1781,2026-05-08,2026-05-22,Lost,Avery Santos,Inbound,SMB,4700,Price
+D-1782,2026-05-11,2026-06-05,Lost,Quinn Larsen,Inbound,SMB,4700,Price
+D-1783,2026-05-11,2026-06-25,Won,Drew Okafor,Inbound,Mid-market,41300,
+D-1784,2026-05-11,2026-06-04,Lost,Drew Okafor,Inbound,SMB,7400,Competitor
+D-1785,2026-05-11,2026-06-24,Won,Quinn Larsen,Partner,Mid-market,29600,
+D-1786,2026-05-11,2026-05-27,Won,Drew Okafor,Referral,SMB,4400,
+D-1787,2026-05-11,2026-06-18,Lost,Riley Chen,Inbound,Mid-market,29300,No decision
+D-1788,2026-05-12,2026-06-10,Won,Drew Okafor,Inbound,SMB,4100,
+D-1789,2026-05-12,2026-07-09,Lost,Drew Okafor,Inbound,Mid-market,24200,Timing
+D-1790,2026-05-12,2026-06-04,Won,Riley Chen,Referral,SMB,10000,
+D-1791,2026-05-12,2026-06-06,Lost,Quinn Larsen,Outbound,SMB,8400,Competitor
+D-1792,2026-05-12,2026-06-03,Lost,Drew Okafor,Outbound,SMB,6800,Competitor
+D-1793,2026-05-12,2026-07-02,Lost,Quinn Larsen,Referral,Mid-market,29100,Competitor
+D-1794,2026-05-12,2026-07-06,Won,Drew Okafor,Partner,Mid-market,21700,
+D-1795,2026-05-13,2026-05-27,Won,Quinn Larsen,Inbound,SMB,6300,
+D-1796,2026-05-13,2026-06-01,Won,Riley Chen,Partner,SMB,7900,
+D-1797,2026-05-13,2026-06-28,Lost,Jamie Novak,Inbound,Mid-market,33900,Competitor
+D-1798,2026-05-13,2026-06-07,Lost,Jamie Novak,Outbound,SMB,7700,Price
+D-1799,2026-05-13,2026-07-31,Won,Quinn Larsen,Partner,Enterprise,135600,
+D-1800,2026-05-13,2026-06-06,Lost,Riley Chen,Inbound,SMB,6300,Competitor
+D-1801,2026-05-13,2026-06-10,Won,Riley Chen,Referral,SMB,9300,
+D-1802,2026-05-13,2026-06-02,Lost,Avery Santos,Inbound,SMB,7000,Price
+D-1803,2026-05-14,2026-06-11,Lost,Quinn Larsen,Inbound,SMB,5300,No decision
+D-1804,2026-05-14,2026-06-04,Lost,Avery Santos,Inbound,SMB,5300,Timing
+D-1805,2026-05-14,2026-07-08,Lost,Avery Santos,Outbound,Mid-market,34500,Timing
+D-1806,2026-05-14,2026-06-10,Lost,Riley Chen,Partner,SMB,5800,Competitor
+D-1807,2026-05-14,2026-08-21,Won,Drew Okafor,Partner,Enterprise,199000,
+D-1808,2026-05-14,2026-05-29,Lost,Riley Chen,Outbound,SMB,11000,Timing
+D-1809,2026-05-14,2026-06-10,Won,Riley Chen,Inbound,SMB,7400,
+D-1810,2026-05-14,2026-09-17,Lost,Avery Santos,Inbound,Enterprise,86600,No decision
+D-1811,2026-05-15,2026-06-10,Lost,Drew Okafor,Inbound,SMB,5600,Competitor
+D-1812,2026-05-15,2026-07-12,Lost,Riley Chen,Referral,Mid-market,27500,Competitor
+D-1813,2026-05-15,2026-07-05,Lost,Riley Chen,Inbound,Mid-market,21600,No decision
+D-1814,2026-05-15,2026-06-22,Lost,Jamie Novak,Outbound,Mid-market,30500,Price
+D-1815,2026-05-15,2026-07-01,Won,Riley Chen,Inbound,Mid-market,27900,
+D-1816,2026-05-15,2026-06-03,Lost,Quinn Larsen,Partner,SMB,8400,No decision
+D-1817,2026-05-15,2026-06-11,Lost,Riley Chen,Inbound,SMB,7300,Price
+D-1818,2026-05-15,2026-06-02,Lost,Riley Chen,Inbound,SMB,6900,Timing
+D-1819,2026-05-17,2026-07-03,Lost,Riley Chen,Outbound,Mid-market,35600,Competitor
+D-1820,2026-05-18,2026-08-14,Lost,Avery Santos,Referral,Enterprise,70800,No decision
+D-1821,2026-05-18,2026-06-05,Won,Riley Chen,Outbound,SMB,6100,
+D-1822,2026-05-18,2026-06-07,Lost,Drew Okafor,Inbound,SMB,4900,Timing
+D-1823,2026-05-18,2026-06-24,Won,Jamie Novak,Inbound,Mid-market,52900,
+D-1824,2026-05-18,2026-06-02,Lost,Drew Okafor,Referral,SMB,9400,Price
+D-1825,2026-05-18,2026-06-15,Lost,Jamie Novak,Inbound,SMB,4900,Price
+D-1826,2026-05-19,2026-06-08,Won,Drew Okafor,Inbound,SMB,9800,
+D-1827,2026-05-19,2026-08-06,Lost,Riley Chen,Inbound,Enterprise,148400,No decision
+D-1828,2026-05-19,2026-06-08,Won,Riley Chen,Inbound,SMB,7900,
+D-1829,2026-05-19,2026-06-05,Won,Riley Chen,Referral,SMB,6900,
+D-1830,2026-05-19,2026-07-10,Lost,Riley Chen,Partner,Mid-market,20900,No decision
+D-1831,2026-05-19,2026-06-21,Lost,Avery Santos,Inbound,SMB,5900,Timing
+D-1832,2026-05-19,2026-06-07,Lost,Avery Santos,Outbound,SMB,4700,Price
+D-1833,2026-05-20,2026-06-09,Lost,Drew Okafor,Inbound,SMB,4000,Price
+D-1834,2026-05-20,2026-06-11,Lost,Riley Chen,Partner,SMB,6200,No decision
+D-1835,2026-05-20,2026-06-05,Lost,Jamie Novak,Inbound,SMB,3700,Competitor
+D-1836,2026-05-20,2026-06-24,Won,Drew Okafor,Outbound,Mid-market,27200,
+D-1837,2026-05-20,2026-06-03,Lost,Avery Santos,Outbound,SMB,4900,Competitor
+D-1838,2026-05-20,2026-06-07,Lost,Jamie Novak,Outbound,SMB,5800,Competitor
+D-1839,2026-05-20,2026-06-18,Lost,Riley Chen,Referral,Mid-market,28700,Timing
+D-1840,2026-05-21,2026-06-03,Lost,Drew Okafor,Outbound,SMB,6700,Timing
+D-1841,2026-05-21,2026-06-04,Won,Riley Chen,Outbound,SMB,5700,
+D-1842,2026-05-21,2026-08-07,Lost,Drew Okafor,Partner,Mid-market,28700,Timing
+D-1843,2026-05-21,2026-06-12,Lost,Drew Okafor,Referral,SMB,3300,Price
+D-1844,2026-05-21,2026-07-09,Lost,Drew Okafor,Outbound,Mid-market,25300,Price
+D-1845,2026-05-21,2026-06-18,Won,Riley Chen,Partner,SMB,6100,
+D-1846,2026-05-21,2026-06-08,Lost,Avery Santos,Inbound,SMB,7400,Price
+D-1847,2026-05-21,2026-06-07,Won,Quinn Larsen,Inbound,SMB,6500,
+D-1848,2026-05-21,2026-06-21,Won,Riley Chen,Referral,SMB,5300,
+D-1849,2026-05-22,2026-06-06,Lost,Jamie Novak,Referral,SMB,5200,Timing
+D-1850,2026-05-22,2026-06-10,Lost,Avery Santos,Referral,SMB,4600,Competitor
+D-1851,2026-05-22,2026-07-06,Lost,Drew Okafor,Outbound,Mid-market,31000,Competitor
+D-1852,2026-05-22,2026-06-27,Lost,Drew Okafor,Inbound,Mid-market,30200,Competitor
+D-1853,2026-05-22,2026-06-08,Lost,Quinn Larsen,Inbound,SMB,8800,Timing
+D-1854,2026-05-23,2026-06-20,Won,Drew Okafor,Outbound,SMB,8200,
+D-1855,2026-05-24,2026-09-10,Lost,Drew Okafor,Outbound,Enterprise,120700,Competitor
+D-1856,2026-05-25,2026-06-11,Lost,Avery Santos,Outbound,SMB,4800,Competitor
+D-1857,2026-05-25,2026-06-15,Lost,Jamie Novak,Outbound,SMB,5600,No decision
+D-1858,2026-05-25,2026-06-17,Won,Jamie Novak,Outbound,SMB,6800,
+D-1859,2026-05-25,2026-06-18,Lost,Jamie Novak,Inbound,SMB,8100,Timing
+D-1860,2026-05-25,2026-07-11,Won,Drew Okafor,Outbound,Mid-market,26800,
+D-1861,2026-05-25,2026-07-01,Lost,Riley Chen,Inbound,Mid-market,35600,Timing
+D-1862,2026-05-25,2026-06-12,Lost,Drew Okafor,Outbound,SMB,5300,Timing
+D-1863,2026-05-25,2026-06-25,Won,Avery Santos,Referral,Mid-market,23100,
+D-1864,2026-05-25,2026-06-30,Won,Jamie Novak,Referral,Mid-market,20000,
+D-1865,2026-05-26,2026-09-29,Won,Riley Chen,Inbound,Enterprise,132700,
+D-1866,2026-05-26,2026-06-09,Lost,Drew Okafor,Partner,SMB,3400,Timing
+D-1867,2026-05-26,2026-09-17,Won,Drew Okafor,Inbound,Enterprise,72300,
+D-1868,2026-05-26,2026-06-17,Won,Drew Okafor,Partner,Mid-market,19400,
+D-1869,2026-05-26,2026-06-15,Won,Avery Santos,Partner,SMB,5100,
+D-1870,2026-05-26,2026-07-26,Won,Riley Chen,Outbound,Mid-market,26200,
+D-1871,2026-05-26,2026-06-19,Lost,Avery Santos,Outbound,SMB,7000,Price
+D-1872,2026-05-26,2026-06-13,Won,Quinn Larsen,Inbound,SMB,7600,
+D-1873,2026-05-26,2026-09-04,Lost,Drew Okafor,Outbound,Enterprise,102000,No decision
+D-1874,2026-05-27,2026-08-12,Won,Avery Santos,Referral,Enterprise,139100,
+D-1875,2026-05-27,2026-06-29,Won,Riley Chen,Inbound,Mid-market,23200,
+D-1876,2026-05-27,2026-08-14,Lost,Riley Chen,Partner,Mid-market,19300,No decision
+D-1877,2026-05-27,2026-06-29,Lost,Quinn Larsen,Inbound,Mid-market,25000,Timing
+D-1878,2026-05-27,2026-06-22,Lost,Quinn Larsen,Outbound,SMB,5700,No decision
+D-1879,2026-05-27,2026-07-09,Lost,Drew Okafor,Inbound,Mid-market,36200,No decision
+D-1880,2026-05-27,2026-06-23,Lost,Avery Santos,Inbound,SMB,5200,Timing
+D-1881,2026-05-27,2026-06-17,Lost,Drew Okafor,Partner,SMB,5600,No decision
+D-1882,2026-05-27,2026-07-22,Lost,Jamie Novak,Inbound,Mid-market,25700,Price
+D-1883,2026-05-28,2026-06-22,Lost,Riley Chen,Referral,Mid-market,25900,Competitor
+D-1884,2026-05-28,2026-06-16,Lost,Drew Okafor,Outbound,SMB,5700,Timing
+D-1885,2026-05-28,2026-07-04,Lost,Riley Chen,Inbound,Mid-market,32400,Price
+D-1886,2026-05-28,2026-09-08,Lost,Drew Okafor,Referral,Enterprise,158700,Price
+D-1887,2026-05-28,2026-06-23,Lost,Jamie Novak,Outbound,SMB,6300,No decision
+D-1888,2026-05-28,2026-08-13,Lost,Quinn Larsen,Inbound,Mid-market,30700,Price
+D-1889,2026-05-28,2026-08-21,Lost,Jamie Novak,Inbound,Enterprise,119300,No decision
+D-1890,2026-05-28,2026-06-28,Lost,Drew Okafor,Partner,SMB,4700,Price
+D-1891,2026-05-28,2026-06-17,Lost,Riley Chen,Referral,SMB,5500,Competitor
+D-1892,2026-05-29,2026-06-21,Lost,Avery Santos,Inbound,SMB,6700,No decision
+D-1893,2026-05-29,2026-06-19,Lost,Jamie Novak,Outbound,SMB,8300,No decision
+D-1894,2026-05-29,2026-06-20,Lost,Drew Okafor,Outbound,SMB,7000,Price
+D-1895,2026-05-29,2026-09-15,Lost,Jamie Novak,Outbound,Enterprise,157800,No decision
+D-1896,2026-05-29,2026-06-22,Won,Jamie Novak,Inbound,SMB,8200,
+D-1897,2026-05-29,2026-06-16,Won,Quinn Larsen,Referral,SMB,4400,
+D-1898,2026-05-29,2026-06-27,Won,Jamie Novak,Referral,SMB,5400,
+D-1899,2026-05-29,2026-07-08,Won,Quinn Larsen,Partner,Mid-market,24500,
+D-1900,2026-06-01,2026-07-31,Lost,Avery Santos,Outbound,Mid-market,24500,No decision
+D-1901,2026-06-01,2026-06-20,Won,Riley Chen,Inbound,SMB,6400,
+D-1902,2026-06-01,2026-07-04,Won,Drew Okafor,Inbound,SMB,3200,
+D-1903,2026-06-01,2026-06-15,Lost,Quinn Larsen,Referral,SMB,7200,Timing
+D-1904,2026-06-01,2026-06-18,Lost,Jamie Novak,Outbound,SMB,6900,Price
+D-1905,2026-06-01,2026-06-17,Lost,Jamie Novak,Outbound,SMB,7500,Competitor
+D-1906,2026-06-01,2026-07-27,Lost,Riley Chen,Inbound,Mid-market,23200,Price
+D-1907,2026-06-02,2026-07-02,Won,Quinn Larsen,Referral,SMB,7100,
+D-1908,2026-06-02,2026-07-08,Lost,Riley Chen,Inbound,Mid-market,22200,No decision
+D-1909,2026-06-02,2026-07-09,Lost,Drew Okafor,Partner,Mid-market,37300,No decision
+D-1910,2026-06-02,2026-07-09,Lost,Drew Okafor,Outbound,Mid-market,24900,Competitor
+D-1911,2026-06-02,2026-06-30,Lost,Jamie Novak,Outbound,SMB,6300,Price
+D-1912,2026-06-02,2026-06-28,Lost,Drew Okafor,Referral,SMB,3600,Price
+D-1913,2026-06-02,2026-06-27,Lost,Riley Chen,Inbound,SMB,4800,Price
+D-1914,2026-06-02,2026-07-12,Lost,Jamie Novak,Referral,Mid-market,19400,No decision
+D-1915,2026-06-03,2026-08-01,Lost,Avery Santos,Inbound,Mid-market,16000,No decision
+D-1916,2026-06-03,2026-06-30,Lost,Jamie Novak,Outbound,SMB,5700,Timing
+D-1917,2026-06-03,2026-07-09,Won,Drew Okafor,Referral,Mid-market,28200,
+D-1918,2026-06-03,2026-07-18,Won,Riley Chen,Inbound,Mid-market,40000,
+D-1919,2026-06-03,2026-07-19,Lost,Quinn Larsen,Outbound,Mid-market,33100,Timing
+D-1920,2026-06-03,2026-07-08,Lost,Jamie Novak,Inbound,Mid-market,21800,No decision
+D-1921,2026-06-04,2026-07-01,Lost,Drew Okafor,Outbound,SMB,7700,No decision
+D-1922,2026-06-04,2026-06-23,Lost,Riley Chen,Inbound,SMB,4100,No decision
+D-1923,2026-06-04,2026-06-16,Won,Quinn Larsen,Inbound,SMB,5200,
+D-1924,2026-06-04,2026-07-08,Won,Riley Chen,Partner,Mid-market,31600,
+D-1925,2026-06-04,2026-06-22,Lost,Jamie Novak,Partner,SMB,5500,Timing
+D-1926,2026-06-04,2026-06-21,Lost,Avery Santos,Inbound,SMB,5400,No decision
+D-1927,2026-06-05,2026-07-28,Won,Riley Chen,Outbound,Mid-market,36700,
+D-1928,2026-06-05,2026-08-08,Won,Riley Chen,Inbound,Mid-market,23700,
+D-1929,2026-06-05,2026-07-17,Lost,Avery Santos,Inbound,Mid-market,27700,No decision
+D-1930,2026-06-05,2026-09-01,Lost,Riley Chen,Inbound,Enterprise,120000,Price
+D-1931,2026-06-05,2026-08-10,Lost,Jamie Novak,Inbound,Mid-market,23700,No decision
+D-1932,2026-06-05,2026-09-16,Lost,Quinn Larsen,Inbound,Enterprise,139400,Price
+D-1933,2026-06-07,2026-08-04,Lost,Riley Chen,Partner,Mid-market,19600,Competitor
+D-1934,2026-06-08,2026-06-22,Won,Avery Santos,Inbound,SMB,5600,
+D-1935,2026-06-08,2026-07-20,Lost,Drew Okafor,Inbound,Mid-market,29100,Timing
+D-1936,2026-06-08,2026-08-31,Lost,Jamie Novak,Partner,Enterprise,117000,Price
+D-1937,2026-06-08,2026-07-01,Lost,Jamie Novak,Inbound,SMB,4400,Price
+D-1938,2026-06-08,2026-06-24,Lost,Riley Chen,Inbound,SMB,6900,No decision
+D-1939,2026-06-08,2026-09-17,Lost,Quinn Larsen,Partner,Enterprise,100300,Timing
+D-1940,2026-06-09,2026-07-17,Lost,Quinn Larsen,Inbound,Mid-market,31200,No decision
+D-1941,2026-06-09,2026-07-07,Lost,Quinn Larsen,Inbound,SMB,6200,Timing
+D-1942,2026-06-09,2026-07-01,Lost,Riley Chen,Outbound,SMB,7300,Timing
+D-1943,2026-06-09,2026-06-27,Lost,Avery Santos,Partner,SMB,5100,Competitor
+D-1944,2026-06-09,2026-06-22,Won,Riley Chen,Referral,SMB,5800,
+D-1945,2026-06-09,2026-08-04,Lost,Jamie Novak,Referral,Mid-market,29300,No decision
+D-1946,2026-06-09,2026-09-23,Lost,Jamie Novak,Referral,Enterprise,93200,Price
+D-1947,2026-06-10,2026-08-18,Lost,Quinn Larsen,Outbound,Enterprise,137500,Timing
+D-1948,2026-06-10,2026-08-18,Lost,Avery Santos,Outbound,Mid-market,30900,Timing
+D-1949,2026-06-10,2026-07-03,Lost,Quinn Larsen,Referral,SMB,6600,Timing
+D-1950,2026-06-10,2026-07-06,Lost,Jamie Novak,Outbound,SMB,5700,Price
+D-1951,2026-06-10,2026-07-08,Lost,Avery Santos,Inbound,SMB,8500,Timing
+D-1952,2026-06-10,2026-06-27,Won,Riley Chen,Inbound,SMB,5100,
+D-1953,2026-06-10,2026-07-07,Lost,Drew Okafor,Inbound,SMB,4300,Competitor
+D-1954,2026-06-10,2026-08-12,Lost,Drew Okafor,Inbound,Mid-market,47100,Price
+D-1955,2026-06-11,2026-09-20,Lost,Riley Chen,Inbound,Enterprise,132700,No decision
+D-1956,2026-06-11,2026-07-06,Lost,Avery Santos,Inbound,SMB,8800,Competitor
+D-1957,2026-06-11,2026-07-09,Won,Quinn Larsen,Partner,SMB,5400,
+D-1958,2026-06-11,2026-08-29,Lost,Avery Santos,Outbound,Mid-market,16300,Competitor
+D-1959,2026-06-11,2026-06-30,Lost,Drew Okafor,Partner,SMB,7700,Competitor
+D-1960,2026-06-11,2026-07-24,Lost,Riley Chen,Referral,Mid-market,22500,No decision
+D-1961,2026-06-12,2026-08-04,Won,Jamie Novak,Outbound,Mid-market,24100,
+D-1962,2026-06-12,2026-07-10,Lost,Jamie Novak,Inbound,SMB,6800,Competitor
+D-1963,2026-06-12,2026-08-17,Won,Avery Santos,Inbound,Enterprise,91000,
+D-1964,2026-06-12,2026-09-22,Won,Quinn Larsen,Referral,Enterprise,208100,
+D-1965,2026-06-12,2026-07-07,Lost,Quinn Larsen,Partner,SMB,8000,No decision
+D-1966,2026-06-12,2026-07-07,Lost,Riley Chen,Outbound,SMB,5000,Competitor
+D-1967,2026-06-12,2026-07-03,Lost,Riley Chen,Inbound,SMB,6200,Timing
+D-1968,2026-06-14,2026-06-29,Won,Avery Santos,Outbound,SMB,6300,
+D-1969,2026-06-15,2026-07-01,Lost,Drew Okafor,Referral,SMB,8000,Price
+D-1970,2026-06-15,2026-07-06,Lost,Jamie Novak,Outbound,SMB,6700,No decision
+D-1971,2026-06-15,2026-07-08,Won,Quinn Larsen,Partner,SMB,3700,
+D-1972,2026-06-15,2026-08-28,Lost,Quinn Larsen,Inbound,Mid-market,26800,Competitor
+D-1973,2026-06-15,2026-07-11,Won,Jamie Novak,Partner,SMB,6900,
+D-1974,2026-06-15,2026-07-03,Won,Quinn Larsen,Inbound,SMB,5700,
+D-1975,2026-06-15,2026-08-22,Won,Riley Chen,Referral,Enterprise,138400,
+D-1976,2026-06-16,2026-07-13,Won,Riley Chen,Referral,SMB,5700,
+D-1977,2026-06-16,2026-08-27,Lost,Drew Okafor,Inbound,Enterprise,173800,No decision
+D-1978,2026-06-16,2026-07-07,Lost,Drew Okafor,Outbound,SMB,6300,No decision
+D-1979,2026-06-16,2026-07-04,Lost,Riley Chen,Outbound,SMB,7800,No decision
+D-1980,2026-06-16,2026-07-28,Lost,Quinn Larsen,Inbound,Mid-market,24300,No decision
+D-1981,2026-06-16,2026-07-03,Won,Riley Chen,Referral,SMB,6500,
+D-1982,2026-06-16,2026-07-06,Lost,Drew Okafor,Inbound,SMB,6100,No decision
+D-1983,2026-06-16,2026-08-08,Lost,Riley Chen,Outbound,Mid-market,32800,Timing
+D-1984,2026-06-17,2026-07-04,Lost,Avery Santos,Outbound,SMB,11900,Price
+D-1985,2026-06-17,2026-08-23,Lost,Avery Santos,Inbound,Mid-market,44000,Price
+D-1986,2026-06-17,2026-07-28,Lost,Avery Santos,Inbound,Mid-market,29000,Timing
+D-1987,2026-06-17,2026-09-25,Lost,Quinn Larsen,Referral,Enterprise,143200,Timing
+D-1988,2026-06-17,2026-07-03,Lost,Drew Okafor,Partner,SMB,5100,Timing
+D-1989,2026-06-17,2026-07-27,Lost,Riley Chen,Outbound,Mid-market,36400,Competitor
+D-1990,2026-06-17,2026-08-12,Lost,Riley Chen,Outbound,Mid-market,28900,Competitor
+D-1991,2026-06-17,2026-07-17,Lost,Quinn Larsen,Inbound,SMB,4800,Timing
+D-1992,2026-06-18,2026-07-17,Lost,Riley Chen,Inbound,SMB,6800,No decision
+D-1993,2026-06-18,2026-07-04,Lost,Jamie Novak,Outbound,SMB,4200,Timing
+D-1994,2026-06-18,2026-07-11,Lost,Riley Chen,Inbound,SMB,4500,Price
+D-1995,2026-06-18,2026-07-27,Lost,Jamie Novak,Inbound,Mid-market,24000,Timing
+D-1996,2026-06-18,2026-07-30,Lost,Avery Santos,Referral,Mid-market,29100,Price
+D-1997,2026-06-18,2026-07-11,Won,Riley Chen,Inbound,SMB,7700,
+D-1998,2026-06-18,2026-09-08,Lost,Riley Chen,Outbound,Enterprise,149300,Timing
+D-1999,2026-06-18,2026-09-02,Lost,Drew Okafor,Outbound,Enterprise,130400,No decision
+D-2000,2026-06-19,2026-07-07,Lost,Riley Chen,Outbound,SMB,4700,No decision
+D-2001,2026-06-19,2026-07-11,Won,Drew Okafor,Outbound,SMB,4400,
+D-2002,2026-06-19,2026-09-08,Lost,Quinn Larsen,Referral,Enterprise,114900,Competitor
+D-2003,2026-06-19,2026-07-05,Lost,Avery Santos,Outbound,SMB,7200,Timing
+D-2004,2026-06-19,2026-07-08,Lost,Quinn Larsen,Inbound,SMB,5300,No decision
+D-2005,2026-06-19,2026-07-09,Lost,Avery Santos,Inbound,SMB,6800,Competitor
+D-2006,2026-06-19,2026-07-06,Lost,Quinn Larsen,Partner,SMB,5700,Price
+D-2007,2026-06-19,2026-07-14,Lost,Avery Santos,Outbound,SMB,6300,No decision
+D-2008,2026-06-21,2026-08-08,Lost,Quinn Larsen,Inbound,Mid-market,33900,Competitor
+D-2009,2026-06-22,2026-08-22,Lost,Avery Santos,Inbound,Enterprise,202600,Price
+D-2010,2026-06-22,2026-10-25,Lost,Quinn Larsen,Inbound,Enterprise,143300,Timing
+D-2011,2026-06-22,2026-07-17,Lost,Riley Chen,Outbound,SMB,5600,Competitor
+D-2012,2026-06-22,2026-07-14,Lost,Avery Santos,Inbound,SMB,4700,Competitor
+D-2013,2026-06-22,2026-08-17,Lost,Riley Chen,Partner,Mid-market,27100,Price
+D-2014,2026-06-23,2026-07-08,Won,Quinn Larsen,Inbound,SMB,8400,
+D-2015,2026-06-23,2026-07-15,Won,Drew Okafor,Inbound,SMB,5500,
+D-2016,2026-06-23,2026-07-15,Lost,Avery Santos,Inbound,SMB,5800,No decision
+D-2017,2026-06-23,2026-07-20,Lost,Jamie Novak,Inbound,Mid-market,46700,No decision
+D-2018,2026-06-23,2026-07-21,Lost,Drew Okafor,Inbound,Mid-market,26300,No decision
+D-2019,2026-06-23,2026-07-31,Won,Quinn Larsen,Inbound,Mid-market,35600,
+D-2020,2026-06-23,2026-07-17,Lost,Jamie Novak,Outbound,SMB,7600,Price
+D-2021,2026-06-24,2026-08-02,Won,Avery Santos,Inbound,Mid-market,27100,
+D-2022,2026-06-24,2026-07-23,Lost,Drew Okafor,Inbound,Mid-market,30600,Competitor
+D-2023,2026-06-24,2026-07-19,Lost,Riley Chen,Inbound,SMB,4000,No decision
+D-2024,2026-06-24,2026-08-14,Lost,Avery Santos,Inbound,Mid-market,24900,No decision
+D-2025,2026-06-24,2026-07-13,Lost,Quinn Larsen,Inbound,SMB,7000,No decision
+D-2026,2026-06-24,2026-08-09,Lost,Riley Chen,Outbound,Mid-market,27000,No decision
+D-2027,2026-06-24,2026-09-27,Lost,Jamie Novak,Outbound,Enterprise,80300,No decision
+D-2028,2026-06-24,2026-09-14,Lost,Riley Chen,Referral,Enterprise,87100,No decision
+D-2029,2026-06-25,2026-08-15,Lost,Quinn Larsen,Partner,Mid-market,22900,Competitor
+D-2030,2026-06-25,2026-08-20,Lost,Riley Chen,Outbound,Mid-market,22400,Competitor
+D-2031,2026-06-25,2026-08-14,Lost,Quinn Larsen,Inbound,Mid-market,24200,Price
+D-2032,2026-06-25,2026-08-12,Lost,Quinn Larsen,Inbound,Mid-market,33700,No decision
+D-2033,2026-06-25,2026-09-23,Lost,Quinn Larsen,Outbound,Enterprise,142600,No decision
+D-2034,2026-06-25,2026-07-18,Lost,Jamie Novak,Inbound,SMB,6200,Competitor
+D-2035,2026-06-25,2026-07-16,Lost,Riley Chen,Inbound,SMB,5200,Price
+D-2036,2026-06-25,2026-07-21,Lost,Avery Santos,Outbound,SMB,7000,Timing
+D-2037,2026-06-25,2026-07-09,Won,Quinn Larsen,Partner,SMB,5300,
+D-2038,2026-06-26,2026-10-20,Lost,Riley Chen,Inbound,Enterprise,97600,No decision
+D-2039,2026-06-26,2026-08-25,Lost,Drew Okafor,Inbound,Enterprise,113600,No decision
+D-2040,2026-06-26,2026-07-13,Won,Jamie Novak,Inbound,SMB,6900,
+D-2041,2026-06-26,2026-07-19,Lost,Avery Santos,Outbound,SMB,6100,Competitor
+D-2042,2026-06-26,2026-07-13,Won,Drew Okafor,Outbound,SMB,5100,
+D-2043,2026-06-29,2026-07-22,Lost,Drew Okafor,Referral,SMB,6300,Competitor
+D-2044,2026-06-29,2026-08-04,Lost,Riley Chen,Outbound,Mid-market,36800,Price
+D-2045,2026-06-29,2026-09-07,Lost,Drew Okafor,Inbound,Mid-market,44700,Price
+D-2046,2026-06-29,2026-09-02,Lost,Avery Santos,Outbound,Mid-market,31200,Timing
+D-2047,2026-06-29,2026-07-27,Lost,Riley Chen,Inbound,SMB,9600,No decision
+D-2048,2026-06-29,2026-11-18,Won,Avery Santos,Partner,Enterprise,97900,
+D-2049,2026-06-29,2026-08-12,Won,Drew Okafor,Inbound,Mid-market,26900,
+D-2050,2026-06-29,2026-09-15,Lost,Avery Santos,Outbound,Enterprise,227400,No decision
+D-2051,2026-06-30,2026-08-18,Won,Quinn Larsen,Inbound,Enterprise,225300,
+D-2052,2026-06-30,2026-08-18,Won,Jamie Novak,Partner,Mid-market,17100,
+D-2053,2026-06-30,2026-08-22,Lost,Quinn Larsen,Outbound,Mid-market,21800,No decision
+D-2054,2026-06-30,2026-07-19,Lost,Quinn Larsen,Outbound,SMB,5900,Timing
+D-2055,2026-06-30,2026-07-19,Lost,Jamie Novak,Inbound,SMB,5700,Price
+D-2056,2026-06-30,2026-09-21,Lost,Avery Santos,Outbound,Enterprise,124500,Competitor
+D-2057,2026-06-30,2026-08-18,Lost,Jamie Novak,Inbound,Mid-market,27400,Price
+D-2058,2026-06-30,2026-08-24,Lost,Drew Okafor,Referral,Mid-market,17200,No decision
+D-2059,2026-07-01,2026-07-19,Lost,Drew Okafor,Outbound,SMB,6100,No decision
+D-2060,2026-07-01,2026-09-30,Lost,Drew Okafor,Inbound,Enterprise,117900,Price
+D-2061,2026-07-01,2026-08-25,Lost,Quinn Larsen,Partner,Mid-market,22200,Competitor
+D-2062,2026-07-01,2026-09-29,Lost,Avery Santos,Outbound,Enterprise,134500,Timing
+D-2063,2026-07-01,2026-08-24,Lost,Quinn Larsen,Partner,Mid-market,39000,Price
+D-2064,2026-07-01,2026-09-21,Lost,Riley Chen,Inbound,Mid-market,25000,Price
+D-2065,2026-07-01,2026-07-20,Lost,Jamie Novak,Inbound,SMB,6300,No decision
+D-2066,2026-07-01,2026-07-17,Lost,Jamie Novak,Inbound,SMB,8800,No decision
+D-2067,2026-07-02,2026-07-31,Lost,Avery Santos,Outbound,Mid-market,37900,No decision
+D-2068,2026-07-02,2026-08-03,Lost,Riley Chen,Inbound,SMB,5300,Price
+D-2069,2026-07-02,2026-07-18,Lost,Quinn Larsen,Outbound,SMB,6300,Timing
+D-2070,2026-07-02,2026-08-30,Lost,Riley Chen,Inbound,Mid-market,24500,Timing
+D-2071,2026-07-02,2026-09-05,Lost,Drew Okafor,Inbound,Enterprise,124300,Competitor
+D-2072,2026-07-03,2026-07-19,Won,Drew Okafor,Referral,SMB,6100,
+D-2073,2026-07-03,2026-10-07,Lost,Riley Chen,Outbound,Enterprise,104900,No decision
+D-2074,2026-07-03,2026-08-28,Lost,Drew Okafor,Outbound,Mid-market,22400,Price
+D-2075,2026-07-03,2026-07-26,Lost,Quinn Larsen,Inbound,SMB,5400,Price
+D-2076,2026-07-03,2026-07-24,Lost,Quinn Larsen,Outbound,SMB,5300,No decision
+D-2077,2026-07-03,2026-08-17,Lost,Jamie Novak,Referral,Mid-market,24100,Competitor
+D-2078,2026-07-04,2026-08-20,Won,Avery Santos,Inbound,Mid-market,31500,
+D-2079,2026-07-06,2026-08-10,Lost,Riley Chen,Partner,Mid-market,30200,Timing
+D-2080,2026-07-06,2026-07-20,Won,Drew Okafor,Partner,SMB,5100,
+D-2081,2026-07-06,2026-08-12,Won,Avery Santos,Referral,Mid-market,41400,
+D-2082,2026-07-06,2026-07-28,Lost,Riley Chen,Partner,SMB,5300,No decision
+D-2083,2026-07-06,2026-09-06,Won,Riley Chen,Inbound,Mid-market,35100,
+D-2084,2026-07-07,2026-09-13,Lost,Riley Chen,Inbound,Enterprise,86600,Competitor
+D-2085,2026-07-07,2026-08-18,Lost,Riley Chen,Outbound,Mid-market,37900,Price
+D-2086,2026-07-07,2026-07-28,Lost,Avery Santos,Inbound,SMB,5500,Timing
+D-2087,2026-07-07,2026-08-24,Lost,Jamie Novak,Referral,Enterprise,120300,Competitor
+D-2088,2026-07-07,2026-08-13,Lost,Drew Okafor,Inbound,Mid-market,23500,No decision
+D-2089,2026-07-07,2026-08-25,Lost,Jamie Novak,Referral,Mid-market,21600,No decision
+D-2090,2026-07-07,2026-08-03,Won,Jamie Novak,Referral,Mid-market,20200,
+D-2091,2026-07-08,2026-09-29,Lost,Jamie Novak,Referral,Enterprise,117200,Timing
+D-2092,2026-07-08,2026-08-04,Lost,Jamie Novak,Outbound,SMB,4900,Competitor
+D-2093,2026-07-08,2026-10-08,Lost,Avery Santos,Inbound,Enterprise,70400,Timing
+D-2094,2026-07-08,2026-07-24,Lost,Riley Chen,Outbound,SMB,7700,Price
+D-2095,2026-07-08,2026-07-23,Lost,Jamie Novak,Inbound,SMB,6500,Competitor
+D-2096,2026-07-08,2026-08-04,Won,Riley Chen,Referral,SMB,4900,
+D-2097,2026-07-08,2026-09-02,Won,Drew Okafor,Referral,Mid-market,31000,
+D-2098,2026-07-08,2026-09-16,Lost,Riley Chen,Outbound,Enterprise,139600,No decision
+D-2099,2026-07-09,2026-10-25,Lost,Quinn Larsen,Inbound,Enterprise,144300,Price
+D-2100,2026-07-09,2026-08-11,Lost,Riley Chen,Inbound,SMB,6800,Competitor
+D-2101,2026-07-09,2026-07-26,Lost,Jamie Novak,Inbound,SMB,5600,Timing
+D-2102,2026-07-09,2026-08-07,Lost,Drew Okafor,Referral,SMB,6600,Price
+D-2103,2026-07-09,2026-08-12,Won,Avery Santos,Inbound,Mid-market,30700,
+D-2104,2026-07-09,2026-08-31,Lost,Jamie Novak,Inbound,Mid-market,32200,Timing
+D-2105,2026-07-09,2026-09-07,Lost,Riley Chen,Inbound,Mid-market,31000,No decision
+D-2106,2026-07-10,2026-08-09,Lost,Drew Okafor,Inbound,SMB,10000,Price
+D-2107,2026-07-10,2026-07-26,Lost,Riley Chen,Outbound,SMB,6800,Competitor
+D-2108,2026-07-10,2026-07-27,Lost,Quinn Larsen,Referral,SMB,8100,No decision
+D-2109,2026-07-10,2026-08-25,Lost,Riley Chen,Outbound,Mid-market,29700,No decision
+D-2110,2026-07-10,2026-08-31,Lost,Drew Okafor,Partner,Mid-market,29900,Price
+D-2111,2026-07-10,2026-08-04,Lost,Avery Santos,Referral,SMB,5900,Timing
+D-2112,2026-07-11,2026-08-01,Lost,Riley Chen,Outbound,SMB,7700,Price
+D-2113,2026-07-12,2026-07-25,Lost,Riley Chen,Inbound,SMB,4600,Timing
+D-2114,2026-07-13,2026-08-22,Lost,Avery Santos,Outbound,Mid-market,42800,No decision
+D-2115,2026-07-13,2026-08-24,Won,Quinn Larsen,Outbound,Mid-market,34700,
+D-2116,2026-07-13,2026-08-05,Lost,Quinn Larsen,Partner,SMB,4400,No decision
+D-2117,2026-07-13,2026-10-03,Lost,Jamie Novak,Partner,Enterprise,58400,Price
+D-2118,2026-07-13,2026-08-02,Lost,Jamie Novak,Inbound,SMB,7700,Competitor
+D-2119,2026-07-13,2026-08-05,Won,Riley Chen,Outbound,SMB,4300,
+D-2120,2026-07-13,2026-07-31,Lost,Riley Chen,Inbound,SMB,3300,Competitor
+D-2121,2026-07-13,2026-11-21,Won,Quinn Larsen,Referral,Enterprise,114300,
+D-2122,2026-07-14,2026-11-01,Lost,Quinn Larsen,Outbound,Enterprise,100600,Price
+D-2123,2026-07-14,2026-08-05,Lost,Riley Chen,Inbound,SMB,5200,Timing
+D-2124,2026-07-14,2026-09-02,Lost,Drew Okafor,Inbound,Mid-market,32900,Price
+D-2125,2026-07-14,2026-07-31,Lost,Avery Santos,Inbound,SMB,4000,No decision
+D-2126,2026-07-14,2026-10-21,Won,Avery Santos,Partner,Enterprise,203600,
+D-2127,2026-07-14,2026-08-24,Won,Drew Okafor,Inbound,Mid-market,21500,
+D-2128,2026-07-14,2026-09-03,Lost,Avery Santos,Inbound,Mid-market,22500,No decision
+D-2129,2026-07-15,2026-08-05,Lost,Avery Santos,Referral,SMB,6900,Price
+D-2130,2026-07-15,2026-07-29,Lost,Jamie Novak,Partner,SMB,6900,Price
+D-2131,2026-07-15,2026-08-06,Lost,Riley Chen,Outbound,SMB,4600,Price
+D-2132,2026-07-15,2026-08-12,Lost,Quinn Larsen,Partner,SMB,6600,Competitor
+D-2133,2026-07-15,2026-08-31,Lost,Drew Okafor,Inbound,Mid-market,24800,Price
+D-2134,2026-07-15,2026-10-10,Lost,Quinn Larsen,Referral,Enterprise,67600,No decision
+D-2135,2026-07-15,2026-08-31,Won,Avery Santos,Inbound,Mid-market,41700,
+D-2136,2026-07-15,2026-11-05,Lost,Quinn Larsen,Inbound,Enterprise,104900,Competitor
+D-2137,2026-07-16,2026-08-05,Lost,Riley Chen,Referral,SMB,6000,Competitor
+D-2138,2026-07-16,2026-08-15,Lost,Riley Chen,Inbound,SMB,6700,No decision
+D-2139,2026-07-16,2026-08-09,Lost,Quinn Larsen,Inbound,SMB,5500,No decision
+D-2140,2026-07-16,2026-10-04,Lost,Jamie Novak,Inbound,Enterprise,182600,Price
+D-2141,2026-07-16,2026-08-05,Lost,Drew Okafor,Partner,SMB,9600,No decision
+D-2142,2026-07-17,2026-08-13,Lost,Jamie Novak,Outbound,SMB,3800,Price
+D-2143,2026-07-17,2026-08-18,Won,Avery Santos,Referral,SMB,7800,
+D-2144,2026-07-17,2026-09-21,Lost,Jamie Novak,Inbound,Mid-market,27400,Price
+D-2145,2026-07-17,2026-08-14,Lost,Avery Santos,Partner,SMB,6100,No decision
+D-2146,2026-07-17,2026-08-01,Lost,Quinn Larsen,Inbound,SMB,7100,Competitor
+D-2147,2026-07-17,2026-08-25,Lost,Avery Santos,Referral,Mid-market,24900,Competitor
+D-2148,2026-07-17,2026-08-13,Lost,Riley Chen,Outbound,SMB,5200,Price
+D-2149,2026-07-17,2026-08-06,Won,Riley Chen,Referral,SMB,10600,
+D-2150,2026-07-17,2026-08-15,Lost,Avery Santos,Inbound,SMB,4200,Price
+D-2151,2026-07-18,2026-08-17,Lost,Jamie Novak,Referral,SMB,4400,Competitor
+D-2152,2026-07-20,2026-08-11,Won,Quinn Larsen,Referral,SMB,7600,
+D-2153,2026-07-20,2026-11-07,Won,Drew Okafor,Referral,Enterprise,117400,
+D-2154,2026-07-20,2026-10-12,Won,Jamie Novak,Outbound,Enterprise,155200,
+D-2155,2026-07-20,2026-08-12,Lost,Quinn Larsen,Outbound,SMB,8900,No decision
+D-2156,2026-07-20,2026-09-02,Lost,Avery Santos,Referral,Mid-market,26800,No decision
+D-2157,2026-07-20,2026-08-30,Won,Jamie Novak,Outbound,Mid-market,18000,
+D-2158,2026-07-20,2026-08-28,Won,Jamie Novak,Referral,Mid-market,25400,
+D-2159,2026-07-20,2026-09-13,Lost,Avery Santos,Outbound,Mid-market,19600,Price
+D-2160,2026-07-21,2026-08-05,Lost,Quinn Larsen,Inbound,SMB,5200,Price
+D-2161,2026-07-21,2026-08-13,Lost,Avery Santos,Inbound,SMB,4500,No decision
+D-2162,2026-07-21,2026-08-05,Lost,Riley Chen,Referral,SMB,5300,No decision
+D-2163,2026-07-21,2026-08-19,Won,Quinn Larsen,Outbound,SMB,5700,
+D-2164,2026-07-21,2026-08-23,Lost,Avery Santos,Outbound,Mid-market,27000,Price
+D-2165,2026-07-21,2026-09-10,Lost,Avery Santos,Outbound,Mid-market,24400,No decision
+D-2166,2026-07-21,2026-08-13,Won,Drew Okafor,Referral,SMB,5100,
+D-2167,2026-07-22,2026-08-13,Lost,Drew Okafor,Inbound,SMB,5300,Competitor
+D-2168,2026-07-22,2026-08-06,Lost,Avery Santos,Partner,SMB,4200,Timing
+D-2169,2026-07-22,2026-09-02,Lost,Avery Santos,Partner,Mid-market,36800,No decision
+D-2170,2026-07-22,2026-09-14,Lost,Drew Okafor,Outbound,Mid-market,38900,Timing
+D-2171,2026-07-22,2026-11-12,Lost,Quinn Larsen,Inbound,Enterprise,134900,Competitor
+D-2172,2026-07-22,2026-08-14,Won,Riley Chen,Inbound,SMB,3800,
+D-2173,2026-07-22,2026-08-23,Lost,Riley Chen,Outbound,SMB,5800,Timing
+D-2174,2026-07-23,2026-08-14,Lost,Jamie Novak,Partner,SMB,5300,Timing
+D-2175,2026-07-23,2026-09-11,Lost,Avery Santos,Referral,Mid-market,35500,Competitor
+D-2176,2026-07-23,2026-08-14,Won,Quinn Larsen,Partner,SMB,4100,
+D-2177,2026-07-23,2026-08-16,Lost,Quinn Larsen,Outbound,SMB,7100,Price
+D-2178,2026-07-23,2026-08-24,Lost,Avery Santos,Outbound,SMB,5000,No decision
+D-2179,2026-07-23,2026-08-12,Lost,Jamie Novak,Outbound,SMB,5300,Competitor
+D-2180,2026-07-23,2026-10-16,Lost,Quinn Larsen,Outbound,Enterprise,203900,No decision
+D-2181,2026-07-23,2026-08-12,Lost,Drew Okafor,Partner,SMB,4700,No decision
+D-2182,2026-07-24,2026-09-17,Lost,Riley Chen,Outbound,Mid-market,35600,No decision
+D-2183,2026-07-24,2026-10-30,Lost,Jamie Novak,Partner,Enterprise,159600,No decision
+D-2184,2026-07-24,2026-08-13,Won,Quinn Larsen,Partner,SMB,6100,
+D-2185,2026-07-24,2026-09-08,Lost,Quinn Larsen,Inbound,Mid-market,33200,No decision
+D-2186,2026-07-24,2026-08-16,Won,Riley Chen,Inbound,SMB,4800,
+D-2187,2026-07-24,2026-11-12,Lost,Drew Okafor,Referral,Enterprise,76300,Timing
+D-2188,2026-07-24,2026-08-24,Won,Avery Santos,Inbound,SMB,5400,
+D-2189,2026-07-24,2026-09-19,Lost,Drew Okafor,Inbound,Mid-market,25100,Price
+D-2190,2026-07-27,2026-08-30,Won,Riley Chen,Outbound,Mid-market,42700,
+D-2191,2026-07-27,2026-08-30,Lost,Jamie Novak,Referral,Mid-market,32600,Timing
+D-2192,2026-07-27,2026-08-17,Lost,Jamie Novak,Outbound,SMB,8700,No decision
+D-2193,2026-07-27,2026-08-12,Lost,Riley Chen,Outbound,SMB,5200,Competitor
+D-2194,2026-07-27,2026-10-12,Lost,Quinn Larsen,Inbound,Mid-market,17900,Timing
+D-2195,2026-07-27,2026-08-16,Lost,Riley Chen,Outbound,SMB,7200,Timing
+D-2196,2026-07-28,2026-10-18,Won,Quinn Larsen,Referral,Enterprise,138200,
+D-2197,2026-07-28,2026-08-20,Lost,Avery Santos,Inbound,SMB,7800,Timing
+D-2198,2026-07-28,2026-08-27,Lost,Avery Santos,Inbound,SMB,8300,No decision
+D-2199,2026-07-28,2026-08-23,Won,Avery Santos,Inbound,SMB,6600,
+D-2200,2026-07-28,2026-09-11,Won,Quinn Larsen,Partner,Mid-market,27400,
+D-2201,2026-07-28,2026-09-20,Won,Riley Chen,Outbound,Mid-market,20800,
+D-2202,2026-07-28,2026-08-31,Lost,Riley Chen,Partner,Mid-market,43100,No decision
+D-2203,2026-07-29,2026-08-17,Lost,Avery Santos,Outbound,SMB,9500,Price
+D-2204,2026-07-29,2026-09-06,Lost,Quinn Larsen,Referral,Mid-market,31600,No decision
+D-2205,2026-07-29,2026-10-05,Lost,Quinn Larsen,Inbound,Enterprise,163900,No decision
+D-2206,2026-07-29,2026-08-13,Won,Avery Santos,Inbound,SMB,3900,
+D-2207,2026-07-29,2026-08-11,Lost,Avery Santos,Outbound,SMB,6500,Timing
+D-2208,2026-07-29,2026-10-01,Lost,Riley Chen,Outbound,Mid-market,34700,Timing
+D-2209,2026-07-30,2026-08-26,Lost,Jamie Novak,Outbound,SMB,5500,No decision
+D-2210,2026-07-30,2026-10-02,Won,Drew Okafor,Partner,Mid-market,18000,
+D-2211,2026-07-30,2026-08-17,Won,Drew Okafor,Referral,SMB,6900,
+D-2212,2026-07-30,2026-10-11,Lost,Quinn Larsen,Outbound,Enterprise,162700,Price
+D-2213,2026-07-30,2026-08-13,Lost,Riley Chen,Referral,SMB,6100,Competitor
+D-2214,2026-07-30,2026-09-16,Lost,Jamie Novak,Outbound,Mid-market,34600,Competitor
+D-2215,2026-07-31,2026-08-23,Won,Drew Okafor,Inbound,SMB,9200,
+D-2216,2026-07-31,2026-08-22,Won,Riley Chen,Referral,SMB,5300,
+D-2217,2026-07-31,2026-08-27,Lost,Drew Okafor,Outbound,Mid-market,33900,No decision
+D-2218,2026-07-31,2026-09-01,Lost,Jamie Novak,Referral,Mid-market,28300,Competitor
+D-2219,2026-07-31,2026-10-19,Lost,Jamie Novak,Partner,Enterprise,114100,No decision
+D-2220,2026-08-03,2026-09-19,Lost,Avery Santos,Referral,Mid-market,29600,Competitor
+D-2221,2026-08-03,2026-08-16,Lost,Quinn Larsen,Outbound,SMB,6100,Price
+D-2222,2026-08-03,2026-08-28,Lost,Jamie Novak,Inbound,SMB,6300,Price
+D-2223,2026-08-03,2026-09-23,Won,Drew Okafor,Referral,Mid-market,23600,
+D-2224,2026-08-03,2026-10-15,Lost,Drew Okafor,Inbound,Mid-market,20600,Price
+D-2225,2026-08-03,2026-08-17,Lost,Riley Chen,Outbound,SMB,5400,No decision
+D-2226,2026-08-03,2026-10-10,Lost,Riley Chen,Inbound,Mid-market,22900,No decision
+D-2227,2026-08-04,2026-09-10,Lost,Drew Okafor,Inbound,Mid-market,22500,Competitor
+D-2228,2026-08-04,2026-08-27,Lost,Jamie Novak,Referral,SMB,5100,Timing
+D-2229,2026-08-04,2026-08-25,Lost,Drew Okafor,Referral,SMB,9100,Price
+D-2230,2026-08-04,2026-10-14,Won,Riley Chen,Inbound,Mid-market,23800,
+D-2231,2026-08-04,2026-08-21,Lost,Jamie Novak,Outbound,SMB,6500,Price
+D-2232,2026-08-04,2026-08-22,Lost,Quinn Larsen,Inbound,SMB,5800,Competitor
+D-2233,2026-08-04,2026-09-04,Won,Quinn Larsen,Inbound,SMB,6600,
+D-2234,2026-08-04,2026-09-06,Won,Quinn Larsen,Referral,Mid-market,36300,
+D-2235,2026-08-04,2026-08-19,Lost,Jamie Novak,Outbound,SMB,4900,Competitor
+D-2236,2026-08-05,2026-08-23,Lost,Riley Chen,Referral,SMB,7400,No decision
+D-2237,2026-08-05,2026-10-07,Lost,Drew Okafor,Inbound,Mid-market,28100,Competitor
+D-2238,2026-08-05,2026-08-23,Lost,Quinn Larsen,Outbound,SMB,8700,No decision
+D-2239,2026-08-05,2026-08-22,Lost,Jamie Novak,Inbound,SMB,6500,Price
+D-2240,2026-08-05,2026-08-22,Lost,Jamie Novak,Outbound,SMB,5400,Competitor
+D-2241,2026-08-05,2026-10-07,Won,Quinn Larsen,Partner,Mid-market,29800,
+D-2242,2026-08-06,2026-08-25,Lost,Drew Okafor,Referral,SMB,7700,Timing
+D-2243,2026-08-06,2026-08-31,Lost,Riley Chen,Inbound,SMB,6700,Price
+D-2244,2026-08-06,2026-09-07,Lost,Jamie Novak,Inbound,Mid-market,41200,Competitor
+D-2245,2026-08-06,2026-09-21,Lost,Riley Chen,Outbound,Mid-market,20700,Competitor
+D-2246,2026-08-06,2026-09-26,Lost,Quinn Larsen,Partner,Mid-market,37500,Price
+D-2247,2026-08-06,2026-09-27,Lost,Riley Chen,Inbound,Mid-market,14700,Price
+D-2248,2026-08-06,2026-09-24,Lost,Quinn Larsen,Outbound,Mid-market,31600,No decision
+D-2249,2026-08-06,2026-09-05,Lost,Drew Okafor,Inbound,SMB,6600,Timing
+D-2250,2026-08-06,2026-08-26,Lost,Jamie Novak,Inbound,SMB,6600,No decision
+D-2251,2026-08-07,2026-08-24,Lost,Drew Okafor,Outbound,SMB,5900,No decision
+D-2252,2026-08-07,2026-09-13,Lost,Quinn Larsen,Inbound,Mid-market,26900,No decision
+D-2253,2026-08-07,2026-08-26,Lost,Avery Santos,Inbound,SMB,7800,No decision
+D-2254,2026-08-07,2026-09-06,Lost,Jamie Novak,Outbound,SMB,5000,Competitor
+D-2255,2026-08-07,2026-08-27,Lost,Jamie Novak,Inbound,SMB,8700,Price
+D-2256,2026-08-07,2026-10-12,Lost,Riley Chen,Partner,Enterprise,161000,No decision
+D-2257,2026-08-07,2026-10-08,Lost,Jamie Novak,Inbound,Mid-market,32000,Timing
+D-2258,2026-08-07,2026-08-20,Lost,Avery Santos,Outbound,SMB,4600,No decision
+D-2259,2026-08-08,2026-09-01,Lost,Drew Okafor,Inbound,SMB,4500,Competitor
+D-2260,2026-08-10,2026-09-03,Won,Jamie Novak,Partner,SMB,5000,
+D-2261,2026-08-10,2026-08-26,Lost,Quinn Larsen,Outbound,SMB,3900,No decision
+D-2262,2026-08-10,2026-09-03,Won,Avery Santos,Referral,SMB,4400,
+D-2263,2026-08-10,2026-08-31,Lost,Riley Chen,Outbound,SMB,4100,Price
+D-2264,2026-08-10,2026-09-06,Won,Jamie Novak,Inbound,SMB,4900,
+D-2265,2026-08-10,2026-08-31,Lost,Riley Chen,Inbound,SMB,6600,Timing
+D-2266,2026-08-10,2026-09-19,Lost,Jamie Novak,Partner,Mid-market,22300,Price
+D-2267,2026-08-10,2026-09-29,Lost,Jamie Novak,Outbound,Mid-market,25500,No decision
+D-2268,2026-08-11,2026-08-27,Lost,Riley Chen,Inbound,SMB,4800,Competitor
+D-2269,2026-08-11,2026-09-29,Lost,Avery Santos,Partner,Mid-market,17300,Price
+D-2270,2026-08-11,2026-09-05,Lost,Drew Okafor,Inbound,SMB,5500,Competitor
+D-2271,2026-08-11,2026-09-09,Lost,Quinn Larsen,Inbound,Mid-market,25500,No decision
+D-2272,2026-08-11,2026-09-01,Lost,Jamie Novak,Inbound,SMB,5700,Price
+D-2273,2026-08-11,2026-10-05,Lost,Riley Chen,Partner,Enterprise,90900,No decision
+D-2274,2026-08-11,2026-11-07,Lost,Drew Okafor,Outbound,Enterprise,73800,Competitor
+D-2275,2026-08-11,2026-08-24,Lost,Jamie Novak,Inbound,SMB,6200,Competitor
+D-2276,2026-08-12,2026-09-09,Won,Quinn Larsen,Inbound,SMB,6000,
+D-2277,2026-08-12,2026-09-22,Lost,Drew Okafor,Referral,Mid-market,30500,Price
+D-2278,2026-08-12,2026-09-03,Lost,Quinn Larsen,Outbound,SMB,8400,Competitor
+D-2279,2026-08-12,2026-09-06,Lost,Quinn Larsen,Outbound,SMB,5000,Competitor
+D-2280,2026-08-12,2026-09-20,Lost,Drew Okafor,Inbound,Mid-market,28200,Competitor
+D-2281,2026-08-12,2026-09-07,Lost,Riley Chen,Inbound,SMB,6200,No decision
+D-2282,2026-08-12,2026-09-26,Lost,Quinn Larsen,Outbound,Mid-market,24000,No decision
+D-2283,2026-08-12,2026-10-06,Lost,Drew Okafor,Referral,Mid-market,25300,Competitor
+D-2284,2026-08-13,2026-09-10,Lost,Jamie Novak,Inbound,SMB,5000,Timing
+D-2285,2026-08-13,2026-08-28,Won,Avery Santos,Inbound,SMB,10300,
+D-2286,2026-08-13,2026-09-03,Lost,Drew Okafor,Inbound,SMB,9200,Timing
+D-2287,2026-08-13,2026-09-02,Won,Quinn Larsen,Inbound,SMB,4000,
+D-2288,2026-08-13,2026-10-20,Lost,Quinn Larsen,Outbound,Enterprise,69700,No decision
+D-2289,2026-08-13,2026-09-11,Lost,Drew Okafor,Referral,SMB,6300,Competitor
+D-2290,2026-08-13,2026-10-08,Lost,Quinn Larsen,Outbound,Mid-market,42900,Price
+D-2291,2026-08-13,2026-09-28,Lost,Quinn Larsen,Partner,Mid-market,28500,No decision
+D-2292,2026-08-13,2026-08-29,Lost,Drew Okafor,Inbound,SMB,5400,Timing
+D-2293,2026-08-14,2026-09-04,Lost,Drew Okafor,Outbound,SMB,4600,No decision
+D-2294,2026-08-14,2026-10-19,Lost,Drew Okafor,Referral,Mid-market,27700,Price
+D-2295,2026-08-14,2026-10-21,Won,Jamie Novak,Outbound,Mid-market,19000,
+D-2296,2026-08-14,2026-11-06,Lost,Quinn Larsen,Partner,Enterprise,198000,Price
+D-2297,2026-08-14,2026-10-10,Lost,Drew Okafor,Inbound,Enterprise,110200,Competitor
+D-2298,2026-08-14,2026-09-08,Lost,Drew Okafor,Inbound,SMB,5300,Competitor
+D-2299,2026-08-14,2026-09-14,Lost,Jamie Novak,Outbound,SMB,7600,Timing
+D-2300,2026-08-14,2026-11-04,Won,Riley Chen,Inbound,Enterprise,105600,
+D-2301,2026-08-14,2026-09-03,Lost,Drew Okafor,Partner,SMB,3600,No decision
+D-2302,2026-08-17,2026-09-06,Lost,Riley Chen,Inbound,SMB,9000,Price
+D-2303,2026-08-17,2026-09-21,Lost,Drew Okafor,Outbound,SMB,5300,Competitor
+D-2304,2026-08-17,2026-09-03,Lost,Jamie Novak,Referral,SMB,5600,Timing
+D-2305,2026-08-17,2026-10-11,Lost,Riley Chen,Referral,Enterprise,171000,No decision
+D-2306,2026-08-17,2026-11-06,Lost,Riley Chen,Referral,Enterprise,131200,Price
+D-2307,2026-08-17,2026-09-06,Lost,Riley Chen,Inbound,SMB,5700,Price
+D-2308,2026-08-17,2026-10-05,Lost,Jamie Novak,Inbound,Mid-market,22500,No decision
+D-2309,2026-08-17,2026-09-01,Won,Drew Okafor,Inbound,SMB,6800,
+D-2310,2026-08-18,2026-08-31,Lost,Jamie Novak,Inbound,SMB,7300,Price
+D-2311,2026-08-18,2026-11-22,Lost,Riley Chen,Inbound,Enterprise,110900,Price
+D-2312,2026-08-18,2026-09-25,Won,Drew Okafor,Inbound,SMB,6400,
+D-2313,2026-08-18,2026-09-04,Lost,Quinn Larsen,Outbound,SMB,5500,No decision
+D-2314,2026-08-18,2026-09-28,Lost,Drew Okafor,Inbound,Mid-market,26300,No decision
+D-2315,2026-08-18,2026-09-07,Lost,Drew Okafor,Partner,SMB,7600,Timing
+D-2316,2026-08-18,2026-09-12,Lost,Avery Santos,Inbound,Mid-market,17000,Timing
+D-2317,2026-08-18,2026-09-10,Won,Drew Okafor,Outbound,SMB,5300,
+D-2318,2026-08-18,2026-09-11,Lost,Jamie Novak,Outbound,SMB,4700,Price
+D-2319,2026-08-19,2026-09-05,Lost,Riley Chen,Outbound,SMB,7300,Timing
+D-2320,2026-08-19,2026-09-12,Won,Riley Chen,Referral,SMB,7200,
+D-2321,2026-08-19,2026-10-08,Lost,Avery Santos,Outbound,Mid-market,39200,Price
+D-2322,2026-08-19,2026-09-06,Lost,Jamie Novak,Outbound,SMB,5700,No decision
+D-2323,2026-08-19,2026-10-10,Won,Quinn Larsen,Partner,Mid-market,37700,
+D-2324,2026-08-19,2026-10-01,Lost,Avery Santos,Outbound,Mid-market,25800,Timing
+D-2325,2026-08-20,2026-09-16,Won,Drew Okafor,Partner,SMB,7000,
+D-2326,2026-08-20,2026-09-12,Lost,Drew Okafor,Inbound,SMB,5300,Competitor
+D-2327,2026-08-20,2026-09-29,Lost,Drew Okafor,Referral,Mid-market,31400,Competitor
+D-2328,2026-08-20,2026-09-19,Lost,Avery Santos,Inbound,SMB,7000,No decision
+D-2329,2026-08-20,2026-09-16,Lost,Quinn Larsen,Partner,SMB,4000,Competitor
+D-2330,2026-08-20,2026-09-07,Lost,Avery Santos,Partner,SMB,7900,Timing
+D-2331,2026-08-21,2026-09-05,Lost,Jamie Novak,Outbound,SMB,8100,No decision
+D-2332,2026-08-21,2026-09-15,Lost,Quinn Larsen,Outbound,SMB,5400,Timing
+D-2333,2026-08-21,2026-09-07,Lost,Drew Okafor,Inbound,SMB,4500,No decision
+D-2334,2026-08-21,2026-09-29,Lost,Riley Chen,Outbound,Mid-market,36600,Price
+D-2335,2026-08-21,2026-10-11,Won,Drew Okafor,Outbound,Mid-market,34400,
+D-2336,2026-08-21,2026-09-22,Lost,Quinn Larsen,Outbound,SMB,6500,Competitor
+D-2337,2026-08-22,2026-09-12,Lost,Jamie Novak,Outbound,SMB,5500,Price
+D-2338,2026-08-23,2026-09-13,Won,Drew Okafor,Partner,SMB,5100,
+D-2339,2026-08-24,2026-10-15,Lost,Riley Chen,Inbound,Mid-market,32600,Competitor
+D-2340,2026-08-24,2026-09-12,Won,Jamie Novak,Inbound,SMB,5700,
+D-2341,2026-08-24,2026-10-11,Lost,Jamie Novak,Inbound,Mid-market,34100,No decision
+D-2342,2026-08-24,2026-10-22,Lost,Drew Okafor,Referral,Mid-market,30200,No decision
+D-2343,2026-08-24,,Negotiation,Avery Santos,Outbound,Enterprise,139300,
+D-2344,2026-08-24,2026-11-17,Lost,Quinn Larsen,Inbound,Enterprise,114600,No decision
+D-2345,2026-08-24,2026-11-19,Won,Jamie Novak,Partner,Enterprise,222600,
+D-2346,2026-08-24,2026-09-30,Lost,Quinn Larsen,Inbound,Mid-market,18600,Price
+D-2347,2026-08-25,2026-09-09,Lost,Riley Chen,Outbound,SMB,7000,Timing
+D-2348,2026-08-25,2026-10-30,Lost,Avery Santos,Inbound,Mid-market,23700,Price
+D-2349,2026-08-25,2026-09-19,Lost,Quinn Larsen,Inbound,SMB,11000,Competitor
+D-2350,2026-08-25,2026-09-08,Won,Quinn Larsen,Inbound,SMB,5400,
+D-2351,2026-08-25,2026-09-13,Lost,Quinn Larsen,Outbound,SMB,5300,Competitor
+D-2352,2026-08-25,2026-11-03,Lost,Quinn Larsen,Referral,Enterprise,153400,No decision
+D-2353,2026-08-26,2026-09-14,Lost,Quinn Larsen,Inbound,SMB,4000,No decision
+D-2354,2026-08-26,2026-10-19,Lost,Riley Chen,Inbound,Mid-market,37100,No decision
+D-2355,2026-08-26,2026-09-22,Lost,Jamie Novak,Outbound,SMB,7500,Price
+D-2356,2026-08-26,2026-12-06,Lost,Avery Santos,Inbound,Enterprise,101100,No decision
+D-2357,2026-08-26,2026-10-02,Lost,Riley Chen,Outbound,Mid-market,22400,Competitor
+D-2358,2026-08-26,2026-09-18,Lost,Quinn Larsen,Inbound,SMB,5700,No decision
+D-2359,2026-08-26,2026-09-08,Lost,Riley Chen,Referral,SMB,5400,Price
+D-2360,2026-08-27,2026-09-11,Won,Drew Okafor,Outbound,SMB,6300,
+D-2361,2026-08-27,2026-10-21,Lost,Drew Okafor,Referral,Mid-market,24000,Price
+D-2362,2026-08-27,2026-09-14,Lost,Jamie Novak,Partner,SMB,4800,No decision
+D-2363,2026-08-27,2026-11-22,Lost,Avery Santos,Inbound,Enterprise,125000,Timing
+D-2364,2026-08-27,2026-10-24,Lost,Quinn Larsen,Inbound,Mid-market,18700,No decision
+D-2365,2026-08-27,2026-09-14,Lost,Drew Okafor,Outbound,SMB,5500,Price
+D-2366,2026-08-27,2026-09-18,Lost,Drew Okafor,Referral,SMB,6000,Price
+D-2367,2026-08-27,2026-11-10,Lost,Quinn Larsen,Outbound,Enterprise,142700,No decision
+D-2368,2026-08-27,2026-09-22,Lost,Jamie Novak,Referral,SMB,5500,Competitor
+D-2369,2026-08-28,2026-09-24,Lost,Quinn Larsen,Inbound,SMB,5300,Price
+D-2370,2026-08-28,2026-09-19,Lost,Avery Santos,Partner,SMB,4800,No decision
+D-2371,2026-08-28,2026-09-25,Lost,Drew Okafor,Outbound,SMB,5500,Price
+D-2372,2026-08-28,2026-11-17,Lost,Avery Santos,Referral,Enterprise,88800,Timing
+D-2373,2026-08-28,2026-09-19,Lost,Drew Okafor,Referral,SMB,5100,Timing
+D-2374,2026-08-28,2026-09-16,Lost,Riley Chen,Referral,SMB,5900,No decision
+D-2375,2026-08-29,2026-09-15,Lost,Jamie Novak,Referral,SMB,7800,Timing
+D-2376,2026-08-31,2026-09-25,Lost,Jamie Novak,Referral,SMB,7800,No decision
+D-2377,2026-08-31,2026-09-25,Lost,Quinn Larsen,Outbound,SMB,5500,Competitor
+D-2378,2026-08-31,2026-09-19,Lost,Quinn Larsen,Outbound,SMB,6100,Competitor
+D-2379,2026-08-31,2026-09-24,Lost,Quinn Larsen,Outbound,SMB,7700,No decision
+D-2380,2026-08-31,2026-10-09,Lost,Avery Santos,Inbound,Mid-market,25400,No decision
+D-2381,2026-08-31,2026-10-14,Lost,Avery Santos,Partner,Mid-market,16700,Price
+D-2382,2026-09-01,2026-09-21,Won,Avery Santos,Inbound,SMB,9500,
+D-2383,2026-09-01,2026-09-22,Lost,Riley Chen,Outbound,SMB,9400,Price
+D-2384,2026-09-01,2026-10-29,Won,Jamie Novak,Inbound,Mid-market,28200,
+D-2385,2026-09-01,2026-11-15,Won,Avery Santos,Inbound,Mid-market,21000,
+D-2386,2026-09-01,2026-10-11,Lost,Avery Santos,Outbound,Mid-market,31500,No decision
+D-2387,2026-09-01,2026-09-27,Won,Jamie Novak,Inbound,SMB,7400,
+D-2388,2026-09-02,2026-09-29,Lost,Riley Chen,Inbound,SMB,4800,No decision
+D-2389,2026-09-02,2026-09-22,Won,Drew Okafor,Inbound,SMB,6600,
+D-2390,2026-09-02,2026-12-03,Won,Riley Chen,Outbound,Enterprise,137100,
+D-2391,2026-09-02,2026-09-18,Lost,Jamie Novak,Inbound,SMB,9600,Competitor
+D-2392,2026-09-02,2026-10-08,Lost,Riley Chen,Outbound,Mid-market,35000,Competitor
+D-2393,2026-09-02,2026-10-04,Lost,Avery Santos,Inbound,Mid-market,32300,No decision
+D-2394,2026-09-02,2026-10-12,Won,Jamie Novak,Partner,Mid-market,26000,
+D-2395,2026-09-03,2026-09-28,Lost,Drew Okafor,Partner,SMB,6400,Competitor
+D-2396,2026-09-03,2026-09-30,Won,Quinn Larsen,Partner,SMB,3700,
+D-2397,2026-09-03,2026-10-23,Lost,Quinn Larsen,Outbound,Mid-market,19600,Competitor
+D-2398,2026-09-03,2026-09-16,Lost,Avery Santos,Inbound,SMB,5100,No decision
+D-2399,2026-09-03,2026-09-17,Lost,Riley Chen,Inbound,SMB,5900,No decision
+D-2400,2026-09-03,2026-10-06,Lost,Quinn Larsen,Inbound,Mid-market,34700,Competitor
+D-2401,2026-09-03,2026-10-02,Won,Jamie Novak,Inbound,SMB,9400,
+D-2402,2026-09-04,2026-09-21,Lost,Jamie Novak,Partner,SMB,6000,No decision
+D-2403,2026-09-04,2026-10-02,Won,Quinn Larsen,Inbound,SMB,9600,
+D-2404,2026-09-04,2026-10-21,Lost,Drew Okafor,Referral,Mid-market,22600,No decision
+D-2405,2026-09-04,2026-10-16,Lost,Drew Okafor,Outbound,Mid-market,26100,Timing
+D-2406,2026-09-04,2026-09-21,Lost,Avery Santos,Outbound,SMB,7900,Competitor
+D-2407,2026-09-04,2026-10-11,Lost,Riley Chen,Outbound,Mid-market,40500,Competitor
+D-2408,2026-09-04,2026-10-28,Won,Riley Chen,Referral,Mid-market,26500,
+D-2409,2026-09-04,2026-10-01,Lost,Drew Okafor,Inbound,SMB,5600,Price
+D-2410,2026-09-04,2026-10-01,Lost,Jamie Novak,Outbound,SMB,4400,No decision
+D-2411,2026-09-06,2026-10-10,Won,Avery Santos,Outbound,Mid-market,31200,
+D-2412,2026-09-07,2026-11-02,Lost,Riley Chen,Inbound,Mid-market,28000,Timing
+D-2413,2026-09-07,2026-12-04,Lost,Jamie Novak,Inbound,Enterprise,81400,Price
+D-2414,2026-09-07,2026-10-13,Lost,Drew Okafor,Partner,Mid-market,25300,No decision
+D-2415,2026-09-07,2026-09-27,Lost,Jamie Novak,Inbound,SMB,7600,No decision
+D-2416,2026-09-07,2026-10-12,Won,Jamie Novak,Inbound,Mid-market,25600,
+D-2417,2026-09-07,2026-09-20,Won,Jamie Novak,Inbound,SMB,5200,
+D-2418,2026-09-08,2026-10-25,Lost,Jamie Novak,Inbound,Mid-market,20500,No decision
+D-2419,2026-09-08,2026-10-06,Won,Avery Santos,Inbound,Mid-market,27900,
+D-2420,2026-09-08,2026-11-09,Lost,Jamie Novak,Inbound,Mid-market,29000,Competitor
+D-2421,2026-09-08,2026-11-04,Lost,Drew Okafor,Outbound,Mid-market,30200,Price
+D-2422,2026-09-08,2026-09-23,Lost,Jamie Novak,Referral,SMB,6800,Price
+D-2423,2026-09-08,2026-09-22,Lost,Drew Okafor,Inbound,SMB,3500,Timing
+D-2424,2026-09-08,2026-09-30,Lost,Riley Chen,Inbound,SMB,4900,Timing
+D-2425,2026-09-08,2026-12-10,Lost,Quinn Larsen,Partner,Enterprise,141300,Price
+D-2426,2026-09-08,2026-10-12,Won,Drew Okafor,Referral,SMB,7000,
+D-2427,2026-09-09,2026-09-26,Lost,Quinn Larsen,Inbound,SMB,4300,Price
+D-2428,2026-09-09,2026-09-27,Won,Riley Chen,Outbound,SMB,7400,
+D-2429,2026-09-09,2026-10-13,Won,Riley Chen,Referral,SMB,5300,
+D-2430,2026-09-09,2026-10-01,Lost,Quinn Larsen,Outbound,SMB,5800,Timing
+D-2431,2026-09-09,2026-11-08,Lost,Quinn Larsen,Referral,Enterprise,87300,No decision
+D-2432,2026-09-09,2026-10-22,Lost,Quinn Larsen,Inbound,Mid-market,32400,Timing
+D-2433,2026-09-09,2026-09-27,Lost,Riley Chen,Inbound,SMB,6500,No decision
+D-2434,2026-09-10,2026-12-09,Lost,Riley Chen,Outbound,Enterprise,128000,No decision
+D-2435,2026-09-10,2026-10-04,Lost,Jamie Novak,Outbound,SMB,10200,Price
+D-2436,2026-09-10,2026-10-07,Lost,Quinn Larsen,Outbound,SMB,4300,No decision
+D-2437,2026-09-10,2026-11-28,Won,Jamie Novak,Referral,Mid-market,25200,
+D-2438,2026-09-10,2026-11-15,Lost,Riley Chen,Inbound,Enterprise,107100,No decision
+D-2439,2026-09-10,2026-09-29,Lost,Jamie Novak,Inbound,SMB,6800,Competitor
+D-2440,2026-09-10,2026-10-01,Won,Riley Chen,Referral,SMB,5900,
+D-2441,2026-09-10,2026-09-26,Lost,Riley Chen,Outbound,SMB,4800,Timing
+D-2442,2026-09-11,2026-10-05,Lost,Quinn Larsen,Inbound,SMB,5400,Price
+D-2443,2026-09-11,2026-11-03,Won,Riley Chen,Inbound,Mid-market,31000,
+D-2444,2026-09-11,2026-10-08,Lost,Jamie Novak,Inbound,SMB,4000,Timing
+D-2445,2026-09-11,2026-09-24,Won,Drew Okafor,Referral,SMB,6500,
+D-2446,2026-09-11,2026-09-28,Won,Avery Santos,Referral,SMB,4900,
+D-2447,2026-09-11,2026-11-06,Lost,Quinn Larsen,Outbound,Mid-market,22200,No decision
+D-2448,2026-09-11,2026-10-11,Lost,Riley Chen,Outbound,SMB,5100,Competitor
+D-2449,2026-09-11,2026-10-06,Won,Riley Chen,Referral,SMB,6800,
+D-2450,2026-09-11,2026-09-29,Lost,Jamie Novak,Inbound,SMB,5600,Price
+D-2451,2026-09-13,2026-10-17,Won,Quinn Larsen,Outbound,SMB,5500,
+D-2452,2026-09-14,2026-10-03,Lost,Drew Okafor,Partner,SMB,4700,Timing
+D-2453,2026-09-14,2026-10-06,Lost,Drew Okafor,Referral,SMB,5300,Price
+D-2454,2026-09-14,2026-11-04,Lost,Riley Chen,Partner,Mid-market,28700,Competitor
+D-2455,2026-09-14,2026-10-01,Lost,Quinn Larsen,Inbound,SMB,7400,Price
+D-2456,2026-09-14,2026-11-03,Lost,Avery Santos,Partner,Mid-market,30100,Price
+D-2457,2026-09-15,2026-10-07,Won,Riley Chen,Partner,SMB,4200,
+D-2458,2026-09-15,2026-10-06,Lost,Drew Okafor,Inbound,SMB,6600,Price
+D-2459,2026-09-15,2026-10-26,Lost,Avery Santos,Inbound,Mid-market,35800,Competitor
+D-2460,2026-09-15,2026-10-26,Lost,Avery Santos,Outbound,Mid-market,23300,Price
+D-2461,2026-09-15,2026-10-20,Lost,Jamie Novak,Referral,Mid-market,21700,No decision
+D-2462,2026-09-15,2026-11-01,Lost,Quinn Larsen,Partner,Mid-market,37300,No decision
+D-2463,2026-09-16,2026-10-08,Won,Avery Santos,Partner,SMB,4900,
+D-2464,2026-09-16,2026-11-11,Won,Riley Chen,Partner,Mid-market,23800,
+D-2465,2026-09-16,2026-09-30,Won,Quinn Larsen,Inbound,SMB,6900,
+D-2466,2026-09-16,2026-09-30,Lost,Quinn Larsen,Outbound,SMB,5600,No decision
+D-2467,2026-09-16,2026-10-01,Lost,Riley Chen,Partner,SMB,5400,No decision
+D-2468,2026-09-16,,Negotiation,Jamie Novak,Outbound,Enterprise,97200,
+D-2469,2026-09-17,2026-10-10,Won,Avery Santos,Inbound,SMB,6600,
+D-2470,2026-09-17,2026-10-07,Lost,Riley Chen,Referral,SMB,6000,Price
+D-2471,2026-09-17,2026-10-07,Lost,Jamie Novak,Inbound,SMB,9000,No decision
+D-2472,2026-09-17,2026-10-07,Lost,Quinn Larsen,Outbound,SMB,5600,Timing
+D-2473,2026-09-17,2026-10-08,Lost,Quinn Larsen,Inbound,SMB,4500,Price
+D-2474,2026-09-17,2026-10-18,Won,Riley Chen,Inbound,Mid-market,23500,
+D-2475,2026-09-17,2026-10-19,Lost,Avery Santos,Partner,Mid-market,21700,No decision
+D-2476,2026-09-18,2026-11-21,Lost,Jamie Novak,Inbound,Mid-market,29300,Competitor
+D-2477,2026-09-18,2026-10-03,Won,Avery Santos,Inbound,SMB,5400,
+D-2478,2026-09-18,2026-10-09,Lost,Avery Santos,Partner,SMB,5500,No decision
+D-2479,2026-09-18,2026-10-16,Lost,Riley Chen,Outbound,SMB,5300,No decision
+D-2480,2026-09-18,2026-10-16,Lost,Quinn Larsen,Partner,SMB,4400,Competitor
+D-2481,2026-09-18,2026-10-03,Lost,Avery Santos,Referral,SMB,7400,Price
+D-2482,2026-09-18,2026-10-26,Lost,Riley Chen,Referral,Mid-market,49000,No decision
+D-2483,2026-09-21,2026-10-10,Lost,Riley Chen,Inbound,SMB,6900,No decision
+D-2484,2026-09-21,2026-11-05,Lost,Avery Santos,Outbound,Mid-market,26000,Timing
+D-2485,2026-09-21,2026-10-22,Won,Avery Santos,Inbound,SMB,6300,
+D-2486,2026-09-21,2026-10-11,Lost,Riley Chen,Outbound,SMB,7900,No decision
+D-2487,2026-09-21,,Negotiation,Drew Okafor,Inbound,Enterprise,115200,
+D-2488,2026-09-21,2026-11-21,Lost,Jamie Novak,Inbound,Mid-market,18600,Timing
+D-2489,2026-09-22,2026-12-05,Lost,Avery Santos,Inbound,Enterprise,222100,No decision
+D-2490,2026-09-22,2026-10-09,Lost,Avery Santos,Outbound,SMB,5100,Price
+D-2491,2026-09-22,2026-11-15,Lost,Jamie Novak,Inbound,Mid-market,23200,Competitor
+D-2492,2026-09-22,2026-11-02,Lost,Jamie Novak,Inbound,Mid-market,41400,No decision
+D-2493,2026-09-22,2026-11-10,Lost,Drew Okafor,Outbound,Mid-market,20800,No decision
+D-2494,2026-09-22,2026-10-24,Won,Jamie Novak,Partner,SMB,5200,
+D-2495,2026-09-22,2026-10-12,Lost,Jamie Novak,Outbound,SMB,5000,Competitor
+D-2496,2026-09-23,2026-10-09,Lost,Quinn Larsen,Partner,SMB,5000,No decision
+D-2497,2026-09-23,2026-10-16,Lost,Quinn Larsen,Partner,SMB,7600,Competitor
+D-2498,2026-09-23,2026-10-07,Lost,Drew Okafor,Inbound,SMB,8800,Price
+D-2499,2026-09-23,2026-11-03,Won,Riley Chen,Outbound,Mid-market,35900,
+D-2500,2026-09-23,2026-10-21,Lost,Jamie Novak,Partner,Mid-market,23400,No decision
+D-2501,2026-09-23,2026-10-12,Won,Jamie Novak,Referral,SMB,7700,
+D-2502,2026-09-23,2026-10-15,Lost,Jamie Novak,Outbound,SMB,8000,No decision
+D-2503,2026-09-23,2026-10-15,Lost,Avery Santos,Outbound,SMB,8300,Price
+D-2504,2026-09-24,2026-11-02,Lost,Avery Santos,Outbound,Mid-market,17300,Price
+D-2505,2026-09-24,2026-10-18,Lost,Riley Chen,Inbound,SMB,6200,Competitor
+D-2506,2026-09-24,2026-10-31,Lost,Riley Chen,Outbound,Mid-market,26300,No decision
+D-2507,2026-09-24,2026-10-17,Lost,Drew Okafor,Outbound,SMB,7500,No decision
+D-2508,2026-09-24,2026-10-08,Won,Riley Chen,Inbound,SMB,8300,
+D-2509,2026-09-24,2026-11-17,Lost,Quinn Larsen,Referral,Mid-market,42800,Timing
+D-2510,2026-09-24,2026-11-28,Lost,Drew Okafor,Referral,Mid-market,20400,Competitor
+D-2511,2026-09-24,2026-11-18,Won,Riley Chen,Inbound,Mid-market,41600,
+D-2512,2026-09-25,2026-11-02,Lost,Quinn Larsen,Partner,Mid-market,27000,Timing
+D-2513,2026-09-25,2026-10-27,Won,Riley Chen,Partner,Mid-market,38400,
+D-2514,2026-09-25,2026-11-20,Lost,Quinn Larsen,Partner,Mid-market,37600,No decision
+D-2515,2026-09-25,2026-10-14,Won,Drew Okafor,Inbound,SMB,5500,
+D-2516,2026-09-25,2026-10-12,Lost,Riley Chen,Partner,SMB,5400,Competitor
+D-2517,2026-09-26,2026-10-20,Won,Drew Okafor,Inbound,SMB,6500,
+D-2518,2026-09-27,2026-10-19,Lost,Avery Santos,Inbound,SMB,8900,Timing
+D-2519,2026-09-28,2026-11-20,Lost,Quinn Larsen,Inbound,Mid-market,41200,Competitor
+D-2520,2026-09-28,2026-10-12,Lost,Quinn Larsen,Inbound,SMB,5600,Timing
+D-2521,2026-09-28,2026-10-30,Lost,Avery Santos,Inbound,Mid-market,37400,Price
+D-2522,2026-09-28,2026-11-09,Won,Riley Chen,Referral,Mid-market,44000,
+D-2523,2026-09-28,2026-10-16,Lost,Quinn Larsen,Partner,SMB,6600,No decision
+D-2524,2026-09-28,2026-10-13,Lost,Avery Santos,Outbound,SMB,7700,Timing
+D-2525,2026-09-28,2026-11-06,Lost,Riley Chen,Inbound,Mid-market,22300,Timing
+D-2526,2026-09-29,2026-11-25,Lost,Quinn Larsen,Inbound,Mid-market,31200,Competitor
+D-2527,2026-09-29,,Proposal,Riley Chen,Outbound,Enterprise,112500,
+D-2528,2026-09-29,2026-11-18,Won,Quinn Larsen,Inbound,Mid-market,33000,
+D-2529,2026-09-29,2026-12-06,Lost,Avery Santos,Outbound,Enterprise,154000,No decision
+D-2530,2026-09-29,2026-11-04,Won,Avery Santos,Outbound,Mid-market,20300,
+D-2531,2026-09-29,2026-11-25,Lost,Jamie Novak,Referral,Mid-market,32800,No decision
+D-2532,2026-09-29,2026-11-02,Lost,Quinn Larsen,Outbound,SMB,5200,Competitor
+D-2533,2026-09-29,2026-11-02,Lost,Drew Okafor,Partner,Mid-market,27900,Competitor
+D-2534,2026-09-30,2026-10-26,Lost,Jamie Novak,Inbound,SMB,3300,Timing
+D-2535,2026-09-30,,Proposal,Riley Chen,Partner,Enterprise,155100,
+D-2536,2026-09-30,,Negotiation,Riley Chen,Referral,Enterprise,123900,
+D-2537,2026-09-30,2026-10-28,Lost,Drew Okafor,Inbound,SMB,6200,Competitor
+D-2538,2026-09-30,2026-11-05,Won,Riley Chen,Outbound,SMB,3200,
+D-2539,2026-09-30,2026-11-11,Lost,Quinn Larsen,Outbound,Mid-market,30900,Price
+D-2540,2026-09-30,2026-10-21,Won,Riley Chen,Referral,SMB,5100,
+D-2541,2026-10-01,2026-10-26,Lost,Jamie Novak,Inbound,SMB,4400,Price
+D-2542,2026-10-01,2026-10-27,Lost,Quinn Larsen,Outbound,SMB,7200,Price
+D-2543,2026-10-01,2026-10-21,Won,Quinn Larsen,Inbound,SMB,5900,
+D-2544,2026-10-01,2026-11-26,Won,Quinn Larsen,Inbound,Mid-market,31300,
+D-2545,2026-10-01,2026-11-05,Won,Avery Santos,Partner,SMB,5300,
+D-2546,2026-10-01,2026-11-20,Lost,Quinn Larsen,Inbound,Mid-market,41400,No decision
+D-2547,2026-10-01,2026-11-04,Lost,Avery Santos,Inbound,Mid-market,32500,Price
+D-2548,2026-10-01,2026-10-17,Lost,Drew Okafor,Inbound,SMB,6000,No decision
+D-2549,2026-10-01,2026-11-05,Lost,Avery Santos,Inbound,SMB,4600,Timing
+D-2550,2026-10-02,2026-11-04,Won,Quinn Larsen,Partner,SMB,7400,
+D-2551,2026-10-02,2026-10-31,Lost,Jamie Novak,Partner,SMB,6900,No decision
+D-2552,2026-10-02,2026-11-03,Won,Avery Santos,Inbound,Mid-market,28200,
+D-2553,2026-10-02,2026-10-21,Lost,Jamie Novak,Outbound,SMB,5200,Price
+D-2554,2026-10-02,2026-11-06,Lost,Riley Chen,Referral,SMB,5100,No decision
+D-2555,2026-10-02,2026-10-29,Lost,Jamie Novak,Inbound,SMB,5200,Price
+D-2556,2026-10-02,2026-10-25,Lost,Drew Okafor,Outbound,SMB,5600,No decision
+D-2557,2026-10-02,2026-10-23,Won,Quinn Larsen,Referral,SMB,5100,
+D-2558,2026-10-05,2026-10-28,Lost,Avery Santos,Inbound,SMB,6500,Price
+D-2559,2026-10-05,2026-11-12,Lost,Avery Santos,Partner,Mid-market,38300,Competitor
+D-2560,2026-10-05,2026-11-04,Lost,Quinn Larsen,Outbound,SMB,5300,Price
+D-2561,2026-10-05,2026-12-02,Lost,Avery Santos,Outbound,Mid-market,28100,No decision
+D-2562,2026-10-05,2026-11-11,Lost,Avery Santos,Outbound,SMB,3200,No decision
+D-2563,2026-10-05,2026-10-25,Won,Avery Santos,Referral,SMB,6500,
+D-2564,2026-10-06,,Negotiation,Avery Santos,Partner,Enterprise,183200,
+D-2565,2026-10-06,,Proposal,Riley Chen,Outbound,Enterprise,127200,
+D-2566,2026-10-06,2026-10-22,Won,Jamie Novak,Referral,SMB,6500,
+D-2567,2026-10-06,2026-11-02,Lost,Jamie Novak,Inbound,SMB,7500,No decision
+D-2568,2026-10-06,,Proposal,Riley Chen,Outbound,Enterprise,77400,
+D-2569,2026-10-06,2026-11-08,Lost,Jamie Novak,Outbound,Mid-market,27500,No decision
+D-2570,2026-10-06,,Proposal,Drew Okafor,Referral,Enterprise,121500,
+D-2571,2026-10-06,2026-11-11,Won,Avery Santos,Inbound,Mid-market,27600,
+D-2572,2026-10-07,2026-10-31,Lost,Jamie Novak,Inbound,SMB,4300,Competitor
+D-2573,2026-10-07,2026-10-28,Lost,Avery Santos,Partner,SMB,5600,No decision
+D-2574,2026-10-07,2026-10-24,Won,Riley Chen,Referral,SMB,6100,
+D-2575,2026-10-07,2026-12-04,Lost,Jamie Novak,Inbound,Mid-market,22300,Price
+D-2576,2026-10-07,2026-12-06,Lost,Avery Santos,Partner,Mid-market,30900,Timing
+D-2577,2026-10-07,2026-10-28,Won,Quinn Larsen,Inbound,SMB,6200,
+D-2578,2026-10-07,,Negotiation,Drew Okafor,Referral,Mid-market,29600,
+D-2579,2026-10-07,2026-10-27,Lost,Avery Santos,Outbound,SMB,6700,No decision
+D-2580,2026-10-08,2026-11-18,Lost,Drew Okafor,Outbound,Mid-market,27900,No decision
+D-2581,2026-10-08,2026-11-23,Lost,Drew Okafor,Partner,Mid-market,15100,Price
+D-2582,2026-10-08,2026-10-29,Lost,Drew Okafor,Outbound,SMB,9900,Timing
+D-2583,2026-10-08,2026-11-28,Lost,Quinn Larsen,Inbound,Mid-market,23900,Timing
+D-2584,2026-10-08,2026-11-19,Lost,Drew Okafor,Referral,Mid-market,29900,Price
+D-2585,2026-10-09,2026-11-07,Won,Quinn Larsen,Partner,SMB,6100,
+D-2586,2026-10-09,2026-10-31,Won,Riley Chen,Referral,SMB,4800,
+D-2587,2026-10-09,2026-11-01,Lost,Quinn Larsen,Inbound,SMB,3900,Timing
+D-2588,2026-10-09,,Negotiation,Drew Okafor,Outbound,Enterprise,153400,
+D-2589,2026-10-09,2026-11-07,Won,Drew Okafor,Inbound,SMB,3900,
+D-2590,2026-10-10,,Negotiation,Quinn Larsen,Outbound,Mid-market,23300,
+D-2591,2026-10-12,2026-11-03,Won,Quinn Larsen,Partner,SMB,4200,
+D-2592,2026-10-12,2026-11-03,Lost,Avery Santos,Inbound,SMB,5300,Price
+D-2593,2026-10-12,2026-11-06,Won,Avery Santos,Partner,SMB,8700,
+D-2594,2026-10-12,2026-11-03,Lost,Drew Okafor,Outbound,SMB,8600,No decision
+D-2595,2026-10-12,2026-11-12,Lost,Riley Chen,Outbound,SMB,5100,Price
+D-2596,2026-10-13,,Proposal,Jamie Novak,Inbound,Enterprise,104100,
+D-2597,2026-10-13,2026-10-29,Won,Avery Santos,Outbound,SMB,5500,
+D-2598,2026-10-13,,Proposal,Jamie Novak,Referral,Enterprise,150600,
+D-2599,2026-10-13,2026-11-14,Lost,Jamie Novak,Inbound,SMB,6700,Price
+D-2600,2026-10-13,2026-12-02,Lost,Jamie Novak,Outbound,Mid-market,29000,Timing
+D-2601,2026-10-13,2026-11-02,Won,Riley Chen,Inbound,SMB,7600,
+D-2602,2026-10-13,2026-11-23,Lost,Riley Chen,Partner,Mid-market,32600,No decision
+D-2603,2026-10-13,,Proposal,Drew Okafor,Inbound,Enterprise,122900,
+D-2604,2026-10-13,2026-11-08,Won,Riley Chen,Referral,SMB,6000,
+D-2605,2026-10-14,2026-11-11,Lost,Jamie Novak,Outbound,SMB,4500,No decision
+D-2606,2026-10-14,2026-11-27,Lost,Jamie Novak,Inbound,Mid-market,26300,Timing
+D-2607,2026-10-14,2026-10-31,Lost,Quinn Larsen,Partner,SMB,9000,Competitor
+D-2608,2026-10-14,2026-11-04,Lost,Jamie Novak,Outbound,SMB,5400,Timing
+D-2609,2026-10-14,2026-10-31,Lost,Avery Santos,Outbound,SMB,6200,Competitor
+D-2610,2026-10-14,2026-11-16,Lost,Riley Chen,Inbound,SMB,5900,No decision
+D-2611,2026-10-14,2026-11-22,Lost,Quinn Larsen,Inbound,SMB,9500,Price
+D-2612,2026-10-15,2026-11-08,Lost,Quinn Larsen,Inbound,SMB,5300,Timing
+D-2613,2026-10-15,2026-11-06,Lost,Drew Okafor,Partner,SMB,5200,Price
+D-2614,2026-10-15,2026-11-24,Lost,Avery Santos,Referral,Mid-market,30600,No decision
+D-2615,2026-10-15,,Negotiation,Avery Santos,Inbound,Mid-market,27700,
+D-2616,2026-10-15,2026-11-03,Won,Quinn Larsen,Partner,SMB,5100,
+D-2617,2026-10-15,,Qualified,Avery Santos,Outbound,Enterprise,168000,
+D-2618,2026-10-15,2026-11-02,Lost,Jamie Novak,Inbound,SMB,3900,No decision
+D-2619,2026-10-15,2026-11-09,Lost,Quinn Larsen,Outbound,SMB,6000,Price
+D-2620,2026-10-16,2026-11-13,Lost,Quinn Larsen,Inbound,SMB,5400,Price
+D-2621,2026-10-16,,Proposal,Avery Santos,Partner,Mid-market,25100,
+D-2622,2026-10-16,2026-11-27,Lost,Avery Santos,Inbound,Mid-market,20300,Price
+D-2623,2026-10-16,2026-11-29,Lost,Riley Chen,Partner,Mid-market,27800,Competitor
+D-2624,2026-10-16,2026-11-16,Lost,Jamie Novak,Outbound,SMB,6700,Competitor
+D-2625,2026-10-16,,Proposal,Jamie Novak,Inbound,Enterprise,110600,
+D-2626,2026-10-16,2026-11-25,Lost,Riley Chen,Outbound,Mid-market,30600,Competitor
+D-2627,2026-10-16,2026-11-07,Lost,Quinn Larsen,Outbound,SMB,5200,Competitor
+D-2628,2026-10-19,2026-11-15,Lost,Quinn Larsen,Inbound,SMB,6300,No decision
+D-2629,2026-10-19,2026-11-27,Won,Jamie Novak,Inbound,SMB,7800,
+D-2630,2026-10-19,,Proposal,Quinn Larsen,Outbound,Enterprise,110500,
+D-2631,2026-10-19,2026-11-20,Lost,Drew Okafor,Outbound,Mid-market,34900,Price
+D-2632,2026-10-19,,Proposal,Drew Okafor,Outbound,Enterprise,73100,
+D-2633,2026-10-20,,Negotiation,Jamie Novak,Outbound,Mid-market,38600,
+D-2634,2026-10-20,2026-11-08,Lost,Jamie Novak,Inbound,SMB,6500,No decision
+D-2635,2026-10-20,,Proposal,Quinn Larsen,Referral,Enterprise,200900,
+D-2636,2026-10-20,2026-11-16,Lost,Avery Santos,Referral,SMB,4700,Competitor
+D-2637,2026-10-20,,Negotiation,Drew Okafor,Partner,Mid-market,23100,
+D-2638,2026-10-20,2026-11-19,Lost,Quinn Larsen,Outbound,Mid-market,24200,No decision
+D-2639,2026-10-20,2026-11-10,Won,Jamie Novak,Inbound,SMB,7600,
+D-2640,2026-10-20,2026-11-14,Lost,Jamie Novak,Outbound,Mid-market,18900,Price
+D-2641,2026-10-20,2026-11-12,Lost,Jamie Novak,Outbound,SMB,7200,Price
+D-2642,2026-10-21,2026-11-20,Lost,Riley Chen,Inbound,SMB,6300,No decision
+D-2643,2026-10-21,2026-11-12,Lost,Jamie Novak,Outbound,SMB,4700,Price
+D-2644,2026-10-21,2026-11-07,Lost,Jamie Novak,Outbound,SMB,6100,No decision
+D-2645,2026-10-21,2026-11-24,Lost,Quinn Larsen,Outbound,Mid-market,25900,Competitor
+D-2646,2026-10-21,2026-11-15,Lost,Jamie Novak,Inbound,SMB,6500,Timing
+D-2647,2026-10-21,2026-11-15,Lost,Avery Santos,Referral,SMB,4900,Price
+D-2648,2026-10-21,,Proposal,Avery Santos,Inbound,Enterprise,85200,
+D-2649,2026-10-21,2026-11-18,Won,Quinn Larsen,Partner,SMB,8600,
+D-2650,2026-10-21,,Negotiation,Avery Santos,Inbound,Mid-market,31000,
+D-2651,2026-10-22,,Proposal,Jamie Novak,Outbound,Enterprise,181700,
+D-2652,2026-10-22,2026-12-03,Won,Riley Chen,Referral,Mid-market,22700,
+D-2653,2026-10-22,2026-11-17,Won,Drew Okafor,Inbound,SMB,6700,
+D-2654,2026-10-22,2026-11-30,Won,Jamie Novak,Partner,Mid-market,24900,
+D-2655,2026-10-22,2026-11-15,Won,Drew Okafor,Inbound,SMB,4800,
+D-2656,2026-10-22,,Qualified,Avery Santos,Partner,Enterprise,178700,
+D-2657,2026-10-22,2026-11-08,Lost,Riley Chen,Outbound,SMB,5000,Price
+D-2658,2026-10-22,2026-11-24,Lost,Avery Santos,Partner,SMB,5600,Competitor
+D-2659,2026-10-23,2026-11-15,Lost,Riley Chen,Referral,SMB,6300,No decision
+D-2660,2026-10-23,2026-11-06,Lost,Quinn Larsen,Inbound,SMB,5000,Competitor
+D-2661,2026-10-23,,Qualified,Avery Santos,Inbound,Enterprise,174400,
+D-2662,2026-10-23,,Proposal,Quinn Larsen,Outbound,Mid-market,36400,
+D-2663,2026-10-23,,Proposal,Riley Chen,Outbound,Enterprise,91400,
+D-2664,2026-10-23,,Proposal,Jamie Novak,Inbound,Enterprise,98100,
+D-2665,2026-10-23,2026-11-13,Lost,Drew Okafor,Inbound,SMB,5000,No decision
+D-2666,2026-10-23,2026-11-14,Lost,Jamie Novak,Inbound,SMB,5100,Competitor
+D-2667,2026-10-26,2026-11-16,Lost,Riley Chen,Outbound,SMB,5900,Price
+D-2668,2026-10-26,,Proposal,Quinn Larsen,Inbound,Mid-market,27300,
+D-2669,2026-10-26,2026-12-03,Lost,Avery Santos,Outbound,Mid-market,40100,No decision
+D-2670,2026-10-26,2026-11-13,Lost,Riley Chen,Outbound,SMB,5400,Competitor
+D-2671,2026-10-26,2026-12-01,Won,Riley Chen,Inbound,Mid-market,39000,
+D-2672,2026-10-26,2026-12-07,Lost,Jamie Novak,Referral,Mid-market,20500,Price
+D-2673,2026-10-26,2026-11-09,Lost,Jamie Novak,Outbound,SMB,5200,Price
+D-2674,2026-10-26,,Qualified,Riley Chen,Inbound,Enterprise,93900,
+D-2675,2026-10-27,,Proposal,Drew Okafor,Inbound,Mid-market,36800,
+D-2676,2026-10-27,2026-11-12,Lost,Jamie Novak,Outbound,SMB,7800,No decision
+D-2677,2026-10-27,2026-11-18,Won,Jamie Novak,Partner,SMB,4900,
+D-2678,2026-10-27,2026-12-09,Lost,Drew Okafor,Inbound,Mid-market,33300,Price
+D-2679,2026-10-27,2026-11-20,Won,Jamie Novak,Inbound,SMB,5900,
+D-2680,2026-10-27,2026-11-20,Lost,Riley Chen,Outbound,SMB,4900,No decision
+D-2681,2026-10-27,2026-11-20,Lost,Quinn Larsen,Outbound,SMB,7800,Price
+D-2682,2026-10-28,2026-11-18,Won,Riley Chen,Referral,SMB,7400,
+D-2683,2026-10-28,2026-11-15,Lost,Drew Okafor,Referral,SMB,6300,Price
+D-2684,2026-10-28,2026-11-21,Won,Jamie Novak,Partner,SMB,6600,
+D-2685,2026-10-28,2026-11-22,Lost,Quinn Larsen,Partner,SMB,7300,Price
+D-2686,2026-10-28,2026-11-24,Lost,Drew Okafor,Outbound,SMB,6200,No decision
+D-2687,2026-10-28,2026-11-15,Lost,Quinn Larsen,Inbound,SMB,7300,Timing
+D-2688,2026-10-28,2026-12-03,Lost,Jamie Novak,Inbound,Mid-market,27300,Timing
+D-2689,2026-10-28,2026-12-01,Lost,Quinn Larsen,Inbound,SMB,6700,Price
+D-2690,2026-10-29,,Proposal,Quinn Larsen,Outbound,Mid-market,30100,
+D-2691,2026-10-29,2026-12-01,Lost,Avery Santos,Partner,Mid-market,35000,Competitor
+D-2692,2026-10-29,2026-11-29,Lost,Riley Chen,Partner,SMB,5000,Competitor
+D-2693,2026-10-29,,Negotiation,Drew Okafor,Outbound,Mid-market,23100,
+D-2694,2026-10-29,2026-11-16,Won,Avery Santos,Inbound,SMB,9900,
+D-2695,2026-10-29,2026-11-30,Lost,Jamie Novak,Inbound,SMB,5500,Competitor
+D-2696,2026-10-29,2026-11-17,Won,Jamie Novak,Partner,SMB,7600,
+D-2697,2026-10-29,2026-11-24,Won,Drew Okafor,Inbound,SMB,6000,
+D-2698,2026-10-29,2026-11-17,Lost,Riley Chen,Outbound,SMB,6100,Price
+D-2699,2026-10-30,2026-11-25,Won,Riley Chen,Referral,SMB,6300,
+D-2700,2026-10-30,2026-11-20,Lost,Jamie Novak,Inbound,SMB,4900,Price
+D-2701,2026-10-30,2026-11-20,Lost,Jamie Novak,Inbound,SMB,6200,Competitor
+D-2702,2026-10-30,,Proposal,Riley Chen,Inbound,Mid-market,34000,
+D-2703,2026-10-30,,Proposal,Drew Okafor,Inbound,Enterprise,173200,
+D-2704,2026-10-31,,Qualified,Avery Santos,Inbound,Enterprise,135100,
+D-2705,2026-11-02,2026-11-18,Lost,Drew Okafor,Inbound,SMB,4700,No decision
+D-2706,2026-11-02,2026-12-01,Lost,Quinn Larsen,Outbound,Mid-market,33900,No decision
+D-2707,2026-11-02,2026-11-16,Lost,Avery Santos,Inbound,SMB,4900,Price
+D-2708,2026-11-02,2026-11-20,Lost,Riley Chen,Inbound,SMB,8300,No decision
+D-2709,2026-11-02,2026-11-17,Won,Avery Santos,Referral,SMB,7800,
+D-2710,2026-11-03,2026-12-08,Won,Quinn Larsen,Outbound,Mid-market,25800,
+D-2711,2026-11-03,,Qualified,Jamie Novak,Inbound,Enterprise,119600,
+D-2712,2026-11-03,2026-11-20,Lost,Jamie Novak,Partner,SMB,7000,No decision
+D-2713,2026-11-03,,Qualified,Quinn Larsen,Inbound,Enterprise,159900,
+D-2714,2026-11-03,2026-11-25,Lost,Jamie Novak,Inbound,SMB,5300,Timing
+D-2715,2026-11-03,2026-11-20,Lost,Quinn Larsen,Inbound,SMB,4000,Competitor
+D-2716,2026-11-04,2026-11-27,Lost,Quinn Larsen,Inbound,SMB,8000,Price
+D-2717,2026-11-04,,Qualified,Quinn Larsen,Inbound,Enterprise,278500,
+D-2718,2026-11-04,,Proposal,Riley Chen,Outbound,Mid-market,31700,
+D-2719,2026-11-04,,Proposal,Jamie Novak,Inbound,Mid-market,23200,
+D-2720,2026-11-04,2026-11-26,Won,Avery Santos,Partner,SMB,6400,
+D-2721,2026-11-04,2026-11-28,Lost,Avery Santos,Inbound,SMB,5700,Timing
+D-2722,2026-11-05,,Proposal,Jamie Novak,Inbound,Mid-market,29700,
+D-2723,2026-11-05,2026-11-30,Won,Riley Chen,Inbound,SMB,5400,
+D-2724,2026-11-05,2026-11-26,Lost,Riley Chen,Inbound,SMB,7800,Competitor
+D-2725,2026-11-05,2026-11-22,Won,Drew Okafor,Partner,SMB,6200,
+D-2726,2026-11-05,2026-11-22,Lost,Drew Okafor,Referral,SMB,5800,No decision
+D-2727,2026-11-06,2026-11-23,Won,Riley Chen,Inbound,SMB,6500,
+D-2728,2026-11-06,,Proposal,Jamie Novak,Outbound,Mid-market,30300,
+D-2729,2026-11-06,2026-12-04,Lost,Avery Santos,Inbound,SMB,5300,Competitor
+D-2730,2026-11-06,,Proposal,Riley Chen,Partner,Mid-market,27600,
+D-2731,2026-11-06,,Qualified,Drew Okafor,Inbound,Mid-market,33600,
+D-2732,2026-11-06,2026-11-30,Won,Avery Santos,Inbound,SMB,4300,
+D-2733,2026-11-06,2026-12-05,Lost,Jamie Novak,Partner,SMB,7500,Competitor
+D-2734,2026-11-06,,Negotiation,Jamie Novak,Inbound,SMB,5500,
+D-2735,2026-11-07,2026-11-26,Lost,Avery Santos,Inbound,SMB,5800,No decision
+D-2736,2026-11-08,2026-12-01,Lost,Avery Santos,Inbound,SMB,3600,No decision
+D-2737,2026-11-09,2026-12-01,Lost,Riley Chen,Referral,SMB,4900,Timing
+D-2738,2026-11-09,,Qualified,Jamie Novak,Inbound,Enterprise,146000,
+D-2739,2026-11-09,2026-11-25,Lost,Drew Okafor,Outbound,SMB,6400,Competitor
+D-2740,2026-11-09,,Qualified,Jamie Novak,Referral,Mid-market,23300,
+D-2741,2026-11-09,,Proposal,Riley Chen,Referral,Mid-market,32800,
+D-2742,2026-11-09,,Negotiation,Riley Chen,Outbound,Mid-market,40100,
+D-2743,2026-11-09,2026-11-29,Lost,Avery Santos,Inbound,SMB,6200,Timing
+D-2744,2026-11-09,2026-12-09,Lost,Jamie Novak,Inbound,Mid-market,34700,Price
+D-2745,2026-11-10,2026-11-25,Won,Riley Chen,Inbound,SMB,7700,
+D-2746,2026-11-10,2026-12-04,Lost,Drew Okafor,Outbound,SMB,5500,No decision
+D-2747,2026-11-10,,Proposal,Riley Chen,Inbound,Mid-market,28400,
+D-2748,2026-11-10,2026-11-27,Lost,Drew Okafor,Outbound,SMB,7500,Price
+D-2749,2026-11-10,,Qualified,Riley Chen,Outbound,Enterprise,124700,
+D-2750,2026-11-10,2026-12-07,Lost,Riley Chen,Partner,SMB,6800,Competitor
+D-2751,2026-11-10,2026-11-30,Lost,Quinn Larsen,Inbound,SMB,6800,No decision
+D-2752,2026-11-10,,Qualified,Riley Chen,Inbound,Enterprise,58700,
+D-2753,2026-11-11,,Qualified,Drew Okafor,Outbound,Enterprise,123700,
+D-2754,2026-11-11,,Proposal,Jamie Novak,Outbound,Mid-market,40100,
+D-2755,2026-11-11,2026-11-30,Lost,Riley Chen,Outbound,SMB,5600,No decision
+D-2756,2026-11-11,2026-12-02,Lost,Avery Santos,Partner,SMB,7500,Price
+D-2757,2026-11-11,2026-12-02,Lost,Quinn Larsen,Partner,SMB,5600,No decision
+D-2758,2026-11-11,,Proposal,Riley Chen,Partner,Mid-market,38500,
+D-2759,2026-11-11,,Qualified,Quinn Larsen,Outbound,Enterprise,89000,
+D-2760,2026-11-12,2026-12-05,Lost,Riley Chen,Inbound,SMB,5900,Competitor
+D-2761,2026-11-12,,Qualified,Drew Okafor,Referral,Enterprise,132300,
+D-2762,2026-11-12,,Qualified,Riley Chen,Inbound,Enterprise,205000,
+D-2763,2026-11-12,,Proposal,Riley Chen,Outbound,Mid-market,42000,
+D-2764,2026-11-12,2026-11-27,Won,Riley Chen,Outbound,SMB,6600,
+D-2765,2026-11-12,,Qualified,Drew Okafor,Outbound,Enterprise,162700,
+D-2766,2026-11-12,,Negotiation,Riley Chen,Inbound,Mid-market,24200,
+D-2767,2026-11-12,2026-12-01,Lost,Riley Chen,Referral,SMB,6300,No decision
+D-2768,2026-11-13,,Lead,Avery Santos,Inbound,Enterprise,128200,
+D-2769,2026-11-13,2026-11-28,Lost,Jamie Novak,Partner,SMB,4300,Price
+D-2770,2026-11-13,2026-12-01,Lost,Quinn Larsen,Partner,SMB,6800,No decision
+D-2771,2026-11-13,,Proposal,Riley Chen,Partner,Mid-market,20900,
+D-2772,2026-11-13,,Negotiation,Avery Santos,Referral,SMB,5200,
+D-2773,2026-11-13,,Proposal,Avery Santos,Referral,Mid-market,30700,
+D-2774,2026-11-13,2026-11-30,Won,Jamie Novak,Inbound,SMB,4900,
+D-2775,2026-11-15,,Qualified,Riley Chen,Outbound,Mid-market,23600,
+D-2776,2026-11-16,,Proposal,Quinn Larsen,Inbound,SMB,4800,
+D-2777,2026-11-16,,Lead,Drew Okafor,Referral,Enterprise,54200,
+D-2778,2026-11-16,,Proposal,Quinn Larsen,Inbound,Mid-market,37800,
+D-2779,2026-11-16,2026-12-06,Lost,Drew Okafor,Referral,SMB,3900,No decision
+D-2780,2026-11-16,,Negotiation,Jamie Novak,Partner,SMB,10600,
+D-2781,2026-11-16,,Negotiation,Riley Chen,Inbound,SMB,4700,
+D-2782,2026-11-17,,Proposal,Drew Okafor,Inbound,SMB,9200,
+D-2783,2026-11-17,2026-12-09,Lost,Avery Santos,Outbound,SMB,6600,Competitor
+D-2784,2026-11-17,2026-12-08,Lost,Avery Santos,Inbound,SMB,5600,Timing
+D-2785,2026-11-17,2026-12-01,Lost,Jamie Novak,Outbound,SMB,6700,Timing
+D-2786,2026-11-17,,Qualified,Jamie Novak,Referral,Mid-market,24400,
+D-2787,2026-11-17,2026-12-04,Lost,Jamie Novak,Outbound,SMB,5100,Competitor
+D-2788,2026-11-17,2026-12-08,Lost,Drew Okafor,Inbound,SMB,6500,Price
+D-2789,2026-11-18,,Qualified,Quinn Larsen,Inbound,Mid-market,23800,
+D-2790,2026-11-18,,Proposal,Avery Santos,Referral,Mid-market,43400,
+D-2791,2026-11-18,,Qualified,Jamie Novak,Inbound,Mid-market,32100,
+D-2792,2026-11-18,2026-12-04,Won,Jamie Novak,Referral,SMB,5600,
+D-2793,2026-11-18,,Proposal,Drew Okafor,Inbound,Mid-market,39400,
+D-2794,2026-11-18,,Qualified,Quinn Larsen,Outbound,Mid-market,33400,
+D-2795,2026-11-18,,Proposal,Jamie Novak,Inbound,SMB,5500,
+D-2796,2026-11-19,,Negotiation,Quinn Larsen,Inbound,SMB,3700,
+D-2797,2026-11-19,,Proposal,Riley Chen,Outbound,Mid-market,43300,
+D-2798,2026-11-19,,Qualified,Avery Santos,Referral,Mid-market,40600,
+D-2799,2026-11-19,,Proposal,Avery Santos,Outbound,Mid-market,26500,
+D-2800,2026-11-19,,Negotiation,Riley Chen,Inbound,SMB,5800,
+D-2801,2026-11-19,2026-12-08,Lost,Avery Santos,Outbound,SMB,4800,Competitor
+D-2802,2026-11-19,2026-12-03,Lost,Drew Okafor,Inbound,SMB,5600,No decision
+D-2803,2026-11-19,,Lead,Avery Santos,Inbound,Enterprise,108400,
+D-2804,2026-11-20,,Negotiation,Avery Santos,Outbound,SMB,9600,
+D-2805,2026-11-20,,Proposal,Quinn Larsen,Inbound,Mid-market,21300,
+D-2806,2026-11-20,,Proposal,Riley Chen,Inbound,Mid-market,16300,
+D-2807,2026-11-20,,Negotiation,Drew Okafor,Referral,SMB,3900,
+D-2808,2026-11-20,2026-12-10,Lost,Drew Okafor,Outbound,SMB,5700,Competitor
+D-2809,2026-11-20,2026-12-06,Lost,Jamie Novak,Outbound,SMB,4600,No decision
+D-2810,2026-11-23,,Negotiation,Avery Santos,Inbound,SMB,5600,
+D-2811,2026-11-23,,Qualified,Jamie Novak,Partner,Mid-market,44900,
+D-2812,2026-11-23,,Lead,Quinn Larsen,Inbound,Enterprise,105300,
+D-2813,2026-11-23,,Proposal,Jamie Novak,Inbound,SMB,5500,
+D-2814,2026-11-23,,Qualified,Quinn Larsen,Referral,Mid-market,29400,
+D-2815,2026-11-23,2026-12-07,Lost,Drew Okafor,Inbound,SMB,7300,Price
+D-2816,2026-11-24,,Negotiation,Jamie Novak,Outbound,SMB,5800,
+D-2817,2026-11-24,2026-12-10,Lost,Quinn Larsen,Inbound,SMB,7100,Price
+D-2818,2026-11-24,,Qualified,Quinn Larsen,Inbound,Mid-market,22700,
+D-2819,2026-11-24,,Lead,Avery Santos,Outbound,Enterprise,136800,
+D-2820,2026-11-24,,Lead,Jamie Novak,Outbound,Enterprise,164800,
+D-2821,2026-11-24,,Negotiation,Riley Chen,Referral,SMB,5100,
+D-2822,2026-11-24,2026-12-08,Lost,Avery Santos,Partner,SMB,4600,Competitor
+D-2823,2026-11-24,,Negotiation,Quinn Larsen,Partner,SMB,4800,
+D-2824,2026-11-24,,Negotiation,Quinn Larsen,Referral,SMB,6900,
+D-2825,2026-11-25,,Proposal,Jamie Novak,Inbound,SMB,4600,
+D-2826,2026-11-25,,Qualified,Avery Santos,Partner,Mid-market,41500,
+D-2827,2026-11-25,,Lead,Quinn Larsen,Inbound,Mid-market,35500,
+D-2828,2026-11-25,,Proposal,Quinn Larsen,Inbound,SMB,4800,
+D-2829,2026-11-25,,Lead,Avery Santos,Referral,Enterprise,100700,
+D-2830,2026-11-25,,Proposal,Jamie Novak,Referral,SMB,4800,
+D-2831,2026-11-25,,Proposal,Drew Okafor,Inbound,SMB,6100,
+D-2832,2026-11-26,,Proposal,Quinn Larsen,Outbound,SMB,7400,
+D-2833,2026-11-26,,Qualified,Drew Okafor,Outbound,Mid-market,39400,
+D-2834,2026-11-26,,Proposal,Riley Chen,Inbound,SMB,10400,
+D-2835,2026-11-26,,Proposal,Riley Chen,Partner,SMB,7400,
+D-2836,2026-11-26,,Lead,Drew Okafor,Partner,Enterprise,88400,
+D-2837,2026-11-26,,Proposal,Jamie Novak,Inbound,SMB,7100,
+D-2838,2026-11-27,,Proposal,Drew Okafor,Outbound,SMB,6300,
+D-2839,2026-11-27,,Proposal,Avery Santos,Referral,SMB,7400,
+D-2840,2026-11-27,,Proposal,Quinn Larsen,Referral,SMB,4600,
+D-2841,2026-11-27,,Qualified,Jamie Novak,Outbound,SMB,7800,
+D-2842,2026-11-27,,Qualified,Jamie Novak,Inbound,Mid-market,23000,
+D-2843,2026-11-27,,Proposal,Drew Okafor,Referral,SMB,4400,
+D-2844,2026-11-28,,Qualified,Jamie Novak,Partner,Mid-market,25900,
+D-2845,2026-11-30,,Qualified,Drew Okafor,Partner,SMB,7700,
+D-2846,2026-11-30,,Lead,Drew Okafor,Inbound,Mid-market,30000,
+D-2847,2026-11-30,,Proposal,Riley Chen,Inbound,SMB,6500,
+D-2848,2026-11-30,,Lead,Riley Chen,Partner,Enterprise,156200,
+D-2849,2026-11-30,,Proposal,Quinn Larsen,Outbound,SMB,5400,
+D-2850,2026-11-30,,Lead,Jamie Novak,Inbound,Mid-market,37200,
+D-2851,2026-11-30,,Lead,Quinn Larsen,Outbound,Mid-market,33900,
+D-2852,2026-11-30,,Proposal,Jamie Novak,Partner,SMB,6300,
+D-2853,2026-12-01,,Lead,Jamie Novak,Outbound,Enterprise,120000,
+D-2854,2026-12-01,,Qualified,Jamie Novak,Partner,SMB,7900,
+D-2855,2026-12-01,,Qualified,Drew Okafor,Outbound,SMB,8900,
+D-2856,2026-12-01,,Proposal,Jamie Novak,Partner,SMB,5600,
+D-2857,2026-12-01,,Qualified,Riley Chen,Outbound,SMB,7300,
+D-2858,2026-12-01,,Qualified,Riley Chen,Partner,Mid-market,36100,
+D-2859,2026-12-02,,Qualified,Riley Chen,Inbound,SMB,6700,
+D-2860,2026-12-02,,Lead,Quinn Larsen,Inbound,Mid-market,25100,
+D-2861,2026-12-02,,Lead,Avery Santos,Outbound,SMB,5800,
+D-2862,2026-12-02,,Qualified,Jamie Novak,Outbound,SMB,5400,
+D-2863,2026-12-02,,Qualified,Quinn Larsen,Inbound,SMB,6800,
+D-2864,2026-12-02,,Qualified,Quinn Larsen,Inbound,SMB,7000,
+D-2865,2026-12-02,,Lead,Avery Santos,Inbound,Mid-market,25400,
+D-2866,2026-12-02,,Lead,Jamie Novak,Inbound,Mid-market,20500,
+D-2867,2026-12-02,,Lead,Quinn Larsen,Outbound,Mid-market,25000,
+D-2868,2026-12-03,,Lead,Jamie Novak,Outbound,Mid-market,32300,
+D-2869,2026-12-03,,Lead,Jamie Novak,Inbound,Mid-market,21700,
+D-2870,2026-12-03,,Lead,Quinn Larsen,Outbound,Mid-market,27800,
+D-2871,2026-12-03,,Proposal,Avery Santos,Partner,SMB,5800,
+D-2872,2026-12-03,,Lead,Jamie Novak,Inbound,Mid-market,22100,
+D-2873,2026-12-03,,Lead,Riley Chen,Inbound,Mid-market,42000,
+D-2874,2026-12-03,,Lead,Jamie Novak,Outbound,Mid-market,20800,
+D-2875,2026-12-03,,Lead,Drew Okafor,Outbound,Mid-market,45900,
+D-2876,2026-12-04,,Lead,Drew Okafor,Referral,Mid-market,29500,
+D-2877,2026-12-04,,Qualified,Avery Santos,Inbound,SMB,6200,
+D-2878,2026-12-04,,Lead,Drew Okafor,Referral,Enterprise,196200,
+D-2879,2026-12-04,,Qualified,Quinn Larsen,Outbound,SMB,7100,
+D-2880,2026-12-04,,Lead,Riley Chen,Outbound,Mid-market,27700,
+D-2881,2026-12-04,,Qualified,Riley Chen,Outbound,SMB,8900,
+D-2882,2026-12-04,,Lead,Avery Santos,Outbound,Enterprise,129900,
+D-2883,2026-12-07,,Lead,Drew Okafor,Referral,SMB,6300,
+D-2884,2026-12-07,,Lead,Avery Santos,Outbound,SMB,8400,
+D-2885,2026-12-07,,Lead,Jamie Novak,Outbound,SMB,4100,
+D-2886,2026-12-07,,Lead,Avery Santos,Outbound,Mid-market,27200,
+D-2887,2026-12-07,,Lead,Quinn Larsen,Inbound,SMB,4900,
+D-2888,2026-12-07,,Lead,Riley Chen,Referral,Enterprise,105700,
+D-2889,2026-12-08,,Lead,Riley Chen,Inbound,SMB,5400,
+D-2890,2026-12-08,,Lead,Riley Chen,Inbound,Enterprise,121000,
+D-2891,2026-12-08,,Lead,Avery Santos,Referral,SMB,5400,
+D-2892,2026-12-08,,Lead,Riley Chen,Inbound,Mid-market,18600,
+D-2893,2026-12-08,,Lead,Drew Okafor,Inbound,SMB,3900,
+D-2894,2026-12-08,,Lead,Avery Santos,Outbound,SMB,8200,
+D-2895,2026-12-08,,Lead,Riley Chen,Referral,SMB,3600,
+D-2896,2026-12-09,,Lead,Drew Okafor,Inbound,SMB,4400,
+D-2897,2026-12-09,,Lead,Quinn Larsen,Inbound,Enterprise,192500,
+D-2898,2026-12-09,,Lead,Riley Chen,Outbound,SMB,5700,
+D-2899,2026-12-09,,Lead,Quinn Larsen,Inbound,SMB,5800,
+D-2900,2026-12-09,,Lead,Jamie Novak,Inbound,SMB,4500,
+D-2901,2026-12-09,,Lead,Riley Chen,Partner,Mid-market,37500,
+D-2902,2026-12-09,,Lead,Quinn Larsen,Inbound,SMB,6100,
+D-2903,2026-12-09,,Lead,Quinn Larsen,Inbound,SMB,4700,
+D-2904,2026-12-10,,Lead,Avery Santos,Outbound,SMB,8600,
+D-2905,2026-12-10,,Lead,Riley Chen,Outbound,SMB,6500,
+D-2906,2026-12-10,,Lead,Avery Santos,Inbound,Mid-market,20800,
+D-2907,2026-12-10,,Lead,Quinn Larsen,Outbound,Mid-market,22600,
+D-2908,2026-12-10,,Lead,Avery Santos,Inbound,SMB,5900,

@@ -38,7 +38,7 @@ describe('a new plugin', () => {
 
   it('says what the server would refuse in a manifest', () => {
     const manifest = JSON.parse(readFileSync(join(dir, 'acme-charts', 'plugin.json'), 'utf8'));
-    expect(parseManifest({ ...manifest, platform: PLATFORM_CONTRACT + 1 })).toEqual({ problems: [expect.stringMatching(/written for version 2 of the platform's contract/)] });
+    expect(parseManifest({ ...manifest, platform: PLATFORM_CONTRACT + 1 })).toEqual({ problems: [expect.stringContaining(`written for version ${PLATFORM_CONTRACT + 1} of the platform's contract`)] });
     expect(parseManifest({ ...manifest, components: [{ ...manifest.components[0], tag: 'pt-x-meter' }] })).toEqual({
       problems: [expect.stringMatching(/pt-x- are for teams' own components/)],
     });

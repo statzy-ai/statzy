@@ -169,7 +169,7 @@ export async function readGuide(db: Db, teamId: string, name: string): Promise<G
  * letters in one Unicode form, as its files' (cleanText): an accent written
  * apart from its letter would not be found by a search (search_guides).
  */
-function checkGuide(g: GuideText): GuideText {
+export function checkGuide(g: GuideText): GuideText {
   const name = g.name.trim();
   const description = g.description.normalize('NFC').trim();
   const body = g.body.normalize('NFC').trim();

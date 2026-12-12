@@ -1,0 +1,37 @@
+{
+  "column_notes": {
+    "cycle_days": "Average days from a deal being created to being won, over deals won in the period.",
+    "open_pipeline": "Amount of every deal not won or lost yet, whatever the period.",
+    "win_rate": "Deals won as a share of the deals closed (won or lost) in the period."
+  },
+  "connection": "files",
+  "description": "Sample data. Revenue and deals won, win rate (won of won and lost), average deal and days from created to won, in a period and the one it is compared with; and the open pipeline now.",
+  "parameters": [
+    {
+      "default": "2026-09-12",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": "2026-06-14",
+      "name": "previous_from",
+      "type": "date"
+    },
+    {
+      "default": "2026-09-11",
+      "name": "previous_to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Customer segments; none means all.",
+      "name": "segments",
+      "type": "string[]"
+    }
+  ]
+}

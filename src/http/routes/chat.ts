@@ -33,6 +33,7 @@ import { decideAction } from '../../apps/actions.js';
 import { MAX_FILES_PER_CONVERSATION, MAX_MESSAGE_CHARS } from '../../shared/limits.js';
 import { log } from '../../log.js';
 import { investigationDetails, scheduleDetails } from './schedules.js';
+import { enabledPlugins, offeredTemplates } from '../../plugin-templates.js';
 
 /**
  * The assistant next to the dashboard. A turn streams to the browser as
@@ -212,6 +213,10 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       // Only a template another team shares with this one now.
       const shared = await new TeamShares(services, who).template(t['shared']).catch(() => null);
       if (shared) wizard.template = { shared: shared.id, title: shared.title, team: shared.team };
+    } else if (t && typeof t['plugin'] === 'string' && typeof t['id'] === 'string') {
+      // Only a template a plugin offers this team.
+      const offered = offeredTemplates(services.plugins, await enabledPlugins(db, who.teamId)).find((x) => x.plugin === t['plugin'] && x.id === t['id']);
+      if (offered) wizard.template = { plugin: offered.plugin, id: offered.id, title: offered.title, good_for: offered.good_for };
     }
     const look = cleanLook(w['look']);
     if (Object.keys(look).length) wizard.look = look;

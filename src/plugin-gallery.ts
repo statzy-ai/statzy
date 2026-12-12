@@ -25,7 +25,7 @@ import { ZipReader, zipFiles } from './zip.js';
  */
 
 /** What a plugin adds, as a gallery says it. */
-export const PLUGIN_ADDS = ['components', 'themes', 'connectors', 'formats'] as const;
+export const PLUGIN_ADDS = ['components', 'themes', 'connectors', 'formats', 'templates', 'guides'] as const;
 
 const EntrySchema = z
   .object({
@@ -66,7 +66,8 @@ const DOWNLOAD_MS = 60_000;
 const LIST_MS = 10_000;
 const LIST_KEEP_MS = 5 * 60_000;
 /** Files a plugin may carry: code, styles, data, pictures, fonts and texts. */
-const FILE_TYPES = new Set(['.js', '.mjs', '.cjs', '.json', '.css', '.map', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.woff', '.woff2', '.txt', '.md']);
+// .csv, .sql and .html: a template's sample data, its datasets and its blocks (never sent to browsers: src/http/static.ts).
+const FILE_TYPES = new Set(['.js', '.mjs', '.cjs', '.json', '.css', '.map', '.svg', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.woff', '.woff2', '.txt', '.md', '.csv', '.sql', '.html']);
 const PLAIN_FILES = /^(LICENSE|LICENCE|NOTICE|README|CHANGELOG|AUTHORS)$/i;
 /** Where the folder of installed plugins says what came from where. */
 const RECORD = '.installed.json';

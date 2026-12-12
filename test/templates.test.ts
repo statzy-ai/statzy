@@ -110,7 +110,7 @@ describe('a team template', () => {
     ]);
     expect(gallery.shared).toEqual([]);
     // Another team does not see it, unless it is shared with it as a template.
-    expect((await req('eva', 'GET', '/api/templates')).json).toEqual({ team: [], shared: [] });
+    expect((await req('eva', 'GET', '/api/templates')).json).toMatchObject({ team: [], shared: [] });
     await new TeamShares(world.services, ana).share('sales', { team: 'demo/colombia', mode: 'template' });
     expect((await req('eva', 'GET', '/api/templates')).json.shared).toMatchObject([{ title: 'Sales', team: 'Spain', layout: [{ kind: 'figures' }, { kind: 'chart' }, { kind: 'table' }] }]);
   });

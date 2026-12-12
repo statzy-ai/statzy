@@ -1,0 +1,23 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Deals lost in the period, and their amount, by the reason given.",
+  "parameters": [
+    {
+      "default": "2026-09-12",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Customer segments; none means all.",
+      "name": "segments",
+      "type": "string[]"
+    }
+  ]
+}

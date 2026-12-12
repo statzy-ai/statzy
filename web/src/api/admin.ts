@@ -17,7 +17,9 @@ import type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../
 import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, ServiceAccount, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
+import type { PluginGuide } from '../../../src/shared/api/templates';
 export type { DashboardReadership, Readership } from '../../../src/shared/api/readership';
+export type { PluginGuide } from '../../../src/shared/api/templates';
 export type { PluginConnectionKind } from '../../../src/shared/api/session';
 export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, ServiceAccount, ServiceToken, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 export { CHANNEL_EVENTS } from '../../../src/shared/api/admin';
@@ -688,7 +690,7 @@ export interface ConnectionInput {
 }
 
 /** What a plugin adds, in the gallery's words. */
-export type PluginAdds = 'components' | 'themes' | 'connectors' | 'formats';
+export type PluginAdds = 'components' | 'themes' | 'connectors' | 'formats' | 'templates' | 'guides';
 
 /** The installation's plugins and its gallery, for the installation's admins. */
 export interface PluginsAdmin {
@@ -921,6 +923,10 @@ export const admin = {
   /** Imports a skill folder; replace swaps a guide of the same name for it. */
   importGuide: (team: string, files: { path: string; text: string }[], replace: boolean) =>
     request<GuideImport>('POST', `${teamPath(team)}/guides/import`, { files, replace }),
+  /** The guides plugins offer (template packs), and whether the team has each already. */
+  pluginGuides: (team: string) => request<{ guides: PluginGuide[] }>('GET', `${teamPath(team)}/plugin-guides`),
+  /** Adds a plugin's guide to the team's guides. */
+  addPluginGuide: (team: string, plugin: string, folder: string) => request<GuideImport>('POST', `${teamPath(team)}/plugin-guides`, { plugin, folder }),
   /** A guide's files, and the paths removed from it that its next import leaves out. */
   guideFiles: (team: string, name: string) => request<{ files: GuideFile[]; removed: string[] }>('GET', `${teamPath(team)}/guides/${enc(name)}/files`),
   /** Lets the files removed from a guide come back with its next import. */

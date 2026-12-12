@@ -18,6 +18,7 @@ import type { Metric } from '../../../src/shared/api/metrics';
 import type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
 export type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
 import type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
+import type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
 export type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
 export type { Visibility } from '../../../src/shared/api/access';
 import type { DashboardVisits } from '../../../src/shared/api/readership';
@@ -116,6 +117,8 @@ export interface TeamTemplate {
   area: { id: string; name: string } | null;
   layout: LayoutBlock[];
 }
+
+export type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
 
 /** A template another team of the organization shares with this one. */
 export interface SharedTemplate {
@@ -446,8 +449,10 @@ export const api = {
   moveDashboard: (name: string, area: string | null) => request<{ name: string }>('PUT', `/api/dashboards/${encodeURIComponent(name)}/area`, { area }),
   archive: (name: string) => request<{ name: string }>('POST', `/api/dashboards/${encodeURIComponent(name)}/archive`, {}),
   restore: (name: string) => request<{ name: string }>('POST', `/api/dashboards/${encodeURIComponent(name)}/restore`, {}),
-  /** The template gallery: the team's templates and those other teams share with it. */
-  templates: () => request<{ team: TeamTemplate[]; shared: SharedTemplate[] }>('GET', '/api/templates'),
+  /** The template gallery: the team's templates, those other teams share with it and those plugins offer. */
+  templates: () => request<{ team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] }>('GET', '/api/templates'),
+  /** A plugin's template tried on its sample data: its tables, datasets and a draft of its dashboard, to open. */
+  tryTemplate: (plugin: string, id: string) => request<TemplateTried>('POST', `/api/templates/plugins/${encodeURIComponent(plugin)}/${encodeURIComponent(id)}/try`, {}),
   /** Offers a published dashboard as a template of the team, with what it is good for; null stops offering it. */
   setTemplate: (name: string, note: string | null) =>
     note === null

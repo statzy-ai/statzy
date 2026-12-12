@@ -1,0 +1,27 @@
+<section data-block="Summary" data-width="full">
+  <div class="kpis">
+    <pt-kpi label="Tickets" data="totals" value="tickets" format="int" compare="tickets_prev"></pt-kpi>
+    <pt-kpi label="Solved" data="totals" value="solved" format="int" compare="solved_prev" better="up"></pt-kpi>
+    <pt-kpi label="First response (median)" data="totals" value="first_response" format="hms" compare="first_response_prev" better="down"></pt-kpi>
+    <pt-kpi label="Resolution (median)" data="totals" value="resolution" format="hms" compare="resolution_prev" better="down"></pt-kpi>
+    <pt-kpi label="Satisfied customers" data="totals" value="satisfaction" format="pct" compare="satisfaction_prev" better="up" change="points"></pt-kpi>
+  </div>
+</section>
+<section data-block="Created and solved" data-width="two-thirds">
+  <pt-line-chart data="daily" x="day" y="created,solved" labels="Created,Solved" format="int" title="Tickets created and solved per day"></pt-line-chart>
+</section>
+<section data-block="Backlog" data-width="third">
+  <pt-breakdown data="backlog" group="priority" value="open" format="int" sort="none" total-label="Open" title="Open tickets by priority"></pt-breakdown>
+</section>
+<section data-block="Agents" data-width="full">
+  <pt-table data="agents" title="Agents" columns="agent,solved,first_response,resolution,satisfaction,reopened" headers="Agent,Solved,First response,Resolution,Satisfied,Reopened" formats="solved:int,first_response:hms,resolution:hms,satisfaction:pct,reopened:int" compare="solved:solved_prev:up" totals="solved,reopened" download="true"></pt-table>
+</section>
+<section data-block="Channels" data-width="half">
+  <pt-table data="by_channel" title="Channels" columns="channel,tickets,first_response,satisfaction" headers="Channel,Tickets,First response,Satisfied" formats="tickets:int,first_response:hms,satisfaction:pct" totals="tickets"></pt-table>
+</section>
+<section data-block="Categories" data-width="half">
+  <pt-bar-chart data="categories" x="category" y="tickets" orientation="horizontal" sort="desc" format="int" title="Tickets by category"></pt-bar-chart>
+</section>
+<section data-block="When tickets arrive" data-width="full">
+  <pt-heatmap data="hours" x="hour" y="weekday" value="tickets" format="int" title="Tickets by weekday and hour"></pt-heatmap>
+</section>

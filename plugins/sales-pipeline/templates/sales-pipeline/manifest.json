@@ -1,0 +1,26 @@
+{
+  "format": "statzy-dashboard",
+  "format_version": 1,
+  "platform": "0.3.0",
+  "exported": "published",
+  "name": "sample-sales-pipeline",
+  "title": "Sales pipeline",
+  "connections": [
+    {
+      "name": "files",
+      "kind": "files",
+      "dialect": "duckdb"
+    }
+  ],
+  "datasets": [
+    "sample_sales_pipeline_totals",
+    "sample_sales_pipeline_by_week",
+    "sample_sales_pipeline_stages",
+    "sample_sales_pipeline_by_owner",
+    "sample_sales_pipeline_by_source",
+    "sample_sales_pipeline_lost_reasons",
+    "sample_sales_pipeline_segments"
+  ],
+  "components": [],
+  "images": []
+}

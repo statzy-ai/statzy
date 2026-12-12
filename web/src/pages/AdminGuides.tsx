@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { admin, downloadFile, saveBlob, type GuideImport, type GuideSuggestion, type TeamAdmin, type TeamGuideSummary } from '../api';
 import { compactSize, guideUrl, tokensOf } from '../guideReader';
-import { currentLanguage, plural, relativeTime, t, type MessageKey } from '../i18n';
+import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
 import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, Popover, SettingsSection, useAction, useLoad } from '../ui';
 import {
@@ -259,8 +259,57 @@ export function Guides({ team, data, reload }: { team: string; data: TeamAdmin; 
         await reload();
       }}
     />
+    <PluginGuides
+      team={team}
+      onAdded={async () => {
+        setChanged(true);
+        await reload();
+      }}
+    />
     <GuideChecks team={team} changed={changed} />
     </>
+  );
+}
+
+/** Guides plugins bring (template packs): a lead adds one to the team's guides, then changes it as any other. */
+function PluginGuides({ team, onAdded }: { team: string; onAdded: () => Promise<void> }) {
+  const { data, reload } = useLoad(() => admin.pluginGuides(team), [team]);
+  const adding = useAction();
+  if (!data || data.guides.length === 0) return null;
+  return (
+    <SettingsSection wide title={t('team.guides.plugins.title')} description={t('team.guides.plugins.desc')}>
+      <ErrorText>{adding.error}</ErrorText>
+      <ul className="plugin-guides" aria-label={t('team.guides.plugins.title')}>
+        {data.guides.map((g) => (
+          <li key={`${g.plugin}/${g.folder}`}>
+            <div className="stack-tight">
+              <strong>{g.name}</strong>
+              {g.description && <span className="small">{g.description}</span>}
+              <span className="muted small">{t('team.guides.plugins.from', { plugin: localized({ title: g.plugin_title, texts: g.plugin_texts }, 'title') })}</span>
+            </div>
+            {g.added ? (
+              <span className="tag">{t('team.guides.plugins.added')}</span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-small"
+                disabled={adding.busy}
+                onClick={() =>
+                  void adding.run(async () => {
+                    await admin.addPluginGuide(team, g.plugin, g.folder);
+                    await reload();
+                    await onAdded();
+                  })
+                }
+              >
+                <Icon icon={Plus} />
+                {t('team.guides.plugins.add')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </SettingsSection>
   );
 }
 

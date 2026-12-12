@@ -1,0 +1,33 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Per deal owner: revenue won (and in the period before), deals won, win rate, open pipeline and days to win.",
+  "parameters": [
+    {
+      "default": "2026-09-12",
+      "name": "from",
+      "type": "date"
+    },
+    {
+      "default": "2026-12-10",
+      "name": "to",
+      "type": "date"
+    },
+    {
+      "default": "2026-06-14",
+      "name": "previous_from",
+      "type": "date"
+    },
+    {
+      "default": "2026-09-11",
+      "name": "previous_to",
+      "type": "date"
+    },
+    {
+      "default": [],
+      "description": "Customer segments; none means all.",
+      "name": "segments",
+      "type": "string[]"
+    }
+  ]
+}

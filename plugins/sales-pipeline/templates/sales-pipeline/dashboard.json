@@ -1,0 +1,80 @@
+{
+  "data": {
+    "lost": {
+      "dataset": "sample_sales_pipeline_lost_reasons",
+      "params": {
+        "from": "{{filters.period.from}}",
+        "segments": "{{filters.segment}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "owners": {
+      "dataset": "sample_sales_pipeline_by_owner",
+      "label": "Deal owners",
+      "params": {
+        "from": "{{filters.period.from}}",
+        "previous_from": "{{filters.period.previous_from}}",
+        "previous_to": "{{filters.period.previous_to}}",
+        "segments": "{{filters.segment}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "segments": {
+      "dataset": "sample_sales_pipeline_segments",
+      "params": {}
+    },
+    "sources": {
+      "dataset": "sample_sales_pipeline_by_source",
+      "label": "Lead sources",
+      "params": {
+        "from": "{{filters.period.from}}",
+        "segments": "{{filters.segment}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "stages": {
+      "dataset": "sample_sales_pipeline_stages",
+      "params": {
+        "segments": "{{filters.segment}}"
+      }
+    },
+    "totals": {
+      "dataset": "sample_sales_pipeline_totals",
+      "params": {
+        "from": "{{filters.period.from}}",
+        "previous_from": "{{filters.period.previous_from}}",
+        "previous_to": "{{filters.period.previous_to}}",
+        "segments": "{{filters.segment}}",
+        "to": "{{filters.period.to}}"
+      }
+    },
+    "weekly": {
+      "dataset": "sample_sales_pipeline_by_week",
+      "params": {
+        "from": "{{filters.period.from}}",
+        "segments": "{{filters.segment}}",
+        "to": "{{filters.period.to}}"
+      }
+    }
+  },
+  "description": "Revenue and deals won, the win rate and how long deals take, the pipeline still open by stage, and who and what brings the deals that close. Sample data of a made-up sales team.",
+  "filters": [
+    {
+      "default": "last_90_days",
+      "label": "Period",
+      "name": "period",
+      "type": "date_range"
+    },
+    {
+      "label": "Segment",
+      "name": "segment",
+      "options": {
+        "column": "segment",
+        "count": "deals",
+        "data": "segments"
+      },
+      "type": "list"
+    }
+  ],
+  "title": "Sales pipeline"
+}

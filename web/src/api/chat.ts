@@ -26,7 +26,7 @@ export interface WizardChoices {
   phase: 'propose' | 'plan' | 'build';
   start?: 'describe' | 'report' | 'template' | 'explore';
   connection?: string;
-  template?: { dashboard: string } | { shared: string } | { starter: string };
+  template?: { dashboard: string } | { shared: string } | { plugin: string; id: string } | { starter: string };
   look?: Look;
 }
 

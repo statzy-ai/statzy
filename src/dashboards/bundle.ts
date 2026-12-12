@@ -375,8 +375,10 @@ export interface ImportOptions {
   name?: string | undefined;
   /** The team's connection for each of the bundle's, by its name there. */
   connections?: Record<string, string> | undefined;
-  /** Where it was asked from, in the activity log: the command line says 'cli'. */
-  via?: 'cli' | undefined;
+  /** Where it was asked from, in the activity log: the command line says 'cli', a plugin's template tried on its sample 'template'. */
+  via?: 'cli' | 'template' | undefined;
+  /** A dashboard of that name the person can edit is left as it is: only the datasets and components are saved (a template's sample tried again). */
+  keep?: boolean | undefined;
 }
 
 /** The parts of a version, as an import compares them: the text without trailing space, a page by its files. */
@@ -530,10 +532,11 @@ export async function planImport(services: PlatformServices, who: Principal, bun
 export async function importBundle(services: PlatformServices, who: Principal, bundle: Bundle, options: ImportOptions = {}, signal?: AbortSignal): Promise<BundleImported> {
   const db = services.db;
   const { plan, mapping, base } = await planImport(services, who, bundle, options);
+  const kept = Boolean(options.keep && plan.dashboard !== 'new' && plan.blocked !== 'name_taken');
   if (plan.blocked === 'name_taken') {
     throw new UserError(`The team already has a dashboard "${plan.name}" that you cannot change. Import it under another name.`, 'forbidden', 'bundle.name_taken', { p1: plan.name });
   }
-  if (plan.blocked === 'archived') {
+  if (plan.blocked === 'archived' && !kept) {
     throw new UserError(`"${plan.name}" is archived. Restore it first, or import under another name.`, 'invalid', 'bundle.archived', { p1: plan.name });
   }
 
@@ -585,15 +588,15 @@ export async function importBundle(services: PlatformServices, who: Principal, b
   const boards = new Dashboards(services, who);
   let page: BundleImported['page'] = null;
   let dashboard: BundleImported['dashboard'];
-  if (plan.dashboard === 'unchanged') dashboard = { status: 'unchanged', version: base, error: null };
+  if (plan.dashboard === 'unchanged' || kept) dashboard = { status: 'unchanged', version: base, error: null };
   else {
     try {
       const doc: Record<string, unknown> = { ...bundle.doc };
       if (bundle.page) {
-        const kept = await storeBundle(db, who, bundle.page, bundle.page.sites);
-        doc['page'] = { bundle: kept.id };
+        const stored = await storeBundle(db, who, bundle.page, bundle.page.sites);
+        doc['page'] = { bundle: stored.id };
         doc['html'] = '';
-        page = { allowed: kept.approved };
+        page = { allowed: stored.approved };
       }
       const saved = await boards.save({ name: plan.name, doc, source: 'import', baseVersion: base });
       dashboard = { status: saved.status === 'unchanged' ? 'unchanged' : saved.status, version: saved.version, error: null };
@@ -604,7 +607,7 @@ export async function importBundle(services: PlatformServices, who: Principal, b
 
   // The images, once the dashboard is there: the same bytes keep the same id the page names.
   const images = { saved: 0, failed: 0 };
-  if (dashboard.status !== 'failed') {
+  if (dashboard.status !== 'failed' && !kept) {
     for (const image of bundle.images) {
       try {
         await boards.addAsset(plan.name, image.name, image.data);

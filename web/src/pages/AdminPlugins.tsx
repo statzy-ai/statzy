@@ -9,6 +9,8 @@ const ADDS: Record<PluginAdds, MessageKey> = {
   themes: 'plugins.adds.themes',
   connectors: 'plugins.adds.connectors',
   formats: 'plugins.adds.formats',
+  templates: 'plugins.adds.templates',
+  guides: 'plugins.adds.guides',
 };
 const adds = (list: PluginAdds[]) => list.map((a) => t(ADDS[a])).join(', ');
 

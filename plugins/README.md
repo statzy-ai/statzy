@@ -1,6 +1,6 @@
 # Writing a plugin
 
-A plugin adds components (`<pt-...>` tags) that dashboards can use, and can also add design themes, connectors to databases and download formats: see [docs/plugins.md](../docs/plugins.md) for those three, and the `themes`, `sqlite`, `sqlserver`, `bigquery` and `excel` plugins here as examples. A plugin of components is a folder in `PLUGINS_DIR` (default `./plugins`) with two files:
+A plugin adds components (`<pt-...>` tags) that dashboards can use, and can also add design themes, connectors to databases, download formats, and dashboard templates with sample data and guides (a template pack): see [docs/plugins.md](../docs/plugins.md) for those, and the `themes`, `sqlite`, `sqlserver`, `bigquery`, `excel`, `support-desk` and `sales-pipeline` plugins here as examples. A plugin of components is a folder in `PLUGINS_DIR` (default `./plugins`) with two files:
 
 ```
 plugins/my-plugin/

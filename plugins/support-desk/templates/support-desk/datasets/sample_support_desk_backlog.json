@@ -1,0 +1,13 @@
+{
+  "column_notes": {},
+  "connection": "files",
+  "description": "Sample data. Tickets not solved yet (open or pending), by priority, most urgent first.",
+  "parameters": [
+    {
+      "default": [],
+      "description": "Channels; none means all.",
+      "name": "channels",
+      "type": "string[]"
+    }
+  ]
+}

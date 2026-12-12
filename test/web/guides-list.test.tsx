@@ -265,4 +265,28 @@ describe('the list of guides', () => {
     await user.click(within(items[1]!).getByRole('button', { name: t('suggest.reject') }));
     await waitFor(() => expect(server.to('POST /api/admin/teams/acme/sales/guide-suggestions/s2')[0]?.body).toEqual({ accept: false }));
   });
+
+  it('offers the guides plugins bring, and adds one to the team', async () => {
+    let added = false;
+    const { server, reload } = setup(GUIDES, {
+      'GET /api/admin/teams/acme/sales/plugin-guides': () => ({
+        guides: [
+          { plugin: 'support-desk', plugin_title: 'Support desk', plugin_texts: { es: { title: 'Mesa de soporte' } }, folder: 'guides/support-metrics', name: 'support-metrics', description: 'How a support desk is measured.', added },
+          { plugin: 'sales-pipeline', plugin_title: 'Sales pipeline', folder: 'guides/pipeline-metrics', name: 'pipeline-metrics', description: 'How a pipeline is measured.', added: true },
+        ],
+      }),
+      'POST /api/admin/teams/acme/sales/plugin-guides': () => {
+        added = true;
+        return { name: 'support-metrics', status: 'created', files: 0, characters: 2_700, skipped: [] };
+      },
+    });
+    const section = await screen.findByRole('list', { name: t('team.guides.plugins.title') });
+    const rows = within(section).getAllByRole('listitem');
+    expect(rows[0]!.textContent).toContain(t('team.guides.plugins.from', { plugin: 'Support desk' }));
+    expect(within(rows[1]!).getByText(t('team.guides.plugins.added'))).toBeTruthy();
+    await userEvent.setup({ delay: null }).click(within(rows[0]!).getByRole('button', { name: t('team.guides.plugins.add') }));
+    await waitFor(() => expect(server.to('POST /api/admin/teams/acme/sales/plugin-guides')[0]?.body).toEqual({ plugin: 'support-desk', folder: 'guides/support-metrics' }));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    await waitFor(() => expect(within(screen.getByRole('list', { name: t('team.guides.plugins.title') })).getAllByText(t('team.guides.plugins.added'))).toHaveLength(2));
+  });
 });
