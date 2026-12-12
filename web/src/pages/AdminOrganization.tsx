@@ -303,6 +303,68 @@ export function DeliveryDomainsSetting({ org, domains, outside, reload }: { org:
   );
 }
 
+/**
+ * The networks the organization's people may sign in from, one address or
+ * range a line; none lets them in from anywhere. The address the server sees
+ * for this admin is shown, to add, since a list without it is refused.
+ */
+export function NetworksSetting({ org, networks, address, reload }: { org: string; networks: string[]; address: string | null; reload: () => Promise<void> | void }) {
+  const uid = useId();
+  const action = useAction();
+  const [text, setText] = useState(networks.join('\n'));
+  const [saved, setSaved] = useState(false);
+  const edit = (value: string) => {
+    setText(value);
+    setSaved(false);
+  };
+  const listed = text.split(/[\s,;]+/).filter(Boolean);
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    setSaved(false);
+    void action.run(async () => {
+      setText((await admin.setNetworks(org, text)).networks.join('\n'));
+      setSaved(true);
+      await reload();
+    });
+  };
+  return (
+    <SettingsSection title={t('org.networks.title')} description={t('sec.networks.desc')} info={t('org.networks.intro')}>
+      <SettingRow
+        id={`${uid}-networks`}
+        label={t('org.networks.label')}
+        description={networks.length ? plural(networks.length, 'org.networks.count.one', 'org.networks.count.other') : t('org.networks.none')}
+      >
+        <form className="org-networks" onSubmit={save}>
+          <textarea
+            id={`${uid}-networks`}
+            rows={4}
+            spellCheck={false}
+            autoCapitalize="none"
+            aria-describedby={`${uid}-networks-desc`}
+            value={text}
+            onChange={(e) => edit(e.target.value)}
+            placeholder={'203.0.113.0/24\n2001:db8::/32'}
+          />
+          <div className="org-networks-foot">
+            {address && <span className="muted small">{t('org.networks.yours', { address })}</span>}
+            {address && !listed.includes(address) && (
+              <button type="button" className="btn btn-small btn-ghost" onClick={() => edit(text.trim() ? `${text.trimEnd()}\n${address}` : address)}>
+                {t('org.networks.addYours')}
+              </button>
+            )}
+            <span className="org-networks-gap" />
+            {saved && <span className="muted small">{t('org.networks.saved')}</span>}
+            <button type="submit" className="btn btn-small" disabled={action.busy}>
+              {t('org.networks.save')}
+            </button>
+          </div>
+          <ErrorText>{action.error}</ErrorText>
+        </form>
+      </SettingRow>
+    </SettingsSection>
+  );
+}
+
 /** An organization: its admins and its teams. */
 /** The organization's settings by subject, as the team's are. */
 const ORG_TABS: { tab: OrgTab; icon: LucideIcon }[] = [
@@ -589,6 +651,7 @@ export function AdminOrganization({ org, me, onChanged }: { org: string; me?: st
             <TwoFactorRow org={org} required={data.require_two_factor ?? false} reload={reload} />
             {data.sessions && <SessionLimitRows org={org} limits={data.sessions} reload={reload} />}
           </SettingsSection>
+          {data.allowed_networks && <NetworksSetting org={org} networks={data.allowed_networks} address={data.your_address ?? null} reload={reload} />}
           <DomainsSetting org={org} domains={data.domains ?? []} canByHand={data.can_verify_by_hand ?? false} reload={reload} />
           <SettingsSection title={t('sec.sso.title')}>
             <SsoSetting org={org} sso={data.sso} redirectUri={data.sso_redirect_uri} serviceProvider={data.sso_service_provider} teams={data.teams.map((x) => ({ id: x.id, name: x.name }))} reload={reload} />

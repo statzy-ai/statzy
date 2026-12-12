@@ -10,6 +10,7 @@ import type { Session } from '../../../sessions.js';
 import { sessionOf, type Ctx } from '../../kit.js';
 import { INVITATIONS_PER_HOUR } from '../../../shared/limits.js';
 import { auditing } from './audit.js';
+import { outsideNetworks } from '../../../networks.js';
 
 export interface AdminApiOptions {
   publicUrl: string;
@@ -22,6 +23,8 @@ export interface AdminApiOptions {
   checkOpenAiKey?: typeof checkOpenAiKey | undefined;
   /** The model client; tests (and the end-to-end suite) pass their own. */
   model?: ((apiKey: string) => ModelCall) | undefined;
+  /** Where a request comes from (behind TRUST_PROXY proxies): the address an organization's networks are checked against. */
+  addressOf?: ((c: Ctx) => string | undefined) | undefined;
 }
 
 export const NOT_FOUND = 'Not found, or you cannot manage it.';
@@ -55,6 +58,11 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
   /** Runs a handler with the caller's session; what it throws is answered by the app's error handler. */
   const guarded = (handler: (c: Ctx, s: Session) => Promise<Response>) => (c: Ctx) => handler(c, sessionOf(c));
 
+  /** An organization whose networks leave out the address of this request: its administration refuses, as signing in does. */
+  const fromInside = (c: Ctx, organizationId: string) => {
+    if (c.get('session')?.outside.includes(organizationId)) throw outsideNetworks();
+  };
+
   const managedTeam = async (c: Ctx, userId: string): Promise<TeamRef> => {
     const ref = `${c.req.param('org')}/${c.req.param('team')}`;
     let team: TeamRef;
@@ -64,6 +72,7 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
       throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
     }
     if (!(await canManageTeam(db, userId, team.id))) throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
+    fromInside(c, team.organizationId);
     return team;
   };
 
@@ -75,6 +84,7 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
       throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
     }
     if (!(await canManageOrganization(db, userId, org.id))) throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
+    fromInside(c, org.id);
     return org;
   };
 
@@ -120,7 +130,8 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
     return { email: inv.email, sent, ...(sent ? {} : { url }), expires_at: inv.expiresAt.toISOString() };
   };
 
-  return { services, options, db, pool, guarded, audited, unaudited, managedTeam, managedOrganization, needInstallationAdmin, teamRef, inviting, deliver };
+  const addressOf = (c: Ctx) => options.addressOf?.(c);
+  return { services, options, db, pool, addressOf, guarded, audited, unaudited, managedTeam, managedOrganization, needInstallationAdmin, teamRef, inviting, deliver };
 }
 
 export type AdminContext = ReturnType<typeof adminContext>;

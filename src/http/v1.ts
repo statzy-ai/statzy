@@ -4,7 +4,8 @@ import { Dashboards, type FilterValues } from '../dashboards/service.js';
 import { printDashboard } from '../dashboards/print.js';
 import { renderStalled } from '../render.js';
 import { UserError } from '../errors.js';
-import { Limiter } from '../limiter.js';
+import { clientAddress, Limiter, socketAddress } from '../limiter.js';
+import { tokenAllowed } from '../networks.js';
 import type { McpServices } from '../mcp.js';
 import type { ParamDef } from '../params.js';
 import { dataFileName, toCsv } from '../shared/csv.js';
@@ -54,7 +55,7 @@ function paramsOf(c: Context, defs: readonly ParamDef[]): Record<string, unknown
   return out;
 }
 
-export function v1Routes(app: Hono, services: McpServices, options: { locale: string }) {
+export function v1Routes(app: Hono, services: McpServices, options: { locale: string; trustProxy?: number | undefined }) {
   const db = services.db;
 
   /** The token's person, or the answer that says the token is missing or not one for this API. */
@@ -65,6 +66,11 @@ export function v1Routes(app: Hono, services: McpServices, options: { locale: st
       return c.json({ error: 'Send a personal token made for the API (Connect › API) as Authorization: Bearer <token>.', code: 'api.token' }, 401, {
         'WWW-Authenticate': 'Bearer realm="statzy-api"',
       });
+    }
+    // An organization that allows only its networks holds its tokens to them too.
+    const from = clientAddress(socketAddress(c.env), c.req.header('x-forwarded-for'), options.trustProxy ?? 0);
+    if (!(await tokenAllowed(db, who, from, 'api'))) {
+      return c.json({ error: 'Your organization only allows sign-in from its networks.', code: 'auth.network' }, 403);
     }
     const wait = await CALLS.wait(db, `${who.userId}:${who.teamId}`);
     if (wait !== null) return c.json({ error: 'Too many calls in a minute. Wait a moment.', code: 'api.too_many' }, 429, { 'retry-after': String(wait) });

@@ -22,6 +22,7 @@ export const AUDIT_KINDS = {
     'org.scim_token_removed',
     'org.two_factor',
     'org.sessions',
+    'org.networks',
   ],
   dashboards: ['dashboard.', 'share.', 'schedule.', 'channel.', 'component.', 'design.', 'comment.', 'page.', 'event.'],
   data: ['connection.', 'dataset.', 'file.', 'agent.', 'extract.', 'metric.', 'data.'],

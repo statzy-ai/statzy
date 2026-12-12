@@ -17,6 +17,8 @@ import { oauthRoutes } from './oauth/routes.js';
 import { resourceMetadataUrl } from './oauth/server.js';
 import { pageFileRoutes } from './http/pages.js';
 import { authenticate, type Principal } from './auth.js';
+import { clientAddress, socketAddress } from './limiter.js';
+import { tokenAllowed } from './networks.js';
 import { apiRoutes, type ApiOptions } from './http/api.js';
 import { v1Routes } from './http/v1.js';
 import { fail, type Ctx } from './http/kit.js';
@@ -231,12 +233,17 @@ export function createApp(input: McpServices, options: AppOptions) {
         { 'WWW-Authenticate': `Bearer realm="statzy", resource_metadata="${resourceMetadataUrl(services.publicUrl)}"` },
       );
     }
+    // An organization that allows only its networks holds its tokens and connections to them too.
+    const from = clientAddress(socketAddress(c.env), c.req.header('x-forwarded-for'), options.trustProxy ?? 0);
+    if (!(await tokenAllowed(services.db, principal, from, 'mcp'))) {
+      return c.json({ error: 'forbidden', error_description: 'Your organization only allows sign-in from its networks.' }, 403);
+    }
     const authInfo: AuthInfo = { token, clientId: principal.userId, scopes: [principal.role], extra: { principal } };
     return mcp.fetch(c.req.raw, { authInfo });
   });
 
   // The read API for scripts and spreadsheets: a token made for it, never a session.
-  v1Routes(app, services, { locale: options.locale });
+  v1Routes(app, services, { locale: options.locale, trustProxy: options.trustProxy });
   apiRoutes(app, services, { publicUrl: services.publicUrl, locale: options.locale, localeChosen: options.localeChosen, mailer: options.mailer, pdf: options.pdf, ai: options.ai, trustProxy: options.trustProxy });
   // Whatever a route of the web API throws gets its usual answer: a person's mistake its own message and
   // code, anything else an unexpected error with a reference; never Hono's plain-text page.

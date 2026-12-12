@@ -76,6 +76,13 @@ export const MAX_PASSWORD_LENGTH = 1_024;
 
 // ---- client addresses ---------------------------------------------------------
 
+/** The address of the connection, as @hono/node-server hands it over. */
+export function socketAddress(env: unknown): string | undefined {
+  type Bindings = { incoming?: { socket?: { remoteAddress?: string } } };
+  const e = env as (Bindings & { server?: Bindings }) | undefined;
+  return (e?.incoming ?? e?.server?.incoming)?.socket?.remoteAddress;
+}
+
 /**
  * The address a request comes from. With no proxy in front (`trustProxy` 0)
  * it is the connection's. Behind `trustProxy` reverse proxies, each of which
@@ -130,7 +137,7 @@ export function addressKey(address: string): string | undefined {
 }
 
 /** The eight 16-bit groups of a valid IPv6 address. */
-function ipv6Groups(address: string): number[] | null {
+export function ipv6Groups(address: string): number[] | null {
   let text = address;
   // A dotted IPv4 tail (::ffff:192.0.2.1) is the last two groups.
   const v4 = /(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(text);

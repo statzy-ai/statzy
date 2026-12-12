@@ -35,7 +35,7 @@ function normalizeEmail(email: string): string {
 export interface AdminScope {
   installation: boolean;
   organizations: { id: string; slug: string; name: string }[];
-  teams: { id: string; ref: string; name: string; organization: string }[];
+  teams: { id: string; ref: string; name: string; organization: string; organizationId: string }[];
 }
 
 /** What a person can administer. Empty lists mean nothing. */
@@ -49,8 +49,8 @@ export async function adminScope(db: Db, userId: string): Promise<AdminScope> {
            JOIN organization_admins a ON a.organization_id = o.id AND a.user_id = $1 ORDER BY o.name`,
     installation ? [] : [userId],
   );
-  const teams = await db.query<{ id: string; slug: string; name: string; org_slug: string; org_name: string }>(
-    `SELECT t.id, t.slug, t.name, o.slug AS org_slug, o.name AS org_name
+  const teams = await db.query<{ id: string; slug: string; name: string; org_id: string; org_slug: string; org_name: string }>(
+    `SELECT t.id, t.slug, t.name, o.id AS org_id, o.slug AS org_slug, o.name AS org_name
        FROM teams t JOIN organizations o ON o.id = t.organization_id
       WHERE $2::boolean
          OR EXISTS (SELECT 1 FROM organization_admins a WHERE a.organization_id = o.id AND a.user_id = $1)
@@ -61,7 +61,7 @@ export async function adminScope(db: Db, userId: string): Promise<AdminScope> {
   return {
     installation,
     organizations,
-    teams: teams.map((t) => ({ id: t.id, ref: `${t.org_slug}/${t.slug}`, name: t.name, organization: t.org_name })),
+    teams: teams.map((t) => ({ id: t.id, ref: `${t.org_slug}/${t.slug}`, name: t.name, organization: t.org_name, organizationId: t.org_id })),
   };
 }
 

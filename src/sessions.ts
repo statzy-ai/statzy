@@ -7,6 +7,7 @@ import { toLanguage, type Language } from './shared/languages.js';
 import { UserError } from './errors.js';
 import { addressKey, clearSubject, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, normalizeAddress } from './limiter.js';
 import { startSecondStep, type SecondStepMethod } from './two-factor.js';
+import { checkSignInNetwork, networksOf } from './networks.js';
 import { idleHoursSql, SESSION_IDLE_HOURS } from './session-limits.js';
 import type { OpenSession } from './shared/api/access.js';
 export type { OpenSession } from './shared/api/access.js';
@@ -182,6 +183,8 @@ export async function signIn(
     await db.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(password)]);
   }
   await allowed?.(user.id, email);
+  // From outside every network the person's organizations allow, the password goes no further.
+  await checkSignInNetwork(db, user.id, address, 'password');
   // With two-step sign-in on (or required of the person and not set up yet), the password alone opens nothing.
   const second = await startSecondStep(db, user.id);
   if (second) return { twoFactor: second.two_factor, ticket: second.ticket, methods: second.methods };
@@ -193,6 +196,8 @@ export async function openSession(db: Db, userId: string, from: SessionFrom = {}
   const last = await db.query<{ last_team_id: string | null; kind: string }>('SELECT last_team_id, kind FROM users WHERE id = $1', [userId]);
   // Every way of signing in ends here: a service account never does, it works with its tokens.
   if (last[0]?.kind === 'service') throw new UserError('A service account does not sign in: it works with its tokens.', 'forbidden', 'service.no_sign_in');
+  // And every way of signing in is held to the networks the person's organizations allow.
+  await checkSignInNetwork(db, userId, from.address, 'sign_in');
   const teams = await teamsOf(db, userId);
   const token = randomBytes(32).toString('base64url');
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
@@ -227,9 +232,19 @@ export interface Session {
   teams: TeamMembership[];
   /** The active team, as a principal; null when the person belongs to no team. */
   principal: Principal | null;
+  /**
+   * Organizations whose networks leave out the address this request comes
+   * from: their teams are not among `teams`, and their administration refuses.
+   */
+  outside: string[];
 }
 
-export async function readSession(db: Db, token: string): Promise<Session | null> {
+/**
+ * The session of a token, as seen from `address`. From outside every network
+ * the person's organizations allow there is none, as if signed out; from
+ * outside some, their teams are left out.
+ */
+export async function readSession(db: Db, token: string, address?: string): Promise<Session | null> {
   const rows = await db.query<{ id: string; user_id: string; email: string; name: string; language: string | null; active_team_id: string | null; seen_long_ago: boolean }>(
     `SELECT s.id, s.user_id, u.email, u.name, u.language, s.active_team_id, s.last_seen_at < now() - interval '1 minute' AS seen_long_ago
        FROM sessions s JOIN users u ON u.id = s.user_id
@@ -239,8 +254,10 @@ export async function readSession(db: Db, token: string): Promise<Session | null
   const s = rows[0];
   if (!s) return null;
   // When it was last used, to a minute: the person sees it among their open sessions, and an idle one ends.
+  const { organizations, outside } = await networksOf(db, s.user_id, address);
+  if (outside.size && outside.size >= organizations) return null;
   if (s.seen_long_ago) await db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [s.id]);
-  const teams = await teamsOf(db, s.user_id);
+  const teams = (await teamsOf(db, s.user_id)).filter((t) => !outside.has(t.organizationId));
   // The active team may have been left since; fall back to the first one.
   const active = teams.find((t) => t.id === s.active_team_id) ?? teams[0];
   let principal: Principal | null = null;
@@ -258,7 +275,7 @@ export async function readSession(db: Db, token: string): Promise<Session | null
       role: active.role,
     };
   }
-  return { sessionId: s.id, userId: s.user_id, email: s.email, name: s.name, language: toLanguage(s.language), teams, principal };
+  return { sessionId: s.id, userId: s.user_id, email: s.email, name: s.name, language: toLanguage(s.language), teams, principal, outside: [...outside] };
 }
 
 /** Remembers the language a person chose, for every browser they sign in from and for their emails; null forgets it. */

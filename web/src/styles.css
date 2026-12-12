@@ -2217,6 +2217,10 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 .set-control > form.row, .chips > form.row { flex-wrap: nowrap; gap: var(--space-2); }
 .set-extra { grid-column: 1 / -1; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .set-extra:empty { display: none; }
+.org-networks { display: flex; flex-direction: column; gap: var(--space-2); }
+.org-networks textarea { width: min(420px, 100%); font-family: var(--mono); font-size: 13px; resize: vertical; }
+.org-networks-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); width: min(420px, 100%); }
+.org-networks-gap { flex: 1; }
 @container settings (max-width: 680px) {
   .set-row { grid-template-columns: minmax(0, 1fr); }
   .set-control { justify-content: flex-start; flex-wrap: wrap; }

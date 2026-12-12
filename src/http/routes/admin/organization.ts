@@ -15,10 +15,11 @@ import { retentionOf, setRetention } from '../../../retention.js';
 import { designFromImage } from '../../../design-from-image.js';
 import { flag, type AdminContext } from './context.js';
 import { auditSinkStatus, removeAuditSink, setAuditSink } from '../../../audit-sink.js';
+import { inNetworks, parseNetworks } from '../../../networks.js';
 
 /** Administration of an organization: its teams, administrators, invitations, sign-in rules, the assistant's providers and models, spending and the activity log. */
 export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
-  const { services, options, db, pool, guarded, managedTeam, managedOrganization, inviting, deliver, audited, unaudited } = k;
+  const { services, options, db, pool, addressOf, guarded, managedTeam, managedOrganization, inviting, deliver, audited, unaudited } = k;
 
   app.get(
     '/api/admin/orgs/:org',
@@ -26,8 +27,8 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       // Its settings in one row, and the rest read at once: none depends on another.
       const [[settings], view, invitations, retention, sessions, [shareLinks], designSystems, domains, canVerifyByHand, sso, scim, [outside]] = await Promise.all([
-        db.query<{ share_links: boolean; channels_allowed: boolean; usage_names: boolean; require_two_factor: boolean; delivery_domains: string[] }>(
-          'SELECT share_links, channels_allowed, usage_names, require_two_factor, delivery_domains FROM organizations WHERE id = $1',
+        db.query<{ share_links: boolean; channels_allowed: boolean; usage_names: boolean; require_two_factor: boolean; delivery_domains: string[]; allowed_networks: string[] }>(
+          'SELECT share_links, channels_allowed, usage_names, require_two_factor, delivery_domains, allowed_networks FROM organizations WHERE id = $1',
           [org.id],
         ),
         organizationAdminView(db, org.id),
@@ -66,8 +67,12 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         usage_names: settings?.usage_names ?? false,
         // How long it keeps assistant conversations, the query log and the activity log.
         retention,
-        // Members who sign in with a password also need a code from an app.
+        // Members who sign in with a password also need a passkey or a code from an app.
         require_two_factor: settings?.require_two_factor ?? false,
+        // The networks its people may sign in from (empty: anywhere), and the address the server sees this request
+        // come from: with a wrong TRUST_PROXY every visitor looks like the proxy.
+        allowed_networks: settings?.allowed_networks ?? [],
+        your_address: addressOf(c) ?? null,
         // How long a session may go unused, and how long a personal token may last.
         sessions,
         active_share_links: shareLinks?.n ?? 0,
@@ -349,6 +354,28 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         );
       }
       return c.json({ required });
+    }),
+  );
+
+  // The networks the organization's people may sign in from. Not a list that leaves out the admin saving it
+  // (an installation admin, never held back, may): they would be locked out of the page that changes it.
+  app.put(
+    '/api/admin/orgs/:org/networks',
+    audited('org.networks', (r) => ({ details: { networks: r['networks'] } })),
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      const networks = parseNetworks((await body(c))['networks']);
+      const here = addressOf(c);
+      if (networks.length && !inNetworks(here, networks) && !(await isInstallationAdmin(db, s.userId))) {
+        throw new UserError(
+          `Your address (${here ?? 'unknown'}) is not in the list: add it, or you would be locked out yourself.`,
+          'invalid',
+          'org.networks_without_you',
+          { p1: here ?? '?' },
+        );
+      }
+      await db.query('UPDATE organizations SET allowed_networks = $2 WHERE id = $1', [org.id, networks]);
+      return c.json({ networks });
     }),
   );
 

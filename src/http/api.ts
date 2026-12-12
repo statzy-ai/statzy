@@ -42,6 +42,7 @@ export function apiRoutes(root: Hono, services: McpServices, options: ApiOptions
   const app = root as unknown as ApiApp;
   const db = services.db;
   const allowedOrigins = new Set([new URL(options.publicUrl).origin]);
+  const k = routeContext(services, options);
 
   // Cross-site requests cannot change anything: state-changing calls must come from our own pages.
   // A SAML provider posts its answer from its own site: that answer only waits for the browser that started the sign-in.
@@ -70,7 +71,8 @@ export function apiRoutes(root: Hono, services: McpServices, options: ApiOptions
       }
     }
     const token = getCookie(c, SESSION_COOKIE);
-    const session = token && token.length <= 100 ? await readSession(db, token) : null;
+    // Seen from where the request comes: an organization's teams are left out of it outside its networks.
+    const session = token && token.length <= 100 ? await readSession(db, token, k.addressOf(c)) : null;
     if (session) {
       c.set('session', session);
       // The log lines of this request say whose it is.
@@ -95,7 +97,6 @@ export function apiRoutes(root: Hono, services: McpServices, options: ApiOptions
     await next();
   });
 
-  const k = routeContext(services, options);
   authRoutes(app, k);
   accountRoutes(app, k);
   commentRoutes(app, k);
@@ -115,6 +116,7 @@ export function apiRoutes(root: Hono, services: McpServices, options: ApiOptions
     checkAiKey: options.ai?.checkKey,
     checkOpenAiKey: options.ai?.checkOpenAiKey,
     model: options.ai?.model,
+    addressOf: k.addressOf,
   });
   installationAdminRoutes(app, admin);
   organizationAdminRoutes(app, admin);

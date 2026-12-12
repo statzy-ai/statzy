@@ -1,7 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { Db } from '../db.js';
-import { clientAddress, Limiter } from '../limiter.js';
+import { clientAddress, Limiter, socketAddress } from '../limiter.js';
 import { log } from '../log.js';
 import { authorizationServerMetadata, authorizeRequest, OAuthError, protectedResourceMetadata, registerClient, revokeToken, token } from './server.js';
 
@@ -26,13 +26,6 @@ const CORS = {
   'access-control-max-age': '600',
 };
 const NO_STORE = { 'cache-control': 'no-store', pragma: 'no-cache' };
-
-/** The address of the connection, as @hono/node-server hands it over. */
-function socketAddress(env: unknown): string | undefined {
-  type Bindings = { incoming?: { socket?: { remoteAddress?: string } } };
-  const e = env as (Bindings & { server?: Bindings }) | undefined;
-  return (e?.incoming ?? e?.server?.incoming)?.socket?.remoteAddress;
-}
 
 /** A form (as OAuth sends it) or JSON, as plain fields. */
 async function fields(c: Context): Promise<Record<string, string | undefined>> {

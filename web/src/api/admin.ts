@@ -552,6 +552,9 @@ export interface OrganizationAdmin {
   require_two_factor?: boolean;
   /** How long a session may go unused and a personal token may last. */
   sessions?: SessionLimits;
+  /** The networks its people may sign in from (addresses or ranges), none for anywhere; and the address the server sees for this person. */
+  allowed_networks?: string[];
+  your_address?: string | null;
   /** How long it keeps assistant conversations, the query log and the activity log, in days; null as long as it exists. */
   retention?: Retention;
   active_share_links: number;
@@ -835,6 +838,7 @@ export const admin = {
   resetTwoFactor: (team: string, email: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/members/${enc(email)}/two-factor`),
   /** Domains as typed (separated by commas or spaces); the answer has them as saved. */
   setDeliveryDomains: (org: string, domains: string) => request<{ domains: string[] }>('PUT', `/api/admin/orgs/${enc(org)}/delivery-domains`, { domains }),
+  setNetworks: (org: string, networks: string) => request<{ networks: string[] }>('PUT', `/api/admin/orgs/${enc(org)}/networks`, { networks }),
   /** A new design system of the organization (no id) or a change to one; the answer has it as saved. */
   saveDesignSystem: (org: string, id: string | null, input: { name: string; tokens: DesignTokens }) =>
     id === null

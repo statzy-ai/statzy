@@ -72,11 +72,13 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   app.get('/api/me', async (c) => {
     const s = sessionOf(c);
     const scope = await adminScope(db, s.userId);
+    // What an organization's networks leave out from here is not offered: its administration refuses.
+    const inside = (organizationId: string) => !s.outside.includes(organizationId);
     return c.json({
       admin: {
         installation: scope.installation,
-        organizations: scope.organizations.map((o) => ({ id: o.slug, name: o.name })),
-        teams: scope.teams.map((t) => ({ id: t.ref, name: t.name, organization: t.organization })),
+        organizations: scope.organizations.filter((o) => inside(o.id)).map((o) => ({ id: o.slug, name: o.name })),
+        teams: scope.teams.filter((t) => inside(t.organizationId)).map((t) => ({ id: t.ref, name: t.name, organization: t.organization })),
       },
       user: { name: s.name, email: s.email, language: s.language },
       teams: s.teams.map(({ ref, name, organization, role }) => ({ id: ref, name, organization, role })),

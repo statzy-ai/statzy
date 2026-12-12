@@ -5,7 +5,7 @@ import { isReservedQueryName } from '../../shared/template.js';
 import { Dashboards, DRILL_PAGE, DRILL_PAGE_MAX, type VersionRef } from '../../dashboards/service.js';
 import { trySend, twoFactorAlertMail, type Mailer } from '../../mail.js';
 import type { Session, SessionFrom } from '../../sessions.js';
-import { clientAddress, Limiter } from '../../limiter.js';
+import { clientAddress, Limiter, socketAddress } from '../../limiter.js';
 import type { checkApiKey } from '../../ai/agent.js';
 import type { checkOpenAiKey } from '../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../mcp.js';
@@ -41,13 +41,6 @@ export interface ApiOptions {
   ai?: (ChatApiOptions & { checkKey?: typeof checkApiKey | undefined; checkOpenAiKey?: typeof checkOpenAiKey | undefined }) | undefined;
   /** Reverse proxies in front of the platform (TRUST_PROXY): where a visitor's address is read. */
   trustProxy?: number | undefined;
-}
-
-/** The address of the connection, as @hono/node-server hands it over. */
-function socketAddress(env: unknown): string | undefined {
-  type Bindings = { incoming?: { socket?: { remoteAddress?: string } } };
-  const e = env as (Bindings & { server?: Bindings }) | undefined;
-  return (e?.incoming ?? e?.server?.incoming)?.socket?.remoteAddress;
 }
 
 /**
