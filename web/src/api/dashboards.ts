@@ -142,6 +142,13 @@ export interface DashboardAccess {
   members: { email: string; name: string; role: Role; owner: boolean; in_area: boolean; grant: 'view' | 'edit' | null; sees: boolean; edits: boolean }[];
 }
 
+/** What changes from one version of a dashboard to another, by its blocks. */
+export interface DashboardComparison {
+  from: number;
+  to: number;
+  changes: BlockChanges;
+}
+
 /** A dashboard's versions, newest first, and what each changed. */
 export interface DashboardVersions {
   draft: number;
@@ -432,6 +439,13 @@ export const api = {
     request<{ version: number }>('POST', `/api/dashboards/${encodeURIComponent(name)}/revert`, { version, base_version: base }),
   versions: (name: string, before?: number) =>
     request<DashboardVersions>('GET', `/api/dashboards/${encodeURIComponent(name)}/versions${before ? `?before=${before}` : ''}`),
+  /** What changes from one version to another: from the published one and to the draft when left out. */
+  compareVersions: (name: string, from?: number, to?: number) => {
+    const q = new URLSearchParams();
+    if (from) q.set('from', String(from));
+    if (to) q.set('to', String(to));
+    return request<DashboardComparison>('GET', `/api/dashboards/${encodeURIComponent(name)}/compare${q.size ? `?${q.toString()}` : ''}`);
+  },
   source: (name: string, source: string, version: 'draft' | 'published' | number) =>
     request<SourceInfo>('GET', `/api/dashboards/${encodeURIComponent(name)}/sources/${encodeURIComponent(source)}?version=${version}`),
   areas: () => request<{ areas: { id: string; name: string }[] }>('GET', '/api/areas'),

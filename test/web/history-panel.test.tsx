@@ -34,6 +34,21 @@ describe('the history panel', () => {
     expect(onView).toHaveBeenCalledWith(4, true);
     await user.click(screen.getByRole('button', { name: t('hist.restore') }));
     expect(onRestore).toHaveBeenCalledWith(3);
+    // Any version but the published one compares with it, side by side: the draft by its name.
+    const compare = screen.getAllByRole('link', { name: t('hist.compare') });
+    expect(compare.map((a) => a.getAttribute('href'))).toEqual(['/d/sales?compare=draft']);
+  });
+
+  it('compares an earlier version with the published one, and nothing before anything is published', async () => {
+    fakeServer({ 'GET /api/dashboards/sales/versions': () => ({ draft: 5, published: 4, more: false, versions: [version(5), version(4), version(3)] }) });
+    const view = render(<HistoryPanel name="sales" shown={5} reloadKey={0} busy={false} onView={() => undefined} onRestore={() => undefined} />);
+    await screen.findByText(t('hist.version', { n: 3 }));
+    expect(screen.getAllByRole('link', { name: t('hist.compare') }).map((a) => a.getAttribute('href'))).toEqual(['/d/sales?compare=draft', '/d/sales?compare=3']);
+    view.unmount();
+    fakeServer({ 'GET /api/dashboards/sales/versions': () => ({ draft: 2, published: null, more: false, versions: [version(2), version(1)] }) });
+    render(<HistoryPanel name="sales" shown={2} reloadKey={0} busy={false} onView={() => undefined} onRestore={() => undefined} />);
+    await screen.findByText(t('hist.version', { n: 1 }));
+    expect(screen.queryByRole('link', { name: t('hist.compare') })).toBeNull();
   });
 
   it('forgets a read that failed once the list is read again', async () => {

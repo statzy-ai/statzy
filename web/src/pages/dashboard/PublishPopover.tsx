@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Send } from 'lucide-react';
 import { api, errorText, isApiError, type Dashboard, type Visibility } from '../../api';
 import { t } from '../../i18n';
+import { Link } from '../../router';
 import { ErrorText, Icon, Popover } from '../../ui';
 
 /**
@@ -87,6 +88,12 @@ export function PublishPopover(props: {
             </label>
           )}
           {props.assumptions > 0 && <p className="small muted">{t('dash.publish.assumptions', { n: props.assumptions })}</p>}
+          {/* Published before, with changes since: what readers will see change, side by side. */}
+          {dash.published && dash.unpublished_changes && (
+            <Link className="small" href={`/d/${encodeURIComponent(props.name)}?compare=draft`} onClick={close}>
+              {t('dash.publish.compare')}
+            </Link>
+          )}
           <ErrorText small>{error}</ErrorText>
           <div className="row end">
             <button type="button" className="btn" onClick={close}>

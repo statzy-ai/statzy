@@ -1746,7 +1746,9 @@ function render(msg: RenderMessage) {
       }
       if (!msg.skeleton && msg.highlight?.includes(block)) {
         el.classList.add('pt-changed');
-        el.setAttribute('data-changed-label', translate('block.changed'));
+        // Beside another version, without the assistant's mark: nobody in particular made the difference.
+        if (msg.highlightAs === 'differs') el.classList.add('pt-differs');
+        el.setAttribute('data-changed-label', translate(msg.highlightAs === 'differs' ? 'block.differs' : 'block.changed'));
       }
       page.appendChild(el);
     }

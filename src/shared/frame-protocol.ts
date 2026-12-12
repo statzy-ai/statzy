@@ -36,6 +36,8 @@ export interface RenderMessage {
   tab?: string;
   /** Blocks the assistant just changed: they are marked so people see what moved. */
   highlight?: string[];
+  /** Why those blocks are marked: changed by the assistant (left out), or not the same in the version drawn beside it. */
+  highlightAs?: 'differs';
   /** The images the page shows (pt-image), as data: addresses by their id. */
   assets?: Record<string, string>;
   /** The team's calendar for the days the page shows, for time charts that mark it: to members only, never on a share link. */

@@ -271,6 +271,13 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     return c.json(await ctx.dashboards.history(c.req.param('name'), 50, Number.isInteger(before) && before > 0 ? before : undefined));
   });
 
+  /** What changes between two versions: ?from= (the published one if left out) and ?to= (the draft if left out). */
+  app.get('/api/dashboards/:name/compare', async (c) => {
+    const ctx = withTeam(c);
+    const number = (s: string | undefined) => (s && /^[1-9]\d{0,5}$/.test(s) ? Number(s) : undefined);
+    return c.json(await ctx.dashboards.compare(c.req.param('name'), number(c.req.query('from')), number(c.req.query('to'))));
+  });
+
   /** Where a data source comes from: its dataset, parameters and query. */
   app.get('/api/dashboards/:name/sources/:source', async (c) => {
     const ctx = withTeam(c);

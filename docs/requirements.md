@@ -198,7 +198,7 @@ Catalog families (CMP-6):
 | CRE-8 | The selection shows where it comes from: source data, row, field, freshness and, if requested, the query. | Core | Done |
 | TAB-6 | Draft and published version kept separate. | Core | Done |
 | TAB-10 | Data freshness indicator. | Core | Done |
-| TAB-12 | Version history with author, comparison and rollback. | Core | Done. Each version lists the blocks it added, changed or removed; there is no side-by-side view |
+| TAB-12 | Version history with author, comparison and rollback. | Core | Done. Each version lists the blocks it added, changed or removed; two versions (the published one and the draft by default) are drawn side by side with the same filters, the blocks that differ outlined |
 | TAB-9 | Regional formats and time zone per organization, team and dashboard. | Core | Done per team (currency, time zone, number and date format); a dashboard can set its own currency |
 | TAB-20 (new) | Money in any currency, and many on one page: a figure takes its currency from the page, a fixed code or a column of its row. Amounts in different currencies are never added up. | Core | Done |
 | CON-5 | Datasets certified by the team lead; the AI prefers them over writing new SQL. | Support | Done |

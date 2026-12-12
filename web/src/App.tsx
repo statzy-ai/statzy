@@ -49,6 +49,7 @@ const DataPage = lazy(() => pageFiles.data().then((m) => ({ default: m.DataPage 
 const DatasetEditor = lazy(() => pageFiles.datasetEditor().then((m) => ({ default: m.DatasetEditor })));
 const SecurityPage = lazy(() => pageFiles.security().then((m) => ({ default: m.SecurityPage })));
 const DashboardView = lazy(() => pageFiles.dashboard().then((m) => ({ default: m.DashboardView })));
+const CompareView = lazy(() => pageFiles.dashboard().then((m) => ({ default: m.CompareView })));
 const CreateWizard = lazy(() => pageFiles.wizard().then((m) => ({ default: m.CreateWizard })));
 const AssistantPage = lazy(() => pageFiles.chat().then((m) => ({ default: m.AssistantPage })));
 const AnalysisPage = lazy(() => pageFiles.chat().then((m) => ({ default: m.AnalysisPage })));
@@ -299,6 +300,21 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       // Where whoever runs the team's organization turns the assistant on, when it is off.
       const org = team.id.split('/')[0] ?? '';
       const assistantSetup = me.admin.organizations.some((o) => o.id === org) ? `/admin/o/${encodeURIComponent(org)}?tab=assistant` : null;
+      // Two versions side by side (?compare=draft or a number; &with= the older one by number, else the published one).
+      if (path.startsWith('/d/') && query.has('compare')) {
+        const to = query.get('compare') ?? '';
+        const from = query.get('with') ?? '';
+        return (
+          <CompareView
+            key={`${team.id}${path}:${to}:${from}`}
+            name={safeDecode(path.slice(3))}
+            team={team.id}
+            theme={theme.resolved}
+            to={/^\d{1,6}$/.test(to) ? to : 'draft'}
+            from={/^\d{1,6}$/.test(from) ? Number(from) : null}
+          />
+        );
+      }
       if (path.startsWith('/d/')) return <DashboardView key={`${team.id}${path}`} name={safeDecode(path.slice(3))} me={me} team={team} theme={theme.resolved} />;
       // A dashboard another team shared with this one, with its data: read-only.
       if (path.startsWith('/from/')) return <SharedView key={path} source={{ kind: 'team', id: safeDecode(path.slice(6)) }} theme={theme.resolved} />;

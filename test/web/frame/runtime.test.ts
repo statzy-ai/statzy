@@ -126,6 +126,10 @@ describe('messages from the parent', () => {
     expect(b!.classList.contains('pt-changed')).toBe(true);
     expect(b!.getAttribute('data-changed-label')).toBe('Changed by the assistant');
     expect(sent('focus')).toEqual([{ type: 'focus', top: 0 }]);
+    // Beside another version, a block marked is one that is not the same there.
+    draw('<section data-block="a"></section><section data-block="b"></section>', { highlight: ['a'], highlightAs: 'differs' });
+    expect(page()!.querySelector('.pt-changed')!.getAttribute('data-changed-label')).toBe('Not the same in the other version');
+    expect(page()!.querySelector('.pt-changed')!.classList.contains('pt-differs')).toBe(true);
   });
 
   it('keeps room around the blocks only when its host takes it back', () => {

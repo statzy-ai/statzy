@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, errorText, type DashboardVersions } from '../api';
 import { relativeTime, t, type MessageKey } from '../i18n';
+import { Link } from '../router';
 import { ErrorText } from '../ui';
 
 /**
@@ -113,6 +114,12 @@ export function HistoryPanel(props: {
                     <button type="button" className="btn btn-small btn-ghost" disabled={props.busy} onClick={() => props.onRestore(v.number)}>
                       {t('hist.restore')}
                     </button>
+                  )}
+                  {/* Side by side with the one published, the same filters on both. */}
+                  {data.published !== null && v.number !== data.published && (
+                    <Link className="btn btn-small btn-ghost" href={`/d/${encodeURIComponent(props.name)}?compare=${latest ? 'draft' : v.number}`}>
+                      {t('hist.compare')}
+                    </Link>
                   )}
                 </div>
               </li>

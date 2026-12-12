@@ -819,6 +819,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
   font: 600 11px/16px var(--font); white-space: nowrap;
 }
 .pt-block.pt-changed.pt-has-note::after { right: 28px; }
+.pt-block.pt-changed.pt-differs::after { content: attr(data-changed-label); }
 :root[data-format='short'] .pt-block.pt-changed::after { top: 12px; right: 14px; }
 @media (prefers-reduced-motion: no-preference) {
   .pt-block.pt-changed::before, .pt-block.pt-changed::after { animation: pt-changed-in 0.5s ease-out; }

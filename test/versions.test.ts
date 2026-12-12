@@ -552,6 +552,31 @@ describe('the history in pages, and what else a version changed', () => {
     ]);
   });
 
+  it('compares any two versions, by default the published one with the draft, for editors only', async () => {
+    // What publishing the draft would change: its title, a setting.
+    expect(await boards().compare('board')).toEqual({ from: 4, to: 5, changes: { added: [], changed: [], removed: [], settings: true } });
+    // From the first version: the blocks moved, the look and a setting changed since.
+    expect(await boards().compare('board', 1)).toEqual({ from: 1, to: 5, changes: { added: [], changed: [], removed: [], settings: true, moved: true, look: true } });
+    expect(await boards().compare('board', 2, 3)).toMatchObject({ from: 2, to: 3, changes: { look: true, settings: false } });
+    await expect(boards().compare('board', 99)).rejects.toMatchObject({ code: 'dashboard.no_version' });
+    await boards().save({ name: 'unpublished', doc: sampleDashboard(), source: 'web' });
+    await expect(boards().compare('unpublished')).rejects.toMatchObject({ code: 'dashboard.compare_unpublished' });
+
+    const request = async (email: string, path: string) => {
+      const cookie = await signIn(app, email);
+      const r = await app.request(`${ORIGIN}${path}`, { headers: { host: 'localhost', cookie } });
+      return { status: r.status, json: (await r.json()) as Record<string, unknown> };
+    };
+    expect(await request('ana@demo.com', '/api/dashboards/board/compare')).toMatchObject({ status: 200, json: { from: 4, to: 5 } });
+    expect(await request('ana@demo.com', '/api/dashboards/board/compare?from=2&to=3')).toMatchObject({ status: 200, json: { from: 2, to: 3 } });
+    // What is not a version number is left out, as for the versions themselves.
+    expect(await request('ana@demo.com', '/api/dashboards/board/compare?from=x&to=0')).toMatchObject({ status: 200, json: { from: 4, to: 5 } });
+    expect(await request('ana@demo.com', '/api/dashboards/unpublished/compare')).toMatchObject({ status: 400, json: { code: 'dashboard.compare_unpublished' } });
+    // A viewer sees the published page, never the drafts it is compared with.
+    expect(await request('luis@demo.com', '/api/dashboards/board/compare')).toMatchObject({ status: 404, json: { code: 'dashboard.not_found' } });
+    await boards().remove('unpublished').catch(() => undefined);
+  });
+
   it('has nothing to publish once the draft is the published page again, told without reading a page', async () => {
     const summary = async () => (await boards().list()).dashboards.find((d) => d.name === 'board')!;
     expect((await summary()).unpublished_changes).toBe(true);

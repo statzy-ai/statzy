@@ -65,6 +65,8 @@ export function useFramePayload(
     version?: string | undefined;
     rev?: number | undefined;
     highlight?: string[] | undefined;
+    /** Why those blocks are marked: left out, the assistant changed them; differs, the version beside it is not the same there. */
+    highlightAs?: 'differs' | undefined;
     /** What the person may change (the page's "edits"), when they may. */
     edits?: Record<string, { key: string[]; columns: string[] }> | undefined;
     /** The page's what-if parameters as the viewer set them: drawn over the data on screen, never read from the server. */
@@ -86,7 +88,7 @@ export function useFramePayload(
   if (fresh && same.current?.key !== freshKey) same.current = { key: freshKey, data: fresh };
   const current = fresh ? (same.current?.data ?? fresh) : null;
   const highlightKey = (o.highlight ?? []).join('\n');
-  const { theme, tab, rev } = o;
+  const { theme, tab, rev, highlightAs } = o;
   // Only what a cell needs: the columns that name a row and the ones that change.
   const editsKey =
     o.edits && Object.keys(o.edits).length ? JSON.stringify(Object.fromEntries(Object.entries(o.edits).map(([n, e]) => [n, { key: e.key, columns: e.columns }]))) : '';
@@ -110,7 +112,7 @@ export function useFramePayload(
       locale,
       language,
       ...(current.tab ? { tab: current.tab } : {}),
-      ...(highlight.length ? { highlight } : {}),
+      ...(highlight.length ? { highlight, ...(highlightAs ? { highlightAs } : {}) } : {}),
       ...(look ? { look } : {}),
       ...(designKey ? { design: JSON.parse(designKey) as DesignTokens } : {}),
       ...(assetsKey && assetsRef.current ? { assets: assetsRef.current } : {}),
@@ -119,7 +121,7 @@ export function useFramePayload(
       ...(rev !== undefined ? { rev } : {}),
       ...(editsKey ? { edits: JSON.parse(editsKey) as FramePayload['edits'] } : {}),
     };
-  }, [hasPage, html, locale, language, currency, lookKey, designKey, current, theme, highlightKey, rev, editsKey, parametersKey, assetsKey]);
+  }, [hasPage, html, locale, language, currency, lookKey, designKey, current, theme, highlightKey, highlightAs, rev, editsKey, parametersKey, assetsKey]);
   const waiting = !data && o.loading;
   const skeleton = useMemo<FramePayload | null>(() => {
     if (!hasPage || !waiting) return null;

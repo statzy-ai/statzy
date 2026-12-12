@@ -1097,6 +1097,29 @@ export class Dashboards {
   }
 
   /**
+   * What changes from one version of a dashboard to another: by default, from the one published to the draft, so an
+   * editor sees what publishing would change. Editors only, as the history.
+   */
+  async compare(slug: string, from?: number, to?: number): Promise<{ from: number; to: number; changes: BlockChanges }> {
+    const d = await this.#find(slug);
+    if (!d || !this.canEdit(d)) {
+      throw new UserError(`There is no dashboard "${slug}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: slug });
+    }
+    const a = from ?? d.published_version;
+    if (a === null) {
+      throw new UserError(`"${slug}" has never been published: there is no published version to compare with.`, 'invalid', 'dashboard.compare_unpublished', { p1: slug });
+    }
+    const b = to ?? d.draft_version;
+    const rows = await this.#s.db.query<{ version: number; doc: DashboardDoc }>('SELECT version, doc FROM dashboard_versions WHERE dashboard_id = $1 AND version = ANY($2::int[])', [
+      d.id,
+      [a, b],
+    ]);
+    const docs = new Map(rows.map((r) => [r.version, r.doc]));
+    for (const v of [a, b]) if (!docs.has(v)) throw new UserError(`"${slug}" has no version ${v}.`, 'not_found', 'dashboard.no_version', { p1: slug, p2: v });
+    return { from: a, to: b, changes: diffDashboards(docs.get(a)!, docs.get(b)!) };
+  }
+
+  /**
    * Saves an earlier version as the new draft. The versions in between stay
    * in the history. With baseVersion, only on top of that draft.
    */

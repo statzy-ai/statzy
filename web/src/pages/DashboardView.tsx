@@ -49,6 +49,8 @@ import { PresenceBar } from './dashboard/PresenceBar';
 import { useFilterAddress } from './dashboard/useFilterAddress';
 import { useFrameSelection } from './dashboard/useFrameSelection';
 import { MEDIA } from '../breakpoints';
+// Two versions side by side: loaded with the dashboard, whose frame, filters and data it shares.
+export { CompareView } from './dashboard/CompareView';
 
 /** The assistant's panel: loaded when it opens (or once the page is idle, with the assistant on), not to read a dashboard. */
 const loadChat = () => import('./ChatPanel');
