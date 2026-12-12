@@ -39,11 +39,22 @@ import { message } from '../test/support/model.js';
 
 /**
  * Reads the sample dashboard with a tool, then answers; asked how it looks, it
- * looks at it (view_dashboard) instead. As the analysis assistant, it answers
+ * looks at it (view_dashboard) instead. Asked to translate a page, it gives
+ * each text back with a mark after it. As the analysis assistant, it answers
  * at once, and says the condition holds when a scheduled question has one.
  * Anything else in the conversation is ignored.
  */
 const scriptedModel: ModelCall = async (params, on) => {
+  // Translating a page: each numbered text comes back marked, so a test sees it changed.
+  if (params.tools?.some((t) => 'name' in t && t.name === 'submit_translations')) {
+    const asked = params.messages[0]?.content;
+    const lines = typeof asked === 'string' ? asked.split('\n') : [];
+    const translations = lines.flatMap((line) => {
+      const m = /^(\d+)\. (?:\[item\] )?(.*?) {3}\(.*\)$/.exec(line);
+      return m ? [{ n: Number(m[1]), text: `${m[2]} ${SCRIPTED.translated}` }] : [];
+    });
+    return message([{ type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'submit_translations', input: { translations } }], 'tool_use', { model: params.model });
+  }
   if (params.tools?.some((t) => 'name' in t && t.name === 'submit_analysis')) {
     const scheduled = JSON.stringify(params.messages).includes('wants an email only when');
     const answer = {

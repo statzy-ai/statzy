@@ -8,6 +8,7 @@ export const kpi: ComponentManifest = {
   attributes: {
     label: {
       type: 'string',
+      text: 'words',
       required: true,
       description: 'Text above the number.',
     },
@@ -30,6 +31,7 @@ export const kpi: ComponentManifest = {
     },
     note: {
       type: 'string',
+      text: 'words',
       description: 'Small text under the number. May contain bindings, e.g. {{totals.change|pct}} vs previous period.',
     },
     tone: {

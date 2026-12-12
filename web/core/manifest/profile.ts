@@ -25,6 +25,7 @@ export const profile: ComponentManifest = {
     },
     headers: {
       type: 'string',
+      text: 'list',
       description: 'Labels of the fields, in the same order, comma separated. Default: the column names.',
     },
     formats: {

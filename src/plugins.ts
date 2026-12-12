@@ -34,6 +34,12 @@ const AttributeSpec = z
     default: z.union([z.string(), z.number(), z.boolean()]).optional(),
     /** A string attribute's small language (formats, lights…), checked when a page is saved. */
     syntax: z.enum(ATTRIBUTE_SYNTAXES).optional(),
+    /**
+     * Words for people (a title, a label, a note), translated with the page's own texts into each reader's language:
+     * words, one text; list, texts separated by commas, as many in each language; keyed, key:Label items separated
+     * by commas (more :parts may follow), of which each Label is translated. Never a value the data must match.
+     */
+    text: z.enum(['words', 'list', 'keyed']).optional(),
   })
   .strict();
 export type AttributeSpec = z.infer<typeof AttributeSpec>;
@@ -222,6 +228,8 @@ export function componentProblems(c: ComponentSpec): string[] {
     if (GENERIC_COMPONENT_ATTRIBUTES.has(name)) problems.push(`${c.tag}: "${name}" is reserved`);
     if (spec.type === 'enum' && !spec.values) problems.push(`${c.tag}.${name}: enum needs "values"`);
     if (spec.syntax && spec.type !== 'string') problems.push(`${c.tag}.${name}: only a string attribute has a "syntax"`);
+    if (spec.text && spec.type !== 'string') problems.push(`${c.tag}.${name}: only a string attribute is "text"`);
+    if (spec.text && spec.syntax) problems.push(`${c.tag}.${name}: an attribute with a "syntax" is not "text": it is written for the platform, not for people`);
     if (spec.syntax && spec.of !== undefined && c.attributes[spec.of]?.type !== 'data') problems.push(`${c.tag}.${name}: "of" must name a "data" attribute`);
     if (spec.type === 'column' || spec.type === 'columns' || spec.type === 'condition') {
       const source = spec.of ? c.attributes[spec.of] : undefined;
@@ -244,6 +252,9 @@ export function manifestProblems(plugin: ManifestData): string[] {
   // A server that does not know templates and guides must say to update, not that the manifest is wrong.
   if ((plugin.templates.length || plugin.guides.length) && (plugin.platform ?? 1) < 2) {
     problems.push('templates and guides came with version 2 of the platform\'s contract: say "platform": 2');
+  }
+  if (plugin.components.some((c) => Object.values(c.attributes).some((a) => a.text)) && (plugin.platform ?? 1) < 2) {
+    problems.push('attributes that are "text" came with version 2 of the platform\'s contract: say "platform": 2');
   }
   if (plugin.components.length && !plugin.entry) problems.push('its components need an "entry": the script that draws them');
   if ((plugin.connectors.length || plugin.formats.length) && !plugin.server) problems.push('its connectors and formats need a "server" module');

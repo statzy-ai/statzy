@@ -31,6 +31,7 @@ export const pace: ComponentManifest = {
     },
     'target-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the target. Default: Target, or Limit with better="down".',
     },
     period: {

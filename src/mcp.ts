@@ -23,6 +23,7 @@ import { TOOL_ROW_LIMIT, Workspace } from './workspace.js';
 
 export { SERVER_INFO } from './server-info.js';
 import { SERVER_INFO } from './server-info.js';
+import { LANGUAGE_CODES, type Language } from './shared/languages.js';
 
 export interface McpServices extends PlatformServices {
   publicUrl: string;
@@ -441,7 +442,53 @@ Changing the query of a certified dataset removes its certification until a team
     (args) =>
       guard(async () => {
         const d = await boards.get(args.name, args.version);
-        return { ...d, url: link(d.name, d.version.kind === 'history' ? d.version.number : d.version.kind) };
+        // Its translations are long and not for changing here: the languages they are in say they exist.
+        const { texts, ...doc } = d.doc;
+        const translated = Object.keys(texts ?? {});
+        return {
+          ...d,
+          doc,
+          ...(translated.length ? { translated_into: translated, translations: 'Texts you change lose their translation: translate them again with set_dashboard_texts (get_dashboard_texts says which).' } : {}),
+          url: link(d.name, d.version.kind === 'history' ? d.version.number : d.version.kind),
+        };
+      }),
+  );
+
+  server.registerTool(
+    'get_dashboard_texts',
+    {
+      title: "Read a dashboard's texts and translations",
+      description:
+        "The texts people read in the latest draft of a dashboard (title, tabs, filter labels, headings, notes, the words its components show), each once with where it is, the language the page is written in, and its translations into other languages with how many of its texts each has. Read it before set_dashboard_texts. For editors.",
+      inputSchema: z.object({ name: dashboardName }),
+      annotations: read,
+    },
+    (args) => guard(async () => boards.texts(args.name)),
+  );
+
+  server.registerTool(
+    'set_dashboard_texts',
+    {
+      title: "Translate a dashboard's texts",
+      description: `Saves translations of a dashboard's texts as a new draft, so readers whose language is one of ${LANGUAGE_CODES.join(', ')} see the page in theirs once it is published; data, names and numbers stay as they are. Use the texts get_dashboard_texts gives, exactly as it writes them. Each language's translations are set (an empty one takes one out; null for a language takes all of it out); the others stay. A translation keeps every {{…}} of its text exactly, and an item of a list (list: true) has no commas. language changes the language the page is written in (null: the team's), only when the person says it is another.`,
+      inputSchema: z.object({
+        name: dashboardName,
+        texts: z
+          .partialRecord(z.enum(LANGUAGE_CODES as [Language, ...Language[]]), z.record(z.string(), z.string()).nullable())
+          .optional()
+          .describe('By language code: original text → translation, e.g. {"fr": {"Sales": "Ventes"}}.'),
+        language: z
+          .enum(LANGUAGE_CODES as [Language, ...Language[]])
+          .nullable()
+          .optional(),
+        base_version: baseVersion,
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    (args) =>
+      guard(async () => {
+        const r = await boards.setTexts(args.name, { language: args.language, texts: args.texts as Partial<Record<Language, Record<string, string> | null>> | undefined }, args.base_version, source);
+        return { ...r, url: link(args.name, 'draft') };
       }),
   );
 

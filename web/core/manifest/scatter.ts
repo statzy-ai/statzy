@@ -48,14 +48,17 @@ export const scatter: ComponentManifest = {
     },
     'x-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the horizontal axis. Default: the column.',
     },
     'y-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the vertical axis. Default: the column.',
     },
     'size-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of size on hover.',
     },
     title: titleAttr('chart'),

@@ -91,6 +91,7 @@ export function HistoryPanel(props: {
               ...(c.moved ? [t('hist.moved')] : []),
               ...(c.settings ? [t('hist.settings')] : []),
               ...(c.look ? [t('hist.look')] : []),
+              ...(c.texts ? [t('hist.texts')] : []),
             ];
             return (
               <li key={v.number} className={v.number === props.shown ? 'current' : undefined} aria-current={v.number === props.shown ? 'true' : undefined}>

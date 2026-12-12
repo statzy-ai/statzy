@@ -53,6 +53,7 @@ export const leaderboard: ComponentManifest = {
     },
     headers: {
       type: 'string',
+      text: 'list',
       description: 'Labels of the fields, comma separated, in their order. Default: the column names.',
     },
     formats: {

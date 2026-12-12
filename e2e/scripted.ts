@@ -16,4 +16,6 @@ export const SCRIPTED = {
   actionWords: 'delete the inactive customer',
   /** Said as it proposes it. */
   propose: 'I can delete Fabrikam (C-3) in the CRM: confirm it below.',
+  /** Put after each text it translates. */
+  translated: '(translated)',
 };

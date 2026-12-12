@@ -259,6 +259,7 @@ function BlockChips({ change }: { change: ChatChange }) {
       {change.blocks.moved && <span className="block-chip">{t('chat.change.moved')}</span>}
       {change.blocks.settings && <span className="block-chip">{t('chat.change.settings')}</span>}
       {change.blocks.look && <span className="block-chip">{t('chat.change.look')}</span>}
+      {change.blocks.texts && <span className="block-chip">{t('chat.change.texts')}</span>}
     </div>
   );
 }

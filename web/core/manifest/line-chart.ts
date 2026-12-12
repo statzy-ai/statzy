@@ -26,6 +26,7 @@ export const lineChart: ComponentManifest = {
     },
     labels: {
       type: 'string',
+      text: 'list',
       description: 'Line names, comma separated, in the order of y (without series).',
     },
     area: {
@@ -41,6 +42,7 @@ export const lineChart: ComponentManifest = {
     height: heightAttr({ min: 160, max: 800, default: 280 }),
     choices: {
       type: 'string',
+      text: 'keyed',
       description: 'A switch between measures: column:Label:format items, e.g. "spend:Spend:eur, clicks:Clicks:int". The first column in y is selected at first.',
     },
     target: {
@@ -49,6 +51,7 @@ export const lineChart: ComponentManifest = {
     },
     'target-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the line drawn at target. Default: Target.',
     },
     dashed: {

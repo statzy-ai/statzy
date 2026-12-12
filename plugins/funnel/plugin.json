@@ -4,6 +4,7 @@
   "title": "Funnel",
   "description": "Funnel chart for processes that lose volume stage by stage, such as leads to sales. Also an example of how to write a plugin.",
   "entry": "index.js",
+  "platform": 2,
   "components": [
     {
       "tag": "pt-funnel",
@@ -15,7 +16,7 @@
         "value": { "type": "column", "of": "data", "required": true, "description": "Column with the volume at each stage." },
         "format": { "type": "format", "description": "How to show the volumes. Default: num." },
         "rates": { "type": "boolean", "default": true, "description": "Show conversion rates between stages." },
-        "title": { "type": "string", "description": "Chart title." }
+        "title": { "type": "string", "text": "words", "description": "Chart title." }
       },
       "example": "<pt-funnel data=\"funnel\" stage=\"stage\" value=\"leads\" title=\"Lead funnel\"></pt-funnel>"
     }

@@ -31,6 +31,8 @@ import { ALLOWED_TAGS } from '../shared/blocks.js';
 import { linkHost, MAX_LINK } from '../shared/links.js';
 import { ASSET_ID, LOGO_ASSET } from '../shared/assets.js';
 import { listItems, SYNTAX_RULES, type AttributeSyntax } from '../shared/attribute-syntax.js';
+import { LANGUAGE_CODES, type Language } from '../shared/languages.js';
+import { MAX_TEXT, MAX_TEXTS } from './texts.js';
 
 /** Data sources and detail lists a page may declare, each. */
 export const MAX_SOURCES = 30;
@@ -177,6 +179,19 @@ export const DashboardDocSchema = z.object({
     .max(MAX_ASSUMPTIONS)
     .optional()
     .describe('What the author assumed and someone should check before publishing. Shown to editors next to the draft.'),
+  language: z
+    .enum(LANGUAGE_CODES as [Language, ...Language[]])
+    .optional()
+    .describe("The language the page is written in. Default: the team's. Leave it out unless the person says otherwise."),
+  texts: z
+    .partialRecord(
+      z.enum(LANGUAGE_CODES as [Language, ...Language[]]),
+      z.record(z.string().max(MAX_TEXT), z.string().max(MAX_TEXT)).refine(...atMost(MAX_TEXTS, 'translated texts per language')),
+    )
+    .optional()
+    .describe(
+      'Translations of the texts people read, by language: original text → translation. Readers in that language see them instead. Kept as they are when you save without them; change them with set_dashboard_texts.',
+    ),
   html: z.string().max(200_000),
   page: z
     .object({ bundle: z.string().uuid() })

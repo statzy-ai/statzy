@@ -27,10 +27,12 @@ export const comboChart: ComponentManifest = {
     },
     'bar-labels': {
       type: 'string',
+      text: 'list',
       description: 'Legend names of the bars, comma separated, in the order of bars. Default: the column names.',
     },
     'line-labels': {
       type: 'string',
+      text: 'list',
       description: 'Legend names of the lines, comma separated, in the order of lines.',
     },
     format: {

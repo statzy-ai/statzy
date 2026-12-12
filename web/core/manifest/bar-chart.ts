@@ -21,6 +21,7 @@ export const barChart: ComponentManifest = {
     },
     labels: {
       type: 'string',
+      text: 'list',
       description: 'Series names to show, comma separated, in the order of y. Default: the column names.',
     },
     orientation: {
@@ -65,6 +66,7 @@ export const barChart: ComponentManifest = {
     },
     'target-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the line drawn at target. Default: Target.',
     },
     events: eventsAttr(),

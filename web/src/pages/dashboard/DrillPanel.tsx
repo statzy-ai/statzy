@@ -21,6 +21,8 @@ export function DrillPanel(props: {
   label: string;
   params: URLSearchParams;
   locale: string;
+  /** The language the page is shown in, when translated: the list's column titles in it too. */
+  lang?: string | null | undefined;
   onClose: () => void;
 }) {
   const uid = useId();
@@ -34,6 +36,7 @@ export function DrillPanel(props: {
   const active = useTabActive();
   const params = new URLSearchParams(props.params);
   for (const [k, v] of Object.entries(request.inputs)) params.set(`in.${k}`, v);
+  if (props.lang) params.set('lang', props.lang);
   const qs = params.toString();
   // Inputs too long to send: the list is not read for other rows than the ones the page asked for.
   const tooLong = (request.tooLong ?? []).join(', ');

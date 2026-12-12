@@ -69,9 +69,9 @@ describe('authentication', () => {
     const { tools } = await (await connect(world.tokens.anaSpain)).listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
       [
-        'describe_table', 'document_dataset', 'edit_dashboard_block', 'get_component_guide', 'get_dashboard', 'get_dashboard_guide', 'get_page_files', 'get_plugin_template', 'get_shared_template', 'get_usage', 'get_workspace', 'list_components',
+        'describe_table', 'document_dataset', 'edit_dashboard_block', 'get_component_guide', 'get_dashboard', 'get_dashboard_guide', 'get_dashboard_texts', 'get_page_files', 'get_plugin_template', 'get_shared_template', 'get_usage', 'get_workspace', 'list_components',
         'list_dashboard_versions', 'list_dashboards', 'list_datasets', 'list_events', 'list_metrics', 'list_tables', 'propose_component', 'propose_metric', 'read_guide', 'replace_in_dashboard', 'run_dataset', 'run_query', 'save_dashboard', 'save_dataset', 'save_page',
-        'search_guides', 'validate_dashboard',
+        'search_guides', 'set_dashboard_texts', 'validate_dashboard',
       ].sort(),
     );
     expect(tools.some((t) => t.name.includes('publish'))).toBe(false);
@@ -338,6 +338,24 @@ describe('dashboards', () => {
     expect(first.data.url).toBe('http://127.0.0.1:4000/d/sales?version=1');
     const beyond = await call(client, 'get_dashboard', { name: 'sales', version: history.data.draft + 1 });
     expect(beyond.isError).toBe(true);
+  });
+
+  it('reads the texts of a page and saves their translations, which a saved page keeps', async () => {
+    const client = await connect(world.tokens.anaSpain);
+    const texts = await call(client, 'get_dashboard_texts', { name: 'sales' });
+    expect(texts.data.texts.map((p: { text: string }) => p.text)).toContain('Period');
+    const missing = await call(client, 'set_dashboard_texts', { name: 'sales', texts: { fr: { Period: 'Période' } } });
+    expect(missing.isError).toBe(true);
+    const saved = await call(client, 'set_dashboard_texts', { name: 'sales', texts: { fr: { Period: 'Période' } }, base_version: texts.data.version });
+    expect(saved.data).toMatchObject({ status: 'updated', version: texts.data.version + 1, url: 'http://127.0.0.1:4000/d/sales?version=draft' });
+    // get_dashboard says it is translated, without the translations; saving the page as read keeps them.
+    const read = (await call(client, 'get_dashboard', { name: 'sales', version: 'draft' })).data;
+    expect(read.translated_into).toEqual(['fr']);
+    expect(read.doc).not.toHaveProperty('texts');
+    expect((await call(client, 'save_dashboard', { name: 'sales', doc: read.doc, base_version: read.version.number })).data).toMatchObject({ status: 'unchanged' });
+    const broken = await call(client, 'set_dashboard_texts', { name: 'sales', texts: { fr: { 'From {{filters.period.from|date}} to {{filters.period.to|date}}': 'Du début' } }, base_version: read.version.number });
+    expect(broken.text).toMatch(/must keep the \{\{…\}\}/);
+    await call(client, 'set_dashboard_texts', { name: 'sales', texts: { fr: null }, base_version: read.version.number });
   });
 
   it('keeps private drafts away from other people and teams', async () => {

@@ -49,6 +49,7 @@ export const diverging: ComponentManifest = {
     },
     'net-label': {
       type: 'string',
+      text: 'words',
       description: 'What the net change is, beside it. Default: Net change.',
     },
     title: titleAttr('it'),

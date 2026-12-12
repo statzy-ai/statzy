@@ -9,7 +9,7 @@ import { DescriptionField } from './ReadingPanel';
 import { MEDIA } from '../../breakpoints';
 
 /** The panels of the side panel: one is open at a time. */
-export type Panel = 'block' | 'look' | 'assistant' | 'selection' | 'comments' | 'share' | 'versions' | 'assumptions' | 'reading' | 'page';
+export type Panel = 'block' | 'look' | 'assistant' | 'selection' | 'comments' | 'share' | 'versions' | 'languages' | 'assumptions' | 'reading' | 'page';
 
 export interface PanelTab {
   id: Panel;
@@ -35,6 +35,8 @@ export function inspectorPanels(o: {
   canEdit: boolean;
   assumptions: number;
   reading: boolean;
+  /** Its texts in other languages: for editors. */
+  languages?: boolean;
   comments?: number;
   /** A page made outside the platform: nothing to select in it; its files have a panel of their own. */
   outside?: { files: boolean };
@@ -54,6 +56,7 @@ export function inspectorPanels(o: {
     ...(o.reading ? [{ id: 'reading' as const, label: t('read.title') }] : []),
     ...(o.canEdit && !o.archived && !o.studio ? [{ id: 'share' as const, label: t('share.button') }] : []),
     ...(o.canEdit ? [{ id: 'versions' as const, label: t('hist.title') }] : []),
+    ...(o.languages && !o.studio ? [{ id: 'languages' as const, label: t('texts.title') }] : []),
     ...(o.assumptions ? [{ id: 'assumptions' as const, label: t('insp.assumptions'), count: o.assumptions }] : []),
   ];
 }

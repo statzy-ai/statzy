@@ -10,6 +10,7 @@ import { pageView } from '../pages.js';
 import type { DashboardDoc } from '../../dashboards/validate.js';
 import { countShareUse, createShareLink, embedFilters, isUnlocked, listShareLinks, openShareLink, revokeShareLink, shareLinksEnabled, unlockShareLink, type OpenedLink } from '../../shares.js';
 import { script, type RouteContext } from './context.js';
+import { toLanguage } from '../../shared/languages.js';
 
 /**
  * Requests of a share link that query the team's databases, per link and
@@ -209,7 +210,9 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
         const fixed = fixedIn(d.doc, s.fixed);
         const region = await s.dashboards.regionOf(d.doc);
         await s.opened?.();
-        const doc = d.doc;
+        // In the reader's language (?lang=) when the page has translations into it.
+        const shown = await s.dashboards.inLanguage(d.doc, toLanguage(c.req.query('lang')));
+        const doc = shown.doc;
         return c.json({
           title: doc.title,
           description: doc.description ?? '',
@@ -244,6 +247,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
           // A page made outside the platform: where its files are, for this view only.
           page: await pageView(db, services.pool.box, doc, { link: s.link }),
           data_formats: dataFormats(),
+          language: { written: shown.written, translated: shown.translated, available: Object.keys(d.doc.texts ?? {}) },
         });
       } catch (err) {
         return sharedFail(c, err);
@@ -299,6 +303,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
         const fixed = await fixedOf(s);
         const r = await s.dashboards.drill(s.slug, 'published', withFixed(q.values, s.fixed), c.req.param('drill'), q.inputs, c.req.raw.signal, {
           ...(fixed ? { fixed: fixed.names } : {}),
+          lang: toLanguage(c.req.query('lang')),
         });
         return c.json(drillPage(c, r));
       } catch (err) {
@@ -314,6 +319,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
         const fixed = await fixedOf(s);
         const r = await s.dashboards.drill(s.slug, 'published', withFixed(q.values, s.fixed), c.req.param('drill'), q.inputs, c.req.raw.signal, {
           ...(fixed ? { fixed: fixed.names } : {}),
+          lang: toLanguage(c.req.query('lang')),
         });
         const columns = r.columns.map((col) => ({ name: r.headers[col.name] ?? col.name, type: col.type }));
         const { locale } = await s.dashboards.regionOf({});

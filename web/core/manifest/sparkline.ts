@@ -8,6 +8,7 @@ export const sparkline: ComponentManifest = {
   attributes: {
     label: {
       type: 'string',
+      text: 'words',
       required: true,
       description: 'Text above the number.',
     },

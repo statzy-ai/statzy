@@ -85,6 +85,8 @@ export interface BlockChanges {
   moved?: true;
   /** The look (theme, density, currency, page size) changed (only when it did). */
   look?: true;
+  /** Its translations, or the language it is written in, changed (only when they did). */
+  texts?: true;
 }
 
 /** A dashboard the assistant made or changed in a turn: from one version to the next. */

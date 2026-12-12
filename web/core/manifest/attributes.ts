@@ -15,6 +15,7 @@ export const dataAttr = (rows?: string): AttributeManifest => ({
 /** The title above a component: above "the chart", "the table"… or above "it". */
 export const titleAttr = (above: string): AttributeManifest => ({
   type: 'string',
+  text: 'words',
   description: `Title above ${above === 'it' ? 'it' : `the ${above}`}.`,
 });
 

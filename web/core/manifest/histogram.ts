@@ -25,6 +25,7 @@ export const histogram: ComponentManifest = {
     },
     label: {
       type: 'string',
+      text: 'words',
       description: 'Name of what is counted, under the axis. Default: the column.',
     },
     title: titleAttr('chart'),
@@ -39,6 +40,7 @@ export const histogram: ComponentManifest = {
     },
     'limit-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the line at limit. Default: Limit.',
     },
     better: {

@@ -1,9 +1,10 @@
 {
   "name": "core",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "title": "Core components",
   "description": "Key figures and trends, lists of metrics, bar, line and combined charts with target lines, forecasts and scenarios, progress toward goals as bars or rings, pace toward a target, tables with bars, split bars and status lights, pivot tables with subtotals, hierarchical breakdowns, treemaps, flows between stages, scatter charts, histograms with percentiles and limits, heat maps, calendars, months of events, timelines and Gantt charts, profile cards, rankings and podiums, parts of a whole, before-and-after comparisons, changes either side of zero, bridges between totals, event lists, status by day, cohort tables, spread by group, boards by stage, A/B tests and images. Built in and available to every team.",
   "entry": "index.js",
+  "platform": 2,
   "components": [
     {
       "tag": "pt-kpi",
@@ -12,6 +13,7 @@
       "attributes": {
         "label": {
           "type": "string",
+          "text": "words",
           "required": true,
           "description": "Text above the number."
         },
@@ -46,6 +48,7 @@
         },
         "note": {
           "type": "string",
+          "text": "words",
           "description": "Small text under the number. May contain bindings, e.g. {{totals.change|pct}} vs previous period."
         },
         "tone": {
@@ -127,6 +130,7 @@
         },
         "labels": {
           "type": "string",
+          "text": "list",
           "description": "Series names to show, comma separated, in the order of y. Default: the column names."
         },
         "orientation": {
@@ -170,6 +174,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -193,6 +198,7 @@
         },
         "target-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the line drawn at target. Default: Target."
         },
         "events": {
@@ -231,6 +237,7 @@
         },
         "labels": {
           "type": "string",
+          "text": "list",
           "description": "Line names, comma separated, in the order of y (without series)."
         },
         "area": {
@@ -244,6 +251,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -255,6 +263,7 @@
         },
         "choices": {
           "type": "string",
+          "text": "keyed",
           "description": "A switch between measures: column:Label:format items, e.g. \"spend:Spend:eur, clicks:Clicks:int\". The first column in y is selected at first."
         },
         "target": {
@@ -263,6 +272,7 @@
         },
         "target-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the line drawn at target. Default: Target."
         },
         "dashed": {
@@ -319,6 +329,7 @@
         },
         "headers": {
           "type": "string",
+          "text": "list",
           "description": "Header texts, comma separated, in the order of columns. Default: the column names."
         },
         "formats": {
@@ -345,6 +356,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the table."
         },
         "details": {
@@ -369,10 +381,12 @@
         },
         "split-labels": {
           "type": "string",
+          "text": "list",
           "description": "Names of the split's parts, comma separated, in its order. Default: the column names."
         },
         "split-header": {
           "type": "string",
+          "text": "words",
           "description": "Header of the split column. Default: Split."
         },
         "split-scale": {
@@ -483,6 +497,7 @@
         },
         "totals-label": {
           "type": "string",
+          "text": "words",
           "description": "Text of the total row's first cell; {n} is the number of rows, e.g. \"Total ({n} campaigns)\". A row of total-row whose first cell is empty is named the same way."
         }
       },
@@ -512,6 +527,7 @@
         },
         "root": {
           "type": "string",
+          "text": "words",
           "description": "Label of the total row at the top. Without it there is no total row."
         },
         "format": {
@@ -526,10 +542,12 @@
         },
         "headers": {
           "type": "string",
+          "text": "list",
           "description": "Header texts for level, value, share of total and share of parent, comma separated."
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the tree."
         },
         "drill": {
@@ -569,10 +587,12 @@
         },
         "bar-labels": {
           "type": "string",
+          "text": "list",
           "description": "Legend names of the bars, comma separated, in the order of bars. Default: the column names."
         },
         "line-labels": {
           "type": "string",
+          "text": "list",
           "description": "Legend names of the lines, comma separated, in the order of lines."
         },
         "format": {
@@ -591,6 +611,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -614,6 +635,7 @@
       "attributes": {
         "label": {
           "type": "string",
+          "text": "words",
           "required": true,
           "description": "Text above the number."
         },
@@ -693,6 +715,7 @@
       "attributes": {
         "label": {
           "type": "string",
+          "text": "words",
           "description": "Name above the bar. With by, each group's name is shown instead."
         },
         "data": {
@@ -763,6 +786,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the bars."
         },
         "shape": {
@@ -831,6 +855,7 @@
         },
         "headers": {
           "type": "string",
+          "text": "list",
           "description": "Headers of the row columns, comma separated, in the order of rows."
         },
         "totals": {
@@ -867,6 +892,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the table."
         }
       },
@@ -912,6 +938,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -958,6 +985,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1021,18 +1049,22 @@
         },
         "x-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the horizontal axis. Default: the column."
         },
         "y-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the vertical axis. Default: the column."
         },
         "size-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of size on hover."
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1081,10 +1113,12 @@
         },
         "label": {
           "type": "string",
+          "text": "words",
           "description": "Name of what is counted, under the axis. Default: the column."
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1104,6 +1138,7 @@
         },
         "limit-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the line at limit. Default: Limit."
         },
         "better": {
@@ -1180,6 +1215,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1233,6 +1269,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1294,6 +1331,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the chart."
         },
         "height": {
@@ -1342,6 +1380,7 @@
         },
         "headers": {
           "type": "string",
+          "text": "list",
           "description": "Labels of the fields, in the same order, comma separated. Default: the column names."
         },
         "formats": {
@@ -1358,6 +1397,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the cards."
         }
       },
@@ -1423,6 +1463,7 @@
         },
         "headers": {
           "type": "string",
+          "text": "list",
           "description": "Labels of the fields, comma separated, in their order. Default: the column names."
         },
         "formats": {
@@ -1478,6 +1519,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the list."
         },
         "shape": {
@@ -1546,10 +1588,12 @@
         },
         "total-label": {
           "type": "string",
+          "text": "words",
           "description": "What the total is, beside it (Revenue, Tickets). Default: Total."
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above it."
         }
       },
@@ -1585,10 +1629,12 @@
         },
         "from-label": {
           "type": "string",
+          "text": "words",
           "description": "What the first value is, in the legend. Default: Before."
         },
         "to-label": {
           "type": "string",
+          "text": "words",
           "description": "What the second value is, in the legend. Default: After."
         },
         "format": {
@@ -1633,6 +1679,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the rows."
         }
       },
@@ -1667,6 +1714,7 @@
         },
         "end-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the closing total. Default: Total."
         },
         "format": {
@@ -1684,6 +1732,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above it."
         }
       },
@@ -1758,6 +1807,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the list."
         }
       },
@@ -1813,6 +1863,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the rows."
         }
       },
@@ -1867,10 +1918,12 @@
         },
         "cohort-label": {
           "type": "string",
+          "text": "words",
           "description": "Header of the first column. Default: the column's name."
         },
         "period-label": {
           "type": "string",
+          "text": "words",
           "description": "A word before each period in the header: \"Month\" gives Month 0, Month 1…"
         },
         "average": {
@@ -1880,6 +1933,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the table."
         }
       },
@@ -1928,6 +1982,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the rows."
         }
       },
@@ -1967,6 +2022,7 @@
         },
         "target-label": {
           "type": "string",
+          "text": "words",
           "description": "Name of the target. Default: Target, or Limit with better=\"down\"."
         },
         "period": {
@@ -2002,6 +2058,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above it."
         },
         "height": {
@@ -2121,6 +2178,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the board."
         }
       },
@@ -2196,6 +2254,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the list."
         }
       },
@@ -2259,10 +2318,12 @@
         },
         "net-label": {
           "type": "string",
+          "text": "words",
           "description": "What the net change is, beside it. Default: Net change."
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above it."
         }
       },
@@ -2343,6 +2404,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above it."
         }
       },
@@ -2391,6 +2453,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the calendar."
         }
       },
@@ -2407,11 +2470,13 @@
         },
         "alt": {
           "type": "string",
+          "text": "words",
           "required": true,
           "description": "What the image shows, for people who cannot see it; empty only for a decoration."
         },
         "caption": {
           "type": "string",
+          "text": "words",
           "description": "A line under the image."
         },
         "height": {
@@ -2441,6 +2506,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Title above the image."
         }
       },

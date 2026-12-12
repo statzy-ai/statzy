@@ -21,6 +21,7 @@ export const tree: ComponentManifest = {
     },
     root: {
       type: 'string',
+      text: 'words',
       description: 'Label of the total row at the top. Without it there is no total row.',
     },
     format: {
@@ -35,6 +36,7 @@ export const tree: ComponentManifest = {
     },
     headers: {
       type: 'string',
+      text: 'list',
       description: 'Header texts for level, value, share of total and share of parent, comma separated.',
     },
     title: titleAttr('tree'),

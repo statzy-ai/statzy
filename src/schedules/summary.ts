@@ -4,7 +4,7 @@ import { resolveModel } from '../ai/registry.js';
 import { costOf, recordUsage, teamUsage } from '../ai/settings.js';
 import { log } from '../log.js';
 import type { McpServices } from '../mcp.js';
-import type { Language } from '../shared/languages.js';
+import { LANGUAGE_IN_ENGLISH, type Language } from '../shared/languages.js';
 
 /**
  * A delivery that starts with what changed, in words: one call to the
@@ -20,8 +20,6 @@ import type { Language } from '../shared/languages.js';
 const MAX_SENTENCES = 4;
 const MAX_CHARS = 700;
 const MAX_OUTPUT = 1_200;
-
-const LANGUAGE_NAME: Record<Language, string> = { en: 'English', es: 'Spanish', fr: 'French', pt: 'Portuguese' };
 
 export interface SummaryInput {
   title: string;
@@ -118,7 +116,7 @@ export async function writeSummary(
         model: creds.model,
         max_tokens: MAX_OUTPUT,
         system: SYSTEM,
-        messages: [{ role: 'user', content: `${facts}\n\nWrite the summary in ${LANGUAGE_NAME[o.language]}.` }],
+        messages: [{ role: 'user', content: `${facts}\n\nWrite the summary in ${LANGUAGE_IN_ENGLISH[o.language]}.` }],
       },
       { onBlock: () => undefined, onText: () => undefined, onThinking: () => undefined },
       AbortSignal.timeout(60_000),

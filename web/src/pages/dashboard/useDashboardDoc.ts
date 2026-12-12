@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorText, isApiError, type Dashboard } from '../../api';
+import type { Language } from '../../i18n';
 import { rememberDashboard } from '../../shell';
 
 /**
@@ -14,10 +15,16 @@ export function useDashboardDoc(o: {
   /** draft, an earlier version by number, or the published one (undefined). */
   version: string | undefined;
   team: string;
+  /** In this language when the page has translations into it; null: as written. */
+  lang?: Language | null | undefined;
+  /** An editor previews the draft in `lang` (drafts are otherwise shown to them as written). */
+  preview?: boolean | undefined;
   /** Each page read, before it is shown. */
   onRead: (d: Dashboard) => void;
 }) {
   const { name, version, team } = o;
+  const lang = o.lang ?? null;
+  const preview = Boolean(o.preview);
   const [dash, setDash] = useState<Dashboard | null | 'missing'>(null);
   /** The page is being read again (another version, a new draft): what is on screen stays, softened. */
   const [loading, setLoading] = useState(false);
@@ -33,7 +40,7 @@ export function useDashboardDoc(o: {
     setLoading(true);
     api
       // The published page, as people read it, is a visit; a draft or an earlier version is work on it.
-      .dashboard(name, version, { open: version === undefined })
+      .dashboard(name, version, { open: version === undefined, lang, preview })
       .then((d) => {
         if (!live) return;
         hasDash.current = true;
@@ -51,7 +58,7 @@ export function useDashboardDoc(o: {
     return () => {
       live = false;
     };
-  }, [name, version, reloads, team]);
+  }, [name, version, reloads, team, lang, preview]);
 
   /** Reads the page again, at the same address. */
   const reload = useCallback(() => setReloads((n) => n + 1), []);

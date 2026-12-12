@@ -38,10 +38,12 @@ export const cohort: ComponentManifest = {
     },
     'cohort-label': {
       type: 'string',
+      text: 'words',
       description: "Header of the first column. Default: the column's name.",
     },
     'period-label': {
       type: 'string',
+      text: 'words',
       description: 'A word before each period in the header: "Month" gives Month 0, Month 1…',
     },
     average: {

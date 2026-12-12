@@ -187,7 +187,7 @@ function versionLabel(d: Dashboard): string {
   return d.version.kind === 'published' ? t('compare.published', { n }) : d.version.kind === 'draft' ? t('compare.draft', { n }) : t('hist.version', { n });
 }
 
-/** What differs, in words: the blocks by name, then filters and data, the order and the look. */
+/** What differs, in words: the blocks by name, then filters and data, the order, the look and the translations. */
 function ChangeLine({ changes: c }: { changes: BlockChanges }) {
   const parts = [
     ...(c.changed.length ? [t('compare.changed', { blocks: c.changed.join(', ') })] : []),
@@ -196,6 +196,7 @@ function ChangeLine({ changes: c }: { changes: BlockChanges }) {
     ...(c.moved ? [t('hist.moved')] : []),
     ...(c.settings ? [t('hist.settings')] : []),
     ...(c.look ? [t('hist.look')] : []),
+    ...(c.texts ? [t('hist.texts')] : []),
   ];
   return (
     <div className="compare-changes" role="status">

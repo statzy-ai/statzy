@@ -212,6 +212,32 @@ export interface Dashboard extends DashboardSummary {
   open_comments?: number;
   /** The person's own default view (its filters and tab, as an address writes them): the page opens on it. */
   default_view?: string | null;
+  /** The language it is written in, the one it is shown in when translated (null: as written), and those it has translations into. */
+  language?: DashboardLanguage;
+}
+
+export interface DashboardLanguage {
+  written: Language;
+  translated: Language | null;
+  available: Language[];
+}
+
+/** A text of the page people read: where it is first seen, and whether it is an item of a comma separated list. */
+export interface PageText {
+  text: string;
+  where: string;
+  list?: true;
+}
+
+/** The texts of a dashboard's latest draft and its translations, for editors. */
+export interface DashboardTexts {
+  version: number;
+  language: Language;
+  /** The page says its language; else it is the team's. */
+  language_set: boolean;
+  texts: PageText[];
+  translations: Partial<Record<Language, Record<string, string>>>;
+  languages: { language: Language; total: number; translated: number }[];
 }
 
 /** What the person clicked in the drawn dashboard, as the frame reports it. */
@@ -394,11 +420,27 @@ export const api = {
     request<AssetInfo>('POST', `/api/dashboards/${enc(name)}/assets?name=${enc(file.name)}`, file, { headers: { 'content-type': file.type || 'application/octet-stream' } }),
   removeAsset: (name: string, id: string) => request<{ removed: boolean }>('DELETE', `/api/dashboards/${enc(name)}/assets/${enc(id)}`),
   setFavourite: (name: string, on: boolean) => request<{ favourite: boolean }>(on ? 'PUT' : 'DELETE', `/api/dashboards/${encodeURIComponent(name)}/favourite`),
-  /** A dashboard; `open` when a person reads it (the reading view): it counts as a visit, in their recents and the team's usage. */
-  dashboard: (name: string, version?: string, opts: { open?: boolean } = {}) => {
-    const query = new URLSearchParams({ ...(version ? { version } : {}), ...(opts.open ? { open: '1' } : {}) }).toString();
+  /**
+   * A dashboard; `open` when a person reads it (the reading view): it counts as a visit, in their recents and the team's usage.
+   * `lang`: in that language when it has translations into it (an editor's draft only with `preview`).
+   */
+  dashboard: (name: string, version?: string, opts: { open?: boolean; lang?: Language | null; preview?: boolean } = {}) => {
+    const query = new URLSearchParams({
+      ...(version ? { version } : {}),
+      ...(opts.open ? { open: '1' } : {}),
+      ...(opts.lang ? { lang: opts.lang } : {}),
+      ...(opts.preview ? { preview: '1' } : {}),
+    }).toString();
     return request<Dashboard>('GET', `/api/dashboards/${encodeURIComponent(name)}${query ? `?${query}` : ''}`);
   },
+  /** The texts of the latest draft and its translations. */
+  dashboardTexts: (name: string) => request<DashboardTexts>('GET', `/api/dashboards/${encodeURIComponent(name)}/texts`),
+  /** Translations set (an empty one taken out, null for a whole language), or the language the page is written in (null: the team's). */
+  setDashboardTexts: (name: string, input: { language?: Language | null; texts?: Partial<Record<Language, Record<string, string> | null>>; base_version?: number }) =>
+    request<{ version: number; status: string; ignored: number }>('PUT', `/api/dashboards/${encodeURIComponent(name)}/texts`, input),
+  /** The latest draft's texts put in a language by the assistant: those missing, or all. */
+  translateDashboard: (name: string, language: Language, opts: { all?: boolean; base_version?: number } = {}) =>
+    request<{ version: number; status: string; translated: number; skipped: number }>('POST', `/api/dashboards/${encodeURIComponent(name)}/texts/translate`, { language, ...opts }),
   /** The threads of comments on a dashboard's blocks, and the people a comment may mention. */
   /** older: the newest threads are listed, and older ones are left out. */
   comments: (name: string) =>

@@ -26,6 +26,7 @@ export const waterfall: ComponentManifest = {
     },
     'end-label': {
       type: 'string',
+      text: 'words',
       description: 'Name of the closing total. Default: Total.',
     },
     format: {

@@ -20,6 +20,8 @@ import { applyTouchEdit, rebaseTouchEdit, lookWithoutDefaults, type TouchEdit } 
 import { layoutOf } from './layout.js';
 import { bundleFiles, bundleInfo, type PageFile } from '../pages.js';
 import { diffDashboards, diffParsed, parseVersion, type BlockChanges } from './diff.js';
+import { checkTranslations, coverage, normalText, pageTexts, pruneTexts, textAttributes, translateDoc, type PageText, type TextAttributes, type Translations } from './texts.js';
+import { LANGUAGE_CODES, LANGUAGES, languageOf, type Language } from '../shared/languages.js';
 import { edits, seesPublished, type AccessFacts, type EditPolicy, type Visibility } from './access.js';
 
 /** Two JSON values are the same, whatever the order of their keys (the database may reorder them). */
@@ -754,9 +756,10 @@ export class Dashboards {
     if (!SLUG.test(input.name) || input.name.length > 60) {
       throw new UserError(`Invalid dashboard name "${input.name}". Use lowercase letters, digits and hyphens, e.g. lead-funnel.`, 'invalid', 'dashboard.invalid_name', { p1: input.name });
     }
-    const result = await this.validate(input.doc);
+    const context = await this.context();
+    const result = validateDashboard(input.doc, context);
     if (!result.ok || !result.doc) throw this.#invalid(result);
-    const doc = result.doc;
+    let doc = result.doc;
     // A key figure named like one of the team's metrics that works out something else: the same word, two numbers.
     for (const m of metricMismatches(doc, await listMetrics(this.#s.db, this.#who.teamId))) {
       result.warnings.push(
@@ -783,23 +786,29 @@ export class Dashboards {
     // The latest draft when the save started: what the new version is compared with.
     let previous: DashboardDoc | undefined;
     if (existing) {
-      // The same page as the draft the caller started from: no new version, so the history only lists real changes.
       const latest = await this.#s.db.query<{ doc: DashboardDoc }>('SELECT doc FROM dashboard_versions WHERE dashboard_id = $1 AND version = $2', [
         existing.id,
         existing.draft_version,
       ]);
       previous = latest[0]?.doc;
-      if (latest[0] && sameJson(latest[0].doc, doc)) {
-        if (areaId !== undefined) await this.#s.db.query('UPDATE dashboards SET area_id = $2, updated_at = now() WHERE id = $1', [existing.id, areaId]);
-        return {
-          name: input.name,
-          status: 'unchanged' as const,
-          version: existing.draft_version,
-          message: 'The draft already looks like this: nothing was saved.',
-          blocks: result.blocks,
-          warnings: result.warnings,
-        };
-      }
+    }
+    // The page's translations stay with it: a save that leaves them out (the assistant's, an import) keeps the draft's.
+    const given = input.doc && typeof input.doc === 'object' ? (input.doc as Record<string, unknown>) : {};
+    if (previous?.texts && !('texts' in given)) doc = { ...doc, texts: previous.texts };
+    if (previous?.language && !('language' in given)) doc = { ...doc, language: previous.language };
+    // And those of texts it no longer has go: a changed heading shows as written until it is translated again.
+    doc = pruneTexts(doc, textAttributes(context.components));
+    // The same page as the draft the caller started from: no new version, so the history only lists real changes.
+    if (existing && previous && sameJson(previous, doc)) {
+      if (areaId !== undefined) await this.#s.db.query('UPDATE dashboards SET area_id = $2, updated_at = now() WHERE id = $1', [existing.id, areaId]);
+      return {
+        name: input.name,
+        status: 'unchanged' as const,
+        version: existing.draft_version,
+        message: 'The draft already looks like this: nothing was saved.',
+        blocks: result.blocks,
+        warnings: result.warnings,
+      };
     }
     let saved: { status: 'created' | 'updated'; version: number };
     try {
@@ -1117,6 +1126,128 @@ export class Dashboards {
     const docs = new Map(rows.map((r) => [r.version, r.doc]));
     for (const v of [a, b]) if (!docs.has(v)) throw new UserError(`"${slug}" has no version ${v}.`, 'not_found', 'dashboard.no_version', { p1: slug, p2: v });
     return { from: a, to: b, changes: diffDashboards(docs.get(a)!, docs.get(b)!) };
+  }
+
+  // ---- the page in other languages (FEAT-25) ---------------------------------------
+
+  /** The attributes of the team's components people read: what a translation changes besides the page's own texts. */
+  async #textAttributes(): Promise<TextAttributes> {
+    return textAttributes(await this.#componentMap(await this.#enabledPlugins()));
+  }
+
+  /** The language a page is written in: its own, else the team's. */
+  async writtenIn(doc: Pick<DashboardDoc, 'language'>): Promise<Language> {
+    return doc.language ?? languageOf((await teamRegion(this.#s, this.#who.teamId)).locale);
+  }
+
+  /**
+   * A version as a reader in `lang` sees it: with its translations into that
+   * language when it has any, else as written (translated: null). Texts not
+   * translated yet stay as written.
+   */
+  async inLanguage(doc: DashboardDoc, lang: Language | null): Promise<{ doc: DashboardDoc; translated: Language | null; written: Language }> {
+    const written = await this.writtenIn(doc);
+    const translations = lang && lang !== written ? doc.texts?.[lang] : undefined;
+    if (!translations || !Object.keys(translations).length) return { doc, translated: null, written };
+    return { doc: translateDoc(doc, translations, await this.#textAttributes()), translated: lang, written };
+  }
+
+  /** The texts people read in the latest draft, and its translations, with how much of it each language has: for editors. */
+  async texts(slug: string) {
+    const current = await this.#latestDraft(slug);
+    const texts = pageTexts(current.doc, await this.#textAttributes());
+    const written = await this.writtenIn(current.doc);
+    const translations = current.doc.texts ?? {};
+    return {
+      version: current.version.number,
+      language: written,
+      /** The page says its language itself; else it is the team's. */
+      language_set: current.doc.language !== undefined,
+      texts,
+      translations,
+      languages: LANGUAGE_CODES.filter((l) => l !== written).map((l) => ({ language: l, ...coverage(texts, translations[l]) })),
+    };
+  }
+
+  /**
+   * Changes the latest draft's translations, or the language it is written in
+   * (null: the team's), as a new draft. Each language's texts given are set,
+   * an empty one takes its translation out; null for a language takes all of
+   * it out. Texts the page does not have are left out (ignored says how
+   * many); a translation that would break the page (a binding lost) is not
+   * saved, and neither is anything else of the call.
+   */
+  async setTexts(
+    slug: string,
+    input: { language?: Language | null | undefined; texts?: Partial<Record<Language, Translations | null>> | undefined },
+    baseVersion: number | undefined,
+    source: VersionSource,
+  ) {
+    const current = await this.#latestDraft(slug);
+    if (baseVersion !== undefined) this.#checkBase(slug, current.version.number, baseVersion);
+    const doc = current.doc;
+    const language = input.language === undefined ? doc.language : (input.language ?? undefined);
+    const written = await this.writtenIn({ language });
+    const page = pageTexts(doc, await this.#textAttributes());
+    const texts: Partial<Record<Language, Translations>> = { ...(doc.texts ?? {}) };
+    const problems: string[] = [];
+    let ignored = 0;
+    for (const [lang, given] of Object.entries(input.texts ?? {}) as [Language, Translations | null][]) {
+      if (!Object.hasOwn(LANGUAGES, lang)) continue;
+      if (lang === written) {
+        throw new UserError(`The page is written in ${LANGUAGES[written]}: it needs no translation into it.`, 'invalid', 'dashboard.texts_written', { p1: LANGUAGES[written] });
+      }
+      if (given === null) {
+        delete texts[lang];
+        continue;
+      }
+      const merged: Translations = Object.assign(Object.create(null) as Translations, texts[lang] ?? {});
+      const set: Translations = Object.create(null) as Translations;
+      for (const [key, value] of Object.entries(given)) {
+        if (value.trim()) set[key] = value;
+        else delete merged[normalText(key)];
+      }
+      const { kept, problems: found } = checkTranslations(page, set);
+      problems.push(...found.map((p) => `${LANGUAGES[lang]}: ${p}`));
+      ignored += Object.keys(set).length - Object.keys(kept).length - found.length;
+      Object.assign(merged, kept);
+      if (Object.keys(merged).length) texts[lang] = { ...merged };
+      else delete texts[lang];
+    }
+    if (problems.length) {
+      throw new UserError(`The translations were not saved:\n- ${problems.join('\n- ')}`, 'invalid', 'dashboard.texts_invalid', { p1: problems.join('\n- ') });
+    }
+    // Both said, so the save does not keep the draft's: no texts (an empty record) takes them all out.
+    const saved = await this.save({ name: slug, doc: { ...doc, language, texts }, source, baseVersion: current.version.number });
+    return { ...saved, ignored };
+  }
+
+  /**
+   * The latest draft's texts put in `lang` by the team's model (translate.ts,
+   * given by the caller), as a new draft: those it has no translation of yet,
+   * or all of them. What the model gives that would break the page is left
+   * out (skipped says how many).
+   */
+  async translate(
+    slug: string,
+    lang: Language,
+    options: { all?: boolean | undefined; baseVersion?: number | undefined },
+    translator: (who: Principal, request: { from: Language; to: Language; title: string; texts: PageText[] }) => Promise<Translations>,
+  ) {
+    const current = await this.#latestDraft(slug);
+    if (options.baseVersion !== undefined) this.#checkBase(slug, current.version.number, options.baseVersion);
+    const written = await this.writtenIn(current.doc);
+    if (lang === written) {
+      throw new UserError(`The page is written in ${LANGUAGES[written]}: it needs no translation into it.`, 'invalid', 'dashboard.texts_written', { p1: LANGUAGES[written] });
+    }
+    const page = pageTexts(current.doc, await this.#textAttributes());
+    const have = current.doc.texts?.[lang] ?? {};
+    const todo = options.all ? page : page.filter((p) => !Object.hasOwn(have, p.text));
+    if (!todo.length) return { name: slug, status: 'unchanged' as const, version: current.version.number, translated: 0, skipped: 0 };
+    const got = await translator(this.#who, { from: written, to: lang, title: current.doc.title, texts: todo });
+    const { kept } = checkTranslations(page, got);
+    const saved = await this.setTexts(slug, { texts: { [lang]: kept } }, current.version.number, 'web');
+    return { name: slug, status: saved.status, version: saved.version, translated: Object.keys(kept).length, skipped: todo.length - Object.keys(kept).length };
   }
 
   /**
@@ -2027,7 +2158,7 @@ export class Dashboards {
     drillName: string,
     inputs: Record<string, string>,
     signal?: AbortSignal,
-    options: { limit?: number; fixed?: string[] } = {},
+    options: { limit?: number; fixed?: string[]; lang?: Language | null } = {},
   ) {
     const { dashboard, pins } = await this.#load(name, kind);
     const entry = ownEntry(dashboard.doc.drill, drillName);
@@ -2059,6 +2190,10 @@ export class Dashboards {
     }
     const params = { ...(await this.#bind(entry.dataset, entry.params, filters)), ...typed };
     const result = await this.#ws.datasetRows(entry.dataset, params, signal, { limit: options.limit ?? DRILL_ROW_LIMIT, pin: pinOf(pins, entry.dataset), pins });
-    return { label: entry.label ?? drillName, headers: entry.headers ?? {}, ...result };
+    // Its name and column titles in the reader's language, as the page shows them.
+    const translations = options.lang && options.lang !== (await this.writtenIn(dashboard.doc)) ? dashboard.doc.texts?.[options.lang] : undefined;
+    const tr = (s: string) => (translations && Object.hasOwn(translations, normalText(s)) ? translations[normalText(s)]! : s);
+    const headers = Object.fromEntries(Object.entries(entry.headers ?? {}).map(([column, title]) => [column, tr(title)]));
+    return { label: entry.label ? tr(entry.label) : drillName, headers, ...result };
   }
 }

@@ -31,6 +31,8 @@ export const TOOL_KEYS = new Set([
   'save_dashboard',
   'edit_dashboard_block',
   'replace_in_dashboard',
+  'get_dashboard_texts',
+  'set_dashboard_texts',
   'read_guide',
   'list_dashboard_versions',
   'view_dashboard',

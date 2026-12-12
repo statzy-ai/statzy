@@ -1216,6 +1216,19 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 @media (width < 960px) {
   .compare-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The page in other languages: a row per language with how much of it is translated, and a table to correct them. */
+.langs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.langs-row { display: flex; flex-direction: column; gap: 6px; padding-top: var(--space-3); border-top: 1px solid var(--line); }
+.langs-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.langs-bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.langs-bar > span { display: block; height: 100%; background: var(--accent); }
+.langs-editor-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+.texts-edit { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.texts-original { color: var(--ink); font-weight: 400; overflow-wrap: anywhere; }
+.translated-note { margin: 0 0 var(--space-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; }
+.translated-note-action { background: none; border: 0; padding: 0; min-height: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.translated-note-action:hover { color: var(--ink); }
 .keep-fields .field.inline > span { min-width: 220px; }
 @media (width < 640px) {
   /* No room for a label column: each label goes above its field. */

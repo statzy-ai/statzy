@@ -8,6 +8,7 @@ export const progress: ComponentManifest = {
   attributes: {
     label: {
       type: 'string',
+      text: 'words',
       description: "Name above the bar. With by, each group's name is shown instead.",
     },
     data: dataAttr(),

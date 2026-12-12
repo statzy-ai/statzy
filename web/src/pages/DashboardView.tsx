@@ -12,7 +12,7 @@ import { downloadDataUrl, downloadShown, exportName, printPage, usePrintShortcut
 import { LookPicker, useDesignChoices } from './LookPicker';
 import { SelectionCard, selectionLabel } from './SelectionCard';
 import { HistoryPanel } from './HistoryPanel';
-import { t } from '../i18n';
+import { currentLanguage, t, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTab, useTabActive, useTabTitle } from '../tabs';
 import { useMedia, useShell } from '../shell';
@@ -31,6 +31,7 @@ import { PageFrame, usePageState } from './dashboard/PageFrame';
 import { PagePanel } from './dashboard/PagePanel';
 import { AssumptionsBody, BlockProperties, Inspector, InspectorEmpty, inspectorPanels, type Panel } from './dashboard/Inspector';
 import { ReadingPanel } from './dashboard/ReadingPanel';
+import { LanguagesPanel, TranslatedNote } from './dashboard/LanguagesPanel';
 import { CommentsPanel } from './dashboard/CommentsPanel';
 import { CopyLook } from './dashboard/CopyLook';
 import { TemplatePanel } from './dashboard/TemplatePanel';
@@ -74,8 +75,19 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const asked = query.get('version');
   const version = asked === 'draft' ? 'draft' : asked && /^\d{1,6}$/.test(asked) ? asked : undefined;
 
+  // In the reader's language when the page has translations into it, unless they ask for it as written. An editor
+  // previews the draft in a language from the Languages panel: drafts are otherwise shown to them as written.
+  const [asWritten, setAsWritten] = useState(false);
+  const [previewLang, setPreviewLang] = useState<Language | null>(null);
   // Each page read tells the draft history (declared below; this only runs once a page arrives) the newest draft.
-  const { dash, loading: docLoading, error: docError, reload: reloadDoc } = useDashboardDoc({ name, version, team: team.id, onRead: (d) => drafts.reconcile(d) });
+  const { dash, loading: docLoading, error: docError, reload: reloadDoc } = useDashboardDoc({
+    name,
+    version,
+    team: team.id,
+    lang: previewLang ?? (asWritten ? null : currentLanguage()),
+    preview: previewLang !== null,
+    onRead: (d) => drafts.reconcile(d),
+  });
   const page = dash && dash !== 'missing' ? dash : null;
   const tabs = page ? (page.doc.tabs ?? []) : [];
   // The one side panel: the assistant (open when a link names a conversation), the selection, the versions or the assumptions.
@@ -313,6 +325,8 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const toggleEditing = () => {
     const on = !editing;
     setSelecting(false);
+    // What is touched is saved as written: a preview in another language ends.
+    if (on) setPreviewLang(null);
     setEditing(on);
     setPicked(null);
     // The properties open when a block is picked (or Look is asked for): an empty column only took the canvas's room.
@@ -531,12 +545,14 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const assumptions = dash.version.kind === 'draft' && dash.can_edit ? (dash.doc.assumptions ?? []) : [];
   /** A page made outside the platform draws this dashboard: no blocks to select, edit by touching or comment on. */
   const outside = dash.page ?? null;
-  const studio = editing && dash.version.kind === 'draft';
+  // A page shown in another language is read, not edited: what is touched is saved as written.
+  const translated = dash.language?.translated ?? null;
+  const studio = editing && dash.version.kind === 'draft' && !translated;
   // The outline lists the blocks of the tab on screen.
   const pageBlocks = outline.filter((b) => !tabs.length || !b.tab || b.tab === activeTab);
   const pickedBlock = picked ? (pageBlocks.find((b) => b.name === picked) ?? null) : null;
   // "How to read it" is there when the page has something to read, or for editors of the draft to add it.
-  const draftEditable = dash.can_edit && !archived && dash.version.kind === 'draft';
+  const draftEditable = dash.can_edit && !archived && dash.version.kind === 'draft' && !translated;
   const readable = Boolean(dash.doc.description) || /\sdata-(description|if|when)(-off)?=/.test(dash.doc.html);
   const panels = inspectorPanels({
     studio,
@@ -545,6 +561,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     canEdit: dash.can_edit,
     assumptions: assumptions.length,
     reading: readable || draftEditable,
+    languages: dash.can_edit && !archived && !outside,
     // Not on an earlier version: comments are on the dashboard, read with the version people see.
     ...(dash.version.kind !== 'history' && !outside ? { comments: openComments ?? dash.open_comments ?? 0 } : {}),
     ...(outside ? { outside: { files: dash.can_edit || Boolean(outside.can_allow) } } : {}),
@@ -701,6 +718,24 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
         onAllowed={reloadDoc}
       />
     );
+  } else if (shown === 'languages') {
+    body = (
+      <LanguagesPanel
+        name={name}
+        draftVersion={dash.draft_version}
+        busy={drafts.busy}
+        canTranslate={Boolean(aiUsage?.enabled)}
+        preview={previewLang}
+        onPreview={(lang) => {
+          setPreviewLang(lang);
+          if (!lang) return;
+          // The draft is what is previewed, not to be touched meanwhile.
+          setEditing(false);
+          if (version !== 'draft') address.open('draft');
+        }}
+        onSaved={reloadDraft}
+      />
+    );
   } else if (shown === 'assumptions') {
     body = <AssumptionsBody assumptions={assumptions} busy={drafts.busy} onChecked={(keep) => drafts.applyEdit({ op: 'assumptions', keep })} />;
   }
@@ -758,6 +793,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
             busy={moreBusy}
             onSelect={outside ? undefined : startSelecting}
             onHistory={() => setPanel('versions')}
+            onLanguages={dash.can_edit && !archived && !outside ? () => setPanel('languages') : undefined}
             onSwitch={() => go(dash.version.kind === 'published' ? 'draft' : 'published')}
             onCopyLink={copyLink}
             onDuplicate={duplicate}
@@ -790,6 +826,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
         <div className="dash-body">
           <p className="print-note">{t('dash.printNote')}</p>
           <DashboardTitle dash={dash} copied={copied} titleRef={setTitleEl} onRead={panels.some((p) => p.id === 'reading') ? () => setPanel('reading') : undefined} />
+          <TranslatedNote language={dash.language} preview={previewLang} asWritten={asWritten} onAsWritten={setAsWritten} onStopPreview={() => setPreviewLang(null)} />
 
           <StatusStrip
             dash={dash}
@@ -952,6 +989,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
               label={own(dash.doc.drill, drill.name)?.label ?? drill.name}
               params={dataParams()}
               locale={dash.locale}
+              lang={dash.language?.translated}
               onClose={() => setDrill(null)}
             />
           )}

@@ -38,6 +38,7 @@ export const pivot: ComponentManifest = {
     },
     headers: {
       type: 'string',
+      text: 'list',
       description: 'Headers of the row columns, comma separated, in the order of rows.',
     },
     totals: {

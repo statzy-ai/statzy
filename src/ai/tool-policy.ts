@@ -66,6 +66,9 @@ export const TOOL_POLICY: Record<string, ToolPolicy> = {
   save_dashboard: { savesDashboard: true, alone: true },
   edit_dashboard_block: { savesDashboard: true, localEdit: true, alone: true },
   replace_in_dashboard: { savesDashboard: true, localEdit: true, alone: true },
+  // The page's translations: read before translating, saved as a draft like any change.
+  get_dashboard_texts: { cutAdvice: 'Translate what it gave, then read it again for the rest.' },
+  set_dashboard_texts: { savesDashboard: true, alone: true },
   propose_component: { alone: true },
   // Pages made outside the platform: outside MCP clients only.
   save_page: {},

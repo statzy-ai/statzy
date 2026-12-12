@@ -14,6 +14,8 @@ export interface AttributeManifest {
   max?: number;
   /** For a string attribute: the small language it is written in, checked when the page is saved. */
   syntax?: AttributeSyntax;
+  /** Words for people, translated with the page's texts: one text, texts separated by commas, or key:Label items separated by commas (each Label). */
+  text?: 'words' | 'list' | 'keyed';
 }
 
 export interface ComponentManifest {
@@ -30,6 +32,8 @@ export interface PluginManifest {
   title: string;
   description: string;
   entry: string;
+  /** The version of the platform's contract it is written for. */
+  platform: number;
   components: ComponentManifest[];
   translations: Record<string, { title: string; description: string }>;
 }

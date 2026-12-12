@@ -7,6 +7,7 @@ export interface ParsedVersion {
   blocks: Map<string, string>;
   settings: string;
   look: string;
+  texts: string;
 }
 
 function blocks(html: string): Map<string, string> {
@@ -28,9 +29,9 @@ function canonical(v: unknown): unknown {
   return v;
 }
 
-/** What a page shows (filters, data, texts) apart from how it looks. */
+/** What a page shows (filters, data, labels) apart from how it looks and its translations. */
 function settingsOf(doc: DashboardDoc): string {
-  const { html: _html, look: _look, currency: _currency, page: _page, ...rest } = doc;
+  const { html: _html, look: _look, currency: _currency, page: _page, language: _language, texts: _texts, ...rest } = doc;
   return JSON.stringify(canonical(rest));
 }
 
@@ -38,8 +39,13 @@ function lookOf(doc: DashboardDoc): string {
   return JSON.stringify(canonical({ look: doc.look, currency: doc.currency, page: doc.page }));
 }
 
+/** The language it is written in and its translations. */
+function textsOf(doc: DashboardDoc): string {
+  return JSON.stringify(canonical({ language: doc.language, texts: doc.texts }));
+}
+
 export function parseVersion(doc: DashboardDoc): ParsedVersion {
-  return { blocks: blocks(doc.html), settings: settingsOf(doc), look: lookOf(doc) };
+  return { blocks: blocks(doc.html), settings: settingsOf(doc), look: lookOf(doc), texts: textsOf(doc) };
 }
 
 export function diffParsed(before: ParsedVersion | null, after: ParsedVersion): BlockChanges {
@@ -57,6 +63,7 @@ export function diffParsed(before: ParsedVersion | null, after: ParsedVersion): 
   const was = [...a.keys()].filter((name) => b.has(name));
   if (kept.some((name, i) => name !== was[i])) changes.moved = true;
   if (before && before.look !== after.look) changes.look = true;
+  if (before && before.texts !== after.texts) changes.texts = true;
   return changes;
 }
 
@@ -66,5 +73,5 @@ export function diffDashboards(before: DashboardDoc | null, after: DashboardDoc)
 
 /** True when two versions show the same page. */
 export function isEmptyChange(c: BlockChanges): boolean {
-  return !c.added.length && !c.changed.length && !c.removed.length && !c.settings && !c.moved && !c.look;
+  return !c.added.length && !c.changed.length && !c.removed.length && !c.settings && !c.moved && !c.look && !c.texts;
 }

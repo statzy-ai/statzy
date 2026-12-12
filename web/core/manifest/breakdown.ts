@@ -44,6 +44,7 @@ export const breakdown: ComponentManifest = {
     },
     'total-label': {
       type: 'string',
+      text: 'words',
       description: 'What the total is, beside it (Revenue, Tickets). Default: Total.',
     },
     title: titleAttr('it'),

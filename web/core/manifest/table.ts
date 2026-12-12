@@ -15,6 +15,7 @@ export const table: ComponentManifest = {
     },
     headers: {
       type: 'string',
+      text: 'list',
       description: 'Header texts, comma separated, in the order of columns. Default: the column names.',
     },
     formats: {
@@ -62,10 +63,12 @@ export const table: ComponentManifest = {
     },
     'split-labels': {
       type: 'string',
+      text: 'list',
       description: "Names of the split's parts, comma separated, in its order. Default: the column names.",
     },
     'split-header': {
       type: 'string',
+      text: 'words',
       description: 'Header of the split column. Default: Split.',
     },
     'split-scale': {
@@ -153,6 +156,7 @@ export const table: ComponentManifest = {
     },
     'totals-label': {
       type: 'string',
+      text: 'words',
       description: 'Text of the total row\'s first cell; {n} is the number of rows, e.g. "Total ({n} campaigns)". A row of total-row whose first cell is empty is named the same way.',
     },
   },

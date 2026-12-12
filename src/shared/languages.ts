@@ -12,6 +12,8 @@
 export const LANGUAGES = { en: 'English', es: 'Español', pt: 'Português', fr: 'Français' } as const;
 export type Language = keyof typeof LANGUAGES;
 export const LANGUAGE_CODES = Object.keys(LANGUAGES) as Language[];
+/** Each language named in English: how a prompt names it to the model. */
+export const LANGUAGE_IN_ENGLISH: Record<Language, string> = { en: 'English', es: 'Spanish', pt: 'Portuguese', fr: 'French' };
 
 /** A language of the platform from a code or a locale ("pt-BR", "fr_FR"), or null when it is not one. */
 export function toLanguage(value: string | null | undefined): Language | null {

@@ -8,6 +8,7 @@ import { audit } from '../../audit.js';
 import { dashboardScope, listEvents, spanOf } from '../../team-events.js';
 import type { Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
+import { toLanguage } from '../../shared/languages.js';
 
 /** PDFs one person may print in ten minutes: each one opens a page in the server's browser. */
 const PDF_PRINTS = new Limiter('pdf-print', 10, 10 * 60_000);
@@ -154,7 +155,7 @@ export function dashboardDataRoutes(app: ApiApp, k: RouteContext) {
   app.get('/api/dashboards/:name/drill/:drill', async (c) => {
     const ctx = withTeam(c);
     const q = dataQuery(c);
-    const r = await ctx.dashboards.drill(c.req.param('name'), q.kind, q.values, c.req.param('drill'), q.inputs, c.req.raw.signal);
+    const r = await ctx.dashboards.drill(c.req.param('name'), q.kind, q.values, c.req.param('drill'), q.inputs, c.req.raw.signal, { lang: toLanguage(c.req.query('lang')) });
     return c.json(drillPage(c, r));
   });
 
@@ -181,7 +182,7 @@ export function dashboardDataRoutes(app: ApiApp, k: RouteContext) {
     const ctx = withTeam(c);
     const q = dataQuery(c);
     const name = c.req.param('name');
-    const r = await ctx.dashboards.drill(name, q.kind, q.values, c.req.param('drill'), q.inputs, c.req.raw.signal);
+    const r = await ctx.dashboards.drill(name, q.kind, q.values, c.req.param('drill'), q.inputs, c.req.raw.signal, { lang: toLanguage(c.req.query('lang')) });
     const columns = r.columns.map((col) => ({ name: r.headers[col.name] ?? col.name, type: col.type }));
     const { locale } = await ctx.dashboards.regionOf({});
     return await dataResponse(c, { name: [name, r.label], title: r.label, columns, rows: r.rows, truncated: r.truncated, locale });

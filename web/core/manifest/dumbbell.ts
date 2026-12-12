@@ -27,10 +27,12 @@ export const dumbbell: ComponentManifest = {
     },
     'from-label': {
       type: 'string',
+      text: 'words',
       description: 'What the first value is, in the legend. Default: Before.',
     },
     'to-label': {
       type: 'string',
+      text: 'words',
       description: 'What the second value is, in the legend. Default: After.',
     },
     format: {

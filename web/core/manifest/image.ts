@@ -14,11 +14,13 @@ export const image: ComponentManifest = {
     },
     alt: {
       type: 'string',
+      text: 'words',
       required: true,
       description: 'What the image shows, for people who cannot see it; empty only for a decoration.',
     },
     caption: {
       type: 'string',
+      text: 'words',
       description: 'A line under the image.',
     },
     height: {

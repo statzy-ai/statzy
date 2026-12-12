@@ -4,6 +4,7 @@
   "title": "Maps",
   "description": "A world map with each country shaded by its value. The country shapes (Natural Earth, public domain, via world-atlas) weigh about 100 KB, so only teams that enable this plugin load them.",
   "entry": "index.js",
+  "platform": 2,
   "components": [
     {
       "tag": "pt-map",
@@ -56,6 +57,7 @@
         },
         "title": {
           "type": "string",
+          "text": "words",
           "description": "Map title."
         },
         "height": {

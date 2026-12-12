@@ -14,6 +14,10 @@ import { pageView } from '../pages.js';
 import { TouchEditSchema } from '../../dashboards/touch.js';
 import { script, type RouteContext } from './context.js';
 import { enabledPlugins, offeredTemplates, tryTemplate } from '../../plugin-templates.js';
+import { toLanguage, type Language } from '../../shared/languages.js';
+import type { Translations } from '../../dashboards/texts.js';
+import { translateTexts } from '../../dashboards/translate.js';
+import type { Principal } from '../../auth.js';
 
 /** A page's files as an upload sends them: each with its path and its bytes in base64, or one zip in base64. */
 function uploadedPage(b: Record<string, unknown>): { files?: PageFile[]; zip?: Buffer } {
@@ -31,7 +35,7 @@ function uploadedPage(b: Record<string, unknown>): { files?: PageFile[]; zip?: B
 
 /** Dashboards: areas, archive and restore, templates, the list and one dashboard, pages, versions, components, editing, publishing and access. */
 export function dashboardRoutes(app: ApiApp, k: RouteContext) {
-  const { services, db, withTeam, followedFilters, versionOf } = k;
+  const { services, db, withTeam, followedFilters, versionOf, options } = k;
 
   /** The team's areas, to file a dashboard under. */
   app.get('/api/areas', async (c) => {
@@ -171,8 +175,15 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
 
   app.get('/api/dashboards/:name', async (c) => {
     const ctx = withTeam(c);
-    const dashboard = await ctx.dashboards.get(c.req.param('name'), versionOf(c.req.query('version')));
+    const read = await ctx.dashboards.get(c.req.param('name'), versionOf(c.req.query('version')));
     const who = ctx.session.principal!;
+    // In the reader's language (?lang=) when the page has translations into it. An editor's draft stays as written,
+    // since what they touch is saved as written, unless they preview a language (?preview=1).
+    const lang = toLanguage(c.req.query('lang'));
+    const translating = lang !== null && (read.version.kind === 'published' || !read.can_edit || c.req.query('preview') === '1');
+    const shown = await ctx.dashboards.inLanguage(read.doc, translating ? lang : null);
+    const { texts, ...doc } = shown.doc;
+    const dashboard = { ...read, doc };
     // What the answer needs besides the dashboard does not depend on itself: it is read at once.
     const [, region, pluginScripts, design, components, comments, assets, page, defaultView] = await Promise.all([
       // Reading it in the app (?open=1, sent by the reading view) is kept with the person: their recents, and the
@@ -213,7 +224,49 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       page,
       // The person's own default view: the app opens the page on it.
       default_view: defaultView,
+      // The language it is written in, the one it is shown in when translated, and those it has translations into.
+      language: { written: shown.written, translated: shown.translated, available: Object.keys(texts ?? {}) },
     });
+  });
+
+  /** The texts people read in the latest draft, and its translations: for those who may change it. */
+  app.get('/api/dashboards/:name/texts', async (c) => {
+    const ctx = withTeam(c);
+    return c.json(await ctx.dashboards.texts(c.req.param('name')));
+  });
+
+  /** Translations set by hand (an empty one taken out, null for a whole language), or the language the page is written in. */
+  app.put('/api/dashboards/:name/texts', async (c) => {
+    const ctx = withTeam(c);
+    const b = await body(c);
+    const language = b['language'] === null ? null : b['language'] === undefined ? undefined : toLanguage(String(b['language']));
+    if (language === null && b['language'] !== null) throw new UserError('Choose a language of the platform.', 'invalid', 'dashboard.texts_language');
+    const raw = b['texts'];
+    const texts: Partial<Record<Language, Translations | null>> = {};
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      for (const [code, entries] of Object.entries(raw as Record<string, unknown>)) {
+        const l = toLanguage(code);
+        if (!l || l !== code) continue;
+        if (entries === null) texts[l] = null;
+        else if (entries && typeof entries === 'object' && !Array.isArray(entries)) {
+          texts[l] = Object.fromEntries(Object.entries(entries as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string'));
+        }
+      }
+    }
+    const base = typeof b['base_version'] === 'number' ? b['base_version'] : undefined;
+    return c.json(await ctx.dashboards.setTexts(c.req.param('name'), { language, texts }, base, 'web'));
+  });
+
+  /** The latest draft's texts put in a language by the team's model: those not translated yet, or all of them. */
+  app.post('/api/dashboards/:name/texts/translate', async (c) => {
+    const ctx = withTeam(c);
+    const b = await body(c);
+    const lang = toLanguage(str(b, 'language'));
+    if (!lang || lang !== str(b, 'language')) throw new UserError('Choose a language of the platform.', 'invalid', 'dashboard.texts_language');
+    const base = typeof b['base_version'] === 'number' ? b['base_version'] : undefined;
+    const translator = (who: Principal, request: Parameters<typeof translateTexts>[2]) =>
+      translateTexts({ db, box: services.pool.box, timeZone: services.timeZone }, { organizationId: who.organizationId, teamId: who.teamId, userId: who.userId }, request, options.ai?.model);
+    return c.json(await ctx.dashboards.translate(c.req.param('name'), lang, { all: b['all'] === true, baseVersion: base }, translator));
   });
 
   /**

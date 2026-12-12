@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { AppWindow, Archive, Check, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
+import { AppWindow, Archive, Check, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Languages, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
 import { api, type Dashboard } from '../../api';
 import { t } from '../../i18n';
 import { useNavigate } from '../../router';
 import { Icon, Popover } from '../../ui';
 
 /**
- * The dashboard's "More" menu: select part of it, its versions, the other
+ * The dashboard's "More" menu: select part of it, its versions, its languages, the other
  * version (draft or published), its link, another tab with the same view, and
  * the housekeeping: duplicate it, move it to an area, archive it.
  */
@@ -17,6 +17,8 @@ export function MoreMenu(props: {
   /** Selecting a part of the page; left out where there is nothing to select (a page made outside the platform). */
   onSelect?: (() => void) | undefined;
   onHistory: () => void;
+  /** Its texts in other languages, for those who may change it. */
+  onLanguages?: (() => void) | undefined;
   /** Goes to the other version: the draft from the published one, the published one from the draft or an earlier one. */
   onSwitch: () => void;
   onCopyLink: () => void;
@@ -113,6 +115,20 @@ export function MoreMenu(props: {
             >
               <Icon icon={History} />
               <span>{t('hist.title')}</span>
+            </button>
+          )}
+          {props.onLanguages && (
+            <button
+              type="button"
+              role="menuitem"
+              className="menu-item"
+              onClick={() => {
+                close();
+                props.onLanguages?.();
+              }}
+            >
+              <Icon icon={Languages} />
+              <span>{t('texts.title')}</span>
             </button>
           )}
           {showSwitch && (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ApiError, dataPaths, downloadFile, errorText, getJson, isApiError, linkBase, sharing, teamSharing, teamShareBase, type DashboardData, type FilterValues, type SharedDashboard } from '../api';
 import { StatzyMark } from '../brand';
-import { relativeTime, t } from '../i18n';
+import { currentLanguage, relativeTime, t } from '../i18n';
 import { chooseDataFormat, ErrorText, Icon, LanguageSelect } from '../ui';
 import { useLocation } from '../router';
 import { useTabTitle } from '../tabs';
@@ -11,6 +11,7 @@ import { DrillPanel } from './dashboard/DrillPanel';
 import { changeFilters, clickedFilters, dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { DashboardFrame, openLink, type FrameCommand, type FrameRequest } from './dashboard/frame';
 import { LateNotice } from './dashboard/LateNotice';
+import { TranslatedNote } from './dashboard/LanguagesPanel';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
 import { frameWrapClass, own, useFramePayload, type PageData } from './dashboard/payload';
@@ -122,9 +123,12 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     setDash('password');
   };
 
+  // In the reader's language when the page has translations into it, unless they ask for it as written.
+  const [asWritten, setAsWritten] = useState(false);
+  const lang = asWritten ? null : currentLanguage();
   useEffect(() => {
     let live = true;
-    (source.kind === 'link' ? sharing.open(source.token, key) : teamSharing.open(source.id)).then(
+    (source.kind === 'link' ? sharing.open(source.token, key, lang) : teamSharing.open(source.id, lang)).then(
       (d) => {
         if (!live) return;
         setDash(d);
@@ -144,7 +148,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     };
     // The source by its key: the same link or share as a new object reads nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceKey, key, attempt]);
+  }, [sourceKey, key, attempt, lang]);
 
   const page = dash && typeof dash === 'object' && !('failed' in dash) ? dash : null;
   useTabTitle(page?.title);
@@ -413,6 +417,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
               {dash.description && <Description text={dash.description} />}
             </div>
           )}
+          {!wall && <TranslatedNote language={dash.language} preview={null} asWritten={asWritten} onAsWritten={setAsWritten} onStopPreview={() => undefined} />}
 
           {tabs.length > 0 && (
             <div className="tabs dash-tabs" role="tablist" aria-label={t('dash.tabs')}>
@@ -500,6 +505,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
               label={own(dash.doc.drill, drill.name)?.label ?? drill.name}
               params={toParams(values)}
               locale={dash.locale}
+              lang={dash.language?.translated}
               onClose={() => setDrill(null)}
             />
           )}
