@@ -75,7 +75,7 @@ docker run -d --name mssql-test -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Test_pass
 TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCertificate=true' npm test
 ```
 
-`pnpm run test:e2e` builds the web app and runs the end-to-end suite in Chromium (Playwright): it starts the platform on a temporary data folder and a free port, with a scripted assistant (no key, no cost), and goes from the admin's one-time link through setup, sample data, filters, publishing, a password share link, a link embedded in a page of another site, a scheduled question with its alert by email, single sign-on with SAML at a test provider, two-step sign-in with a code from an app, selection, touch edits with undo, an assistant turn and the language switch to signing out. Install the browser first with `npx playwright install chromium` (`--with-deps` on Linux); traces of failures go to `dist/e2e-results`.
+`pnpm run test:e2e` builds the web app and runs the end-to-end suite in Chromium (Playwright): it starts the platform on a temporary data folder and a free port, with a scripted assistant (no key, no cost), and goes from the admin's one-time link through setup, sample data, filters, publishing, a password share link, a link embedded in a page of another site, a scheduled question with its alert by email, single sign-on with SAML at a test provider, two-step sign-in with a code from an app and with a passkey (a virtual authenticator), selection, touch edits with undo, an assistant turn and the language switch to signing out. Install the browser first with `npx playwright install chromium` (`--with-deps` on Linux); traces of failures go to `dist/e2e-results`.
 
 `pnpm test` also runs the unit tests of the web app, the frame and the plugins (`test/web/`), in a browser-like document (jsdom) with the API answered by the test: no browser and no server, a few seconds.
 
@@ -106,7 +106,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/results.ts` | Dashboard results kept between requests: in memory, or in the platform's database when processes share it |
 | `src/agents/` | Database agents: a small program on another network runs the platform's connector there and answers through the server |
 | `src/server-plugins.ts`, `src/plugins.ts`, `src/plugin-kit.ts`, `src/plugin-gallery.ts` | Plugins: their manifests, the server code of connectors and formats, the kit (`plugin new`, `check`, `preview`, `pack`) and the gallery |
-| `src/sso.ts`, `src/saml.ts`, `src/scim.ts`, `src/two-factor.ts`, `src/sessions.ts` | Signing in: sessions, single sign-on (OIDC and SAML), the directory (SCIM), two-step codes |
+| `src/sso.ts`, `src/saml.ts`, `src/scim.ts`, `src/two-factor.ts`, `src/passkeys.ts`, `src/webauthn.ts`, `src/sessions.ts` | Signing in: sessions, single sign-on (OIDC and SAML), the directory (SCIM), two-step sign-in (codes, and passkeys checked with node:crypto) |
 | `src/admin.ts`, `src/access.ts`, `src/cli.ts` | Administration: who manages what, invitations, password recovery, command line |
 | `src/mail.ts` | Outgoing mail |
 | `src/schedules/`, `src/investigations/` | Scheduled deliveries and alerts by email, and scheduled questions to the assistant |

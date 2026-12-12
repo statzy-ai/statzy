@@ -111,7 +111,7 @@ With Docker the variables go in `deploy/.env` (see its `.env.example`); from the
 | `org admin-add`, `org admin-remove` | Appoint or remove an organization admin |
 | `admin grant`, `admin revoke` | Make a person an installation admin, or stop it |
 | `user create`, `user password`, `user reset-link` | Create a person, set their password, or print a one-time link to set it |
-| `user two-factor-off` | Take two-step sign-in off someone who lost their phone and their recovery codes |
+| `user two-factor-off` | Take two-step sign-in off someone who lost their phone, their passkeys and their recovery codes |
 | `member set`, `member remove` | Give a role in a team (lead, editor, viewer) or remove it |
 | `area create`, `area add` | Create an area in a team and add people to it |
 | `token create`, `token revoke` | Personal tokens for the MCP server |

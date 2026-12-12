@@ -90,7 +90,7 @@ describe('a person turns it on', () => {
   it('signs in with the password alone while it is off', async () => {
     expect((await ana.login('ana@demo.com')).json).toEqual({ ok: true });
     expect((await elsewhere.login('ana@demo.com')).json).toEqual({ ok: true });
-    expect((await ana.req('GET', '/api/me/two-factor')).json).toEqual({ enabled: false, enabled_at: null, required: false, recovery_left: 0 });
+    expect((await ana.req('GET', '/api/me/two-factor')).json).toEqual({ enabled: false, app_since: null, passkeys: [], required: false, recovery_left: 0 });
   });
 
   it('scans a secret, confirms it with a code, and gets ten recovery codes; other sessions close', async () => {
@@ -107,7 +107,7 @@ describe('a person turns it on', () => {
     recovery = confirmed.json.recovery_codes;
     expect(recovery).toHaveLength(10);
     expect(recovery.every((c: string) => /^[a-z2-7]{4}-[a-z2-7]{4}$/.test(c))).toBe(true);
-    expect((await ana.req('GET', '/api/me/two-factor')).json).toMatchObject({ enabled: true, recovery_left: 10 });
+    expect((await ana.req('GET', '/api/me/two-factor')).json).toMatchObject({ enabled: true, app_since: expect.any(String), passkeys: [], recovery_left: 10 });
     // This session goes on; the other browser signs in again, with a code.
     expect((await ana.req('GET', '/api/me')).status).toBe(200);
     expect((await elsewhere.req('GET', '/api/me')).status).toBe(401);
@@ -119,7 +119,7 @@ describe('a person turns it on', () => {
   it('then signs in with the password and a code, each code once', async () => {
     const b = new Browser();
     const first = await b.login('ana@demo.com');
-    expect(first.json).toEqual({ two_factor: 'code', ticket: expect.any(String) });
+    expect(first.json).toEqual({ two_factor: 'code', ticket: expect.any(String), methods: ['app'] });
     // No session yet.
     expect((await b.req('GET', '/api/me')).status).toBe(401);
     // The code used to turn it on does not work again.
@@ -196,7 +196,7 @@ describe('an organization that requires it', () => {
   it('has its members set it up at their next sign-in before any session', async () => {
     const b = new Browser();
     const first = await b.login('luis@demo.com');
-    expect(first.json).toEqual({ two_factor: 'enroll', ticket: expect.any(String) });
+    expect(first.json).toEqual({ two_factor: 'enroll', ticket: expect.any(String), methods: [] });
     // A code cannot be skipped to: there is none yet.
     expect((await b.req('POST', '/api/auth/two-factor', { ticket: first.json.ticket, code: '123456' })).json.code).toBe('two_factor.ticket');
     const again = (await b.login('luis@demo.com')).json.ticket;
@@ -257,7 +257,7 @@ describe('an organization that requires it', () => {
     const { token } = await createInvitation(world.db, { email: 'nora@demo.com', invitedBy: ana[0]!.id, target: { kind: 'team', teamId: team.id, role: 'viewer' } });
     const b = new Browser();
     const joined = await b.req('POST', `/api/invitations/${token}/accept`, { name: 'Nora', password: 'a long enough password' });
-    expect(joined.json).toEqual({ two_factor: 'enroll', ticket: expect.any(String) });
+    expect(joined.json).toEqual({ two_factor: 'enroll', ticket: expect.any(String), methods: [] });
     expect((await b.req('GET', '/api/me')).status).toBe(401);
   });
 

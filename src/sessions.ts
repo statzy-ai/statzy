@@ -6,7 +6,7 @@ import type { Role } from './admin.js';
 import { toLanguage, type Language } from './shared/languages.js';
 import { UserError } from './errors.js';
 import { addressKey, clearSubject, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, normalizeAddress } from './limiter.js';
-import { issueTicket, secondStep } from './two-factor.js';
+import { startSecondStep, type SecondStepMethod } from './two-factor.js';
 import { idleHoursSql, SESSION_IDLE_HOURS } from './session-limits.js';
 import type { OpenSession } from './shared/api/access.js';
 export type { OpenSession } from './shared/api/access.js';
@@ -154,7 +154,7 @@ export async function signIn(
   failed?: (userId: string) => Promise<void>,
   /** The browser it comes from, kept with the session it opens. */
   userAgent?: string,
-): Promise<{ token: string; expires: Date; userId: string } | { twoFactor: 'code' | 'enroll'; ticket: string } | null> {
+): Promise<{ token: string; expires: Date; userId: string } | { twoFactor: 'code' | 'enroll'; ticket: string; methods: SecondStepMethod[] } | null> {
   const email = emailInput.trim().toLowerCase();
   if (!email || email.length > MAX_EMAIL_LENGTH || !password || password.length > MAX_PASSWORD_LENGTH) return null;
   const from = address ? addressKey(address) : undefined;
@@ -183,8 +183,8 @@ export async function signIn(
   }
   await allowed?.(user.id, email);
   // With two-step sign-in on (or required of the person and not set up yet), the password alone opens nothing.
-  const step = await secondStep(db, user.id);
-  if (step !== 'none') return { twoFactor: step, ticket: await issueTicket(db, user.id, step) };
+  const second = await startSecondStep(db, user.id);
+  if (second) return { twoFactor: second.two_factor, ticket: second.ticket, methods: second.methods };
   return openSession(db, user.id, { address, userAgent });
 }
 

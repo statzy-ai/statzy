@@ -11,16 +11,16 @@ import { tokenMaxDays } from '../../session-limits.js';
 import { addOrganizationAdmin, adminScope, canManageOrganization, canManageTeam, isInstallationAdmin, changePassword, hasPassword } from '../../access.js';
 import { endSessions, openSession, openSessions, SESSION_COOKIE, setLanguage, switchTeam, type Session } from '../../sessions.js';
 import { hashToken } from '../../crypto.js';
-import { confirmSetup, newRecovery, startSetup, turnOff, twoFactorStatus } from '../../two-factor.js';
+import { addPasskey, confirmOptions, confirmSetup, newRecovery, passkeyOptions, removePasskeyOf, startSetup, turnOff, twoFactorStatus } from '../../two-factor.js';
 import { passwordAllowed } from '../../sso.js';
-import { body, fail, sessionOf, setSessionCookie, str, type ApiApp } from '../kit.js';
+import { body, sessionOf, setSessionCookie, str, type ApiApp, type Ctx } from '../kit.js';
 import { pluginKinds } from '../../connectors/kinds.js';
 import type { RouteContext } from './context.js';
 import type { GettingStartedStatus, Me } from '../../shared/api/session.js';
 
 /** The person: first setup, getting started, their profile, language, applications, two-step sign-in, sessions, password, active team and personal tokens. */
 export function accountRoutes(app: ApiApp, k: RouteContext) {
-  const { services, options, db, secure, addressOf, from, codeRefused, needSession, withTeam, codeOf, dataFormats } = k;
+  const { services, options, db, secure, addressOf, from, codeRefused, needSession, withTeam, codeOf, confirmOf, passkeySite, dataFormats } = k;
 
   /**
    * First run: an installation admin who belongs to no team yet creates the
@@ -251,42 +251,84 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     return c.json(await twoFactorStatus(db, s.userId));
   });
 
+  /** Closes the person's other sessions: two-step sign-in just came on, so every browser signs in with it from now on. */
+  const endOtherSessions = (c: Ctx, userId: string) =>
+    db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, hashToken(getCookie(c, SESSION_COOKIE) ?? '')]);
+
+  /** Runs something that asks for a code or a passkey: a wrong code goes to the person's activity log and brakes. */
+  const confirmed = async <T>(c: Ctx, s: Session, run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (err) {
+      await codeRefused(c, s.userId, err);
+      throw err;
+    }
+  };
+
+  /** Starts setting the app up; with a passkey already, after a code or a passkey shows it is the person. */
   app.post('/api/me/two-factor/setup', async (c) => {
     const s = sessionOf(c);
-    return c.json(await startSetup(db, services.pool.box, s.userId, s.email));
+    const b = await body(c);
+    return c.json(await confirmed(c, s, () => startSetup(db, services.pool.box, s.userId, s.email, confirmOf(c, b))));
   });
 
-  /** Turns it on with a code; the person's other sessions close, so every browser signs in with a code from now on. */
+  /** Turns the app on with a code. As the first way of two-step sign-in, the person's other sessions close. */
   app.post('/api/me/two-factor/confirm', async (c) => {
     const s = sessionOf(c);
     const done = await confirmSetup(db, services.pool.box, s.userId, codeOf(await body(c)));
-    await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [s.userId, hashToken(getCookie(c, SESSION_COOKIE) ?? '')]);
+    if (done.recovery_codes.length) await endOtherSessions(c, s.userId);
     await twoFactorAudit(s, 'two_factor.on');
     return c.json(done);
   });
 
   app.post('/api/me/two-factor/recovery', async (c) => {
     const s = sessionOf(c);
-    try {
-      const done = await newRecovery(db, services.pool.box, s.userId, codeOf(await body(c)));
-      await twoFactorAudit(s, 'two_factor.recovery');
-      return c.json(done);
-    } catch (err) {
-      await codeRefused(c, s.userId, err);
-      return fail(c, err);
-    }
+    const b = await body(c);
+    const done = await confirmed(c, s, () => newRecovery(db, services.pool.box, s.userId, confirmOf(c, b)));
+    await twoFactorAudit(s, 'two_factor.recovery');
+    return c.json(done);
   });
 
+  /** Removes the authenticator app. */
   app.post('/api/me/two-factor/off', async (c) => {
     const s = sessionOf(c);
-    try {
-      await turnOff(db, services.pool.box, s.userId, codeOf(await body(c)));
-      await twoFactorAudit(s, 'two_factor.off');
-      return c.json({ ok: true });
-    } catch (err) {
-      await codeRefused(c, s.userId, err);
-      return fail(c, err);
-    }
+    const b = await body(c);
+    await confirmed(c, s, () => turnOff(db, services.pool.box, s.userId, confirmOf(c, b)));
+    await twoFactorAudit(s, 'two_factor.off');
+    return c.json({ ok: true });
+  });
+
+  // ---- the person's passkeys ----
+
+  /** What the browser needs to show it is the person with one of their passkeys, before something that asks for it. */
+  app.post('/api/me/passkeys/confirm', async (c) => {
+    const s = sessionOf(c);
+    return c.json(await confirmOptions(db, passkeySite(c), s.userId));
+  });
+
+  /** What the browser needs to create a passkey; with two-step sign-in on, after a code or a passkey. */
+  app.post('/api/me/passkeys/options', async (c) => {
+    const s = sessionOf(c);
+    const b = await body(c);
+    return c.json(await confirmed(c, s, () => passkeyOptions(db, services.pool.box, { id: s.userId, email: s.email, name: s.name }, confirmOf(c, b))));
+  });
+
+  /** Keeps the passkey created. As the first way of two-step sign-in, its recovery codes come in this answer only, and the person's other sessions close. */
+  app.post('/api/me/passkeys', async (c) => {
+    const s = sessionOf(c);
+    const b = await body(c);
+    const done = await addPasskey(db, services.pool.box, passkeySite(c), s.userId, b['credential'], b['name']);
+    if (done.recovery_codes.length) await endOtherSessions(c, s.userId);
+    await twoFactorAudit(s, 'two_factor.passkey_added');
+    return c.json(done);
+  });
+
+  app.post('/api/me/passkeys/:id/remove', async (c) => {
+    const s = sessionOf(c);
+    const b = await body(c);
+    await confirmed(c, s, () => removePasskeyOf(db, services.pool.box, s.userId, c.req.param('id'), confirmOf(c, b)));
+    await twoFactorAudit(s, 'two_factor.passkey_removed');
+    return c.json({ ok: true });
   });
 
   // ---- the person's open sessions ----

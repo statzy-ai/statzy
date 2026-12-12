@@ -15,6 +15,8 @@ import type { ChatApiOptions } from './chat.js';
 import { memberOf, type Ctx } from '../kit.js';
 import { dataFileName, toCsv } from '../../shared/csv.js';
 import { filterDependencies, type DashboardDoc } from '../../dashboards/validate.js';
+import { siteOf } from '../../passkeys.js';
+import { ISSUER, type Confirm } from '../../two-factor.js';
 
 /** A frame's script of the team's own components; none when the team has none. Never cached: approvals change it. */
 export function script(c: Ctx, code: string | null): Response {
@@ -106,6 +108,12 @@ export function routeContext(services: McpServices, options: ApiOptions) {
   const needSession = (c: Ctx): Session | null => c.get('session') ?? null;
 
   const codeOf = (b: Record<string, unknown>) => (typeof b['code'] === 'string' ? b['code'] : '');
+
+  /** Where a passkey is made or used: the page the request comes from (its origin passed the cross-site check). */
+  const passkeySite = (c: Ctx) => siteOf(options.publicUrl, c.req.url, c.req.header('origin'), ISSUER);
+
+  /** What a request shows it is the person with: a code, or a passkey the browser used (`passkey`). */
+  const confirmOf = (c: Ctx, b: Record<string, unknown>): Confirm => ({ site: passkeySite(c), proof: { code: codeOf(b), passkey: b['passkey'] } });
 
   /** Everything below needs a session with an active team. */
   const withTeam = (c: Ctx) => {
@@ -213,7 +221,7 @@ export function routeContext(services: McpServices, options: ApiOptions) {
     });
   };
 
-  return { services, options, db, secure, addressOf, from, signedIn, codeFailed, codeRefused, needSession, withTeam, codeOf, followedFilters, versionOf, dataQuery, dataFormats, dataResponse, drillPage };
+  return { services, options, db, secure, addressOf, from, signedIn, codeFailed, codeRefused, needSession, withTeam, codeOf, passkeySite, confirmOf, followedFilters, versionOf, dataQuery, dataFormats, dataResponse, drillPage };
 }
 
 export type RouteContext = ReturnType<typeof routeContext>;

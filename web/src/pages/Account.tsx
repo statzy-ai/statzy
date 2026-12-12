@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode, useId } from 'react';
-import { account, api, errorText, isApiError, type InvitationView } from '../api';
+import { account, api, errorText, isApiError, type InvitationView, type SecondStep } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { Link, navigate } from '../router';
 import { KeyRound } from 'lucide-react';
@@ -186,7 +186,7 @@ export function AcceptInvitation({ token, onJoined, onSignedOut }: { token: stri
   const [name, setName] = useState('');
   const action = useAction();
   /** Signing in (or joining an organization that requires it) asks for two-step sign-in next; then this. */
-  const [second, setSecond] = useState<{ step: 'code' | 'enroll'; ticket: string; then: () => Promise<void> } | null>(null);
+  const [second, setSecond] = useState<(SecondStep & { then: () => Promise<void> }) | null>(null);
 
   const load = useCallback(() => account.invitation(token).then(setInv, (err: unknown) => setInv(readFailure(err))), [token]);
   useEffect(() => {
@@ -202,8 +202,9 @@ export function AcceptInvitation({ token, onJoined, onSignedOut }: { token: stri
     return (
       <AuthFrame>
         <SecondStepCard
-          step={second.step}
+          step={second.two_factor}
           ticket={second.ticket}
+          methods={second.methods}
           onSignedIn={async () => {
             setSecond(null);
             await second.then();
@@ -289,7 +290,7 @@ export function AcceptInvitation({ token, onJoined, onSignedOut }: { token: stri
       </button>
     );
   } else if (inv.account_exists) {
-    content = <SignInToAccept email={inv.email} onSignedIn={load} onSecondStep={(step, ticket) => setSecond({ step, ticket, then: load })} />;
+    content = <SignInToAccept email={inv.email} onSignedIn={load} onSecondStep={(step) => setSecond({ ...step, then: load })} />;
   } else if (inv.sso_required) {
     // Single sign-on only: the account is made without a password, then the provider signs the person in.
     content = (
@@ -321,7 +322,7 @@ export function AcceptInvitation({ token, onJoined, onSignedOut }: { token: stri
         onSubmit={(pw) => {
           void action.run(async () => {
             const r = await account.accept(token, { name, password: pw });
-            if ('two_factor' in r) setSecond({ step: r.two_factor, ticket: r.ticket, then: joined });
+            if ('two_factor' in r) setSecond({ ...r, then: joined });
             else await joined();
           });
         }}
@@ -354,7 +355,7 @@ function SignInToAccept({
 }: {
   email: string;
   onSignedIn: () => Promise<unknown>;
-  onSecondStep: (step: 'code' | 'enroll', ticket: string) => void;
+  onSecondStep: (step: SecondStep) => void;
 }) {
   const [password, setPassword] = useState('');
   const [sso, setSso] = useState(false);
@@ -381,7 +382,7 @@ function SignInToAccept({
         // Only a 401 is a wrong password; anything else says what happened.
         throw isApiError(err, 401) ? new Error(t('login.failed')) : err;
       }
-      if ('two_factor' in r) onSecondStep(r.two_factor, r.ticket);
+      if ('two_factor' in r) onSecondStep(r);
       else await onSignedIn();
     });
   };

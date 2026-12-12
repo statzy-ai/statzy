@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { account, errorText, saveBlob, type TwoFactorSetup } from '../api';
+import { KeyRound } from 'lucide-react';
+import { account, errorText, saveBlob, type SecondStepMethod, type TwoFactorSetup } from '../api';
 import { t } from '../i18n';
-import { CopyButton, ErrorText } from '../ui';
+import { CopyButton, ErrorText, Icon } from '../ui';
+import { cancelled, createPasskey, passkeysSupported, signWithPasskey } from '../webauthn';
 import { SIGN_IN_TICKET_MINUTES } from '../../../src/shared/limits';
 
 /**
@@ -20,11 +22,17 @@ import { SIGN_IN_TICKET_MINUTES } from '../../../src/shared/limits';
 
 const qrSource = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
 
-/** A code field: six digits from the app, or a recovery code. */
-export function CodeField({ value, onChange, recovery = true }: { value: string; onChange: (v: string) => void; recovery?: boolean }) {
+/** What a passkey prompt that failed says: nothing alarming when the person closed it. */
+export const passkeyError = (err: unknown) => (cancelled(err) ? t('tf.passkey.cancelled') : errorText(err));
+
+/**
+ * A code field: six digits from the app, or a recovery code. `app` false: the
+ * person has no app (passkeys only), so a recovery code is what they can type.
+ */
+export function CodeField({ value, onChange, recovery = true, app = true }: { value: string; onChange: (v: string) => void; recovery?: boolean; app?: boolean }) {
   return (
     <label className="field">
-      <span>{t(recovery ? 'tf.code' : 'tf.codeApp')}</span>
+      <span>{t(!app ? 'tf.codeRecovery' : recovery ? 'tf.code' : 'tf.codeApp')}</span>
       <input
         className="tf-code"
         autoComplete="one-time-code"
@@ -32,7 +40,7 @@ export function CodeField({ value, onChange, recovery = true }: { value: string;
         spellCheck={false}
         maxLength={recovery ? 20 : 8}
         required
-        autoFocus
+        autoFocus={app}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -99,7 +107,10 @@ export function TwoFactorEnroll(props: {
     setBusy(true);
     setError('');
     try {
-      setCodes((await props.confirm(code.trim())).recovery_codes);
+      const done = await props.confirm(code.trim());
+      // With a passkey already, the person has recovery codes: none new to show.
+      if (done.recovery_codes.length) setCodes(done.recovery_codes);
+      else await props.onDone();
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -140,19 +151,79 @@ export function TwoFactorEnroll(props: {
   );
 }
 
-/** The second step of a sign-in whose password was right: a code, or setting it up first where it is required. */
-export function SecondStepCard({ step, ticket, onSignedIn, onRestart }: { step: 'code' | 'enroll'; ticket: string; onSignedIn: () => Promise<void>; onRestart: () => void }) {
+/** A button that runs a passkey prompt, with its own error. */
+function PasskeyButton({ label, run, primary }: { label: string; run: () => Promise<void>; primary?: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await run();
+    } catch (err) {
+      setError(passkeyError(err));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="stack-tight">
+      <button type="button" className={`btn ${primary ? 'btn-primary' : ''}`} onClick={() => void go()} disabled={busy}>
+        <Icon icon={KeyRound} />
+        {label}
+      </button>
+      <ErrorText small>{error}</ErrorText>
+    </div>
+  );
+}
+
+/** The second step of a sign-in whose password was right: a passkey or a code, or setting one up first where it is required. */
+export function SecondStepCard({
+  step,
+  ticket,
+  methods = ['app'],
+  onSignedIn,
+  onRestart,
+}: {
+  step: 'code' | 'enroll';
+  ticket: string;
+  methods?: SecondStepMethod[] | undefined;
+  onSignedIn: () => Promise<void>;
+  onRestart: () => void;
+}) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [codes, setCodes] = useState<string[] | null>(null);
   const start = useCallback(() => account.twoFactorSetup(ticket), [ticket]);
   const confirm = useCallback((c: string) => account.twoFactorConfirm(ticket, c), [ticket]);
+  const passkey = methods.includes('passkey') && passkeysSupported();
+  const app = methods.includes('app');
 
   if (step === 'enroll') {
+    if (codes) {
+      return (
+        <div className="auth-card">
+          <h1 className="auth-title">{t('tf.enroll.title')}</h1>
+          <RecoveryCodes codes={codes} onDone={() => void onSignedIn()} />
+        </div>
+      );
+    }
     return (
       <div className="auth-card">
         <h1 className="auth-title">{t('tf.enroll.title')}</h1>
         <p className="auth-lead">{t('tf.enroll.required', { minutes: SIGN_IN_TICKET_MINUTES })}</p>
+        {passkeysSupported() && (
+          <div className="stack-tight tf-enroll-passkey">
+            <p className="muted small">{t('tf.enroll.passkey')}</p>
+            <PasskeyButton
+              label={t('tf.enroll.passkeyButton')}
+              run={async () => {
+                const created = await createPasskey(await account.passkeySetup(ticket));
+                setCodes((await account.passkeySetupConfirm(ticket, created)).recovery_codes);
+              }}
+            />
+          </div>
+        )}
         <TwoFactorEnroll start={start} confirm={confirm} onDone={onSignedIn} onCancel={onRestart} />
       </div>
     );
@@ -174,13 +245,26 @@ export function SecondStepCard({ step, ticket, onSignedIn, onRestart }: { step: 
   return (
     <form className="auth-card" onSubmit={(e) => void submit(e)}>
       <h1 className="auth-title">{t('tf.code.title')}</h1>
-      <p className="auth-lead">{t('tf.code.lead')}</p>
-      <CodeField value={code} onChange={setCode} />
+      <p className="auth-lead">{t(passkey ? 'tf.code.leadPasskey' : app ? 'tf.code.lead' : 'tf.code.leadRecovery')}</p>
+      {passkey && (
+        <>
+          <PasskeyButton
+            primary
+            label={t('tf.code.usePasskey')}
+            run={async () => {
+              await account.passkeyVerify(ticket, await signWithPasskey(await account.passkeyOptions(ticket)));
+              await onSignedIn();
+            }}
+          />
+          <p className="muted small tf-or">{t('tf.code.orCode')}</p>
+        </>
+      )}
+      <CodeField value={code} onChange={setCode} app={app} />
       <ErrorText>{error}</ErrorText>
-      <button type="submit" className="btn btn-primary" disabled={busy || !code.trim()}>
+      <button type="submit" className={`btn ${passkey ? '' : 'btn-primary'}`} disabled={busy || !code.trim()}>
         {busy ? t('login.submitting') : t('tf.code.submit')}
       </button>
-      <p className="auth-fine">{t('tf.code.recoveryHint')}</p>
+      <p className="auth-fine">{t(app ? 'tf.code.recoveryHint' : 'tf.code.recoveryHintPasskey')}</p>
       <button type="button" className="btn btn-ghost btn-small" onClick={onRestart}>
         {t('tf.restart')}
       </button>

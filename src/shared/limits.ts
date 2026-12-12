@@ -10,6 +10,13 @@ export const MIN_PASSWORD_LENGTH = 10;
 /** How long a sign-in halfway (the password was right) waits for its code, or for two-step sign-in to be set up. */
 export const SIGN_IN_TICKET_MINUTES = 5;
 
+/** Passkeys one person may have, and the length of the name each is shown with. */
+export const MAX_PASSKEYS = 10;
+export const PASSKEY_NAME_LENGTH = 60;
+
+/** Networks (CIDR ranges) an organization may limit sign-in to. */
+export const MAX_ALLOWED_NETWORKS = 100;
+
 /** Entries of the activity log one CSV file holds at most, oldest first: past it, the file says there are more. */
 export const AUDIT_EXPORT_MAX = 100_000;
 

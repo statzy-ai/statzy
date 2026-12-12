@@ -35,6 +35,8 @@ let context: BrowserContext;
 let page: Page;
 /** The share link made by one test and opened by the next. */
 let shareLink = '';
+/** The admin's recovery codes, from turning two-step sign-in on: the passkey test after it signs in with them. */
+let adminRecovery: string[] = [];
 /** Script files of the web app the signed-in browser downloaded (each page and language is a file of its own). */
 const scripts: string[] = [];
 const downloaded = (list: string[], file: RegExp) => list.some((url) => file.test(new URL(url).pathname));
@@ -1496,14 +1498,15 @@ test('the ask bar tucks into a corner button while the dashboard scrolls down, a
 
 test('two-step sign-in is turned on in Security, and the next sign-in asks for a code from the app', async () => {
   await page.goto('/security');
-  await page.getByRole('button', { name: 'Turn on' }).click();
+  await page.getByRole('button', { name: 'Set up the app' }).click();
   // What an authenticator app would compute from the key the page shows.
   const key = ((await page.locator('.tf-secret').textContent()) ?? '').replace(/\s+/g, '');
   const appCode = (ahead = 0) => codeAt(fromBase32(key), stepOf(Date.now()) + ahead);
   await page.getByRole('textbox', { name: 'Code from your app' }).fill(appCode());
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.getByText(/Keep these recovery codes somewhere safe/)).toBeVisible();
-  expect(await page.locator('.tf-codes code').allTextContents()).toHaveLength(10);
+  adminRecovery = await page.locator('.tf-codes code').allTextContents();
+  expect(adminRecovery).toHaveLength(10);
   await page.getByRole('button', { name: 'I have saved them' }).click();
   await expect(page.getByText('Two-step sign-in is on. Your other sessions were closed.')).toBeVisible();
 
@@ -1517,6 +1520,58 @@ test('two-step sign-in is turned on in Security, and the next sign-in asks for a
   await page.getByRole('textbox', { name: 'Code from your app, or a recovery code' }).fill(appCode(1));
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.locator('button.person')).toBeVisible();
+});
+
+test('a passkey is added in Security, signs in after the password instead of a code, and is removed with itself', async ({ browser }) => {
+  // A passkey needs a site name, not an address: the same server, as localhost. Chromium's virtual
+  // authenticator stands in for the device: it is touched as soon as the browser asks.
+  const site = new URL(BASE_URL);
+  site.hostname = 'localhost';
+  const ctx = await browser.newContext({ baseURL: site.origin, locale: 'en-US', timezoneId: 'UTC' });
+  const p = await ctx.newPage();
+  const cdp = await ctx.newCDPSession(p);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  const signIn = async () => {
+    await p.goto('/');
+    await p.getByLabel('Email').fill(ADMIN_EMAIL);
+    await p.getByLabel('Password').fill(PASSWORD);
+    await p.getByRole('button', { name: 'Sign in' }).click();
+    await expect(p.getByRole('heading', { name: 'Two-step sign-in' })).toBeVisible();
+  };
+  try {
+    // The app's codes went with the test before: a recovery code signs in.
+    await signIn();
+    await p.getByRole('textbox', { name: 'Code from your app, or a recovery code' }).fill(adminRecovery[0]!);
+    await p.getByRole('button', { name: 'Continue' }).click();
+    await expect(p.locator('button.person')).toBeVisible();
+
+    await p.goto('/security');
+    await p.getByRole('button', { name: 'Add a passkey' }).click();
+    await p.getByRole('textbox', { name: 'Name' }).fill('This laptop');
+    // Two-step sign-in is on: a code shows it is the admin before a way in is added.
+    await p.getByRole('textbox', { name: 'Code from your app, or a recovery code' }).fill(adminRecovery[1]!);
+    await p.getByRole('button', { name: 'Create the passkey' }).click();
+    await expect(p.getByText('Passkey added.')).toBeVisible();
+    await expect(p.locator('.tf-passkey-name', { hasText: 'This laptop' })).toBeVisible();
+
+    await p.locator('button.person').click();
+    await p.getByRole('menuitem', { name: 'Sign out' }).click();
+    await signIn();
+    await p.getByRole('button', { name: 'Use a passkey' }).click();
+    await expect(p.locator('button.person')).toBeVisible();
+
+    await p.goto('/security');
+    await expect(p.getByText(/last used/)).toBeVisible();
+    await p.getByRole('button', { name: 'Remove This laptop' }).click();
+    await p.getByRole('button', { name: 'Use a passkey' }).click();
+    await expect(p.getByText('Passkey removed.')).toBeVisible();
+    await expect(p.locator('.tf-passkey-name')).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
 });
 
 test('a reader’s own: a star keeps the dashboard in Favourites, a view opens it with its filters, and it is sent to them by email', async () => {

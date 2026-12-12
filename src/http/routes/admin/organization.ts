@@ -341,7 +341,8 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         await db.query(
           `DELETE FROM sessions WHERE user_id IN (
              SELECT u.id FROM users u
-              WHERE u.totp_enabled_at IS NULL AND u.password_hash IS NOT NULL AND u.id <> $2
+              WHERE u.totp_enabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM user_passkeys p WHERE p.user_id = u.id)
+                AND u.password_hash IS NOT NULL AND u.id <> $2
                 AND (EXISTS (SELECT 1 FROM team_members m JOIN teams t ON t.id = m.team_id WHERE m.user_id = u.id AND t.organization_id = $1)
                      OR EXISTS (SELECT 1 FROM organization_admins a WHERE a.user_id = u.id AND a.organization_id = $1)))`,
           [org.id, s.userId],

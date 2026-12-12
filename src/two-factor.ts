@@ -4,14 +4,32 @@ import { hashToken, type SecretBox } from './crypto.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { Limiter } from './limiter.js';
+import {
+  checkNew,
+  creationOptions,
+  listPasskeys,
+  newChallenge,
+  passkeyCount,
+  removePasskey,
+  requestOptions,
+  saveChallenge,
+  storePasskey,
+  takeChallenge,
+  usePasskey,
+  type PasskeySite,
+  type PasskeyView,
+} from './passkeys.js';
 import { SIGN_IN_TICKET_MINUTES } from './shared/limits.js';
 
 /**
  * Two-step sign-in: after the password, a code from an authenticator app
- * (TOTP, RFC 6238: HMAC-SHA1, 30-second steps, six digits), or one of ten
- * recovery codes, each good once. A person sets it up by scanning a QR code
- * and typing the code it shows; an organization may require it of its
- * members, who then set it up the next time they sign in with a password.
+ * (TOTP, RFC 6238: HMAC-SHA1, 30-second steps, six digits), one of the
+ * person's passkeys (passkeys.ts), or one of ten recovery codes, each good
+ * once. It is on while the person has the app or a passkey; the recovery codes
+ * come with the first of them and go with the last. A person sets the app up
+ * by scanning a QR code and typing the code it shows, and adds a passkey from
+ * their browser; an organization may require either of its members, who then
+ * set one up the next time they sign in with a password.
  * Signing in with the organization's provider (single sign-on) asks for no
  * code here: the provider asks for its own.
  *
@@ -152,13 +170,21 @@ interface Row {
   totp_secret: string | null;
   totp_enabled_at: Date | string | null;
   totp_last_step: string | number | null;
+  passkeys: number;
 }
 
 async function rowOf(db: Db, userId: string): Promise<Row> {
-  const [r] = await db.query<Row>('SELECT totp_secret, totp_enabled_at, totp_last_step FROM users WHERE id = $1', [userId]);
+  const [r] = await db.query<Row>(
+    `SELECT u.totp_secret, u.totp_enabled_at, u.totp_last_step, (SELECT count(*)::int FROM user_passkeys p WHERE p.user_id = u.id) AS passkeys
+       FROM users u WHERE u.id = $1`,
+    [userId],
+  );
   if (!r) throw new UserError('There is no such person.', 'not_found', 'person.not_found');
   return r;
 }
+
+/** Two-step sign-in is on while the person has the app or a passkey. */
+const isOn = (r: Row) => r.totp_enabled_at !== null || r.passkeys > 0;
 
 /** Whether an organization the person belongs to (by a team, or as its admin) requires two-step sign-in. */
 export async function twoFactorRequired(db: Db, userId: string): Promise<boolean> {
@@ -174,15 +200,55 @@ export async function twoFactorRequired(db: Db, userId: string): Promise<boolean
   return r?.required ?? false;
 }
 
-export async function twoFactorStatus(db: Db, userId: string) {
+export interface TwoFactorStatus {
+  /** On: the person has the app or a passkey. */
+  enabled: boolean;
+  /** Since when the authenticator app is set up; null when it is not. */
+  app_since: string | null;
+  passkeys: PasskeyView[];
+  required: boolean;
+  recovery_left: number;
+}
+
+export async function twoFactorStatus(db: Db, userId: string): Promise<TwoFactorStatus> {
   const r = await rowOf(db, userId);
   const [left] = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM user_recovery_codes WHERE user_id = $1 AND used_at IS NULL', [userId]);
   return {
-    enabled: r.totp_enabled_at !== null,
-    enabled_at: r.totp_enabled_at ? new Date(r.totp_enabled_at).toISOString() : null,
+    enabled: isOn(r),
+    app_since: r.totp_enabled_at ? new Date(r.totp_enabled_at).toISOString() : null,
+    passkeys: await listPasskeys(db, userId),
     required: await twoFactorRequired(db, userId),
-    recovery_left: r.totp_enabled_at ? left!.n : 0,
+    recovery_left: isOn(r) ? left!.n : 0,
   };
+}
+
+// ---- showing it is the person, where it is on -------------------------------------
+
+/** What shows it is the person: a code (from the app, or a recovery code), or one of their passkeys used for a 'confirm' challenge. */
+export interface Proof {
+  code?: string | undefined;
+  passkey?: unknown;
+}
+
+/** A proof, and the site a passkey in it was used on. */
+export interface Confirm {
+  site: PasskeySite;
+  proof: Proof;
+}
+
+const passkeyFailed = () => new UserError('That passkey did not work. Try again, or type a code.', 'invalid', 'two_factor.passkey_failed');
+
+/**
+ * Refused unless the proof is right. A code counts against the person's
+ * brakes (checkCode); a passkey cannot be guessed, so it does not.
+ */
+async function requireProof(db: Db, box: SecretBox, userId: string, confirm: Confirm): Promise<void> {
+  const { proof, site } = confirm;
+  if (proof.passkey !== undefined && proof.passkey !== null) {
+    if (!(await usePasskey(db, userId, proof.passkey, await takeChallenge(db, userId, 'confirm'), site))) throw passkeyFailed();
+    return;
+  }
+  if (!(await checkCode(db, box, userId, proof.code ?? ''))) throw new UserError('That code does not match.', 'invalid', 'two_factor.wrong_code');
 }
 
 /** A new secret to scan, with its QR code: what setting it up shows. */
@@ -192,16 +258,20 @@ function newSecret(account: string) {
   return { secret, uri, qr_svg: qrSvg(uri) };
 }
 
-/** Starts setting it up, for someone signed in: a secret kept until a code from it confirms it. */
-export async function startSetup(db: Db, box: SecretBox, userId: string, account: string) {
+/**
+ * Starts setting the app up, for someone signed in: a secret kept until a code
+ * from it confirms it. With a passkey already, only after showing it is them.
+ */
+export async function startSetup(db: Db, box: SecretBox, userId: string, account: string, confirm: Confirm) {
   const r = await rowOf(db, userId);
   if (r.totp_enabled_at) throw new UserError('Two-step sign-in is already on.', 'invalid', 'two_factor.on');
+  if (isOn(r)) await requireProof(db, box, userId, confirm);
   const setup = newSecret(account);
   await db.query('UPDATE users SET totp_secret = $2 WHERE id = $1', [userId, box.seal(setup.secret)]);
   return setup;
 }
 
-/** Turns it on with a code from the secret being set up; the recovery codes are shown this once. */
+/** Turns the app on with a code from the secret being set up; the recovery codes, when they are new, are shown this once. */
 export async function confirmSetup(db: Db, box: SecretBox, userId: string, code: string): Promise<{ recovery_codes: string[] }> {
   const r = await rowOf(db, userId);
   if (r.totp_enabled_at) throw new UserError('Two-step sign-in is already on.', 'invalid', 'two_factor.on');
@@ -215,7 +285,8 @@ async function enable(db: Db, box: SecretBox, userId: string, secret: Buffer, se
   // Only while it is off: a sign-in ticket made before the person set it up elsewhere must not replace what they set up.
   const turned = await db.query('UPDATE users SET totp_secret = $2, totp_enabled_at = now(), totp_last_step = $3 WHERE id = $1 AND totp_enabled_at IS NULL RETURNING id', [userId, sealed, step]);
   if (!turned.length) throw new UserError('Two-step sign-in is already on.', 'invalid', 'two_factor.on');
-  return { recovery_codes: await saveRecoveryCodes(db, box, userId) };
+  // With a passkey the person has recovery codes already: they stay.
+  return { recovery_codes: (await passkeyCount(db, userId)) ? [] : await saveRecoveryCodes(db, box, userId) };
 }
 
 /**
@@ -243,7 +314,7 @@ const tooMany = () =>
  */
 export async function checkCode(db: Db, box: SecretBox, userId: string, typed: string): Promise<boolean> {
   const r = await rowOf(db, userId);
-  if (!r.totp_enabled_at || !r.totp_secret || typed.length > 40) return false;
+  if (!isOn(r) || !typed.trim() || typed.length > 40) return false;
   if (!(await CODE_BRAKES.window.take(db, userId)) || !(await CODE_BRAKES.day.take(db, userId))) throw tooMany();
   const right = await matches(db, box, userId, r, typed);
   if (right) {
@@ -255,7 +326,8 @@ export async function checkCode(db: Db, box: SecretBox, userId: string, typed: s
 
 async function matches(db: Db, box: SecretBox, userId: string, r: Row, typed: string): Promise<boolean> {
   const last = r.totp_last_step === null ? null : Number(r.totp_last_step);
-  const step = matchCode(fromBase32(box.open(r.totp_secret!)), typed, Date.now(), last);
+  // Without the app, only a recovery code.
+  const step = r.totp_enabled_at && r.totp_secret ? matchCode(fromBase32(box.open(r.totp_secret)), typed, Date.now(), last) : null;
   if (step !== null) {
     // Only forward: two sign-ins with codes at once cannot both use the same step.
     const moved = await db.query('UPDATE users SET totp_last_step = $2 WHERE id = $1 AND (totp_last_step IS NULL OR totp_last_step < $2) RETURNING id', [userId, step]);
@@ -268,37 +340,102 @@ async function matches(db: Db, box: SecretBox, userId: string, r: Row, typed: st
   return used.length > 0;
 }
 
-/** New recovery codes, the old ones no longer good, after a code shows it is the person. */
-export async function newRecovery(db: Db, box: SecretBox, userId: string, code: string): Promise<{ recovery_codes: string[] }> {
-  if (!(await checkCode(db, box, userId, code))) throw new UserError('That code does not match.', 'invalid', 'two_factor.wrong_code');
+/** New recovery codes, the old ones no longer good, after a code or a passkey shows it is the person. */
+export async function newRecovery(db: Db, box: SecretBox, userId: string, confirm: Confirm): Promise<{ recovery_codes: string[] }> {
+  if (!isOn(await rowOf(db, userId))) throw new UserError('Two-step sign-in is off.', 'invalid', 'two_factor.off');
+  await requireProof(db, box, userId, confirm);
   return { recovery_codes: await saveRecoveryCodes(db, box, userId) };
 }
 
-/** Turns it off, after a code shows it is the person; not where an organization of theirs requires it. */
-export async function turnOff(db: Db, box: SecretBox, userId: string, code: string) {
-  if (await twoFactorRequired(db, userId)) {
-    throw new UserError('Your organization requires two-step sign-in, so it stays on.', 'forbidden', 'two_factor.required');
-  }
-  if (!(await checkCode(db, box, userId, code))) throw new UserError('That code does not match.', 'invalid', 'two_factor.wrong_code');
-  await clearTwoFactor(db, userId);
+const stillRequired = () => new UserError('Your organization requires two-step sign-in, so it stays on.', 'forbidden', 'two_factor.required');
+
+/** With neither the app nor a passkey left, the recovery codes go too: two-step sign-in is off. */
+async function offWhenNoneLeft(db: Db, userId: string) {
+  if (!isOn(await rowOf(db, userId))) await db.query('DELETE FROM user_recovery_codes WHERE user_id = $1', [userId]);
 }
 
-/** Takes it off a person (who lost their phone and their recovery codes): an admin's doing, or the person's own. */
+/**
+ * Removes the authenticator app, after a code or a passkey shows it is the
+ * person; not when it is all they have and an organization of theirs requires it.
+ */
+export async function turnOff(db: Db, box: SecretBox, userId: string, confirm: Confirm) {
+  const r = await rowOf(db, userId);
+  if (!r.totp_enabled_at) throw new UserError('The authenticator app is not set up.', 'invalid', 'two_factor.off');
+  if (!r.passkeys && (await twoFactorRequired(db, userId))) throw stillRequired();
+  await requireProof(db, box, userId, confirm);
+  await db.query('UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = $1', [userId]);
+  await offWhenNoneLeft(db, userId);
+}
+
+/** Takes it off a person (who lost their phone, their passkeys and their recovery codes): an admin's doing, or the person's own. */
 export async function clearTwoFactor(db: Db, userId: string) {
   await db.query('UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = $1', [userId]);
+  await db.query('DELETE FROM user_passkeys WHERE user_id = $1', [userId]);
+  await db.query('DELETE FROM passkey_challenges WHERE user_id = $1', [userId]);
   await db.query('DELETE FROM user_recovery_codes WHERE user_id = $1', [userId]);
+}
+
+// ---- a signed-in person's passkeys --------------------------------------------------
+
+/**
+ * What the browser needs to create a passkey. Where two-step sign-in is on
+ * already, only after a code or a passkey shows it is the person: a session
+ * left open somewhere must not add a way in of its own.
+ */
+export async function passkeyOptions(db: Db, box: SecretBox, user: { id: string; email: string; name: string }, confirm: Confirm) {
+  if (isOn(await rowOf(db, user.id))) await requireProof(db, box, user.id, confirm);
+  return creationOptions(db, confirm.site, user, await saveChallenge(db, user.id, 'register'));
+}
+
+/** Keeps the passkey the browser created. The first way of two-step sign-in brings the recovery codes, shown this once. */
+export async function addPasskey(db: Db, box: SecretBox, site: PasskeySite, userId: string, credential: unknown, name: unknown) {
+  const p = checkNew(credential, await takeChallenge(db, userId, 'register'), site);
+  const first = !isOn(await rowOf(db, userId));
+  const passkey = await storePasskey(db, userId, p, name);
+  return { passkey, recovery_codes: first ? await saveRecoveryCodes(db, box, userId) : [] };
+}
+
+/** What the browser needs to show it is the person with one of their passkeys, before something that asks for it. */
+export async function confirmOptions(db: Db, site: PasskeySite, userId: string) {
+  if (!(await passkeyCount(db, userId))) throw new UserError('You have no passkey: type a code instead.', 'invalid', 'passkey.none');
+  return requestOptions(db, site, userId, await saveChallenge(db, userId, 'confirm'));
+}
+
+/** Removes one of the person's passkeys, after a code or a passkey shows it is them; not their last way where it is required. */
+export async function removePasskeyOf(db: Db, box: SecretBox, userId: string, id: string, confirm: Confirm) {
+  const r = await rowOf(db, userId);
+  if (!r.totp_enabled_at && r.passkeys <= 1 && (await twoFactorRequired(db, userId))) throw stillRequired();
+  await requireProof(db, box, userId, confirm);
+  if (!(await removePasskey(db, userId, id))) throw new UserError('There is no such passkey.', 'not_found', 'passkey.not_found');
+  await offWhenNoneLeft(db, userId);
 }
 
 // ---- a sign-in halfway ----------------------------------------------------------
 
 /**
- * What a right password leads to for this person: nothing more, a code, or
- * setting it up first (their organization requires it and they have none).
+ * What a right password leads to for this person: nothing more, a code or a
+ * passkey, or setting one up first (their organization requires it and they
+ * have none).
  */
 export async function secondStep(db: Db, userId: string): Promise<'none' | 'code' | 'enroll'> {
   const r = await rowOf(db, userId);
-  if (r.totp_enabled_at) return 'code';
+  if (isOn(r)) return 'code';
   return (await twoFactorRequired(db, userId)) ? 'enroll' : 'none';
+}
+
+/** The ways a person can take the second step besides a recovery code: the app's code, a passkey. */
+export type SecondStepMethod = 'app' | 'passkey';
+
+export async function secondStepMethods(db: Db, userId: string): Promise<SecondStepMethod[]> {
+  const r = await rowOf(db, userId);
+  return [...(r.totp_enabled_at ? (['app'] as const) : []), ...(r.passkeys ? (['passkey'] as const) : [])];
+}
+
+/** A sign-in whose password was right, halfway: what comes next, its ticket and how it can be taken. Null when nothing more is needed. */
+export async function startSecondStep(db: Db, userId: string): Promise<{ two_factor: 'code' | 'enroll'; ticket: string; methods: SecondStepMethod[] } | null> {
+  const step = await secondStep(db, userId);
+  if (step === 'none') return null;
+  return { two_factor: step, ticket: await issueTicket(db, userId, step), methods: await secondStepMethods(db, userId) };
 }
 
 /** A ticket for the rest of a sign-in whose password was right: given to the browser, kept here by its hash. */
@@ -313,26 +450,44 @@ interface Ticket {
   ticket_hash: string;
   user_id: string;
   email: string;
+  name: string;
   purpose: 'code' | 'enroll';
   pending_secret: string | null;
+  passkey_challenge: string | null;
   attempts: number;
 }
 
 const expired = () => new UserError('This sign-in took too long or had too many wrong codes. Sign in again.', 'invalid', 'two_factor.ticket');
 
-/** A ticket still good, counting this attempt; refused past its minutes or its attempts. */
-async function takeTicket(db: Db, ticket: string, purpose: 'code' | 'enroll'): Promise<Ticket> {
+/**
+ * A ticket still good, counting this attempt; refused past its minutes or its
+ * attempts. Asking for a passkey's options is no attempt: only using it is.
+ */
+async function takeTicket(db: Db, ticket: string, purpose: 'code' | 'enroll', attempt = true): Promise<Ticket> {
   if (!/^[\w-]{20,64}$/.test(ticket)) throw expired();
   const [t] = await db.query<Ticket>(
-    `UPDATE sign_in_tickets s SET attempts = s.attempts + 1
+    `UPDATE sign_in_tickets s SET attempts = s.attempts + $5
        FROM users u
       WHERE s.ticket_hash = $1 AND s.purpose = $2 AND u.id = s.user_id
         AND s.created_at > now() - $3::double precision * interval '1 minute' AND s.attempts < $4
-     RETURNING s.ticket_hash, s.user_id, u.email, s.purpose, s.pending_secret, s.attempts`,
-    [hashToken(ticket), purpose, TICKET_MINUTES, MAX_ATTEMPTS],
+     RETURNING s.ticket_hash, s.user_id, u.email, u.name, s.purpose, s.pending_secret, s.passkey_challenge, s.attempts`,
+    [hashToken(ticket), purpose, TICKET_MINUTES, MAX_ATTEMPTS, attempt ? 1 : 0],
   );
   if (!t) throw expired();
   return t;
+}
+
+/** A new challenge kept with the ticket, replacing one asked before. */
+async function ticketChallenge(db: Db, t: Ticket): Promise<string> {
+  const challenge = newChallenge();
+  await db.query('UPDATE sign_in_tickets SET passkey_challenge = $2 WHERE ticket_hash = $1', [t.ticket_hash, challenge]);
+  return challenge;
+}
+
+/** The ticket's challenge, used up whatever the browser sent. */
+async function useTicketChallenge(db: Db, t: Ticket): Promise<string | null> {
+  if (t.passkey_challenge) await db.query('UPDATE sign_in_tickets SET passkey_challenge = NULL WHERE ticket_hash = $1', [t.ticket_hash]);
+  return t.passkey_challenge;
 }
 
 const used = (db: Db, t: Ticket) => db.query('DELETE FROM sign_in_tickets WHERE ticket_hash = $1', [t.ticket_hash]);
@@ -363,6 +518,55 @@ export async function finishWithCode(
   }
   await used(db, t);
   return { userId: t.user_id, email: t.email };
+}
+
+/** The second step with a passkey: what the browser needs to use one of the person's. */
+export async function ticketPasskeyOptions(db: Db, site: PasskeySite, ticket: string) {
+  const t = await takeTicket(db, ticket, 'code', false);
+  if (!(await passkeyCount(db, t.user_id))) throw new UserError('You have no passkey: type a code instead.', 'invalid', 'passkey.none');
+  return requestOptions(db, site, t.user_id, await ticketChallenge(db, t));
+}
+
+/** The second step with a passkey: the person it signs in, or a refusal (`failed` is told). */
+export async function finishWithPasskey(
+  db: Db,
+  site: PasskeySite,
+  ticket: string,
+  credential: unknown,
+  failed?: (userId: string, braked: boolean) => Promise<void>,
+): Promise<{ userId: string; email: string }> {
+  const t = await takeTicket(db, ticket, 'code');
+  if (!(await usePasskey(db, t.user_id, credential, await useTicketChallenge(db, t), site))) {
+    await failed?.(t.user_id, false);
+    throw passkeyFailed();
+  }
+  await used(db, t);
+  return { userId: t.user_id, email: t.email };
+}
+
+/** For someone who must set it up to sign in, with a passkey instead of the app: what the browser needs to create one. */
+export async function enrollPasskeyOptions(db: Db, site: PasskeySite, ticket: string) {
+  const t = await takeTicket(db, ticket, 'enroll', false);
+  return creationOptions(db, site, { id: t.user_id, email: t.email, name: t.name }, await ticketChallenge(db, t));
+}
+
+/** Keeps the passkey created, which turns two-step sign-in on and finishes the sign-in; the recovery codes are shown this once. */
+export async function finishEnrollmentWithPasskey(
+  db: Db,
+  box: SecretBox,
+  site: PasskeySite,
+  ticket: string,
+  credential: unknown,
+  name: unknown,
+): Promise<{ userId: string; recovery_codes: string[] }> {
+  const t = await takeTicket(db, ticket, 'enroll');
+  const p = checkNew(credential, await useTicketChallenge(db, t), site);
+  // Set up elsewhere meanwhile: this sign-in starts again, and asks for it.
+  if (isOn(await rowOf(db, t.user_id))) throw new UserError('Two-step sign-in is already on.', 'invalid', 'two_factor.on');
+  await storePasskey(db, t.user_id, p, name);
+  const codes = await saveRecoveryCodes(db, box, t.user_id);
+  await used(db, t);
+  return { userId: t.user_id, recovery_codes: codes };
 }
 
 /** For someone who must set it up to sign in: a secret to scan, kept with the ticket until a code confirms it. */

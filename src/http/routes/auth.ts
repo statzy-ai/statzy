@@ -6,7 +6,16 @@ import type { Context } from 'hono';
 import { acceptInvitation, allowResetRequest, createPasswordReset, readInvitation, readPasswordReset, resetPassword } from '../../access.js';
 import { chosenLanguages, resetMail, trySend } from '../../mail.js';
 import { openSession, SESSION_COOKIE, signIn, signOut } from '../../sessions.js';
-import { enrollTicket, finishEnrollment, finishWithCode, issueTicket, secondStep } from '../../two-factor.js';
+import {
+  enrollPasskeyOptions,
+  enrollTicket,
+  finishEnrollment,
+  finishEnrollmentWithPasskey,
+  finishWithCode,
+  finishWithPasskey,
+  startSecondStep,
+  ticketPasskeyOptions,
+} from '../../two-factor.js';
 import { addressKey, Limiter } from '../../limiter.js';
 import {
   backPath,
@@ -31,7 +40,7 @@ const SSO_STARTS = new Limiter('sso-start', 30, 15 * 60_000);
 
 /** Signing in and out: password, two-step codes, single sign-on, SAML, a forgotten password and invitations. */
 export function authRoutes(app: ApiApp, k: RouteContext) {
-  const { services, options, db, secure, addressOf, from, signedIn, codeFailed, codeOf } = k;
+  const { services, options, db, secure, addressOf, from, signedIn, codeFailed, codeOf, passkeySite } = k;
   const ssoCookie = { httpOnly: true, sameSite: 'Lax', secure, path: '/api/auth/sso', maxAge: SSO_STATE_MINUTES * 60 } as const;
   /** Where a finished sign-in goes: the page it started from, once. */
   const backFrom = (c: Context) => {
@@ -53,8 +62,8 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     const wrong = (userId: string) => auditPerson(db, userId, { action: 'auth.sign_in_failed', details: { address: addressOf(c) ?? null } });
     const result = email && password ? await signIn(db, email, password, addressOf(c), onlySso, wrong, c.req.header('user-agent')) : null;
     if (!result) return c.json({ error: 'Wrong email or password.', code: 'auth.failed', params: {} }, 401);
-    // The password was right; a code (or setting it up) comes next, with this ticket.
-    if ('twoFactor' in result) return c.json({ two_factor: result.twoFactor, ticket: result.ticket });
+    // The password was right; a code or a passkey (or setting one up) comes next, with this ticket.
+    if ('twoFactor' in result) return c.json({ two_factor: result.twoFactor, ticket: result.ticket, methods: result.methods });
     setSessionCookie(c, result, secure);
     await signedIn(c, result.userId, 'password');
     return c.json({ ok: true });
@@ -70,6 +79,32 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
     await signedIn(c, done.userId, 'two_factor');
     return c.json({ ok: true });
+  });
+
+  /** The second step with a passkey: what the browser needs, then what it signed. */
+  app.post('/api/auth/passkey/options', async (c) => {
+    return c.json(await ticketPasskeyOptions(db, passkeySite(c), ticketOf(await body(c))));
+  });
+
+  app.post('/api/auth/passkey/verify', async (c) => {
+    const b = await body(c);
+    const done = await finishWithPasskey(db, passkeySite(c), ticketOf(b), b['credential'], (userId, braked) => codeFailed(c, userId, braked));
+    setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
+    await signedIn(c, done.userId, 'passkey');
+    return c.json({ ok: true });
+  });
+
+  /** Setting two-step sign-in up with a passkey where it is required: what the browser needs to create one, then the passkey created. */
+  app.post('/api/auth/passkey/setup', async (c) => {
+    return c.json(await enrollPasskeyOptions(db, passkeySite(c), ticketOf(await body(c))));
+  });
+
+  app.post('/api/auth/passkey/setup/confirm', async (c) => {
+    const b = await body(c);
+    const done = await finishEnrollmentWithPasskey(db, services.pool.box, passkeySite(c), ticketOf(b), b['credential'], b['name']);
+    setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
+    await signedIn(c, done.userId, 'passkey_setup');
+    return c.json({ recovery_codes: done.recovery_codes });
   });
 
   app.post('/api/auth/two-factor/setup', async (c) => {
@@ -275,8 +310,8 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     // Single sign-on only: the account is made, and the person signs in at the provider (the page sends them there).
     if (done.sso) return c.json({ ok: true, sso: true });
     // Joining an organization that requires two-step sign-in: setting it up comes before the first session.
-    const step = await secondStep(db, done.userId);
-    if (step !== 'none') return c.json({ two_factor: step, ticket: await issueTicket(db, done.userId, step) });
+    const second = await startSecondStep(db, done.userId);
+    if (second) return c.json(second);
     setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
     await signedIn(c, done.userId, 'invitation');
     return c.json({ ok: true });

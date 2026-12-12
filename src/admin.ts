@@ -796,7 +796,7 @@ export async function teamAdminView(db: Db, plugins: PluginRegistry, teamId: str
     `SELECT u.email, u.name, m.role, m.managed_by,
             (u.password_hash IS NOT NULL OR EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)
               OR EXISTS (SELECT 1 FROM scim_users s WHERE s.user_id = u.id AND s.active)) AS has_password,
-            u.totp_enabled_at IS NOT NULL AS two_factor
+            (u.totp_enabled_at IS NOT NULL OR EXISTS (SELECT 1 FROM user_passkeys p WHERE p.user_id = u.id)) AS two_factor
        FROM team_members m JOIN users u ON u.id = m.user_id
       WHERE m.team_id = $1 AND u.kind = 'person' ORDER BY CASE m.role WHEN 'lead' THEN 0 WHEN 'editor' THEN 1 ELSE 2 END, u.name`,
     [teamId],

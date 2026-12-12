@@ -65,7 +65,7 @@ Usage: pnpm run cli <command> [options]
   user create --email <email> --name <text>
   user password --email <email>          Asks for the new password (or reads USER_PASSWORD)
   user reset-link --email <email>        Prints a one-time link to set a new password
-  user two-factor-off --email <email>    Takes two-step sign-in off someone who lost their phone and recovery codes
+  user two-factor-off --email <email>    Takes two-step sign-in off someone who lost their phone, passkeys and recovery codes
   admin grant --email <email>            Makes the person an installation admin
   admin revoke --email <email>
   member set --team <org/team> --email <email> --role lead|editor|viewer

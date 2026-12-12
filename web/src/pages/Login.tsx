@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, useId } from 'react';
 import { KeyRound } from 'lucide-react';
-import { account, api, errorText, isApiError } from '../api';
+import { account, api, errorText, isApiError, type SecondStep } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { en } from '../locales/en';
 import { Link } from '../router';
@@ -32,8 +32,8 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   });
   const [mail, setMail] = useState<boolean | null>(null);
   const [sso, setSso] = useState<{ label: string } | 'discover' | null>(null);
-  /** The password was right: a code (or setting up two-step sign-in) comes next, with this ticket. */
-  const [second, setSecond] = useState<{ step: 'code' | 'enroll'; ticket: string } | null>(null);
+  /** The password was right: a code or a passkey (or setting one up) comes next, with this ticket. */
+  const [second, setSecond] = useState<SecondStep | null>(null);
   /** Which fields the error is about: both for a wrong email or password, the email for a single sign-on without it. */
   const [wrong, setWrong] = useState<'both' | 'email' | null>(null);
   const passwordField = useRef<HTMLInputElement>(null);
@@ -60,7 +60,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     try {
       const r = await api.login(email, password);
       if ('two_factor' in r) {
-        setSecond({ step: r.two_factor, ticket: r.ticket });
+        setSecond(r);
         setPassword('');
         return;
       }
@@ -102,7 +102,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   if (second) {
     return (
       <AuthFrame>
-        <SecondStepCard step={second.step} ticket={second.ticket} onSignedIn={onSignedIn} onRestart={() => setSecond(null)} />
+        <SecondStepCard step={second.two_factor} ticket={second.ticket} methods={second.methods} onSignedIn={onSignedIn} onRestart={() => setSecond(null)} />
       </AuthFrame>
     );
   }
