@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
 import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
 import { SharePanel } from './SharePanel';
@@ -35,7 +35,8 @@ import { LanguagesPanel, TranslatedNote } from './dashboard/LanguagesPanel';
 import { CommentsPanel } from './dashboard/CommentsPanel';
 import { CopyLook } from './dashboard/CopyLook';
 import { TemplatePanel } from './dashboard/TemplatePanel';
-import { MoreMenu } from './dashboard/MoreMenu';
+import { MoreMenu, moreItems, type MoreMenuProps } from './dashboard/MoreMenu';
+import { PaletteActions, type PaletteAction } from '../palette-actions';
 import { outlineOf } from './dashboard/outline';
 import { frameWrapClass, own, useFramePayload } from './dashboard/payload';
 import { PublishPopover } from './dashboard/PublishPopover';
@@ -764,8 +765,34 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     />
   );
 
+  const more: MoreMenuProps = {
+    dash,
+    busy: moreBusy,
+    onSelect: outside ? undefined : startSelecting,
+    onHistory: () => setPanel('versions'),
+    onLanguages: dash.can_edit && !archived && !outside ? () => setPanel('languages') : undefined,
+    onSwitch: () => go(dash.version.kind === 'published' ? 'draft' : 'published'),
+    onCopyLink: copyLink,
+    onDuplicate: duplicate,
+    onMove: move,
+    onArchive: () => void archive(),
+    onComments: dash.version.kind !== 'history' && !outside && !studio ? () => setPanel('comments') : undefined,
+    onShare: dash.can_edit && !studio ? () => setPanel('share') : undefined,
+    onPresent: dash.published && !studio ? () => setPresenting(true) : undefined,
+    // The version on screen: the published one, or else the latest draft.
+    onDownloadFiles: dash.can_edit ? () => void housekeeping(() => bundles.download(name, dash.version.kind === 'published' ? 'published' : 'draft')) : undefined,
+  };
+  // The search (Ctrl+K) offers the header's buttons and the "More" menu, as they stand.
+  const paletteActions: PaletteAction[] = [
+    ...(dash.can_edit && !archived && !outside ? [{ id: 'edit', label: editing ? t('edit.done') : t('edit.mode'), icon: editing ? Check : Pencil, run: toggleEditing }] : []),
+    ...(dash.can_edit && !archived && outside ? [{ id: 'edit-page', label: t('edit.mode'), icon: Pencil, run: () => toggle('page') }] : []),
+    ...(aiUsage?.enabled && !archived ? [{ id: 'assistant', label: t('chat.open'), icon: Sparkles, run: () => toggle('assistant') }] : []),
+    ...moreItems(more, navigate),
+  ];
+
   return (
     <div className={`dash${shown ? ' has-inspector' : ''}${studio ? ' is-editing' : ' is-reading'}${dash.doc.look?.width === 'fixed' ? ' is-fixed' : ''}${shown === 'share' ? ' shows-share' : ''}`}>
+      {!wall && <PaletteActions actions={paletteActions} />}
       {studio && !outlineFolds && outlinePanel}
       {sendToMe && <SendToMe name={name} title={dash.doc.title} onClose={() => setSendToMe(false)} />}
       {presenting && <PresentDialog name={name} tabs={tabs.length} onClose={() => setPresenting(false)} />}
@@ -788,23 +815,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           presence={<PresenceBar people={present} changed={changedBy} />}
           titleInView={titleInView}
         >
-          <MoreMenu
-            dash={dash}
-            busy={moreBusy}
-            onSelect={outside ? undefined : startSelecting}
-            onHistory={() => setPanel('versions')}
-            onLanguages={dash.can_edit && !archived && !outside ? () => setPanel('languages') : undefined}
-            onSwitch={() => go(dash.version.kind === 'published' ? 'draft' : 'published')}
-            onCopyLink={copyLink}
-            onDuplicate={duplicate}
-            onMove={move}
-            onArchive={() => void archive()}
-            onComments={dash.version.kind !== 'history' && !outside && !studio ? () => setPanel('comments') : undefined}
-            onShare={dash.can_edit && !studio ? () => setPanel('share') : undefined}
-            onPresent={dash.published && !studio ? () => setPresenting(true) : undefined}
-            // The version on screen: the published one, or else the latest draft.
-            onDownloadFiles={dash.can_edit ? () => void housekeeping(() => bundles.download(name, dash.version.kind === 'published' ? 'published' : 'draft')) : undefined}
-          />
+          <MoreMenu {...more} />
           <PublishPopover
             name={name}
             dash={dash}

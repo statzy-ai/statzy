@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useChatStatus, useLibrary } from './queries';
 import {
   ChevronsUpDown,
@@ -7,6 +7,7 @@ import {
   Database,
   FileSpreadsheet,
   House,
+  Keyboard,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -36,6 +37,9 @@ import { Bell } from './Bell';
 import { MEDIA } from './breakpoints';
 import { fold } from './lib/text';
 import { conversationHref } from './pages/chat/links';
+import { pageActions } from './palette-actions';
+import { ORG_TAB_ICONS, orgSettingsHref, TEAM_TAB_GROUPS, teamSettingsHref } from './settings-tabs';
+import { ShortcutsDialog } from './shortcuts';
 
 /** What pages may ask of the frame around them. */
 interface ShellApi {
@@ -303,6 +307,7 @@ export function Shell(props: {
   const refocus = useRef(false);
   /** The search: closed, to go somewhere, or to open what is picked in a new tab. */
   const [palette, setPalette] = useState<false | 'go' | 'tab'>(false);
+  const [shortcuts, setShortcuts] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   // The menu's areas, the search and Recent read the same lists as the library: one request each, and read again when a
   // dashboard is made, moved, archived or deleted anywhere in the app (queries.ts).
@@ -718,8 +723,18 @@ export function Shell(props: {
             </div>
           </div>
           {palette && team && (
-            <CommandPalette library={library} assistant={assistant} canAdmin={canAdmin} team={team} newTab={palette === 'tab'} onClose={() => setPalette(false)} />
+            <CommandPalette
+              library={library}
+              assistant={assistant}
+              canAdmin={canAdmin}
+              me={me}
+              team={team}
+              newTab={palette === 'tab'}
+              onClose={() => setPalette(false)}
+              onShortcuts={() => setShortcuts(true)}
+            />
           )}
+          {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
         </div>
       </TopBarContext.Provider>
     </ShellContext.Provider>
@@ -743,13 +758,32 @@ interface PaletteItem {
   hint?: string;
   icon: LucideIcon;
   hue: string;
-  href: string;
+  /** Where it goes; or what it does, for an action of the page or the list of shortcuts. */
+  href?: string;
+  run?: () => void;
   /** Other words it is found by. */
   keywords?: string;
 }
 
-/** Ctrl+K: jump to a dashboard or a page by typing part of its name. */
-function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean; canAdmin: boolean; team: Me['teams'][number]; newTab: boolean; onClose: () => void }) {
+/** Actions of the page shown before anything is typed; typing finds the rest. */
+const FIRST_ACTIONS = 6;
+/** Sections of settings found at once: they are many, and only found by typing. */
+const MAX_SETTINGS = 8;
+
+/**
+ * Ctrl+K: jump to a dashboard, a page or a section of settings by typing part of its name, or do one of the
+ * page's own actions (those of its menus).
+ */
+function CommandPalette(props: {
+  library: DashboardSummary[];
+  assistant: boolean;
+  canAdmin: boolean;
+  me: Me;
+  team: Me['teams'][number];
+  newTab: boolean;
+  onClose: () => void;
+  onShortcuts: () => void;
+}) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -767,14 +801,21 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
     ...(props.assistant ? [page('new', t('nav.new'), '/new')] : []),
     page('analysis', t('nav.analysis'), '/analysis'),
     // What is typed is the question, asked in Analysis.
-    ...(props.assistant && q.trim() ? [page('ask', t('palette.ask'), `/analysis?q=${encodeURIComponent(q.trim())}`, { icon: Sparkles, hue: 'var(--hue-create)' })] : []),
+    ...(props.assistant && q.trim() && q.trim() !== '?' ? [page('ask', t('palette.ask'), `/analysis?q=${encodeURIComponent(q.trim())}`, { icon: Sparkles, hue: 'var(--hue-create)' })] : []),
     ...(props.canAdmin ? [page('settings', t('nav.settings'), '/admin')] : []),
     ...(props.team.role === 'lead' ? [{ ...page('team-settings', t('nav.teamSettings'), `/admin/t/${props.team.id}`, moduleOf('/admin')), keywords: t('palette.teamKeywords') }] : []),
     { ...page('data', t('nav.data'), '/data'), keywords: t('palette.dataKeywords') },
     page('files', t('nav.files'), FILES_HOME, moduleOf('/files')),
     page('security', t('nav.security'), '/security'),
     page('connect', t('nav.connect'), '/connect'),
+    // A lone "?" is how many apps ask for their shortcuts.
+    { key: 'shortcuts', label: t('keys.title'), icon: Keyboard, hue: 'var(--hue-settings)', run: props.onShortcuts, keywords: `? ${t('palette.keysKeywords')}` },
   ];
+  // The page's own actions, as its menus have them; none when what is picked opens in another tab.
+  const [actions] = useState(() => (props.newTab ? [] : pageActions()));
+  const actionItems: PaletteItem[] = actions.map((a) => ({ key: `a:${a.id}`, label: a.label, icon: a.icon, hue: 'var(--hue-dashboard)', run: a.run, keywords: a.keywords }));
+  // Each section of the settings the person may change: the active team's, and those of the organizations they run.
+  const settings = settingsItems(props.me, props.team);
   // The person's conversations whose title or first question has the words: asked as they type.
   const [talks, setTalks] = useState<PaletteItem[]>([]);
   const words = q.trim();
@@ -823,15 +864,19 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
       hue: 'var(--hue-dashboard)',
       href: `/d/${encodeURIComponent(d.name)}${d.published ? '' : '?version=draft'}`,
     }));
-  const shownPages = pages.filter((p) => p.key === 'ask' || !needle || norm(`${p.label} ${p.keywords ?? ''}`).includes(needle));
-  const items = [...dashboards, ...talks, ...shownPages];
+  const found = (p: PaletteItem) => norm(`${p.label} ${p.hint ?? ''} ${p.keywords ?? ''}`).includes(needle);
+  const shownActions = needle ? actionItems.filter(found) : actionItems.slice(0, FIRST_ACTIONS);
+  const shownPages = pages.filter((p) => p.key === 'ask' || !needle || found(p));
+  const shownSettings = needle ? settings.filter(found).slice(0, MAX_SETTINGS) : [];
+  const items = [...shownActions, ...dashboards, ...talks, ...shownPages, ...shownSettings];
   const current = Math.min(at, Math.max(items.length - 1, 0));
 
   const go = useCallback(
     (item: PaletteItem | undefined) => {
       if (!item) return;
       onClose();
-      navigate(item.href, props.newTab ? { tab: 'focus' } : undefined);
+      if (item.run) item.run();
+      else if (item.href) navigate(item.href, props.newTab ? { tab: 'focus' } : undefined);
     },
     [onClose, props.newTab],
   );
@@ -848,6 +893,20 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
     else return;
     e.preventDefault();
   };
+
+  // The groups in the order of the list, each item at its place in it (the arrow keys go through them all).
+  const groups: { key: string; title: string; items: PaletteItem[]; start: number }[] = [];
+  for (const [key, title, list] of [
+    ['actions', t('palette.actions'), shownActions],
+    ['dashboards', needle ? t('palette.dashboards') : t('palette.recent'), dashboards],
+    ['conversations', t('palette.conversations'), talks],
+    ['pages', t('palette.pages'), shownPages],
+    ['settings', t('palette.settings'), shownSettings],
+  ] as const) {
+    if (!list.length) continue;
+    const before = groups.at(-1);
+    groups.push({ key, title, items: list, start: before ? before.start + before.items.length : 0 });
+  }
 
   const row = (item: PaletteItem, index: number) => (
     <li
@@ -889,24 +948,14 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
           <span className="kbd">Esc</span>
         </div>
         <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
-          {dashboards.length > 0 && (
-            <li className="palette-group" role="presentation">
-              {needle ? t('palette.dashboards') : t('palette.recent')}
-            </li>
-          )}
-          {dashboards.map((d, i) => row(d, i))}
-          {talks.length > 0 && (
-            <li className="palette-group" role="presentation">
-              {t('palette.conversations')}
-            </li>
-          )}
-          {talks.map((c, i) => row(c, dashboards.length + i))}
-          {shownPages.length > 0 && (
-            <li className="palette-group" role="presentation">
-              {t('palette.pages')}
-            </li>
-          )}
-          {shownPages.map((p, i) => row(p, dashboards.length + talks.length + i))}
+          {groups.map((g) => (
+            <Fragment key={g.key}>
+              <li className="palette-group" role="presentation">
+                {g.title}
+              </li>
+              {g.items.map((item, i) => row(item, g.start + i))}
+            </Fragment>
+          ))}
           {items.length === 0 && (
             <li className="palette-empty" role="presentation">
               <Icon icon={Clock} />
@@ -917,4 +966,46 @@ function CommandPalette(props: { library: DashboardSummary[]; assistant: boolean
       </div>
     </div>
   );
+}
+
+/**
+ * The sections of settings a person may open: the active team's when they lead it or run its organization (or the
+ * installation), and each section of the organizations they run. Found by the section's name, its group's and the
+ * team's or organization's.
+ */
+function settingsItems(me: Me, team: Me['teams'][number]): PaletteItem[] {
+  const look = moduleOf('/admin');
+  const [orgId = ''] = team.id.split('/');
+  const runsOrg = (id: string) => me.admin.installation || me.admin.organizations.some((o) => o.id === id);
+  const items: PaletteItem[] = [];
+  if (team.role === 'lead' || runsOrg(orgId) || me.admin.teams.some((x) => x.id === team.id)) {
+    for (const g of TEAM_TAB_GROUPS) {
+      for (const { tab, icon } of g.tabs) {
+        items.push({
+          key: `t:${tab}`,
+          label: t(`team.tab.${tab}` as MessageKey),
+          hint: `${t('nav.teamSettings')} · ${team.name}`,
+          keywords: t(`team.group.${g.key}` as MessageKey),
+          icon,
+          hue: look.hue,
+          href: teamSettingsHref(team.id, tab),
+        });
+      }
+    }
+  }
+  const orgs = [...me.admin.organizations];
+  if (me.admin.installation && !orgs.some((o) => o.id === orgId)) orgs.push({ id: orgId, name: team.organization });
+  for (const org of orgs) {
+    for (const { tab, icon } of ORG_TAB_ICONS) {
+      items.push({
+        key: `o:${org.id}:${tab}`,
+        label: t(`org.tab.${tab}` as MessageKey),
+        hint: `${t('palette.orgSettings')} · ${org.name}`,
+        icon,
+        hue: look.hue,
+        href: orgSettingsHref(org.id, tab),
+      });
+    }
+  }
+  return items;
 }

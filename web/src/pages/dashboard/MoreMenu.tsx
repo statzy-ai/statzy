@@ -1,16 +1,13 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { AppWindow, Archive, Check, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Languages, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
 import { api, type Dashboard } from '../../api';
 import { t } from '../../i18n';
-import { useNavigate } from '../../router';
+import { useNavigate, type Navigate } from '../../router';
 import { Icon, Popover } from '../../ui';
+import type { PaletteAction } from '../../palette-actions';
 
-/**
- * The dashboard's "More" menu: select part of it, its versions, its languages, the other
- * version (draft or published), its link, another tab with the same view, and
- * the housekeeping: duplicate it, move it to an area, archive it.
- */
-export function MoreMenu(props: {
+/** What the dashboard's "More" menu is told: what it can do, and what to do. */
+export interface MoreMenuProps {
   dash: Dashboard;
   /** A housekeeping action is running: its items wait. */
   busy: boolean;
@@ -32,7 +29,47 @@ export function MoreMenu(props: {
   onPresent?: (() => void) | undefined;
   /** Downloads this version as files (a zip), for those who may change it. */
   onDownloadFiles?: (() => void) | undefined;
-}) {
+}
+
+/** An item of the menu, which the search (Ctrl+K) offers too; items of a group sit between lines. */
+export interface MoreItem extends PaletteAction {
+  group: number;
+  /** Shown in the menu only when the header has no room for its own button. */
+  narrow?: boolean;
+  title?: string;
+}
+
+/**
+ * The menu's items, but moving it to an area (a list of its own): one list for
+ * the menu and the search, so they cannot differ.
+ */
+export function moreItems(props: MoreMenuProps, navigate: Navigate): MoreItem[] {
+  const { dash, busy } = props;
+  const showSwitch = dash.published && dash.can_edit && (dash.unpublished_changes || dash.version.kind === 'history');
+  const items: (MoreItem | false | undefined)[] = [
+    props.onComments && { id: 'comments', group: 1, narrow: true, label: t('cm.title'), icon: MessageSquare, run: props.onComments },
+    props.onShare && { id: 'share', group: 1, narrow: true, label: t('share.button'), icon: Share2, run: props.onShare },
+    props.onPresent && { id: 'present', group: 1, label: t('present.menu'), icon: MonitorPlay, run: props.onPresent },
+    props.onSelect && { id: 'select', group: 1, label: t('sel.start'), icon: MousePointerClick, run: props.onSelect },
+    dash.can_edit && { id: 'history', group: 1, label: t('hist.title'), icon: History, run: props.onHistory },
+    props.onLanguages && { id: 'languages', group: 1, label: t('texts.title'), icon: Languages, run: props.onLanguages },
+    showSwitch && { id: 'switch', group: 1, label: dash.version.kind === 'published' ? t('dash.viewDraft') : t('dash.viewPublished'), icon: Eye, run: props.onSwitch },
+    { id: 'copy-link', group: 2, label: t('dash.copyLink'), icon: LinkIcon, run: props.onCopyLink },
+    // The same view, with its filters, in a tab of its own: to compare, or to keep one while changing the other.
+    { id: 'another-tab', group: 2, label: t('tabs.openAnother'), icon: AppWindow, run: () => navigate(location.pathname + location.search, { tab: 'focus' }) },
+    props.onDownloadFiles && { id: 'download-files', group: 2, label: t('dash.bundle.download'), icon: FileArchive, title: t('dash.bundle.hint'), disabled: busy, run: props.onDownloadFiles },
+    !dash.archived && { id: 'duplicate', group: 3, label: t('dash.duplicate'), icon: CopyPlus, title: t('dash.duplicate.hint'), disabled: busy, run: props.onDuplicate },
+    !dash.archived && (dash.can_edit || dash.can_manage) && { id: 'archive', group: 4, label: t('dash.archive'), icon: Archive, disabled: busy, run: props.onArchive },
+  ];
+  return items.filter((x): x is MoreItem => Boolean(x));
+}
+
+/**
+ * The dashboard's "More" menu: select part of it, its versions, its languages, the other
+ * version (draft or published), its link, another tab with the same view, and
+ * the housekeeping: duplicate it, move it to an area, archive it.
+ */
+export function MoreMenu(props: MoreMenuProps) {
   const { dash, busy } = props;
   const navigate = useNavigate();
   // The areas a dashboard can move to.
@@ -40,172 +77,32 @@ export function MoreMenu(props: {
   useEffect(() => {
     if (dash.can_edit && areas === null) api.areas().then((r) => setAreas(r.areas), () => setAreas([]));
   }, [dash.can_edit, areas]);
-  const showSwitch = dash.published && dash.can_edit && (dash.unpublished_changes || dash.version.kind === 'history');
   const here = dash.area?.id ?? '';
+  const items = moreItems(props, navigate);
 
   return (
     <Popover className="btn btn-icon" title={t('dash.more')} label={<Icon icon={Ellipsis} />}>
       {(close) => (
         <>
-          {props.onComments && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item more-narrow"
-              onClick={() => {
-                close();
-                props.onComments?.();
-              }}
-            >
-              <Icon icon={MessageSquare} />
-              <span>{t('cm.title')}</span>
-            </button>
-          )}
-          {props.onShare && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item more-narrow"
-              onClick={() => {
-                close();
-                props.onShare?.();
-              }}
-            >
-              <Icon icon={Share2} />
-              <span>{t('share.button')}</span>
-            </button>
-          )}
-          {props.onPresent && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onPresent?.();
-              }}
-            >
-              <Icon icon={MonitorPlay} />
-              <span>{t('present.menu')}</span>
-            </button>
-          )}
-          {props.onSelect && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onSelect?.();
-              }}
-            >
-              <Icon icon={MousePointerClick} />
-              <span>{t('sel.start')}</span>
-            </button>
-          )}
-          {dash.can_edit && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onHistory();
-              }}
-            >
-              <Icon icon={History} />
-              <span>{t('hist.title')}</span>
-            </button>
-          )}
-          {props.onLanguages && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onLanguages?.();
-              }}
-            >
-              <Icon icon={Languages} />
-              <span>{t('texts.title')}</span>
-            </button>
-          )}
-          {showSwitch && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onSwitch();
-              }}
-            >
-              <Icon icon={Eye} />
-              <span>{dash.version.kind === 'published' ? t('dash.viewDraft') : t('dash.viewPublished')}</span>
-            </button>
-          )}
-          <hr className="menu-sep" />
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            onClick={() => {
-              props.onCopyLink();
-              close();
-            }}
-          >
-            <Icon icon={LinkIcon} />
-            <span>{t('dash.copyLink')}</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            onClick={() => {
-              close();
-              // The same view, with its filters, in a tab of its own: to compare, or to keep one while changing the other.
-              navigate(location.pathname + location.search, { tab: 'focus' });
-            }}
-          >
-            <Icon icon={AppWindow} />
-            <span>{t('tabs.openAnother')}</span>
-          </button>
-          {props.onDownloadFiles && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              disabled={busy}
-              title={t('dash.bundle.hint')}
-              onClick={() => {
-                close();
-                props.onDownloadFiles?.();
-              }}
-            >
-              <Icon icon={FileArchive} />
-              <span>{t('dash.bundle.download')}</span>
-            </button>
-          )}
-          {!dash.archived && (
-            <>
-              <hr className="menu-sep" />
+          {items.map((item, i) => (
+            <Fragment key={item.id}>
+              {i > 0 && items[i - 1]!.group !== item.group && <hr className="menu-sep" />}
               <button
                 type="button"
                 role="menuitem"
-                className="menu-item"
-                disabled={busy}
-                title={t('dash.duplicate.hint')}
+                className={`menu-item${item.narrow ? ' more-narrow' : ''}`}
+                disabled={item.disabled}
+                title={item.title}
                 onClick={() => {
                   close();
-                  props.onDuplicate();
+                  item.run();
                 }}
               >
-                <Icon icon={CopyPlus} />
-                <span>{t('dash.duplicate')}</span>
+                <Icon icon={item.icon} />
+                <span>{item.label}</span>
               </button>
               {/* A team without areas has nowhere to move a dashboard: no lone "No area" to pick. */}
-              {dash.can_edit && areas !== null && areas.length > 0 && (
+              {item.id === 'duplicate' && dash.can_edit && areas !== null && areas.length > 0 && (
                 <>
                   <p className="menu-label">
                     <Icon icon={FolderInput} />
@@ -230,26 +127,8 @@ export function MoreMenu(props: {
                   ))}
                 </>
               )}
-              {(dash.can_edit || dash.can_manage) && (
-                <>
-                  <hr className="menu-sep" />
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="menu-item"
-                    disabled={busy}
-                    onClick={() => {
-                      close();
-                      props.onArchive();
-                    }}
-                  >
-                    <Icon icon={Archive} />
-                    <span>{t('dash.archive')}</span>
-                  </button>
-                </>
-              )}
-            </>
-          )}
+            </Fragment>
+          ))}
         </>
       )}
     </Popover>

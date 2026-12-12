@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useId, useState, type FormEvent } from 'react';
-import { AppWindow, Blocks, Bot, BookOpen, CalendarClock, Database, Eye, FileCode2, FlaskConical, History, Network, Plug, Plus, Puzzle, Settings2, Shapes, Trash2, Users, type LucideIcon, Send } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { AgentChoice, DatabasePicker, LimitFields, NewConnection } from './NewConnection';
 import { admin, errorText, installationExtras, type DatabaseAgent, type Me, type TeamAdmin, type AuditFilters } from '../api';
 import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
+import { TEAM_HOME_TAB, TEAM_TAB_GROUPS, TEAM_TABS, teamSettingsHref, type TeamTab } from '../settings-tabs';
 import { Breadcrumbs, ErrorText, formatUsd, Icon, Notice, SavedMark, useAction, useLoad, useSavedMark, WarnTag, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
 import { SECTION_PARAM, SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
 import { FILES_HOME } from '../shell';
@@ -215,26 +216,15 @@ function AssistantUsageRow({ usage }: { usage: TeamAdmin['ai'] }) {
   );
 }
 
-const TABS = ['general', 'channels', 'members', 'areas', 'service', 'connections', 'agents', 'datasets', 'extracts', 'plugins', 'components', 'pages', 'guides', 'apps', 'evals', 'usage', 'scheduled', 'activity'] as const;
-type Tab = (typeof TABS)[number];
+type Tab = TeamTab;
 
 /** Sections whose count is what waits for a lead's review, not a total. */
 const WAITING = new Set<Tab>(['components', 'apps', 'pages']);
 
-/** The sections, grouped the way people look for them, each with its icon. */
-const GROUPS: { key: string; tabs: { tab: Tab; icon: LucideIcon }[] }[] = [
-  { key: 'team', tabs: [{ tab: 'general', icon: Settings2 }, { tab: 'channels', icon: Send }] },
-  { key: 'people', tabs: [{ tab: 'members', icon: Users }, { tab: 'areas', icon: Shapes }, { tab: 'service', icon: Bot }] },
-  { key: 'data', tabs: [{ tab: 'connections', icon: Plug }, { tab: 'agents', icon: Network }, { tab: 'datasets', icon: Database }, { tab: 'extracts', icon: CalendarClock }] },
-  { key: 'dashboards', tabs: [{ tab: 'plugins', icon: Puzzle }, { tab: 'components', icon: Blocks }, { tab: 'pages', icon: FileCode2 }] },
-  { key: 'assistant', tabs: [{ tab: 'guides', icon: BookOpen }, { tab: 'apps', icon: AppWindow }, { tab: 'evals', icon: FlaskConical }] },
-  { key: 'record', tabs: [{ tab: 'usage', icon: Eye }, { tab: 'scheduled', icon: CalendarClock }, { tab: 'activity', icon: History }] },
-];
-
 /** A team's administration: members, areas, connections, plugins and the assistant's guides. */
 export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onChanged: () => Promise<void> }) {
   const { query } = useLocation();
-  const tab: Tab = (TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : 'members';
+  const tab: Tab = (TEAM_TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : TEAM_HOME_TAB;
   const { data, error, reload } = useLoad(() => admin.team(team), [team]);
   // The tab and the window say which team and which part of its settings, not just "Settings".
   useTabTitle(data ? `${data.name} · ${t(`team.tab.${tab}` as MessageKey)}` : null);
@@ -312,7 +302,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
       <div className="settings-frame">
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('team.sections')}>
-          {GROUPS.map((g) => (
+          {TEAM_TAB_GROUPS.map((g) => (
             <div key={g.key} className="nav-group">
               <p className="nav-label">{t(`team.group.${g.key}` as MessageKey)}</p>
               {g.tabs.map(({ tab: key, icon }) => {
@@ -320,7 +310,7 @@ export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onCha
                 return (
                   <Link
                     key={key}
-                    href={`/admin/t/${team}${key === 'members' ? '' : `?tab=${key}`}`}
+                    href={teamSettingsHref(team, key)}
                     className="nav-item"
                     aria-current={tab === key ? 'page' : undefined}
                   >

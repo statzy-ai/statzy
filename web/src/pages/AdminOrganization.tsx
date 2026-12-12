@@ -4,7 +4,7 @@ import { plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Breadcrumbs, DeliveryNote, ErrorText, Icon, InfoTip, ListTable, SavedMark, useAction, useLoad, useSavedMark, confirmAction, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
-import { Archive, History, Palette, ShieldCheck, Sparkles, Users, type LucideIcon } from 'lucide-react';
+import { ORG_HOME_TAB, ORG_TAB_ICONS, ORG_TABS, orgSettingsHref, type OrgTab } from '../settings-tabs';
 import { InvitationActions, InvitationName } from './TeamPeople';
 import { AssistantSettings } from './AdminAssistant';
 import { AuditLog } from './AdminAudit';
@@ -365,26 +365,15 @@ export function NetworksSetting({ org, networks, address, reload }: { org: strin
   );
 }
 
-/** An organization: its admins and its teams. */
-/** The organization's settings by subject, as the team's are. */
-const ORG_TABS: { tab: OrgTab; icon: LucideIcon }[] = [
-  { tab: 'general', icon: Users },
-  { tab: 'assistant', icon: Sparkles },
-  { tab: 'security', icon: ShieldCheck },
-  { tab: 'privacy', icon: Archive },
-  { tab: 'appearance', icon: Palette },
-  { tab: 'activity', icon: History },
-];
 /** A row of the organization's admins: one of them, or an invitation pending. */
 type AdminRow = { kind: 'admin'; a: OrganizationAdmin['admins'][number] } | { kind: 'invite'; inv: Invitation };
-type OrgTab = 'general' | 'assistant' | 'security' | 'privacy' | 'appearance' | 'activity';
 
 /** me: the email of the person looking, so removing themselves as an admin asks more plainly. */
 export function AdminOrganization({ org, me, onChanged }: { org: string; me?: string; onChanged: () => Promise<void> }) {
   const uid = useId();
   const { query } = useLocation();
   const asked = query.get('tab');
-  const tab: OrgTab = ORG_TABS.some((x) => x.tab === asked) ? (asked as OrgTab) : 'general';
+  const tab: OrgTab = (ORG_TABS as readonly string[]).includes(asked ?? '') ? (asked as OrgTab) : ORG_HOME_TAB;
   const { data, error, reload } = useLoad(() => admin.organization(org), [org]);
   useTabTitle(data ? `${data.name} · ${t(`org.tab.${tab}` as MessageKey)}` : null);
   const orgAudit = useCallback((before?: number, filters?: AuditFilters) => admin.organizationAudit(org, before, filters), [org]);
@@ -445,8 +434,8 @@ export function AdminOrganization({ org, me, onChanged }: { org: string; me?: st
       <div className="settings-layout">
         <nav className="settings-nav" aria-label={t('org.sections')}>
           <div className="nav-group">
-            {ORG_TABS.map(({ tab: key, icon }) => (
-              <Link key={key} href={`/admin/o/${org}${key === 'general' ? '' : `?tab=${key}`}`} className="nav-item" aria-current={tab === key ? 'page' : undefined}>
+            {ORG_TAB_ICONS.map(({ tab: key, icon }) => (
+              <Link key={key} href={orgSettingsHref(org, key)} className="nav-item" aria-current={tab === key ? 'page' : undefined}>
                 <Icon icon={icon} />
                 <span className="nav-text">{t(`org.tab.${key}` as MessageKey)}</span>
               </Link>

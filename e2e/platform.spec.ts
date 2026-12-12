@@ -1403,6 +1403,42 @@ test('shortcuts work with the focus inside the dashboard, the phone menu takes t
   await expect(page).toHaveTitle(/^Sales · \w+ · /);
 });
 
+test('the search runs the dashboard’s own actions, finds a section of settings by its name, and lists the shortcuts', async () => {
+  await page.goto(`/d/${DASHBOARD}`);
+  await expectSampleDrawn(page);
+  const palette = page.locator('.palette');
+  const search = palette.getByRole('combobox');
+
+  // Before anything is typed, the page's actions come first: those of its header and its More menu.
+  await page.keyboard.press('Control+k');
+  await expect(palette.locator('.palette-group').first()).toHaveText('On this page');
+  await expect(palette.getByRole('option', { name: 'Edit' })).toBeVisible();
+  await search.fill('versions');
+  await expect(palette.getByRole('option').first()).toHaveText('Versions');
+  await page.keyboard.press('Enter');
+  await expect(palette).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Versions' })).toBeVisible();
+
+  // A section of the team's settings, found by its name, opens at its own address.
+  await page.keyboard.press('Control+k');
+  await search.fill('connections');
+  const section = palette.getByRole('option', { name: /^Connections.*Team settings/ });
+  await expect(section).toBeVisible();
+  await section.click();
+  await expect(page).toHaveURL(/\/admin\/t\/[^?]+\?tab=connections$/);
+  await expect(page.getByRole('heading', { name: 'Connections', level: 1 })).toBeVisible();
+
+  // A lone "?" offers the list of shortcuts.
+  await page.keyboard.press('Control+k');
+  await search.fill('?');
+  await expect(palette.getByRole('option')).toHaveText(['Keyboard shortcuts']);
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog.getByRole('row', { name: /Show or hide the menu/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('Data shows where the team’s numbers come from: datasets, connections and files, in one place', async () => {
   await page.goto('/');
   await page.locator('#app-menu').getByRole('link', { name: 'Data', exact: true }).click();
