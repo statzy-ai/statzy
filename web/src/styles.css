@@ -656,6 +656,12 @@ a.auth-fine { color: var(--accent); }
 .chat-head label { flex: 0 1 190px; min-width: 0; }
 .chat-head select { width: 100%; min-height: 30px; font-size: 13px; }
 .chat-head .btn { flex: none; }
+/* In a head too narrow for every word (a phone, a longer language) "History" gives way first: its word ends in "…",
+   its icon stays, and the other buttons keep their words. */
+.chat-head > .pop { flex: none; }
+.chat-head > .pop:has(> .chat-history) { flex: 0 1 auto; }
+.chat-head .chat-history { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.chat-history .btn-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .chat-user { align-self: flex-end; max-width: 88%; background: var(--sunken); color: var(--ink); padding: 8px 12px; border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg); white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-text { line-height: 1.55; overflow-wrap: anywhere; }

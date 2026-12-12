@@ -1246,12 +1246,15 @@ export function ChatPanel(props: ChatPanelProps) {
           <Popover
             role="dialog"
             panelClass="menu recent-menu conv-menu"
-            className="chat-history"
+            className="btn btn-small btn-ghost chat-history"
+            // One short word on the button, which ends in "…" only in a very narrow head; the whole name on hover.
+            title={t('chat.history')}
+            ariaLabel={null}
             disabled={running}
             label={
               <>
                 <Icon icon={History} />
-                <span className="btn-label">{t('chat.history')}</span>
+                <span className="btn-label">{t('chat.historyShort')}</span>
               </>
             }
           >

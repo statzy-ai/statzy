@@ -1019,6 +1019,7 @@ export const pt: Record<MessageKey, string> = {
   'chat.open': 'Assistente',
   'chat.close': 'Fechar o assistente',
   'chat.history': 'Conversas anteriores',
+  'chat.historyShort': 'Histórico',
   'chat.new': 'Nova conversa',
   'chat.elsewhere': 'O assistente ainda está respondendo nesta conversa; a resposta aparece aqui quando terminar.',
   'chat.fork.edit': 'Editar e perguntar de novo',

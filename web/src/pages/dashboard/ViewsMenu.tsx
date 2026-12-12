@@ -131,7 +131,7 @@ export function ViewsMenu(props: {
       }
       title={t('views.button')}
       ariaLabel={null}
-      className="views-menu"
+      className="btn btn-ghost views-menu"
       panelClass="views-panel"
       role="dialog"
       align="end"
