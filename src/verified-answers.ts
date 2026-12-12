@@ -3,7 +3,7 @@ import type { Principal } from './auth.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { AnalysisAnswerSchema, SUBMIT_ANALYSIS, type AnalysisAnswer } from './ai/analysis.js';
-import { SELECTION_HEADER } from './ai/prompt.js';
+import { isMessageData } from './ai/prompt.js';
 import type { ComparedFigure, ExpectedFigure, FigureCandidate, Verdict } from './shared/api/evals.js';
 
 export type { ComparedFigure, ExpectedFigure, FigureCandidate, Verdict } from './shared/api/evals.js';
@@ -52,7 +52,7 @@ export async function questionAndAnswer(
       question = texts.at(-1)?.text.trim() ?? '';
       // And what went with them, to ask it again the same way.
       files = (blocks as { type: string; id?: string }[]).flatMap((b) => (b.type === 'platform_file' && typeof b.id === 'string' ? [b.id] : []));
-      selection = texts.find((b) => b.text.startsWith(SELECTION_HEADER))?.text ?? null;
+      selection = texts.find((b) => isMessageData(b.text))?.text ?? null;
     }
     for (const b of blocks) {
       if (b.type === 'tool_use' && b.name === SUBMIT_ANALYSIS) {

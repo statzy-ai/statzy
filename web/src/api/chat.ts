@@ -4,6 +4,8 @@ import type { PersonalNotes } from '../../../src/shared/api/memory';
 export type { GuideSuggestion, PersonalNotes } from '../../../src/shared/api/memory';
 export type { ComparedFigure, ExpectedFigure, FigureCandidate, Verdict } from '../../../src/shared/api/evals';
 import type { AiRole } from '../../../src/shared/ai';
+import type { MentionKind } from '../../../src/shared/chat';
+export type { MentionKind } from '../../../src/shared/chat';
 import type { Look } from '../../../src/shared/template';
 
 import { t } from '../i18n';
@@ -105,6 +107,21 @@ export interface ChatContext {
   selection?: Pick<FrameSelection, 'node' | 'text' | 'rows' | 'point'>;
   /** The creation wizard's step and choices. */
   wizard?: WizardChoices;
+  /** What the message names with @: the server finds each as the person may see it. */
+  mentions?: Mention[];
+}
+
+/** A thing a message names with @. */
+export interface Mention {
+  kind: MentionKind;
+  name: string;
+}
+
+/** What a person may name with @: the team's datasets, the dashboards they see, the team's guides. */
+export interface Mentionables {
+  datasets: { name: string; certified: boolean; description: string }[];
+  dashboards: { name: string; title: string }[];
+  guides: { name: string; description: string }[];
 }
 
 /** The stream of an answer ended before the server said it was done: what arrived is only part of it. */
@@ -152,6 +169,7 @@ async function readEvents(res: Response, onEvent: (e: ChatEvent) => void) {
 
 export const chat = {
   status: () => request<AiUsage>('GET', '/api/ai/status'),
+  mentionables: () => request<Mentionables>('GET', '/api/chat/mentions'),
   /** The person's conversations: pinned first, then the latest, a page at a time (next: where the following page starts). */
   list: (opts: { dashboard?: string | undefined; q?: string; mode?: ConversationMode; before?: string; limit?: number } = {}, signal?: AbortSignal) => {
     const qs = Object.entries(opts)

@@ -10,7 +10,8 @@ import { Workspace } from '../src/workspace.js';
 import { BUILD_BUDGET, BUILD_BUDGET_NOTE, type ModelCall } from '../src/ai/agent.js';
 import { costOf } from '../src/ai/settings.js';
 import { CREATE_SYSTEM_PROMPT } from '../src/ai/create.js';
-import { CHAT_SYSTEM_PROMPT, selectionData } from '../src/ai/prompt.js';
+import { CHAT_SYSTEM_PROMPT, MENTIONS_HEADER, selectionData } from '../src/ai/prompt.js';
+import { deleteGuide, saveGuide } from '../src/guides.js';
 import { ANALYSIS_BUDGET, ANALYSIS_SYSTEM_PROMPT, BUDGET_NOTE } from '../src/ai/analysis.js';
 import { paramTypeOf, wrapQuery } from '../src/ai/pin.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
@@ -878,5 +879,67 @@ describe('a request to build', () => {
     expect(r.events.filter((e) => e.type === 'notice').map((e) => e.code)).toEqual(['turn_budget']);
     expect(replies).toEqual([]);
     expect(BUILD_BUDGET.usd).toBe(5);
+  });
+});
+
+describe('what a person names with @', () => {
+  it('lists what may be named, and sends what the platform found for each with the message, as data', async () => {
+    const who = (await authenticate(world.db, world.tokens.anaSpain))!;
+    await saveGuide(world.db, { teamId: who.teamId, userId: who.userId, guide: { name: 'returns', description: 'How the team counts returns.', body: '# Returns\n\n- A return is a refund.' } });
+    try {
+      const list = await ana.req('GET', '/api/chat/mentions');
+      expect(list.status).toBe(200);
+      expect(list.json.datasets).toContainEqual(expect.objectContaining({ name: DATASET.name, description: DATASET.description }));
+      expect(list.json.dashboards).toContainEqual({ name: 'sales', title: sampleDashboard().title });
+      expect(list.json.guides).toEqual([{ name: 'returns', description: 'How the team counts returns.' }]);
+
+      const c = (await ana.req('POST', '/api/chat', {})).json.id as string;
+      replies.push({ content: [{ type: 'text', text: 'Vale.' }], stop_reason: 'end_turn' });
+      const text = `¿Qué mide @${DATASET.name}, y lo usa @sales según @returns?`;
+      const r = await ana.say(c, text, {
+        language: 'es',
+        mentions: [
+          { kind: 'dataset', name: DATASET.name },
+          { kind: 'dashboard', name: 'sales' },
+          { kind: 'guide', name: 'returns' },
+          // Unknown things, odd names and repeats are left out.
+          { kind: 'dataset', name: 'nope' },
+          { kind: 'table', name: 'orders' },
+          { kind: 'guide', name: '../secret' },
+          { kind: 'guide', name: 'returns' },
+        ],
+      });
+      expect(r.events.filter((e) => e.type === 'error')).toEqual([]);
+      const message = seen.at(-1)!.messages.findLast((m) => m.role === 'user')!;
+      const [data, words] = message.content as { type: string; text: string }[];
+      expect(data!.text.startsWith(MENTIONS_HEADER)).toBe(true);
+      expect(data!.text).toContain(`- Dataset "${DATASET.name}": ${JSON.stringify(DATASET.description)}.`);
+      expect(data!.text).toContain(`- Dashboard "sales", titled ${JSON.stringify(sampleDashboard().title)}; its data sources: sales (dataset ${DATASET.name})`);
+      expect(data!.text).toContain('  Columns: campaign (String); sales (UInt64).');
+      expect(data!.text).toContain('- Guide "returns": "How the team counts returns.". Read it with read_guide before answering.');
+      expect(data!.text).not.toContain('nope');
+      expect(data!.text.match(/Guide "returns"/g)).toHaveLength(1);
+      expect(words!.text).toBe(text);
+      // Nothing of it in the system message: it stays the same from one message to the next.
+      const system = seen.at(-1)!.messages.filter((m) => m.role === 'system').map((m) => String(m.content)).join('\n');
+      expect(system).not.toContain('Mentioned data');
+      expect(system).not.toContain('Columns:');
+      // After a reload, the person sees their words, and a search finds the conversation by them only.
+      const shown = (await ana.req('GET', `/api/chat/${c}`)).json.items.filter((i: { kind: string }) => i.kind === 'user');
+      expect(shown.map((i: { text: string }) => i.text)).toEqual([text]);
+      const found = await ana.req('GET', `/api/chat?q=${encodeURIComponent('read_guide')}`);
+      expect(found.json.conversations.some((x: { id: string }) => x.id === c)).toBe(false);
+
+      // A dashboard the person cannot see is left out: Luis reads, and "sales" was never published.
+      const luis = await signIn('luis@demo.com');
+      const lc = (await luis.req('POST', '/api/chat', {})).json.id as string;
+      replies.push({ content: [{ type: 'text', text: 'Vale.' }], stop_reason: 'end_turn' });
+      await luis.say(lc, '¿Qué es @sales?', { mentions: [{ kind: 'dashboard', name: 'sales' }] });
+      const asked = seen.at(-1)!.messages.findLast((m) => m.role === 'user')!;
+      expect((asked.content as { text: string }[]).map((b) => b.text)).toEqual(['¿Qué es @sales?']);
+      expect((await luis.req('GET', '/api/chat/mentions')).json.dashboards).toEqual([]);
+    } finally {
+      await deleteGuide(world.db, who.teamId, 'returns');
+    }
   });
 });

@@ -730,6 +730,16 @@ svg.lucide.chat-mark { width: 14px; height: 14px; }
 .chat-empty-title { font-size: 24px; line-height: 30px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
 .chat-compose { border-top: 1px solid var(--line); padding: 10px 12px 8px; display: flex; flex-direction: column; gap: 8px; }
 .chat-compose textarea { max-height: 220px; }
+.chat-input { position: relative; display: flex; flex-direction: column; }
+/* What can be named with @: a list above the box, which keeps the focus. */
+.composer-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: var(--z-popover); list-style: none; margin: 0; padding: 4px; max-height: min(300px, 50vh); overflow-y: auto; background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); }
+.composer-menu-group { padding: 8px 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.composer-menu-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px; border-radius: var(--radius-sm); cursor: pointer; font-size: 13px; min-width: 0; }
+.composer-menu-item svg.lucide { flex: none; width: 15px; height: 15px; color: var(--muted); }
+.composer-menu-item[aria-selected='true'] { background: var(--accent-soft); color: var(--accent); }
+.composer-menu-item[aria-selected='true'] svg.lucide { color: var(--accent); }
+.composer-menu-hint { margin-left: auto; padding-left: 12px; font-size: 12px; color: var(--muted); max-width: 55%; }
+.composer-menu-empty { padding: 10px 8px; font-size: 13px; color: var(--muted); }
 .chat-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chat-foot-start { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
 .chat-model { max-width: 200px; font-size: 12px; min-height: 26px; padding: 2px 6px; border-radius: 6px; }

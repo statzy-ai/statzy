@@ -11,7 +11,7 @@ import { AnalysisAnswerSchema, SHOW_VISUAL, SUBMIT_ANALYSIS, VisualSchema, type 
 import { planView, PlanSchema, ProposalsSchema, savedDatasets, SUBMIT_PLAN, SUBMIT_PROPOSALS, type PlanView, type Proposals, type SavedDatasets } from './create.js';
 import { conversationFilesFull, MAX_CONVERSATION_FILE_CHARS, SENT_CHARS_SQL, sentChars, type FileKind, type ReadFile } from '../files.js';
 import type { DashboardDoc } from '../dashboards/validate.js';
-import { SELECTION_HEADER } from './prompt.js';
+import { isMessageData, MENTIONS_HEADER, SELECTION_HEADER } from './prompt.js';
 import { FRESH_SINCE, isTurnRunning } from '../turns.js';
 import { actionsOf } from '../apps/actions.js';
 import type { ActionView } from '../apps/calls.js';
@@ -81,7 +81,7 @@ export function questionOf(content: string | null): string | null {
   try {
     const parsed = JSON.parse(content) as string | { type: string; text?: string }[];
     if (typeof parsed === 'string') return parsed.trim() || null;
-    const text = parsed.find((b) => b.type === 'text' && b.text?.trim() && !b.text.startsWith(SELECTION_HEADER))?.text;
+    const text = parsed.find((b) => b.type === 'text' && b.text?.trim() && !isMessageData(b.text))?.text;
     return text?.trim() || null;
   } catch {
     return null;
@@ -219,15 +219,17 @@ export class Conversations {
     const q = input.q?.trim().slice(0, 100);
     if (q) {
       const like = arg(`%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
-      // The person's words in the first message: not the selection that went with them, nor what tools returned.
+      // The person's words in the first message: not the selection or mentions that went with them, nor what tools returned.
       const selection = arg(SELECTION_HEADER);
+      const mentions = arg(MENTIONS_HEADER);
       where += ` AND (c.title ILIKE ${like} OR EXISTS (
         SELECT 1 FROM (SELECT m.content::jsonb AS content FROM conversation_messages m
                         WHERE m.conversation_id = c.id AND m.role = 'user' ORDER BY m.seq LIMIT 1) first
          WHERE (jsonb_typeof(first.content) = 'string' AND first.content #>> '{}' ILIKE ${like})
             OR (jsonb_typeof(first.content) = 'array' AND EXISTS (
                  SELECT 1 FROM jsonb_array_elements(first.content) b
-                  WHERE b->>'type' = 'text' AND b->>'text' ILIKE ${like} AND left(b->>'text', length(${selection})) <> ${selection}))))`;
+                  WHERE b->>'type' = 'text' AND b->>'text' ILIKE ${like} AND left(b->>'text', length(${selection})) <> ${selection}
+                    AND left(b->>'text', length(${mentions})) <> ${mentions}))))`;
     }
     const limit = Math.min(Math.max(Math.trunc(input.limit ?? LIST_PAGE), 1), 100);
     // A page after the first: the unpinned ones older than the last one shown.
@@ -967,8 +969,8 @@ export class Conversations {
           continue;
         }
         if (r.role === 'user') {
-          // The selection that went with the message is data for the model, not the person's words.
-          if (b.type === 'text' && b.text.trim() && !b.text.startsWith(SELECTION_HEADER)) {
+          // The selection and mentions that went with the message are data for the model, not the person's words.
+          if (b.type === 'text' && b.text.trim() && !isMessageData(b.text)) {
             const t = turns.get(r.turn);
             items.push({
               kind: 'user',

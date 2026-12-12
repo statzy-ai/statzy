@@ -1,7 +1,7 @@
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import { roleOf, runTurn, type ModelCall, type ToolBox } from '../../ai/agent.js';
 import { Conversations, MAX_CROSSED } from '../../ai/conversations.js';
-import { contextMessage, selectionData, type ChatContext, type ChatSelection } from '../../ai/prompt.js';
+import { contextMessage, MAX_MENTIONS, MENTION_KINDS, mentionData, selectionData, type ChatContext, type ChatMention, type ChatSelection, type MentionKind } from '../../ai/prompt.js';
 import { listGuides } from '../../guides.js';
 import { nodeInfo } from '../../dashboards/nodes.js';
 import { pinVisual, PinSchema } from '../../ai/pin.js';
@@ -113,8 +113,66 @@ function filtersFrom(value: unknown): Record<string, string | string[]> | undefi
   return out;
 }
 
+/** Columns of a mentioned dataset that go with the message; list_datasets gives the rest. */
+const MENTION_COLUMNS = 60;
+
+/** The things the browser says the person named with @: known kinds, names as the platform writes them, each once, a few. */
+function mentionsFrom(raw: unknown): { kind: MentionKind; name: string }[] {
+  if (!Array.isArray(raw)) return [];
+  const out: { kind: MentionKind; name: string }[] = [];
+  for (const m of raw.slice(0, 20)) {
+    if (!m || typeof m !== 'object') continue;
+    const { kind, name } = m as Record<string, unknown>;
+    if (!(MENTION_KINDS as readonly unknown[]).includes(kind) || typeof name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(name)) continue;
+    if (out.some((x) => x.kind === kind && x.name === name)) continue;
+    out.push({ kind: kind as MentionKind, name });
+    if (out.length === MAX_MENTIONS) break;
+  }
+  return out;
+}
+
 export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiOptions = {}) {
   const db = services.db;
+
+  /**
+   * What the person named with @, found as they may see it: a dataset of the
+   * team, a dashboard they see (the version they would open), a guide of the
+   * team. The browser only names them; one the person cannot see is left out.
+   */
+  const resolveMentions = async (who: Principal, raw: unknown): Promise<ChatMention[]> => {
+    const asked = mentionsFrom(raw);
+    if (!asked.length) return [];
+    const guides = asked.some((m) => m.kind === 'guide') ? await listGuides(db, who.teamId) : [];
+    const found: ChatMention[] = [];
+    for (const m of asked) {
+      if (m.kind === 'dataset') {
+        const d = await new Workspace(services, who).datasetDetail(m.name).catch(() => null);
+        if (!d) continue;
+        const columns = d.columns.slice(0, MENTION_COLUMNS).map((c) => ({ name: c.name, type: c.type, ...('note' in c && c.note ? { note: c.note } : {}) }));
+        found.push({ kind: 'dataset', name: d.name, certified: d.certified, description: d.description, columns, more_columns: Math.max(0, d.columns.length - MENTION_COLUMNS) });
+      } else if (m.kind === 'dashboard') {
+        const d = await new Dashboards(services, who).get(m.name).catch(() => null);
+        if (!d) continue;
+        found.push({ kind: 'dashboard', name: d.name, title: d.doc.title, sources: Object.entries(d.doc.data ?? {}).map(([name, s]) => ({ name, dataset: s.dataset })) });
+      } else {
+        const g = guides.find((x) => x.name === m.name);
+        if (g) found.push({ kind: 'guide', name: g.name, description: g.description });
+      }
+    }
+    return found;
+  };
+
+  /** What the person may name with @ in a message: the team's datasets (certified first), the dashboards they see, the team's guides. */
+  app.get('/api/chat/mentions', async (c) => {
+    const ctx = memberOf(c);
+    const ws = new Workspace(services, ctx.who);
+    const [{ datasets }, { dashboards }, guides] = await Promise.all([ws.listDatasets({}), new Dashboards(services, ctx.who).list(), listGuides(db, ctx.who.teamId)]);
+    return c.json({
+      datasets: datasets.map((d) => ({ name: d.name, certified: d.certified, description: d.description })),
+      dashboards: dashboards.map((d) => ({ name: d.name, title: d.title })),
+      guides: guides.map((g) => ({ name: g.name, description: g.description })),
+    });
+  });
 
   /** Checks the context the web app sends against what this person can see. */
   const resolveContext = async (who: Principal, raw: unknown): Promise<ChatContext> => {
@@ -189,6 +247,8 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
         // A dashboard the person cannot see is left out of the context.
       }
     }
+    const mentions = await resolveMentions(who, r['mentions']);
+    if (mentions.length) context.mentions = mentions;
     return context;
   };
 
@@ -630,7 +690,12 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       const resolved = await resolveContext(ctx.who, b['context']);
       const message = [contextMessage(resolved), ...(wizard ? wizardLines(wizard) : [])].join('\n');
       context = message !== conv.last_context ? message : undefined;
-      selection = resolved.selection || resolved.choices ? selectionData(resolved.selection, resolved.choices) : undefined;
+      // What goes with the message as data, before the person's words: what they selected, and what they named with @.
+      const data = [
+        ...(resolved.selection || resolved.choices ? [selectionData(resolved.selection, resolved.choices)] : []),
+        ...(resolved.mentions ? [mentionData(resolved.mentions)] : []),
+      ];
+      selection = data.length ? data.join('\n\n') : undefined;
       if (Array.isArray(b['files']) && b['files'].length) {
         const known = await conversations.files(conv.id);
         const ids = [...new Set(b['files'].filter((x): x is string => typeof x === 'string'))];

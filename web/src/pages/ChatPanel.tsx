@@ -12,6 +12,8 @@ import {
   type Conversation,
   type ConversationMode,
   type ConversationUsage,
+  type Mention,
+  type Mentionables,
   type ModelChoices,
 } from '../api';
 import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS } from '../../../src/shared/chat';
@@ -36,6 +38,7 @@ import { ConversationList } from './chat/ConversationList';
 import { AttachmentTray, useAttachments } from './chat/attachments';
 import { ACCEPTED_FILES, MAX_MESSAGE_CHARS } from '../../../src/shared/limits';
 import { draftChatHref, pageChatHref } from './chat/links';
+import { ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type MenuOption } from './chat/composer';
 
 /** How often a conversation whose answer runs in another server process is read again. */
 const ELSEWHERE_POLL_MS = 3_000;
@@ -577,6 +580,18 @@ export function ChatPanel(props: ChatPanelProps) {
   const newBlock = useRef(true);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  /** Where the caret is in the box, and whether the box has the focus: what is typed there may open the menu. */
+  const [caret, setCaret] = useState(0);
+  const [focused, setFocused] = useState(false);
+  /** What the person may name with @, read the first time they type it; and what they picked from the menu. */
+  const [known, setKnown] = useState<Mentionables | null>(null);
+  const knownAsked = useRef(false);
+  const [picked, setPicked] = useState<Mention[]>([]);
+  const [menuAt, setMenuAt] = useState(0);
+  /** The @ whose menu was closed with Escape: it stays closed until another is typed. */
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  /** Where to put the caret once the box shows a pick. */
+  const caretAfter = useRef<number | null>(null);
   /**
    * Which load of a conversation is the current one. Opening another conversation, starting a new one
    * or sending a message makes any answer still on its way for an earlier one count for nothing.
@@ -841,6 +856,9 @@ export function ChatPanel(props: ChatPanelProps) {
     // While the conversation loads, a message would be drawn and then lost.
     if (running || loading || attachments.busy) return;
     lastSent.current = body;
+    // What the message names with @ goes with it; the next one starts with none picked.
+    const mentions = mentionsIn(body, picked, known);
+    setPicked([]);
     setRetry(null);
     // Whatever was still loading is for an earlier view: this message is what the log shows now.
     loadSeq.current++;
@@ -887,7 +905,15 @@ export function ChatPanel(props: ChatPanelProps) {
       setItems((prev) => [...prev, ...attached, bubble]);
       newBlock.current = true;
       try {
-        await chat.send(id, body, { ...props.context(), language: currentLanguage() }, handle, controller.signal, files.map((f) => f.id), props.selection ?? undefined);
+        await chat.send(
+          id,
+          body,
+          { ...props.context(), language: currentLanguage(), ...(mentions.length ? { mentions } : {}) },
+          handle,
+          controller.signal,
+          files.map((f) => f.id),
+          props.selection ?? undefined,
+        );
       } catch (err) {
         // The connection broke while the answer runs on the server: follow it again from the event after the last one seen.
         if (!(err instanceof StreamInterrupted) || !heard || controller.signal.aborted) throw err;
@@ -1007,7 +1033,57 @@ export function ChatPanel(props: ChatPanelProps) {
     abort.current?.abort();
   };
 
+  // The @ being typed at the caret opens the menu of what can be named; what the team has is read the first time.
+  const trigger = useMemo(() => menuTrigger(text, caret), [text, caret]);
+  const menuOpen = focused && trigger !== null && dismissed !== trigger.start;
+  useEffect(() => {
+    if (!menuOpen || knownAsked.current) return;
+    knownAsked.current = true;
+    chat.mentionables().then(setKnown, () => setKnown({ datasets: [], dashboards: [], guides: [] }));
+  }, [menuOpen]);
+  const options = useMemo(() => (menuOpen && known && trigger ? mentionOptions(known, trigger.query) : []), [menuOpen, known, trigger]);
+  const query = trigger?.query;
+  useEffect(() => setMenuAt(0), [query]);
+  useLayoutEffect(() => {
+    if (caretAfter.current === null || !input.current) return;
+    input.current.setSelectionRange(caretAfter.current, caretAfter.current);
+    caretAfter.current = null;
+  });
+  /** Puts what was picked in place of what was typed after the @, and keeps what it names for the message. */
+  const pickOption = (option: MenuOption) => {
+    if (!trigger) return;
+    const end = Math.max(trigger.start + 1 + trigger.query.length, Math.min(caret, text.length));
+    const next = text.slice(0, trigger.start) + option.insert + text.slice(end);
+    const at = trigger.start + option.insert.length;
+    setText(next);
+    setCaret(at);
+    caretAfter.current = at;
+    const mention = option.mention;
+    if (mention) setPicked((now) => (now.some((m) => m.kind === mention.kind && m.name === mention.name) ? now : [...now, mention]));
+  };
+  const menuId = `${uid}-chat-menu`;
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // The menu, while it is open, takes the arrows, Enter, Tab and Escape.
+    if (menuOpen && trigger && !e.nativeEvent.isComposing) {
+      const option = options[menuAt];
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+        e.preventDefault();
+        setMenuAt((at) => (at + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && option) {
+        e.preventDefault();
+        pickOption(option);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed(trigger.start);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send(text);
@@ -1228,24 +1304,49 @@ export function ChatPanel(props: ChatPanelProps) {
         <label className="sr-only" htmlFor={`${uid}-chat-input`}>
           {t('chat.placeholder')}
         </label>
-        <textarea
-          id={`${uid}-chat-input`}
-          ref={input}
-          rows={3}
-          value={text}
-          placeholder={t(props.selection ? 'chat.placeholderSelection' : analysis ? 'ana.placeholder' : props.dashboard ? 'chat.placeholder' : 'chat.placeholderNew')}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKey}
-          // A picture pasted (a screenshot) goes with the next message.
-          onPaste={(e) => {
-            const pasted = [...e.clipboardData.files];
-            if (!pasted.length) return;
-            e.preventDefault();
-            attachments.add(pasted);
-          }}
-          disabled={overLimit}
-          maxLength={MAX_MESSAGE_CHARS}
-        />
+        <div className="chat-input">
+          {menuOpen && (
+            <ComposerMenu
+              id={menuId}
+              options={options}
+              active={menuAt}
+              loading={known === null}
+              onPick={pickOption}
+              onActive={setMenuAt}
+            />
+          )}
+          <textarea
+            id={`${uid}-chat-input`}
+            ref={input}
+            rows={3}
+            value={text}
+            placeholder={t(props.selection ? 'chat.placeholderSelection' : analysis ? 'ana.placeholder' : props.dashboard ? 'chat.placeholder' : 'chat.placeholderNew')}
+            aria-describedby={`${uid}-chat-hint`}
+            aria-autocomplete="list"
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-activedescendant={menuOpen && options.length ? `${menuId}-${menuAt}` : undefined}
+            onChange={(e) => {
+              setText(e.target.value);
+              setCaret(e.target.selectionStart);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={onKey}
+            // A picture pasted (a screenshot) goes with the next message.
+            onPaste={(e) => {
+              const pasted = [...e.clipboardData.files];
+              if (!pasted.length) return;
+              e.preventDefault();
+              attachments.add(pasted);
+            }}
+            disabled={overLimit}
+            maxLength={MAX_MESSAGE_CHARS}
+          />
+          <span id={`${uid}-chat-hint`} className="sr-only">
+            {t('chat.mention.hint')}
+          </span>
+        </div>
         <div className="chat-foot">
           <div className="chat-foot-start">
             {!conv && !props.mode ? (

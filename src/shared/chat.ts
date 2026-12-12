@@ -33,3 +33,9 @@ export function isNoticeCode(code: string): code is NoticeCode {
  */
 export const CONTEXT_TRIM_AT = 150_000;
 export const CONTEXT_SUMMARY_AT = 400_000;
+
+/** What a person can name with @ in a message to the assistant: what the platform found for each goes with the message. */
+export const MENTION_KINDS = ['dataset', 'dashboard', 'guide'] as const;
+export type MentionKind = (typeof MENTION_KINDS)[number];
+/** Most things one message names. */
+export const MAX_MENTIONS = 5;
