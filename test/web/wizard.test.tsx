@@ -79,6 +79,11 @@ describe('CreateWizard', () => {
     expect(screen.getByText('A notice from a newer server.')).toBeTruthy();
     // The wizard remembers where it is in this browser tab.
     expect(JSON.parse(sessionStorage.getItem(kept())!)).toMatchObject({ step: 'data', plan: { title: 'Leads by campaign' } });
+    // A correction goes with Enter, as in the chat; Shift+Enter is a new line.
+    const user = userEvent.setup({ delay: null });
+    await user.type(screen.getByRole('textbox', { name: t('wizard.correct.label') }), 'Only last month{Shift>}{Enter}{/Shift}by week{Enter}');
+    await waitFor(() => expect(server.to('POST /api/chat/c9/messages')).toHaveLength(2));
+    expect(server.to('POST /api/chat/c9/messages')[1]!.body).toMatchObject({ text: expect.stringContaining('Only last month\nby week') });
   });
 
   it('plans again when new proposals put another dashboard where the planned one was', async () => {

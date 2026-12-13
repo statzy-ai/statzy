@@ -79,6 +79,17 @@ describe('the events of a turn', () => {
     ]);
     expect(unitsOf(items).map((u) => (u.kind === 'steps' ? `steps:${u.entries.length}` : u.item.kind))).toEqual(['steps:2', 'text']);
   });
+
+  it('keeps each unit’s key when a change card of the turn is replaced, so state stays with its item', () => {
+    const change = (to: number) => ({ type: 'change', dashboard: 'sales', title: 'Sales', from: to - 1, to, blocks: { added: [], changed: [], removed: [], settings: false } }) as unknown as ChatEvent;
+    const first = play([{ type: 'turn', turn: 1, conversation: 'c' }, change(2), { type: 'text', delta: 'Then' }, { type: 'action', id: 'a1', action: {} } as unknown as ChatEvent]);
+    const keys = (items: LiveItem[]) => Object.fromEntries(unitsOf(items).map((u) => [u.kind === 'item' ? u.item.kind : 'steps', u.key]));
+    const before = keys(first.items);
+    const after = play([change(3)], first);
+    // The earlier card left the front of the log: the text and the action behind it keep their keys, and the card its own.
+    expect(after.items.map((i) => i.kind)).toEqual(['text', 'action', 'change']);
+    expect(keys(after.items)).toEqual(before);
+  });
 });
 
 describe('what the wizard shows of a turn', () => {

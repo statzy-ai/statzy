@@ -26,8 +26,9 @@ import { Link, useNavigate } from '../router';
 import { useTab, useTabBusy } from '../tabs';
 import { AppWindow, Check, TriangleAlert } from 'lucide-react';
 import { FilesPanel } from './FilesPanel';
-import { AssistantOff, ErrorText, FilePicker, formatUsd, Icon, Notice, useAction } from '../ui';
+import { AssistantOff, Breadcrumbs, ErrorText, FilePicker, formatUsd, Icon, Notice, useAction } from '../ui';
 import { applyItems, nextCursor, type LiveItem } from './chat/events';
+import { mb, megabytes } from './chat/attachments';
 import { StepMark, toolLabel } from './chat/steps';
 import { LookPicker, useDesignChoices } from './LookPicker';
 import { PlanCard, ProposalList } from './PlanCard';
@@ -617,7 +618,7 @@ export function CreateWizard({
     if (!f) return setFile(null);
     const image = f.type.startsWith('image/');
     if (f.size > (image ? MAX_IMAGE : MAX_FILE)) {
-      setFileError(t('wizard.report.tooLarge', { max: image ? '5 MB' : '10 MB' }));
+      setFileError(t('wizard.report.tooLarge', { max: mb(image ? MAX_IMAGE : MAX_FILE) }));
       return setFile(null);
     }
     setFile(f);
@@ -660,9 +661,7 @@ export function CreateWizard({
 
   return (
     <section className="page wizard">
-      <nav className="crumbs">
-        <Link href="/">{t('dash.back')}</Link>
-      </nav>
+      <Breadcrumbs items={[{ label: t('dash.back'), href: '/' }, { label: t('wizard.title') }]} />
       <div className="page-head">
         <div className="stack-tight">
           <h1>{t('wizard.title')}</h1>
@@ -736,7 +735,7 @@ export function CreateWizard({
             {s.start === 'report' && (
               <>
                 <FilePicker label={t('wizard.report.label')} accept={ACCEPT} file={file} onPick={pickFile} />
-                <p className="muted small">{t('wizard.report.hint')}</p>
+                <p className="muted small">{t('wizard.report.hint', { file: megabytes(MAX_FILE), image: megabytes(MAX_IMAGE) })}</p>
                 {!file && s.fileSent && <p className="small">{t('wizard.report.sent', { name: s.fileName })}</p>}
                 <ErrorText small>{fileError}</ErrorText>
                 <label className="field">
@@ -761,7 +760,7 @@ export function CreateWizard({
                           aria-checked={!!s.template && 'dashboard' in s.template && s.template.dashboard === x.name}
                           onClick={() => choose({ template: { dashboard: x.name, title: x.title } })}
                         >
-                          <Wireframe blocks={x.layout} />
+                          <Wireframe blocks={x.layout} inChoice />
                           <strong>{x.title}</strong>
                           {x.note && <span className="small">{x.note}</span>}
                           <span className="muted small">{x.by ? t('tpl.by', { name: x.by }) : x.area?.name}</span>
@@ -783,7 +782,7 @@ export function CreateWizard({
                           aria-checked={!!s.template && 'shared' in s.template && s.template.shared === x.id}
                           onClick={() => choose({ template: { shared: x.id, title: x.title, team: x.team } })}
                         >
-                          {x.layout.length > 0 && <Wireframe blocks={x.layout} />}
+                          {x.layout.length > 0 && <Wireframe blocks={x.layout} inChoice />}
                           <strong>{x.title}</strong>
                           {x.description && <span className="small">{x.description}</span>}
                           <span className="muted small">{t('wizard.template.from', { team: x.team })}</span>
@@ -810,7 +809,7 @@ export function CreateWizard({
                               aria-checked={!!s.template && 'plugin' in s.template && s.template.plugin === x.plugin && s.template.id === x.id}
                               onClick={() => choose({ template: { plugin: x.plugin, id: x.id, title } })}
                             >
-                              <Wireframe blocks={x.layout} />
+                              <Wireframe blocks={x.layout} inChoice />
                               <strong>{title}</strong>
                               <span className="small">{localized(x, 'description')}</span>
                               <span className="muted small">{t('wizard.template.goodFor', { what: localized(x, 'good_for') })}</span>
@@ -841,7 +840,7 @@ export function CreateWizard({
                         aria-checked={!!s.template && 'starter' in s.template && s.template.starter === k}
                         onClick={() => choose({ template: { starter: k } })}
                       >
-                        {STARTER_LAYOUTS[k] && <Wireframe blocks={STARTER_LAYOUTS[k]} />}
+                        {STARTER_LAYOUTS[k] && <Wireframe blocks={STARTER_LAYOUTS[k]} inChoice />}
                         <strong>{t(`wizard.starter.${k}` as MessageKey)}</strong>
                         <span className="muted small">{t(`wizard.starter.${k}.hint` as MessageKey)}</span>
                       </button>
@@ -961,7 +960,19 @@ export function CreateWizard({
               >
                 <label className="field">
                   <span>{t('wizard.correct.label')}</span>
-                  <textarea rows={2} maxLength={4000} value={correction} placeholder={t('wizard.correct.placeholder')} onChange={(e) => setCorrection(e.target.value)} />
+                  <textarea
+                    rows={2}
+                    maxLength={4000}
+                    value={correction}
+                    placeholder={t('wizard.correct.placeholder')}
+                    onChange={(e) => setCorrection(e.target.value)}
+                    // Enter sends, as in the chat and the home box; Shift+Enter starts a new line.
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      if (!overLimit) e.currentTarget.form?.requestSubmit();
+                    }}
+                  />
                 </label>
                 <div className="row">
                   <button type="submit" className="btn" disabled={!correction.trim() || overLimit}>

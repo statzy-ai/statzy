@@ -40,6 +40,11 @@ function attr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
+/** A value of the evidence as text, as the CSV writes it: an object or a map as JSON, not "[object Object]". */
+function cellText(v: unknown): string {
+  return v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v);
+}
+
 /** The rows and columns a visual shows: its conditions, order and limit applied to the evidence. */
 export function shape(evidence: Evidence, visual: Answer['visuals'][number]): Pick<Evidence, 'columns' | 'rows' | 'truncated'> {
   const index = new Map(evidence.columns.map((c, i) => [c.name, i]));
@@ -51,13 +56,16 @@ export function shape(evidence: Evidence, visual: Answer['visuals'][number]): Pi
   if (visual.sort_by && index.has(visual.sort_by)) {
     const col = visual.sort_by;
     const sign = visual.order === 'asc' ? 1 : -1;
+    // Empty values last whichever the order, numbers before text, and each compared as what it is.
+    const kind = (v: unknown) => (v === null || v === undefined || v === '' ? 2 : Number.isFinite(Number(v)) ? 0 : 1);
     rows = [...rows].sort((a, b) => {
       const x = at(a, col);
       const y = at(b, col);
-      const nx = Number(x);
-      const ny = Number(y);
-      const d = Number.isFinite(nx) && Number.isFinite(ny) && x !== '' && y !== '' ? nx - ny : String(x ?? '').localeCompare(String(y ?? ''));
-      return d * sign;
+      const kx = kind(x);
+      const ky = kind(y);
+      if (kx !== ky) return kx - ky;
+      if (kx === 2) return 0;
+      return (kx === 0 ? Number(x) - Number(y) : cellText(x).localeCompare(cellText(y))) * sign;
     });
   }
   if (visual.limit) rows = rows.slice(0, visual.limit);
@@ -247,9 +255,6 @@ export function EvidenceChip({ id, onOpen }: { id: string; onOpen: (id: string) 
 }
 
 /** What a piece of evidence asked and what it returned: the query, its parameters and the rows. */
-/** A tool of one of the team's applications (app_<application>__<tool>): which application and tool, or null. */
-export { appToolOf };
-
 export function EvidenceBody({ conversation, id }: { conversation: string; id: string }) {
   const [evidence, setEvidence] = useState<Evidence | null>(null);
   const [error, setError] = useState('');
@@ -313,7 +318,7 @@ export function EvidenceBody({ conversation, id }: { conversation: string; id: s
             {rows.map((r, i) => (
               <tr key={i}>
                 {evidence.columns.map((c, j) => (
-                  <td key={c.name}>{r[j] === null || r[j] === undefined ? '–' : String(r[j])}</td>
+                  <td key={c.name}>{r[j] === null || r[j] === undefined ? '–' : cellText(r[j])}</td>
                 ))}
               </tr>
             ))}

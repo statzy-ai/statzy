@@ -26,6 +26,18 @@ export const INVITATIONS_PER_HOUR = 50;
 /** Earlier investigations an analysis may build on at most. */
 export const MAX_CROSSED = 5;
 
+/** Days a personal token may last; 0: until it is revoked. */
+export const TOKEN_EXPIRY_DAYS = [30, 90, 365, 0] as const;
+
+/** A dataset's name: lowercase letters, digits and underscores, starting with a letter. */
+export const DATASET_NAME = /^[a-z][a-z0-9_]{0,62}$/;
+
+/** The last day of the month a monthly delivery or question may go on: every month has it. */
+export const MAX_MONTH_DAY = 28;
+
+/** Scheduled questions: how many per person and per team, the question's and its condition's length, the people it goes to. */
+export const INVESTIGATION_LIMITS = { perPerson: 5, perTeam: 20, question: 2_000, condition: 500, recipients: 20 } as const;
+
 /** The lengths a lead can choose to keep a dataset's results for, in seconds. */
 export const CACHE_CHOICES = [0, 10, 30, 60, 300, 900, 3600, 21600, 86400] as const;
 /** How long a dataset's results are kept when its lead has not chosen, in seconds. */

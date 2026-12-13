@@ -148,6 +148,20 @@ describe('the guide reader', () => {
     expect(item(/^orders\.sql/).getAttribute('aria-selected')).toBe('true');
   });
 
+  it('leaves the folders as they were while a filter opens them all, whatever is clicked meanwhile', async () => {
+    setup();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('treeitem', { name: /^columns/ }));
+    expect(item(/^columns/).getAttribute('aria-expanded')).toBe('true');
+    const filter = screen.getByRole('searchbox', { name: t('team.guides.reader.filter') });
+    await user.type(filter, 'c1');
+    // Open because of the filter: a click on it changes nothing hidden behind it.
+    await user.click(item(/^columns/));
+    expect(item(/^columns/).getAttribute('aria-expanded')).toBe('true');
+    await user.clear(filter);
+    expect(item(/^columns/).getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('opens a file named in the text, shows a folder named in it, and says how the assistant reads each file', async () => {
     setup();
     const user = userEvent.setup({ delay: null });

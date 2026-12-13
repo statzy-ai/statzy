@@ -15,15 +15,6 @@ import { Wireframe } from './Wireframe';
 import { fold } from '../lib/text';
 import { FavouriteButton } from './dashboard/FavouriteButton';
 
-/**
- * The library: every dashboard the person can open in the team, the latest
- * changed first, by state and area, as a list or a gallery (the ones opened
- * lately are in the menu).
- * What other teams of the organization share with this one is under "Shared with me".
- * "Templates" is the gallery to start a dashboard from: the team's templates
- * and those other teams share, each drawn as the shape of its page.
- */
-
 /** Whose: the tabs. Templates are a tab of their own, the gallery to start from. */
 type Scope = 'all' | 'favourites' | 'mine' | 'shared' | 'templates';
 const SCOPES: Scope[] = ['all', 'favourites', 'mine', 'shared', 'templates'];
@@ -113,6 +104,14 @@ function AskBox() {
   );
 }
 
+/**
+ * The library: every dashboard the person can open in the team, the latest
+ * changed first, by state and area, as a list or a gallery (the ones opened
+ * lately are in the menu).
+ * What other teams of the organization share with this one is under "Shared with me".
+ * "Templates" is the gallery to start a dashboard from: the team's templates
+ * and those other teams share, each drawn as the shape of its page.
+ */
 export function Home({ team }: { team: Me['teams'][number] }) {
   const { query } = useLocation();
   const navigate = useNavigate();
@@ -130,7 +129,6 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[] } | null>(null);
   /** Why the template gallery could not be read: said on its tab only, until it is read. */
   const [error, setError] = useState('');
-  const [assistant, setAssistant] = useState(false);
   const [view, setView] = useState<View>(() => {
     try {
       return localStorage.getItem(VIEW_KEY) === 'gallery' ? 'gallery' : 'list';
@@ -140,7 +138,7 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   });
 
   const status = useChatStatus();
-  useEffect(() => setAssistant(Boolean(status.data?.enabled)), [status.data]);
+  const assistant = Boolean(status.data?.enabled);
 
   // The same lists as the menu (one request each), read again when a dashboard is made, moved, archived or deleted
   // anywhere in the app, and each time the tab comes back in front. What was listed stays on screen until the new
@@ -616,5 +614,7 @@ function Empty({ scope, state, team, search, total, assistant, quiet }: { scope:
     );
   }
   if (asked === 'all') return <EmptyState>{t('home.empty.area')}</EmptyState>;
+  // Published, on a tab of its own (mine, favourites, shared): "nothing for the team" would not be what is empty.
+  if (state === 'published' && scope !== 'all') return <EmptyState>{t('home.empty.publishedHere')}</EmptyState>;
   return <EmptyState title={t(`home.empty.${asked}.title` as MessageKey)}>{t(`home.empty.${asked}.body` as MessageKey, { team })}</EmptyState>;
 }

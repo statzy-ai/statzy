@@ -163,11 +163,21 @@ function startsBlock(line: string): boolean {
   return Boolean(ITEM.exec(line)) || headingOf(line) !== null || line.trim().startsWith('|') || fenceOf(line) !== null || isQuote(line) || isRule(line);
 }
 
+/**
+ * Whether the lines between two "---" read as a YAML header: the first names a key, and every other is a key,
+ * an item, a comment, a blank or the indented rest of one. A document that opens with a horizontal rule and has
+ * another further down holds prose between them, not a header.
+ */
+function looksLikeHeader(inner: string[]): boolean {
+  if (!/^[A-Za-z_][\w.-]*\s*:/.test(inner[0] ?? '')) return false;
+  return inner.every((l) => !l.trim() || /^\s/.test(l) || /^[A-Za-z_][\w.-]*\s*:/.test(l) || /^-(\s|$)/.test(l) || l.startsWith('#'));
+}
+
 export function parseMarkdown(text: string, options: MdOptions = {}): MdBlock[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   if (options.frontMatter && lines[0]?.trim() === '---') {
     const close = lines.findIndex((l, j) => j > 0 && l.trim() === '---');
-    if (close > 0) {
+    if (close > 0 && looksLikeHeader(lines.slice(1, close))) {
       const header: MdBlock = { kind: 'code', lang: 'yaml', text: lines.slice(1, close).join('\n'), line: 1 };
       return [header, ...parseLines(lines.slice(close + 1), close + 1, 0)];
     }

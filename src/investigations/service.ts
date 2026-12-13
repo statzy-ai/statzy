@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { log } from '../log.js';
+import { INVESTIGATION_LIMITS } from '../shared/limits.js';
 import { principalFor, type Principal } from '../auth.js';
 import { recordRun, sendNotice } from '../scheduled.js';
 import { runTurn, type ModelCall, type ToolBox } from '../ai/agent.js';
@@ -46,11 +47,12 @@ export type { InvestigationError } from '../shared/api/schedules.js';
  * statement, so with several server processes only one runs it.
  */
 
-export const MAX_PER_PERSON = 5;
-export const MAX_PER_TEAM = 20;
-export const MAX_QUESTION = 2_000;
-export const MAX_CONDITION = 500;
-export const MAX_RECIPIENTS = 20;
+// Written once, for the form too (src/shared/limits.ts).
+export const MAX_PER_PERSON = INVESTIGATION_LIMITS.perPerson;
+export const MAX_PER_TEAM = INVESTIGATION_LIMITS.perTeam;
+export const MAX_QUESTION = INVESTIGATION_LIMITS.question;
+export const MAX_CONDITION = INVESTIGATION_LIMITS.condition;
+export const MAX_RECIPIENTS = INVESTIGATION_LIMITS.recipients;
 /** How long one run may take: the analysis budget's time, and a margin. */
 const RUN_LIMIT_MS = (ANALYSIS_BUDGET.seconds + 90) * 1000;
 /** A run that found the person running the most answers at once is tried again this much later. */

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { APP_CACHE_SECONDS, RENDER_ROW_LIMIT } from './shared/limits.js';
+import { APP_CACHE_SECONDS, DATASET_NAME, RENDER_ROW_LIMIT } from './shared/limits.js';
 import { UUID } from './shared/uuid.js';
 import { log } from './log.js';
 import { DEFAULT_CURRENCY } from './shared/template.js';
@@ -210,7 +210,7 @@ class SharedRun<T> {
 
 /** Dashboard queries running now in this process, by cache key. */
 const inFlight = new Map<string, SharedRun<CachedResult>>();
-export const DATASET_NAME = /^[a-z][a-z0-9_]{0,62}$/;
+export { DATASET_NAME } from './shared/limits.js';
 /**
  * Characters a query result may take in a tool's answer, whole. It stays
  * under what the assistant passes on to the model (60,000), with room for

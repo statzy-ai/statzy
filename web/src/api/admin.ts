@@ -376,6 +376,9 @@ export interface TeamGuideSummary {
 }
 
 /** A file that comes with a guide (a skill folder's references, examples, SQL). */
+/** One file of a guide, opened: what the server sends for it (its title, reading and mention are the list's). */
+export type GuideFileBody = Pick<GuideFile, 'path' | 'size' | 'updated_at' | 'updated_by'> & { body: string };
+
 export interface GuideFile {
   path: string;
   size: number;
@@ -942,7 +945,7 @@ export const admin = {
   /** Where the guide downloads as its skill folder, zipped. */
   guideZipUrl: (team: string, name: string) => `${teamPath(team)}/guides/${enc(name)}/zip`,
   guideFile: (team: string, name: string, path: string) =>
-    request<GuideFile & { body: string }>('GET', `${teamPath(team)}/guides/${enc(name)}/files/${filePath(path)}`),
+    request<GuideFileBody>('GET', `${teamPath(team)}/guides/${enc(name)}/files/${filePath(path)}`),
   deleteGuideFile: (team: string, name: string, path: string) =>
     request<{ ok: true }>('DELETE', `${teamPath(team)}/guides/${enc(name)}/files/${filePath(path)}`),
   /** The lines of one guide (its instructions and files) that hold every word of q. */

@@ -18,7 +18,10 @@ export interface Pending {
   preview?: string;
 }
 
-const mb = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`;
+/** A size limit in whole megabytes, for texts that write the unit themselves (French writes Mo). */
+export const megabytes = (bytes: number) => Math.round(bytes / (1024 * 1024));
+/** A size limit as "5 MB". */
+export const mb = (bytes: number) => `${megabytes(bytes)} MB`;
 let counter = 0;
 
 /**
@@ -35,6 +38,14 @@ export function useAttachments(ensureConversation: () => Promise<string>) {
   const generation = useRef(0);
   const previews = useRef(new Set<string>());
   const change = (key: string, fields: Partial<Pending>) => setPending((now) => now.map((p) => (p.key === key ? { ...p, ...fields } : p)));
+  /** A chip that leaves the tray lets go of its picture's memory. */
+  const release = (gone: readonly Pending[]) => {
+    for (const p of gone) {
+      if (!p.preview) continue;
+      URL.revokeObjectURL(p.preview);
+      previews.current.delete(p.preview);
+    }
+  };
 
   useEffect(
     () => () => {
@@ -89,6 +100,8 @@ export function useAttachments(ensureConversation: () => Promise<string>) {
     const gone = latest.current.find((p) => p.key === key);
     // Uploaded but not sent: the conversation does not keep it.
     if (gone?.id && conv.current) void chat.removeFile(conv.current, gone.id).catch(() => undefined);
+    if (gone) release([gone]);
+    latest.current = latest.current.filter((p) => p.key !== key);
     setPending((now) => now.filter((p) => p.key !== key));
   }, []);
 
@@ -96,6 +109,7 @@ export function useAttachments(ensureConversation: () => Promise<string>) {
   const clear = useCallback((sent: readonly string[]) => {
     const gone = new Set(sent);
     const keep = (p: Pending) => p.state !== 'failed' && !(p.id && gone.has(p.id));
+    release(latest.current.filter((p) => !keep(p)));
     latest.current = latest.current.filter(keep);
     setPending((now) => now.filter(keep));
   }, []);
@@ -104,6 +118,7 @@ export function useAttachments(ensureConversation: () => Promise<string>) {
   const discard = useCallback(() => {
     generation.current += 1;
     for (const p of latest.current) if (p.id && conv.current) void chat.removeFile(conv.current, p.id).catch(() => undefined);
+    release(latest.current);
     latest.current = [];
     setPending([]);
   }, []);

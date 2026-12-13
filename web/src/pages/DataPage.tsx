@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Search, ShieldAlert, Sigma } from 'lucide-react';
-import { api } from '../api';
-import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
-import { plural, t, type MessageKey } from '../i18n';
+import { api, installationExtras } from '../api';
+import { CONNECTION_KIND_NAMES } from '../../../src/shared/connection-kind';
+import { localized, plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useLoad } from '../ui';
@@ -13,6 +13,13 @@ import { FilesPanel } from './FilesPanel';
 const TABS = ['datasets', 'metrics', 'connections', 'files', 'calendar'] as const;
 type Tab = (typeof TABS)[number];
 const ICONS = { datasets: Database, metrics: Sigma, connections: Plug, files: FileSpreadsheet, calendar: CalendarDays } as const;
+
+/** A connection's kind in words: a database by its name, imported files and a plugin's kind as the rest of the app says them. */
+function kindName(kind: string): string {
+  if (kind === 'files') return t('team.conn.files');
+  const added = installationExtras().kinds.find((k) => k.kind === kind);
+  return (CONNECTION_KIND_NAMES as Record<string, string | undefined>)[kind] ?? (added ? localized(added, 'title') : kind);
+}
 
 /**
  * Where the team's data comes from, in one place for everyone in it: its
@@ -195,7 +202,7 @@ export function DataPage() {
                   cell: (c) => (
                     <span className="lt-title">
                       <strong>{c.name}</strong>
-                      <span className="tag">{(CONNECTION_KIND_NAMES as Record<string, string | undefined>)[c.kind as ConnectionKind] ?? c.kind}</span>
+                      <span className="tag">{kindName(c.kind)}</span>
                     </span>
                   ),
                 },

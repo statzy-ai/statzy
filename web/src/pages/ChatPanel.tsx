@@ -83,7 +83,10 @@ export interface ChatPanelProps {
   onEvidence?: ((conversation: string, id: string) => void) | undefined;
   /** The page lists the conversations itself. */
   hideHistory?: boolean | undefined;
-  /** A conversation was started, a turn of it ended, or (beside a dashboard) another one was opened. */
+  /**
+   * A turn of a conversation ended (its first included, so a new one is known once it has an answer), a copy of it
+   * was made, or (beside a dashboard) another one was opened from the list or with "continue".
+   */
   onConversation?: ((id: string) => void) | undefined;
   /** A new conversation was started, with nothing in it yet. */
   onNew?: (() => void) | undefined;
@@ -267,8 +270,6 @@ function BlockChips({ change }: { change: ChatChange }) {
     </div>
   );
 }
-
-/** A step's state: a pulse while it runs, a mark once it is done; never colour alone. */
 
 /** How close to the end of the log (px) still counts as reading the end: new text then keeps it in view. */
 const STICK = 48;
@@ -670,11 +671,13 @@ export function ChatPanel(props: ChatPanelProps) {
   const discardFiles = useRef<() => void>(() => undefined);
 
   const refreshList = useCallback(async () => {
-    const r = await chat.list({ dashboard: props.dashboard }).catch(() => null);
-    const list = (r?.conversations ?? []).filter((c) => props.mode !== 'analysis' || c.mode === 'analysis');
+    // No list of its own on screen (the Analysis page keeps one): nothing to read after each turn.
+    if (props.hideHistory) return [];
+    const r = await chat.list({ dashboard: props.dashboard, ...(props.mode === 'analysis' ? { mode: 'analysis' as const } : {}) }).catch(() => null);
+    const list = r?.conversations ?? [];
     if (r) setConversations(list);
     return list;
-  }, [props.dashboard, props.mode]);
+  }, [props.dashboard, props.mode, props.hideHistory]);
 
   /** The conversation's answer runs on in another server process: waiting for it to end. */
   const [elsewhere, setElsewhere] = useState(false);
@@ -909,9 +912,9 @@ export function ChatPanel(props: ChatPanelProps) {
   const send = async (message: string, again?: typeof attachments.ready) => {
     const body = message.trim();
     if (!body) return;
-    // Written while the assistant answers: it waits for the answer to end.
+    // Written while the assistant answers: it waits for the answer to end. A second one joins it rather than replacing it.
     if (running && !again) {
-      setQueued(body);
+      setQueued(queuedRef.current ? `${queuedRef.current}\n\n${body}` : body);
       setText('');
       return;
     }
@@ -1489,7 +1492,8 @@ export function ChatPanel(props: ChatPanelProps) {
               className="btn btn-icon btn-ghost btn-small"
               aria-label={t('attach.add')}
               title={t('attach.add')}
-              disabled={running || overLimit || shared !== null}
+              // Files added while an answer runs go with the message waiting for it, as pasted or dropped ones do.
+              disabled={overLimit || shared !== null}
               onClick={() => picker.current?.click()}
             >
               <Icon icon={Paperclip} />

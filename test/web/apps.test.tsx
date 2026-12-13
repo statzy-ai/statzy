@@ -194,13 +194,18 @@ describe('an application’s answer in the assistant', () => {
         id: 'E1',
         tool: 'app_crm__find_customer',
         input: { name: 'northwind' },
-        columns: [{ name: 'name', type: 'String' }],
-        rows: [['Northwind']],
+        columns: [
+          { name: 'name', type: 'String' },
+          { name: 'address', type: 'JSON' },
+        ],
+        rows: [['Northwind', { city: 'Lyon' }]],
         truncated: false,
         origin: null,
       }),
     });
     render(<EvidenceBody conversation="c1" id="E1" />);
+    // An object reads as the CSV writes it, not as "[object Object]".
+    expect(await screen.findByText('{"city":"Lyon"}')).toBeTruthy();
     expect(await screen.findByText(t('ana.evidence.app', { app: 'crm', tool: 'find_customer' }))).toBeTruthy();
     expect(screen.getByText(/name = northwind/)).toBeTruthy();
     expect(screen.queryByText(t('ana.evidence.dataset', { dataset: 'northwind' }))).toBeNull();

@@ -334,6 +334,21 @@ describe('the dataset editor', () => {
     expect(server.to('PUT /api/datasets/sales_by_campaign')[0]!.body).toMatchObject({ connection: 'warehouse' });
   });
 
+  it('says a dataset was created once, and gives a viewer no name to type for a new one', async () => {
+    fakeServer({ 'GET /api/data': () => team(), 'GET /api/datasets/sales_by_campaign': () => detail() });
+    history.replaceState(null, '', '/data/dataset/sales_by_campaign?created');
+    const first = render(<DatasetEditor name="sales_by_campaign" />);
+    expect(await screen.findByText(t('dsEditor.saved.created', { name: 'sales_by_campaign' }))).toBeTruthy();
+    // The flag leaves the address: a reload does not say it again.
+    await waitFor(() => expect(location.search).toBe(''));
+    first.unmount();
+    vi.unstubAllGlobals();
+    fakeServer({ 'GET /api/data': () => team({ can_edit: false }) });
+    history.replaceState(null, '', '/data/dataset');
+    render(<DatasetEditor name={null} />);
+    expect(((await screen.findByRole('textbox', { name: t('dsEditor.name') })) as HTMLInputElement).disabled).toBe(true);
+  });
+
   it('lets a viewer read a dataset, without trying or saving it', async () => {
     fakeServer({
       'GET /api/data': () => team({ can_edit: false }),

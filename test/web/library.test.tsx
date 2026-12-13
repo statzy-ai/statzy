@@ -29,7 +29,8 @@ const archived = summary({ name: 'stock', title: 'Stock', mine: true, published:
 const team = { id: 'demo/sales', name: 'Sales', role: 'lead' } as unknown as Me['teams'][number];
 const names = () => Array.from(document.querySelectorAll('.lib-row .lib-name span')).map((s) => s.textContent);
 
-function library() {
+function library(starred: string[] = []) {
+  const star = (d: DashboardSummary) => (starred.includes(d.name) ? { ...d, favourite: true } : d);
   fakeServer({
     'GET /api/ai/status': () => ({ enabled: false, used_usd: 0, limit_usd: 0, default_limit: true }),
     'GET /api/getting-started': () => ({ team: 'demo/sales', organization: 'demo', connection: true, ai: true, dashboard: true, can_connect: true, can_set_ai: true, can_import: true }),
@@ -37,7 +38,8 @@ function library() {
     'GET /api/dashboards': (req) => {
       const scope = req.query.get('scope');
       const live = [mineDraft, minePublished, hersChanged];
-      return { dashboards: scope === 'mine' ? [mineDraft, minePublished] : scope === 'team' ? [minePublished, hersChanged] : scope === 'archived' ? [archived] : scope === 'shared' ? [] : live };
+      const list = scope === 'mine' ? [mineDraft, minePublished] : scope === 'team' ? [minePublished, hersChanged] : scope === 'archived' ? [archived] : scope === 'shared' ? [] : live;
+      return { dashboards: list.map(star) };
     },
   });
 }
@@ -60,6 +62,17 @@ describe('the library', () => {
     expect(window.location.search).toBe('?scope=mine&state=drafts');
     await user.selectOptions(screen.getByRole('combobox', { name: t('home.state') }), 'archived');
     expect(names()).toEqual(['Stock']);
+  });
+
+  it('says what is empty on a tab of its own with Published, not that nothing is published for the team', async () => {
+    library(['returns']);
+    render(<Home team={team} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('tab', { name: new RegExp(t('home.tab.favourites')) }));
+    expect(names()).toEqual(['Returns']);
+    await user.selectOptions(screen.getByRole('combobox', { name: t('home.state') }), 'published');
+    expect(await screen.findByText(t('home.empty.publishedHere'))).toBeTruthy();
+    expect(screen.queryByText(t('home.empty.team.title'))).toBeNull();
   });
 
   it('stars a dashboard: it shows under Favourites, kept with the account', async () => {

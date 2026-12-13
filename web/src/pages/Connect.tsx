@@ -2,10 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import { api, type Me } from '../api';
 import { relativeTime, t, type MessageKey } from '../i18n';
-import { confirmAction, CopyButton, ErrorText, formatDay, Icon, useAction, useLoad } from '../ui';
+import { CopyButton, ErrorText, formatDay, Icon, useAction, useLoad } from '../ui';
+import { TOKEN_EXPIRY_DAYS } from '../../../src/shared/limits';
 
-/** How long a new token lasts: days, or 0 until revoked. 90 unless chosen otherwise. */
-const EXPIRY_DAYS = [30, 90, 365, 0] as const;
+/** How long a new token lasts: days, or 0 until revoked (as the server accepts them). 90 unless chosen otherwise. */
+const EXPIRY_DAYS = TOKEN_EXPIRY_DAYS;
 
 /** When a token stops working, as its list says it: on a day, already, or never. */
 function expiryText(expiresAt: string | null): { text: string; ended: boolean } {
@@ -70,15 +71,13 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
     });
   };
 
-  const revoke = async (prefix: string, scope: 'mcp' | 'api' = 'mcp') => {
-    if (!(await confirmAction(t(scope === 'api' ? 'connect.confirmRevokeApi' : 'connect.confirmRevoke', { prefix }), { danger: true, confirm: t('connect.revoke') }))) return;
-    setNotice('');
-    void revoking.run(async () => {
+  const revoke = (prefix: string, scope: 'mcp' | 'api' = 'mcp') =>
+    void revoking.confirmRun(t(scope === 'api' ? 'connect.confirmRevokeApi' : 'connect.confirmRevoke', { prefix }), { danger: true, confirm: t('connect.revoke') }, async () => {
+      setNotice('');
       await api.revokeToken(prefix);
       setNotice(t('connect.revoked'));
       await tokens.reload();
     });
-  };
 
   const setup = setupFor(client, created?.mcp_url ?? mcpUrl, created?.token ?? '<token>');
 
@@ -150,6 +149,12 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
                 <Icon icon={TriangleAlert} />
                 {t('connect.copyNow')}
               </p>
+              {/* For a second client, without leaving the page: the form comes back (this token stays in the list). */}
+              <div>
+                <button type="button" className="btn btn-small" onClick={() => setCreated(null)}>
+                  {t('connect.another')}
+                </button>
+              </div>
             </div>
           )}
           <ErrorText>{creating.error}</ErrorText>
@@ -226,7 +231,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
                   {tk.last_used_at ? t('connect.lastUsed', { when: relativeTime(tk.last_used_at) }) : t('connect.neverUsed')} ·{' '}
                   <span className={expiryText(tk.expires_at).ended ? 'warn-text' : undefined}>{expiryText(tk.expires_at).text}</span>
                 </span>
-                <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" onClick={() => void revoke(tk.prefix, tk.scope)} disabled={revoking.busy} aria-label={`${t('connect.revoke')} ${tk.name}`}>
+                <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" onClick={() => revoke(tk.prefix, tk.scope)} disabled={revoking.busy} aria-label={`${t('connect.revoke')} ${tk.name}`}>
                   <Icon icon={Trash2} />
                   {t('connect.revoke')}
                 </button>

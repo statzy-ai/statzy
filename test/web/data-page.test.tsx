@@ -69,7 +69,16 @@ describe('the Data page', () => {
       'GET /api/data': () =>
         fail
           ? new Fail(503, 'The server is busy.')
-          : { connections: [{ name: 'replica', kind: 'clickhouse', databases: ['sales'] }], datasets: [], can_manage: false, can_edit: false, team: 'demo/spain' },
+          : {
+              connections: [
+                { name: 'replica', kind: 'clickhouse', databases: ['sales'] },
+                { name: 'uploads', kind: 'files', databases: [] },
+              ],
+              datasets: [],
+              can_manage: false,
+              can_edit: false,
+              team: 'demo/spain',
+            },
     });
     history.replaceState(null, '', '/data?tab=connections');
     render(<DataPage />);
@@ -78,5 +87,8 @@ describe('the Data page', () => {
     await userEvent.click(screen.getByRole('button', { name: t('common.retry') }));
     expect(await screen.findByText('replica')).toBeTruthy();
     expect(screen.queryByText('The server is busy.')).toBeNull();
+    // Each kind in words: the imported files' connection is not tagged "files".
+    expect(screen.getByText('ClickHouse')).toBeTruthy();
+    expect(screen.getByText(t('team.conn.files'))).toBeTruthy();
   });
 });

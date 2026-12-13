@@ -3,20 +3,21 @@ import type { LayoutBlock } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { WIDTHS } from '../../../src/shared/template';
 
-/**
- * A template's page in a thumbnail: its blocks with their widths and what each
- * one shows (key figures, a chart, a table, text). Drawn from the shape of the
- * page alone, so it shows no data, whoever it is offered to.
- */
-
 const SPAN = WIDTHS;
 /** The glyph of each kind: a few marks, as many as it needs. */
 const MARKS = { figures: 3, chart: 5, table: 3, text: 2 } as const;
 
-export function Wireframe({ blocks }: { blocks: LayoutBlock[] }) {
+/**
+ * A template's page in a thumbnail: its blocks with their widths and what each
+ * one shows (key figures, a chart, a table, text). Drawn from the shape of the
+ * page alone, so it shows no data, whoever it is offered to. Inside a choice
+ * (inChoice) it is a picture only: the choice is named by its title, not by a
+ * long list of blocks read before it.
+ */
+export function Wireframe({ blocks, inChoice }: { blocks: LayoutBlock[]; inChoice?: boolean }) {
   const said = blocks.map((b) => (b.label ? `${b.label} (${t(`tpl.kind.${b.kind}` as MessageKey)})` : t(`tpl.kind.${b.kind}` as MessageKey))).join(', ');
   return (
-    <span className="wireframe" role="img" aria-label={t('tpl.layout', { blocks: said })}>
+    <span className="wireframe" {...(inChoice ? { 'aria-hidden': true } : { role: 'img', 'aria-label': t('tpl.layout', { blocks: said }) })}>
       {blocks.map((b, i) => (
         <span key={i} className={`wf-block wf-${b.kind}`} style={{ gridColumn: `span ${SPAN[b.width]}` }}>
           {Array.from({ length: MARKS[b.kind] }, (_, j) => (

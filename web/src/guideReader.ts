@@ -248,12 +248,6 @@ export function resolveGuidePath(ref: string, from: string, index: GuideIndex): 
 export type LinkTarget = { kind: 'web'; href: string } | { kind: 'anchor'; anchor: string } | GuideTarget;
 
 /**
- * Where a Markdown link goes: a web page (http, https) in a new tab; a
- * section of this document (#…); a file or folder of the guide named by its
- * address or, failing that, by its words. Anything else (javascript:, data:,
- * mailto:, a file the guide does not have) goes nowhere: null.
- */
-/**
  * A link that points at a file of the guide (a relative path, not a web address or a section) when the
  * guide has no such file: its path, so the reader can mark it; null for any other link. The assistant would
  * look for that file, so its author must see that it is not there.
@@ -280,6 +274,12 @@ export function codePath(code: string): string | null {
   return path && FILE_ENDING.test(path) ? path : null;
 }
 
+/**
+ * Where a Markdown link goes: a web page (http, https) in a new tab; a
+ * section of this document (#…); a file or folder of the guide named by its
+ * address or, failing that, by its words. Anything else (javascript:, data:,
+ * mailto:, a file the guide does not have) goes nowhere: null.
+ */
 export function linkTarget(link: { text: string; href: string }, from: string, index: GuideIndex): LinkTarget | null {
   const web = webAddress(link.href);
   if (web) return { kind: 'web', href: web };
@@ -435,7 +435,8 @@ export function formatOf(path: string): string {
 /** A number of characters in a few figures, for the tree: 312, 2.3k, 48k, 1.2M. */
 export function compactSize(n: number, locale: string): string {
   if (n < 1_000) return n.toLocaleString(locale);
-  if (n < 1_000_000) return `${(n / 1_000).toLocaleString(locale, { maximumFractionDigits: n < 10_000 ? 1 : 0 })}k`;
+  // From 999,500 on, thousands would round to "1,000k": millions instead.
+  if (n < 999_500) return `${(n / 1_000).toLocaleString(locale, { maximumFractionDigits: n < 10_000 ? 1 : 0 })}k`;
   return `${(n / 1_000_000).toLocaleString(locale, { maximumFractionDigits: 1 })}M`;
 }
 

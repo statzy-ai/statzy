@@ -3,6 +3,7 @@ import { GitMerge } from 'lucide-react';
 import { errorText, type Crossed } from '../api';
 import { t } from '../i18n';
 import { ErrorText, Icon, Popover } from '../ui';
+import { MAX_CROSSED } from '../../../src/shared/limits';
 
 /** An earlier investigation offered to build on: one of the person's own, or one shared in the team. */
 export interface CrossChoice {
@@ -11,10 +12,6 @@ export interface CrossChoice {
   /** Whose it is, when it is not the person's. */
   owner?: string | undefined;
 }
-
-import { MAX_CROSSED } from '../../../src/shared/limits';
-
-export { MAX_CROSSED };
 
 /**
  * "Cross-reference": choose earlier investigations, the person's own or the

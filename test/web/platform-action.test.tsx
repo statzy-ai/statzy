@@ -47,6 +47,8 @@ describe('a proposed schedule', () => {
     fakeServer({});
     render(<ActionCard conversation="c1" action={action({ tool: 'propose_delivery', args: { dashboard: 'sales', frequency: 'daily', hour: 7, recipients: ['ana@demo.com', 'eva@demo.com'], attach_pdf: true } })} />);
     expect(screen.getByText(t('action.platform.asks.delivery'))).toBeTruthy();
+    // The card is named in words, as its headline, not by the tool's raw name.
+    expect(screen.getByRole('region', { name: t('action.platform.asks.delivery') })).toBeTruthy();
     expect(screen.getByText('sales')).toBeTruthy();
     expect(screen.getByText('ana@demo.com, eva@demo.com')).toBeTruthy();
     expect(screen.getByText(t('schedule.when.daily', { at: '07:00' }))).toBeTruthy();

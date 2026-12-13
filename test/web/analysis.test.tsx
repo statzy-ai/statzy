@@ -47,8 +47,14 @@ describe('shape', () => {
 
   it('sorts by a column, numbers as numbers, largest first unless asked otherwise, then cuts at the limit', () => {
     expect(names(shape(evidence, visual({ sort_by: 'leads' })).rows)).toEqual(['Beta', 'Gamma', 'Alpha', 'Epsilon', 'Delta']);
-    expect(names(shape(evidence, visual({ sort_by: 'leads', order: 'asc', limit: 2 })).rows)).toEqual(['Delta', 'Epsilon']);
+    // An empty value goes last either way.
+    expect(names(shape(evidence, visual({ sort_by: 'leads', order: 'asc', limit: 2 })).rows)).toEqual(['Epsilon', 'Alpha']);
+    expect(names(shape(evidence, visual({ sort_by: 'leads', order: 'asc' })).rows).at(-1)).toBe('Delta');
     expect(names(shape(evidence, visual({ sort_by: 'campaign', order: 'asc' })).rows)).toEqual(['Alpha', 'Beta', 'Delta', 'Epsilon', 'Gamma']);
+    // With negative values an empty one is not taken for 0, and text in a column of numbers comes after them.
+    const mixed: Evidence = { ...evidence, rows: [['A', -5], ['B', null], ['C', 3], ['D', 'n/a'], ['E', -1]] };
+    expect(names(shape(mixed, visual({ sort_by: 'leads' })).rows)).toEqual(['C', 'E', 'A', 'D', 'B']);
+    expect(names(shape(mixed, visual({ sort_by: 'leads', order: 'asc' })).rows)).toEqual(['A', 'E', 'C', 'D', 'B']);
     // An unknown column sorts nothing.
     expect(names(shape(evidence, visual({ sort_by: 'nope' })).rows)).toEqual(['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon']);
   });

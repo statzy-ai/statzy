@@ -85,6 +85,11 @@ describe('headings, quotes and rules', () => {
     expect(blocks[2]).toMatchObject({ kind: 'paragraph', line: 6 });
     // Without the option (the chat), the same text is a rule, a paragraph and a rule.
     expect(kinds(parseMarkdown(text)).slice(0, 3)).toEqual(['rule', 'paragraph', 'rule']);
+    // A reference that opens with a rule and has another further down holds prose, not a header.
+    const ruled = '---\n# Orders\n\nEach order has a status.\n\n---\nMore';
+    expect(kinds(parseMarkdown(ruled, { frontMatter: true })).slice(0, 3)).toEqual(['rule', 'heading', 'paragraph']);
+    // A header's lists and indented values are still a header.
+    expect(parseMarkdown('---\nname: x\ntags:\n  - a\n- b\n# a note\n---\nText', { frontMatter: true })[0]).toMatchObject({ kind: 'code', lang: 'yaml' });
   });
 
   it('give every block, list item and table its first line', () => {

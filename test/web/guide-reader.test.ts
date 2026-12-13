@@ -205,6 +205,8 @@ describe('what the assistant reads of a file', () => {
 
   it('writes sizes in a few figures for the tree', () => {
     expect([312, 2_345, 48_210, 1_234_567].map((n) => compactSize(n, 'en'))).toEqual(['312', '2.3k', '48k', '1.2M']);
+    // Just under a million is a million, not "1,000k".
+    expect([999_499, 999_500, 999_999].map((n) => compactSize(n, 'en'))).toEqual(['999k', '1M', '1M']);
   });
 });
 

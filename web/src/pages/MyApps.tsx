@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { AppWindow, LogIn, Unplug } from 'lucide-react';
 import { api, type MyAppAccount } from '../api';
 import { t } from '../i18n';
+import { useLocation, useNavigate } from '../router';
 import { ErrorText, formatDate, Icon, Notice, useAction, useLoad, LoadFailed, StaleNotice } from '../ui';
 
 /**
@@ -30,10 +31,16 @@ export function MyAppsSection() {
     welcomed.current = true;
     if (data.apps.some((a) => a.name === back.app && a.connected_at)) setNotice(t('myApps.connected', { name: back.app }));
   }, [back, data]);
+  const go = useNavigate();
+  const { path } = useLocation();
   useEffect(() => {
     if (!back.app && !back.error) return;
-    history.replaceState(history.state, '', `${location.pathname}${location.hash}`);
-    if (location.hash === '#apps') section.current?.scrollIntoView();
+    const toApps = location.hash === '#apps';
+    // Through the tab, so the address it keeps for itself forgets the flags too.
+    go(`${path}${location.hash}`, { replace: true });
+    if (toApps) section.current?.scrollIntoView();
+    // Once, for what the address said on arriving.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [back]);
 
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : null;

@@ -139,7 +139,8 @@ describe('ChatPanel', () => {
       'DELETE /api/chat/c1/files/f2': () => ({ ok: true }),
       'POST /api/chat/c1/messages': () => eventStream([{ type: 'turn', turn: 1, conversation: 'c1' }, { type: 'done', turn: 1 }]),
     });
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:preview', revokeObjectURL: () => undefined }));
+    const revoked: string[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:preview', revokeObjectURL: (u: string) => void revoked.push(u) }));
     const { container } = render(<ChatPanel dashboard="sales" usage={usage} context={() => ({})} />);
     const user = userEvent.setup({ delay: null });
     const input = container.querySelector('input[type=file]') as HTMLInputElement;
@@ -153,6 +154,8 @@ describe('ChatPanel', () => {
     await waitFor(() => expect(server.to('POST /api/chat/c1/files')).toHaveLength(2));
     await user.click(screen.getByRole('button', { name: t('attach.remove', { name: 'shot.png' }) }));
     await waitFor(() => expect(server.to('DELETE /api/chat/c1/files/f2')).toHaveLength(1));
+    // Its picture's memory goes with the chip, not when the panel closes.
+    expect(revoked).toEqual(['blob:preview']);
     // Too large is said at once, and nothing is uploaded.
     const big = new File([new Uint8Array(6 * 1024 * 1024)], 'huge.png', { type: 'image/png' });
     await user.upload(input, big);
@@ -186,7 +189,7 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('button', { name: t('chat.retry.again') })).toBeNull();
   });
 
-  it('keeps one message written while the assistant answers and sends it after; Escape stops, the up arrow brings back the last one', async () => {
+  it('keeps what is written while the assistant answers and sends it after; Escape stops, the up arrow brings back the last one', async () => {
     let finish: (() => void) | null = null;
     const slow = () => {
       const stream = new ReadableStream<Uint8Array>({
@@ -206,16 +209,20 @@ describe('ChatPanel', () => {
     await ask('First question');
     await waitFor(() => expect(finish).not.toBeNull());
     const user = userEvent.setup({ delay: null });
+    // Files can be added meanwhile with the clip too: they go with the waiting message.
+    expect((screen.getByRole('button', { name: t('attach.add') }) as HTMLButtonElement).disabled).toBe(false);
     await user.type(screen.getByRole('textbox'), 'Second question{Enter}');
     expect(screen.getByText('Second question', { selector: 'q' })).toBeTruthy();
+    // A second one joins the first instead of replacing it without a word.
+    await user.type(screen.getByRole('textbox'), 'And the third{Enter}');
     expect(server.to('POST /api/chat/c1/messages')).toHaveLength(1);
     finish!();
     await waitFor(() => expect(server.to('POST /api/chat/c1/messages')).toHaveLength(2));
-    expect(server.to('POST /api/chat/c1/messages')[1]!.body).toMatchObject({ text: 'Second question' });
+    expect(server.to('POST /api/chat/c1/messages')[1]!.body).toMatchObject({ text: 'Second question\n\nAnd the third' });
     // The up arrow in an empty box brings back the last message sent.
     await user.click(screen.getByRole('textbox'));
     await user.keyboard('{ArrowUp}');
-    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Second question');
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Second question\n\nAnd the third');
   });
 
   it('branches an analysis to change a question, or to ask the last one again', async () => {

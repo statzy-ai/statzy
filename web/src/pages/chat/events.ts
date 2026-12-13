@@ -25,7 +25,6 @@ export interface Cursor {
   newBlock: boolean;
 }
 
-/** The answers that end a turn: drawn when their result arrives, never as a step. */
 /** Tools whose result shows as something of its own (an answer, a plan, a visual), not as a step. */
 export const ANSWER_TOOLS = new Set(['submit_analysis', 'submit_plan', 'submit_proposals', 'show_visual']);
 
@@ -111,16 +110,32 @@ export function applyItems(items: LiveItem[], cursor: Cursor, e: ChatEvent): Liv
 type ToolItem = Extract<LiveItem, { kind: 'tool' }>;
 type ProgressItem = Extract<LiveItem, { kind: 'progress' }>;
 /** What the log draws: the steps of a turn together, everything else one by one. */
-export type Unit = { kind: 'steps'; key: number; entries: (ToolItem | ProgressItem)[] } | { kind: 'item'; key: number; item: LiveItem };
+export type Unit = { kind: 'steps'; key: string; entries: (ToolItem | ProgressItem)[] } | { kind: 'item'; key: string; item: LiveItem };
 
+/**
+ * The units of the log, each with a key that stays when an earlier item goes: a change event removes the turn's
+ * earlier card of its dashboard, and keys by position would hand the next items' state (an open menu, an action
+ * card) to their neighbours. Tools and actions are keyed by their id, a change card by its dashboard, the rest by
+ * their place among the turn's items of their kind.
+ */
 export function unitsOf(items: LiveItem[]): Unit[] {
   const units: Unit[] = [];
-  items.forEach((item, i) => {
+  const seen = new Map<string, number>();
+  const keyOf = (item: LiveItem) => {
+    if (item.kind === 'tool' || item.kind === 'action') return `${item.kind}:${item.turn}:${item.id}`;
+    if (item.kind === 'change') return `change:${item.turn}:${item.dashboard}`;
+    const base = `${item.kind}:${item.turn}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return `${base}:${n}`;
+  };
+  for (const item of items) {
+    const key = keyOf(item);
     const last = units.at(-1);
     if (item.kind === 'tool' || item.kind === 'progress') {
       if (last?.kind === 'steps' && last.entries[0]?.turn === item.turn) last.entries.push(item);
-      else units.push({ kind: 'steps', key: i, entries: [item] });
-    } else units.push({ kind: 'item', key: i, item });
-  });
+      else units.push({ kind: 'steps', key: `steps:${key}`, entries: [item] });
+    } else units.push({ kind: 'item', key, item });
+  }
   return units;
 }

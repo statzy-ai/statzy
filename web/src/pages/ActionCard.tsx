@@ -82,7 +82,8 @@ export function ActionCard(props: { conversation: string | null; action: AppActi
     ? t(`action.platform.${pending ? 'asks.' : ''}${kind}` as MessageKey)
     : t(pending ? 'action.asks' : 'action.title', { app: action.app, tool: action.title ?? action.tool });
   return (
-    <section className={`chat-action status-${action.status}`} aria-label={t('action.title', { app: action.app, tool: action.tool })}>
+    // Named by its headline, in words, not by the raw tool name ("statzy: propose_delivery").
+    <section className={`chat-action status-${action.status}`} aria-label={headline}>
       <div className="row chat-action-head">
         {pending && <Icon icon={TriangleAlert} />}
         <strong>{headline}</strong>

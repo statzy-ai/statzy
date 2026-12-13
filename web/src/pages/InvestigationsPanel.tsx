@@ -6,6 +6,7 @@ import { Link } from '../router';
 import { confirmAction, ErrorText, formatUsd, Icon, LoadFailed, Notice } from '../ui';
 import { nextText, scheduleText, weekdayName } from './dashboard/SchedulePanel';
 import { pageChatHref } from './chat/links';
+import { INVESTIGATION_LIMITS, MAX_MONTH_DAY } from '../../../src/shared/limits';
 
 /**
  * Scheduled investigations, next to the analysis assistant: questions it
@@ -196,13 +197,17 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
           <p>{notice}</p>
         </Notice>
       )}
-      {usable && page.items.length < page.max_per_person && (
-        <div>
-          <button type="button" className="btn" onClick={() => setEditing('new')}>
-            {t('inv.add')}
-          </button>
-        </div>
-      )}
+      {usable &&
+        (page.items.length < page.max_per_person ? (
+          <div>
+            <button type="button" className="btn" onClick={() => setEditing('new')}>
+              {t('inv.add')}
+            </button>
+          </div>
+        ) : (
+          // The button would just be gone: why is said.
+          <p className="muted small">{t('inv.atLimit', { max: page.max_per_person })}</p>
+        ))}
     </section>
   );
 }
@@ -232,10 +237,11 @@ function InvestigationForm(props: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const full = recipients.size >= INVESTIGATION_LIMITS.recipients;
   const toggle = (email: string) => {
     const next = new Set(recipients);
     if (next.has(email)) next.delete(email);
-    else next.add(email);
+    else if (!full) next.add(email);
     setRecipients(next);
   };
 
@@ -270,7 +276,7 @@ function InvestigationForm(props: {
     <form className="stack schedule-form" onSubmit={(e) => void submit(e)}>
       <label className="field">
         <span>{t('inv.form.question')}</span>
-        <textarea rows={3} maxLength={2000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <textarea rows={3} maxLength={INVESTIGATION_LIMITS.question} value={question} onChange={(e) => setQuestion(e.target.value)} />
       </label>
       <span className="muted small hint">{t('inv.form.questionHint')}</span>
       <label className="check">
@@ -281,7 +287,7 @@ function InvestigationForm(props: {
         <div className="stack-tight share-embed">
           <label className="field">
             <span>{t('inv.form.when')}</span>
-            <textarea rows={2} maxLength={500} value={when} placeholder={t('inv.form.whenPlaceholder')} onChange={(e) => setWhen(e.target.value)} />
+            <textarea rows={2} maxLength={INVESTIGATION_LIMITS.condition} value={when} placeholder={t('inv.form.whenPlaceholder')} onChange={(e) => setWhen(e.target.value)} />
           </label>
           <span className="muted small hint">{t('inv.form.whenHint')}</span>
         </div>
@@ -312,7 +318,7 @@ function InvestigationForm(props: {
           <label className="field grow">
             <span>{t('schedule.form.monthDay')}</span>
             <select value={monthDay} onChange={(e) => setMonthDay(Number(e.target.value))}>
-              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+              {Array.from({ length: MAX_MONTH_DAY }, (_, i) => i + 1).map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -337,7 +343,7 @@ function InvestigationForm(props: {
         <div className="schedule-people">
           {page.audience.map((m) => (
             <label key={m.email} className="check">
-              <input type="checkbox" checked={recipients.has(m.email)} onChange={() => toggle(m.email)} />
+              <input type="checkbox" checked={recipients.has(m.email)} disabled={full && !recipients.has(m.email)} onChange={() => toggle(m.email)} />
               <span>
                 {m.name} <span className="muted small">{m.email === me ? t('schedule.form.you') : m.email}</span>
               </span>
@@ -345,6 +351,8 @@ function InvestigationForm(props: {
           ))}
         </div>
         <span className="muted small">{t('inv.form.recipientsHint')}</span>
+        {/* The server takes this many at most: said as the boxes stop, not after sending. */}
+        {full && <span className="muted small">{t('inv.form.recipientsFull', { max: INVESTIGATION_LIMITS.recipients })}</span>}
       </fieldset>
       {page.channels.length > 0 && (
         <fieldset className="stack-tight">

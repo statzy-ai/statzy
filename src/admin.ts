@@ -29,7 +29,7 @@ const CONNECTION_NAME = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 /** Dots split the domain, so each part of the pattern has one way to match: checking stays linear. */
 export const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 export { MIN_PASSWORD_LENGTH } from './shared/limits.js';
-import { MIN_PASSWORD_LENGTH } from './shared/limits.js';
+import { MIN_PASSWORD_LENGTH, TOKEN_EXPIRY_DAYS } from './shared/limits.js';
 import type { Role } from './shared/api/access.js';
 import { notify, teamLeads } from './notifications.js';
 import { channelEvent } from './channel-queue.js';
@@ -372,8 +372,7 @@ export async function createToken(db: Db, input: { team: TeamName; email: string
   return issueToken(db, { userId, teamId: team.id, name: input.name, readOnly: input.readOnly });
 }
 
-/** Days a personal token may last; 0: until it is revoked. */
-export const TOKEN_EXPIRY_DAYS = [30, 90, 365, 0] as const;
+export { TOKEN_EXPIRY_DAYS } from './shared/limits.js';
 
 /**
  * Creates a personal token. The token itself is returned once and never

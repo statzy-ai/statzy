@@ -1,4 +1,5 @@
 import { UserError } from '../errors.js';
+import { MAX_MONTH_DAY } from '../shared/limits.js';
 import { FREQUENCIES, type Frequency } from '../shared/api/schedules.js';
 export { FREQUENCIES } from '../shared/api/schedules.js';
 export type { Frequency } from '../shared/api/schedules.js';
@@ -37,8 +38,8 @@ export function parseWhen(input: { frequency?: unknown; weekday?: unknown; month
     if (when.weekday === null) throw new UserError('weekday must be 1 (Monday) to 7 (Sunday).', 'invalid', 'schedule.bad_weekday');
   }
   if (frequency === 'monthly') {
-    when.month_day = int(input.month_day, 1, 28);
-    if (when.month_day === null) throw new UserError('month_day must be 1 to 28.', 'invalid', 'schedule.bad_month_day');
+    when.month_day = int(input.month_day, 1, MAX_MONTH_DAY);
+    if (when.month_day === null) throw new UserError(`month_day must be 1 to ${MAX_MONTH_DAY}.`, 'invalid', 'schedule.bad_month_day');
   }
   return when;
 }

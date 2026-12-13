@@ -125,6 +125,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `web/src/` | Web app (React) |
 | `web/src/api/` | The web app's calls to the server, one file per part (`client.ts` holds the session, errors and downloads); `web/src/api.ts` gathers them |
 | `web/src/pages/dashboard/` | The dashboard page's hooks and components |
+| `web/src/pages/chat/` | The assistant's parts shared by its panel, its own pages and the creation wizard: the conversation list, the box and its files, the stream's events, steps, model picker, exports and the Analysis page |
 | `web/frame/` | Script that draws dashboards inside the frame (`runtime.ts`), with its texts (`messages.ts`), the page as a picture (`snapshot.ts`) and the chart library loaded when a page has charts (`charts.ts`) |
 | `test/`, `test/web/` | Tests of the server; unit tests of the web app, the frame and the plugins |
 | `e2e/` | End-to-end suite (Playwright) and its server with a scripted assistant |

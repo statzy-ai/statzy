@@ -7,7 +7,10 @@ import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, No
 
 const ACCEPT = '.csv,.tsv,.txt,.xlsx,.json';
 
-/** A table name from a file name, the way the platform would name it. */
+/**
+ * The table name the form proposes for a file, from its name: the form always sends a name, so the server's own
+ * default (used when none comes, with other fallbacks) never applies here.
+ */
 export function tableNameFor(fileName: string): string {
   const base = fileName
     .replace(/\.[^.]+$/, '')

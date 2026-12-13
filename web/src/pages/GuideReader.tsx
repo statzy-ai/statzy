@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, ChevronDown, ChevronRight, Download, ListTree, PanelLeft, Pencil, Search, Trash2 } from 'lucide-react';
-import { admin, errorText, type GuideFile, type TeamGuideSummary } from '../api';
+import { admin, errorText, type GuideFileBody, type TeamGuideSummary } from '../api';
 import {
   buildTree,
   findAnchor,
@@ -107,8 +107,8 @@ export function GuideReader(props: {
 
   // Files already read, so going back and forth between them is instant. A file that cannot be read says so
   // with its path: the error of one file never shows while the next one loads.
-  const cache = useRef(new Map<string, GuideFile & { body: string }>());
-  const doc = useLoad(async (): Promise<{ path: string; file?: GuideFile & { body: string }; error?: string } | null> => {
+  const cache = useRef(new Map<string, GuideFileBody>());
+  const doc = useLoad(async (): Promise<{ path: string; file?: GuideFileBody; error?: string } | null> => {
     if (isSkill) return null;
     const key = `${name}\n${current}`;
     const known = cache.current.get(key);
@@ -276,12 +276,13 @@ export function GuideReader(props: {
     const update = () => {
       frame = 0;
       const line = (box instanceof HTMLElement ? box.getBoundingClientRect().top : 0) + 120;
-      let id = outline[0]!.id;
+      let id = (outline.find((h) => h.level <= top + 2) ?? outline[0]!).id;
       for (const h of outline) {
         const node = document.getElementById(h.id);
         if (!node) continue;
         if (node.getBoundingClientRect().top > line) break;
-        id = h.id;
+        // A heading deeper than the outline shows marks the nearest one it shows above it.
+        if (h.level <= top + 2) id = h.id;
       }
       setActive(id);
     };
@@ -294,7 +295,7 @@ export function GuideReader(props: {
       box.removeEventListener('scroll', onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [outline, text]);
+  }, [outline, text, top]);
 
   // The marked section stays in view in a long outline.
   useEffect(() => {
@@ -349,7 +350,11 @@ export function GuideReader(props: {
     goTo: (anchor) => goToSection(anchor),
   };
 
+  // A filter opens every folder (treeRows): a click or an arrow then would change a hidden state, seen only once the
+  // filter is cleared. Nothing changes until then.
+  const filtering = (mode === 'names' && filter.trim() !== '') || onlyUnmentioned;
   const toggle = (folder: string, on: boolean) =>
+    !filtering &&
     setExpanded((prev) => {
       const next = new Set(prev ?? open);
       if (on) next.add(folder);

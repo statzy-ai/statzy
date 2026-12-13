@@ -5,7 +5,8 @@ import type { DashboardSummary, LayoutBlock, Me } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { TemplatePanel } from '../../web/src/pages/dashboard/TemplatePanel';
 import { Home } from '../../web/src/pages/Home';
-import { Wireframe } from '../../web/src/pages/Wireframe';
+import { STARTER_LAYOUTS, Wireframe } from '../../web/src/pages/Wireframe';
+import { STARTER_NAMES } from '../../src/ai/create';
 import { dashboard } from './dashboard/fixtures';
 import { Fail, fakeServer } from './fake-server';
 
@@ -24,6 +25,10 @@ const LAYOUT: LayoutBlock[] = [
 ];
 
 describe('Wireframe', () => {
+  it('has a thumbnail for every common layout the server offers, and none for one it does not', () => {
+    expect(Object.keys(STARTER_LAYOUTS).sort()).toEqual([...STARTER_NAMES].sort());
+  });
+
   it('draws each block at its width, and says what it shows', () => {
     render(<Wireframe blocks={LAYOUT} />);
     const img = screen.getByRole('img');

@@ -35,6 +35,11 @@ describe('connecting Claude', () => {
     await user.click(screen.getByRole('button', { name: t('connect.create') }));
     await waitFor(() => expect(server.to('POST /api/tokens')[0]!.body).toEqual({ name: 'Claude Code', expires_days: 30, scope: 'mcp' }));
     expect(await screen.findByText('pt_new')).toBeTruthy();
+    // A second token without leaving the page: the form comes back.
+    expect(screen.queryByRole('button', { name: t('connect.create') })).toBeNull();
+    await user.click(screen.getByRole('button', { name: t('connect.another') }));
+    expect(screen.getByRole('button', { name: t('connect.create') })).toBeTruthy();
+    expect(screen.queryByText('pt_new')).toBeNull();
   });
 
   it('makes a token that only reads when asked, and says which ones do', async () => {

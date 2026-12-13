@@ -7,9 +7,10 @@ import { Link, useLocation, useNavigate } from '../router';
 import { useTabTitle, useUnsaved } from '../tabs';
 import { Breadcrumbs, ErrorText, formatDay, Icon, LoadFailed, Notice, PageLoading, useAction, useLoad } from '../ui';
 import { ChecksSection } from './DatasetChecks';
+import { DATASET_NAME } from '../../../src/shared/limits';
 
-/** A dataset's name: lowercase letters, digits and underscores, starting with a letter (as the server checks it). */
-const NAME = /^[a-z][a-z0-9_]{0,62}$/;
+/** A dataset's name, as the server checks it. */
+const NAME = DATASET_NAME;
 /** Rows a run shows: enough to judge a query. */
 const PREVIEW_ROWS = 100;
 /** Characters of the query sent to the assistant along with its error. */
@@ -142,8 +143,13 @@ export function DatasetEditor({ name }: { name: string | null }) {
   const [failure, setFailure] = useState('');
   const [running, setRunning] = useState(false);
   const runs = useRef(0);
-  // A dataset just created comes here with ?created: it says so.
+  // A dataset just created comes here with ?created: it says so, once (the flag leaves the address, so a reload does not).
   const [done, setDone] = useState(() => (name && query.has('created') ? t('dsEditor.saved.created', { name }) : ''));
+  useEffect(() => {
+    if (name && query.has('created')) go(`/data/dataset/${encodeURIComponent(name)}`, { replace: true });
+    // On arriving only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const save = useAction();
   useTabTitle(name ?? t('dsEditor.new'));
 
@@ -297,7 +303,7 @@ export function DatasetEditor({ name }: { name: string | null }) {
         {!detail && (
           <div className="field">
             <label htmlFor={`${uid}-ds-name`}>{t('dsEditor.name')}</label>
-            <input id={`${uid}-ds-name`} className="qe-mono" required autoFocus value={form.name} pattern="[a-z][a-z0-9_]*" maxLength={63} spellCheck={false} onChange={(e) => set({ name: e.target.value })} aria-describedby={`${uid}-ds-name-hint`} />
+            <input id={`${uid}-ds-name`} className="qe-mono" required autoFocus disabled={!canEdit} value={form.name} pattern="[a-z][a-z0-9_]*" maxLength={63} spellCheck={false} onChange={(e) => set({ name: e.target.value })} aria-describedby={`${uid}-ds-name-hint`} />
             <span id={`${uid}-ds-name-hint`} className="hint">
               {t('dsEditor.nameHint')}
             </span>
