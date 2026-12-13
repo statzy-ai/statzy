@@ -6,6 +6,7 @@ import { ErrorText, Icon, useAction, useLoad, WarnTag, PageLoading, ListTable, S
 import { frameAddress } from './dashboard/frame';
 import { useFrameHost } from './dashboard/useFrameHost';
 import { useLocation, useNavigate } from '../router';
+import { useShownTheme } from '../theme';
 
 /**
  * The team's own components: the assistant writes one when no plugin's fits,
@@ -227,18 +228,20 @@ function OwnComponentReview(props: {
 /** The component's example drawn with its sample data, in the same isolated frame as a dashboard. */
 function Preview({ version, locale }: { version: OwnComponentVersion; locale: string }) {
   const ref = useRef<HTMLIFrameElement>(null);
+  // Followed as it changes, so switching between light and dark draws the example again.
+  const theme = useShownTheme();
   const message = useMemo(
     () => ({
       html: `<section data-block="Preview">${version.spec.example}</section>`,
       data: Object.fromEntries(Object.entries(version.spec.sample).map(([k, v]) => [k, { ...v, truncated: false }])),
       filters: {},
-      theme: document.documentElement.dataset['theme'] === 'dark' ? ('dark' as const) : ('light' as const),
+      theme,
       locale,
       language: currentLanguage(),
       // The preview shows at most 1,200 px: past that the example scrolls inside.
       maxHeight: 1200,
     }),
-    [version, locale],
+    [version, locale, theme],
   );
   const { height } = useFrameHost(ref, { message, maxHeight: 1200 });
 

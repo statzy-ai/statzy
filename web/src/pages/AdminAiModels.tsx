@@ -12,7 +12,7 @@ import {
   type ServerKind,
 } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, SettingRow, SettingsSection, Switch, useAction } from '../ui';
+import { confirmAction, ErrorText, formatDate, SavedMark, SettingRow, SettingsSection, Switch, useAction, useSavedMark } from '../ui';
 
 /** A model with the provider it runs at. */
 type Listed = AiModelView & { provider: AiProviderView };
@@ -165,9 +165,12 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
   const inUse = new Set(Object.values(data.roles));
   const offered = models.filter((m) => m.offered && !m.retired);
 
-  const run = (task: () => Promise<unknown>) => void action.run(async () => {
+  const saved = useSavedMark();
+  /** Saves at once; `mark` is the setting that then says "Saved". */
+  const run = (task: () => Promise<unknown>, mark?: string) => void action.run(async () => {
     await task();
     await reload();
+    if (mark) saved.mark(mark);
   });
 
   const remove = async (m: Listed) => {
@@ -224,8 +227,9 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                       aria-label={t('ai.models.offeredFor', { model: m.name })}
                       checked={m.offered}
                       disabled={action.busy || (m.retired && !m.offered)}
-                      onChange={(e) => run(() => admin.updateAiModel(org, m.id, { offered: e.target.checked }))}
+                      onChange={(e) => run(() => admin.updateAiModel(org, m.id, { offered: e.target.checked }), `offered:${m.id}`)}
                     />
+                    <SavedMark show={saved.saved === `offered:${m.id}`} />
                   </td>
                   <td>
                     <ProbeResult probe={m.probe} at={m.probed_at} />
@@ -286,7 +290,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                         aria-label={t('ai.serverOf', { name: p.name })}
                         value={p.server}
                         disabled={action.busy}
-                        onChange={(e) => run(() => admin.updateAiProvider(org, p.id, { server: e.target.value as ServerKind }))}
+                        onChange={(e) => run(() => admin.updateAiProvider(org, p.id, { server: e.target.value as ServerKind }), `server:${p.id}`)}
                       >
                         {SERVERS.map((k) => (
                           <option key={k} value={k}>
@@ -295,6 +299,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                         ))}
                       </select>
                     )}
+                    <SavedMark show={saved.saved === `server:${p.id}`} />
                   </td>
                   <td className="row">
                     <button
@@ -338,11 +343,13 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
             id={`${uid}-ai-role-${role}`}
             label={t(`ai.role.${role}`)}
             control={
+              <>
+              <SavedMark show={saved.saved === `role:${role}`} />
               <select
                 id={`${uid}-ai-role-${role}`}
                 value={data.roles[role] ?? ''}
                 disabled={action.busy}
-                onChange={(e) => run(() => admin.setAiRoles(org, { [role]: e.target.value } as Partial<Record<AiRole, string>>))}
+                onChange={(e) => run(() => admin.setAiRoles(org, { [role]: e.target.value } as Partial<Record<AiRole, string>>), `role:${role}`)}
               >
                 {models
                   .filter((m) => !m.retired || m.id === data.roles[role])
@@ -352,6 +359,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                     </option>
                   ))}
               </select>
+              </>
             }
           />
         ))}
@@ -361,13 +369,16 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
           label={t('ai.delegation.label')}
           description={t('ai.delegation.desc', { task: t('ai.role.explore') })}
           control={
+            <>
+            <SavedMark show={saved.saved === 'delegation'} />
             <Switch
               id={`${uid}-ai-delegation`}
               checked={data.delegation ?? false}
               disabled={action.busy}
               describedBy={`${uid}-ai-delegation-desc`}
-              onChange={(on) => run(() => admin.setAiDelegation(org, on))}
+              onChange={(on) => run(() => admin.setAiDelegation(org, on), 'delegation')}
             />
+            </>
           }
         />
       </SettingsSection>
@@ -393,7 +404,9 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                   const ticked = offered.filter((o) => allowed(o.id)).length;
                   return (
                     <tr key={team.team}>
-                      <td>{team.name}</td>
+                      <td>
+                        {team.name} <SavedMark show={saved.saved === `team:${team.team}`} />
+                      </td>
                       {offered.map((m) => (
                         <td key={m.id}>
                           <input
@@ -405,7 +418,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                             onChange={(e) => {
                               const next = offered.filter((o) => (o.id === m.id ? e.target.checked : allowed(o.id))).map((o) => o.id);
                               // Every offered model ticked is the same as no list.
-                              run(() => admin.setTeamAiModels(org, team.team, next.length === offered.length ? [] : next));
+                              run(() => admin.setTeamAiModels(org, team.team, next.length === offered.length ? [] : next), `team:${team.team}`);
                             }}
                           />
                         </td>
@@ -610,6 +623,7 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
         <SettingRow
           id={`${uid}-ai-add-price-in`}
           label={t('ai.models.newPrices')}
+          description={t('sec.ai.pricesDesc')}
           control={
             <>
               <input

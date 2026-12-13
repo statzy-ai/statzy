@@ -4,6 +4,8 @@ import { admin, type Delivery, type Invitation, type Me, type Role, type TeamAdm
 import { plural, someNames, t, type MessageKey } from '../i18n';
 import { confirmAction, CopyButton, DeliveryNote, ErrorText, formatDate, Icon, InfoTip, ListTable, Notice, SavedMark, SettingRow, SettingsSection, useAction, useSavedMark, WarnTag, type ListColumn } from '../ui';
 import { matches } from '../lib/text';
+// The most a person may invite in an hour (the server's brake): more than this, pasted at once, is said before.
+import { INVITATIONS_PER_HOUR, MAX_NAME_LENGTH } from '../../../src/shared/limits';
 
 /*
  * A team's people and areas. A team can be large (a call centre's agents): its people can be searched and
@@ -11,12 +13,7 @@ import { matches } from '../lib/text';
  * several at once by pasting their addresses. An area takes several people at once from a list to tick.
  */
 
-export const ROLES: Role[] = ['lead', 'editor', 'viewer'];
-
-/** The most a person may invite in an hour (the server's brake): more than this, pasted at once, is said before. */
-import { INVITATIONS_PER_HOUR } from '../../../src/shared/limits';
-
-export { INVITATIONS_PER_HOUR };
+const ROLES: Role[] = ['lead', 'editor', 'viewer'];
 
 /**
  * The addresses in what was pasted, one per line or separated by commas, semicolons or spaces, the same one
@@ -158,7 +155,7 @@ export function BulkInvite(props: { team: string; mail: boolean; onDone: () => P
             rows={4}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder={'ana@empresa.com\nluis@empresa.com, marta@empresa.com'}
+            placeholder={t('people.invite.emailsPlaceholder')}
             spellCheck={false}
             autoCapitalize="none"
             aria-describedby={`${uid}-bulk-invite-hint`}
@@ -855,9 +852,10 @@ export function Areas({ team, data, reload }: { team: string; data: TeamAdmin; r
                 >
                   <label className="field grow">
                     <span>{t('team.areas.name')}</span>
-                    <input required value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} autoFocus />
+                    <input required value={renaming.name} maxLength={MAX_NAME_LENGTH} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })} autoFocus />
                   </label>
-                  <button type="submit" className="btn btn-primary field-button">
+                  {/* Busy while it saves, as the team's rename: a second click would send it twice. */}
+                  <button type="submit" className="btn btn-primary field-button" disabled={action.busy}>
                     {t('common.save')}
                   </button>
                   <button type="button" className="btn btn-ghost field-button" onClick={() => setRenaming(null)}>

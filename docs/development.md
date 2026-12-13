@@ -18,7 +18,7 @@ pnpm run cli admin grant --email you@example.com
 pnpm run dev
 ```
 
-Open http://127.0.0.1:4000 and sign in. In **Admin** you create teams, invite people, register the ClickHouse connection and choose its databases. Everything also works from the command line (below).
+Open http://127.0.0.1:4000 and sign in. In **Settings** you create teams, invite people, register the ClickHouse connection and choose its databases. Everything also works from the command line (below).
 
 Use **Connect Claude** to create a token and get the command for Claude Code:
 

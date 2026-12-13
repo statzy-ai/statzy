@@ -149,7 +149,7 @@ export function Channels({ team }: { team: string }) {
                   <button type="button" className="btn btn-small btn-ghost" disabled={action.busy || !data.allowed} aria-label={`${t('channels.edit')} ${c.name}`} title={t('channels.edit')} onClick={() => setEditing(c)}>
                     <Icon icon={Pencil} />
                   </button>
-                  <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} aria-label={`${t('common.delete')} ${c.name}`} onClick={() => void remove(c)}>
+                  <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} aria-label={t('channels.deleteNamed', { name: c.name })} onClick={() => void remove(c)}>
                     <Icon icon={Trash2} />
                   </button>
                 </>

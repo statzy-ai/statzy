@@ -6,12 +6,13 @@ import { CopyButton, ErrorText, Icon, ListTable, SettingsSection, useAction, War
 
 /**
  * How to start the agent with a token: by its environment, which no process
- * list shows. The addresses it may reach are the ones it said it allows, or
- * a gap to fill in.
+ * list shows. It calls the platform's public address, as the server gives it
+ * (this browser may be on an address only it reaches). The addresses it may
+ * reach are the ones it said it allows, or a gap to fill in.
  */
-export function agentCommand(token: string, allow: readonly string[] = []): string {
+export function agentCommand(token: string, url: string, allow: readonly string[] = []): string {
   const reach = allow.length ? allow.join(',') : t('agents.allowPlaceholder');
-  return `AGENT_URL=${location.origin} AGENT_TOKEN=${token} AGENT_ALLOW="${reach}" node dist/cli.js agent`;
+  return `AGENT_URL=${url} AGENT_TOKEN=${token} AGENT_ALLOW="${reach}" node dist/cli.js agent`;
 }
 
 /**
@@ -25,13 +26,13 @@ export function AgentsPanel({ team, agents, reload }: { team: string; agents: Da
   const action = useAction();
   const [name, setName] = useState('');
   const [adding, setAdding] = useState(false);
-  const [shown, setShown] = useState<{ name: string; token: string; allow: string[] } | null>(null);
+  const [shown, setShown] = useState<{ name: string; token: string; url: string; allow: string[] } | null>(null);
 
   const add = (e: FormEvent) => {
     e.preventDefault();
     void action.run(async () => {
       const created = await admin.createAgent(team, name.trim());
-      setShown({ name: created.name, token: created.token, allow: [] });
+      setShown({ name: created.name, token: created.token, url: created.url, allow: [] });
       setName('');
       setAdding(false);
       await reload();
@@ -40,7 +41,7 @@ export function AgentsPanel({ team, agents, reload }: { team: string; agents: Da
   const rotate = (a: DatabaseAgent) => {
     void action.confirmRun(t('agents.confirmRotate', { name: a.name }), { danger: true, confirm: t('agents.rotate') }, async () => {
       const r = await admin.rotateAgentToken(team, a.name);
-      setShown({ name: r.name, token: r.token, allow: a.allow });
+      setShown({ name: r.name, token: r.token, url: r.url, allow: a.allow });
       await reload();
     });
   };
@@ -152,7 +153,7 @@ export function AgentsPanel({ team, agents, reload }: { team: string; agents: Da
               {t('share.once')}
             </span>
             <p className="small">{t('agents.howToRun')}</p>
-            <pre className="agent-command">{agentCommand(shown.token, shown.allow)}</pre>
+            <pre className="agent-command">{agentCommand(shown.token, shown.url, shown.allow)}</pre>
             <p className="muted small">{t('agents.howToRunHint')}</p>
           </div>
         </div>

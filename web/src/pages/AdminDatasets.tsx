@@ -189,7 +189,7 @@ export function Datasets({ team, data, reload }: { team: string; data: TeamAdmin
           label={t('team.tab.datasets')}
           rows={data.datasets}
           rowKey={(d) => d.name}
-          // Seven columns, two of them controls: they need a wide page to sit side by side.
+          // Six columns, two of them controls: they need a wide page to sit side by side.
           stackBelow={1120}
           columns={[
             {

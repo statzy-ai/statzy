@@ -1,7 +1,7 @@
 import { useState, type FormEvent, useId } from 'react';
 import { admin, type AiProvider } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, formatUsd, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, LoadFailed, Notice, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
 
@@ -24,6 +24,7 @@ export function AssistantSettings({ org }: { org: string }) {
   const uid = useId();
   const { data, error, reload } = useLoad(() => admin.organizationAi(org), [org]);
   const action = useAction();
+  const saved = useSavedMark();
   const [key, setKey] = useState('');
   const [replacing, setReplacing] = useState(false);
   const [provider, setProvider] = useState<AiProvider | null>(null);
@@ -107,6 +108,7 @@ export function AssistantSettings({ org }: { org: string }) {
       await admin.setTeamAiLimit(org, team, raw === '' ? null : Number(raw));
       setTeamLimits(({ [team]: _gone, ...rest }) => rest);
       await reload();
+      saved.mark(team);
     });
   };
 
@@ -246,6 +248,7 @@ export function AssistantSettings({ org }: { org: string }) {
                     type="number"
                     min={0}
                     step="any"
+                    required
                     value={priceInValue}
                     onChange={(e) => setPriceIn(e.target.value)}
                   />
@@ -256,6 +259,7 @@ export function AssistantSettings({ org }: { org: string }) {
                     type="number"
                     min={0}
                     step="any"
+                    required
                     value={priceOutValue}
                     onChange={(e) => setPriceOut(e.target.value)}
                   />
@@ -339,6 +343,7 @@ export function AssistantSettings({ org }: { org: string }) {
                       >
                         {t('common.save')}
                       </button>
+                      <SavedMark show={saved.saved === team.team} />
                     </td>
                   </tr>
                 ))}

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -685,15 +685,20 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
   const load = useAction();
   const save = useAction();
   const file = useRef<HTMLInputElement>(null);
-  const started = useRef(false);
 
-  if (!isNew && !form && !started.current) {
-    started.current = true;
+  // A guide to change is read once it shows; an answer for one closed meanwhile is dropped.
+  useEffect(() => {
+    if (isNew) return;
+    let live = true;
     void load.run(async () => {
       const g = await admin.guide(team, name);
-      setForm({ name: g.name, description: g.description, body: g.body });
+      if (live) setForm({ name: g.name, description: g.description, body: g.body });
     });
-  }
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [team, name, isNew]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

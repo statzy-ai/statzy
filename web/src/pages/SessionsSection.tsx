@@ -7,7 +7,8 @@ import { confirmAction, ErrorText, formatDate, Icon, Notice, RetryError, useActi
 /**
  * Where the person is signed in: each browser, from which address, since when
  * and when it was last used. They end one they do not recognise, or every
- * one but this. A session unused for a week ends by itself. `changed` goes
+ * one but this. A session unused for a week ends by itself, or sooner when the
+ * organization sets a shorter idle limit (Security). `changed` goes
  * up when something else on the page ended sessions (a new password, turning
  * on two-step sign-in): the list is read again.
  */

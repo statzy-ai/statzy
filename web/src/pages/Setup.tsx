@@ -1,54 +1,51 @@
 import { useState, type FormEvent } from 'react';
-import { errorText, gettingStarted } from '../api';
+import { gettingStarted } from '../api';
 import { t } from '../i18n';
 import { useNavigate } from '../router';
-import { ErrorText } from '../ui';
+import { ErrorText, useAction } from '../ui';
+import { MAX_NAME_LENGTH } from '../../../src/shared/limits';
 import { AuthFrame } from './AuthFrame';
 
 /**
  * First run of an installation: its admin names the organization and the
  * first team, and works in that team from then on. There is no team yet, so
- * no app around it: the same frame as signing in.
+ * no app around it: the same frame as signing in, with a way to sign out.
  */
-export function Setup({ onDone }: { onDone: () => Promise<void> }) {
+export function Setup({ onDone, onSignOut }: { onDone: () => Promise<void>; onSignOut: () => void }) {
   const navigate = useNavigate();
   const [organization, setOrganization] = useState('');
   const [team, setTeam] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const creating = useAction();
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
+    void creating.run(async () => {
       await gettingStarted.setup(organization.trim(), team.trim());
       await onDone();
       navigate('/');
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
     <AuthFrame>
-      <form className="auth-card setup-card" onSubmit={(e) => void submit(e)}>
+      <form className="auth-card setup-card" onSubmit={submit}>
         <h1 className="auth-title">{t('setup.title')}</h1>
         <p className="auth-lead">{t('setup.intro')}</p>
         <label className="field">
           <span>{t('setup.organization')}</span>
-          <input value={organization} onChange={(e) => setOrganization(e.target.value)} placeholder={t('setup.organizationHint')} maxLength={80} autoFocus required />
+          <input value={organization} onChange={(e) => setOrganization(e.target.value)} placeholder={t('setup.organizationHint')} maxLength={MAX_NAME_LENGTH} autoFocus required />
         </label>
         <label className="field">
           <span>{t('setup.team')}</span>
-          <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder={t('setup.teamHint')} maxLength={80} required />
+          <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder={t('setup.teamHint')} maxLength={MAX_NAME_LENGTH} required />
         </label>
         <p className="muted small">{t('setup.later')}</p>
-        <ErrorText>{error}</ErrorText>
-        <button type="submit" className="btn btn-primary" disabled={busy || !organization.trim() || !team.trim()}>
-          {busy ? t('app.loading') : t('setup.create')}
+        <ErrorText>{creating.error}</ErrorText>
+        <button type="submit" className="btn btn-primary" disabled={creating.busy || !organization.trim() || !team.trim()}>
+          {creating.busy ? t('setup.creating') : t('setup.create')}
+        </button>
+        <button type="button" className="btn btn-ghost btn-small" onClick={onSignOut}>
+          {t('nav.signOut')}
         </button>
       </form>
     </AuthFrame>

@@ -184,6 +184,16 @@ describe('an invitation', () => {
     expect(server.to('POST /api/invitations/tok/accept')[0]!.body).toEqual({});
   });
 
+  it('sends a forgotten password to the administrator when the installation sends no email', async () => {
+    fakeServer({
+      'GET /api/invitations/tok': () => invitation({ account_exists: true, signed_in_as: null }),
+      'GET /api/auth/options': () => ({ mail: false, locale: 'en-US', sso: null }),
+    });
+    render(<AcceptInvitation token="tok" onJoined={async () => undefined} />);
+    expect(await screen.findByText(t('login.forgot'))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('login.forgotLink') })).toBeNull();
+  });
+
   it('signs an existing account in, with its second step, then offers to accept', async () => {
     let signedIn: string | null = null;
     const server = fakeServer({
@@ -199,8 +209,9 @@ describe('an invitation', () => {
     render(<AcceptInvitation token="tok" onJoined={async () => undefined} />);
     const user = userEvent.setup({ delay: null });
     await screen.findByText(t('invite.signInFirst'));
-    // Without single sign-on here, only the password.
+    // Without single sign-on here, only the password; with email, a forgotten one is reset by mail.
     expect(screen.queryByRole('button', { name: t('login.sso.discover') })).toBeNull();
+    expect(await screen.findByRole('link', { name: t('login.forgotLink') })).toBeTruthy();
     await user.type(screen.getByLabelText(t('login.password')), 'wrong');
     await user.click(screen.getByRole('button', { name: t('login.submit') }));
     expect(await screen.findByText(t('login.failed'))).toBeTruthy();

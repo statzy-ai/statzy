@@ -6,6 +6,11 @@ import { TriangleAlert } from 'lucide-react';
 import { Link } from '../router';
 import { pageChatHref } from './chat/links';
 
+/** A share as the reader's language writes a whole percent ("80 %" in French, "80%" in English). */
+const percent = (share: number) => new Intl.NumberFormat(currentLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
+/** Whole seconds in the reader's language. */
+const seconds = (n: number) => new Intl.NumberFormat(currentLanguage(), { style: 'unit', unit: 'second', maximumFractionDigits: 0 }).format(n);
+
 const CHECKS = ['answered', 'cited', 'no_error', 'within_budget'] as const;
 
 const number = (n: number) => new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 4 }).format(n);
@@ -217,7 +222,7 @@ function RunRows({ run, active, open, onToggle }: { run: TeamEvalRun; active: bo
           ) : null}
           {run.finished_at ? t('eval.passedOf', { passed: run.passed, total }) : t('eval.running', { done: run.results.length, total })}
           {run.stopped && <span className="muted"> · {t('eval.stopped', { done: run.results.length })}</span>}
-          {found !== null && <span className="muted"> · {t('eval.figures', { pct: `${Math.round(found * 100)} %` })}</span>}
+          {found !== null && <span className="muted"> · {t('eval.figures', { pct: percent(found) })}</span>}
         </td>
         <td>{formatUsd(run.usd)}</td>
         <td>
@@ -237,8 +242,8 @@ function RunRows({ run, active, open, onToggle }: { run: TeamEvalRun; active: bo
                   <span className="muted small">
                     {' '}
                     · {CHECKS.filter((c) => !x.checks[c]).map((c) => t(`eval.check.${c}`)).join(', ') || t('eval.allChecks')} ·{' '}
-                    {plural(x.steps, 'eval.steps.one', 'eval.steps.other')} · {Math.round(x.seconds)} s · {formatUsd(x.usd)}
-                    {x.figures !== null && ` · ${t('eval.figures', { pct: `${Math.round(x.figures * 100)} %` })}`}
+                    {plural(x.steps, 'eval.steps.one', 'eval.steps.other')} · {seconds(x.seconds)} · {formatUsd(x.usd)}
+                    {x.figures !== null && ` · ${t('eval.figures', { pct: percent(x.figures) })}`}
                   </span>
                   {x.verdict && (
                     <>

@@ -135,6 +135,23 @@ describe('scheduled extracts', () => {
     expect(screen.queryByLabelText(t('ext.keep'))).toBeNull();
   });
 
+  it('names the table from the dataset and the mode, and keeps a name the lead typed', async () => {
+    fakeServer({ [`GET ${BASE}`]: () => ({ extracts: [] }) });
+    render(<Extracts team="demo/spain" datasets={['queues_now', 'sales']} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('ext.new') }));
+    const table = screen.getByLabelText(t('ext.table')) as HTMLInputElement;
+    await user.click(screen.getByRole('radio', { name: new RegExp(t('ext.mode.replace')) }));
+    expect(table.value).toBe('queues_now_copy');
+    await user.selectOptions(screen.getByLabelText(t('ext.dataset')), 'sales');
+    expect(table.value).toBe('sales_copy');
+    await user.clear(table);
+    await user.type(table, 'daily_sales');
+    await user.selectOptions(screen.getByLabelText(t('ext.dataset')), 'queues_now');
+    await user.click(screen.getByRole('radio', { name: new RegExp(t('ext.mode.append')) }));
+    expect(table.value).toBe('daily_sales');
+  });
+
   it('sets one that reads only new rows: its parameter and column from the dataset, keys and how far back', async () => {
     const server = fakeServer({
       [`GET ${BASE}`]: () => ({ extracts: [] }),

@@ -436,25 +436,6 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
 
   const team = me.teams.find((x) => x.id === me.active_team) ?? null;
   const canAdmin = me.admin.installation || me.admin.organizations.length > 0 || me.admin.teams.length > 0;
-  // First run: the installation admin names the organization and its first team, before any app around it.
-  if (!team && me.admin.installation && me.teams.length === 0 && me.admin.organizations.length === 0 && !path.startsWith('/admin') && path !== '/security') {
-    return loaded(<Setup onDone={load} />);
-  }
-
-  const switchTeam = async (id: string) => {
-    try {
-      await api.switchTeam(id);
-    } catch (err) {
-      setToast({ tone: 'warn', text: errorText(err) });
-      return;
-    }
-    // What was read for the other team is forgotten.
-    clearQueries();
-    // Past the tabs: the new team opens its own, at the home page.
-    setAddress('/', 'push');
-    await load();
-  };
-
   const signOut = async () => {
     // This browser stops taking the person's pushes, while the session can still say so (a moment at most).
     await Promise.race([turnPushOff().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
@@ -472,6 +453,25 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     signedOut();
     // Last, once nothing of theirs is drawn to keep it again: their tabs and recent dashboards in this browser.
     forgetStoredWork(true);
+  };
+
+  // First run: the installation admin names the organization and its first team, before any app around it.
+  if (!team && me.admin.installation && me.teams.length === 0 && me.admin.organizations.length === 0 && !path.startsWith('/admin') && path !== '/security') {
+    return loaded(<Setup onDone={load} onSignOut={() => void signOut()} />);
+  }
+
+  const switchTeam = async (id: string) => {
+    try {
+      await api.switchTeam(id);
+    } catch (err) {
+      setToast({ tone: 'warn', text: errorText(err) });
+      return;
+    }
+    // What was read for the other team is forgotten.
+    clearQueries();
+    // Past the tabs: the new team opens its own, at the home page.
+    setAddress('/', 'push');
+    await load();
   };
 
   return (

@@ -99,7 +99,7 @@ export function AiSpending({ org }: { org: string }) {
   return (
     <SettingsSection wide title={t('ai.spending.title')} description={t('ai.spending.desc')} action={nav}>
       {data.calls === 0 ? (
-        <p className="set-row muted">{t('ai.spending.none')}</p>
+        <p className="set-row muted">{t('ai.spending.none', { month: name })}</p>
       ) : (
         <div className="set-row spend">
           <p>

@@ -236,6 +236,8 @@ describe('more models', () => {
     await user.selectOptions(analysis, 'm3');
     await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai/roles')).toHaveLength(1));
     expect(server.to('PUT /api/admin/orgs/demo/ai/roles')[0]!.body).toEqual({ roles: { analysis: 'm3' } });
+    // Saved at once, and it says so beside the task.
+    expect(await screen.findByText(t('common.savedShort'))).toBeTruthy();
     // Helpers for side questions: a task of their own, and off until an admin turns them on.
     expect(screen.getByRole('combobox', { name: t('ai.role.explore') })).toBeTruthy();
     const helpers = screen.getByRole('switch', { name: t('ai.delegation.label') });

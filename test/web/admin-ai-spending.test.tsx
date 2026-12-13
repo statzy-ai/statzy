@@ -46,7 +46,7 @@ describe('AiSpending', () => {
     });
     render(<AiSpending org="demo" />);
     // The current month first, then the one before.
-    await screen.findByText(t('ai.spending.none'));
+    await screen.findByText(t('ai.spending.none', { month: new Date('2026-12-01T12:00:00').toLocaleDateString('en', { month: 'long', year: 'numeric' }) }));
     expect(server.requests[0]!.query.get('month')).toBe('2026-12');
     expect((screen.getByRole('button', { name: t('ai.spending.next') }) as HTMLButtonElement).disabled).toBe(true);
     const user = userEvent.setup({ delay: null, advanceTimers: () => undefined });

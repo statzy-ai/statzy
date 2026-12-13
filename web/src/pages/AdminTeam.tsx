@@ -559,7 +559,15 @@ export function ConnectionCard({
           <button type="button" className="btn btn-small" disabled={action.busy} onClick={openDatabases}>
             {t(conn.kind === 'postgres' ? 'team.conn.editSchemas' : 'team.conn.editDatabases')}
           </button>
-          <button type="button" className="btn btn-small" onClick={() => setMode('credential')}>
+          <button
+            type="button"
+            className="btn btn-small"
+            onClick={() => {
+              // From what is saved, as the limits: an edit cancelled before is not shown again.
+              setCred({ url: conn.url, username: conn.username, password: '', agent: conn.agent ?? '' });
+              setMode('credential');
+            }}
+          >
             {t(credentials ? 'team.conn.editCredential' : 'team.conn.editAddress')}
           </button>
           <button

@@ -359,13 +359,18 @@ function SignInToAccept({
 }) {
   const [password, setPassword] = useState('');
   const [sso, setSso] = useState(false);
+  // Whether this installation sends email: without it, a forgotten password is the administrator's, as on the sign-in page.
+  const [mail, setMail] = useState<boolean | null>(null);
   const action = useAction();
   // An account the organization's provider made has no password, and an organization may take only its provider:
   // its button is here too, and the provider sends the person back to this page to accept.
   useEffect(() => {
     account.options().then(
-      (o) => setSso(Boolean(o.sso)),
-      () => undefined,
+      (o) => {
+        setSso(Boolean(o.sso));
+        setMail(o.mail);
+      },
+      () => setMail(false),
     );
   }, []);
   const single = () =>
@@ -401,9 +406,12 @@ function SignInToAccept({
       <button type="submit" className="btn btn-primary" disabled={action.busy}>
         {action.busy ? t('login.submitting') : t('login.submit')}
       </button>
-      <Link href="/forgot" className="small">
-        {t('login.forgotLink')}
-      </Link>
+      {mail === true && (
+        <Link href="/forgot" className="small">
+          {t('login.forgotLink')}
+        </Link>
+      )}
+      {mail === false && <p className="small muted">{t('login.forgot')}</p>}
       {sso && (
         <>
           <p className="auth-or">

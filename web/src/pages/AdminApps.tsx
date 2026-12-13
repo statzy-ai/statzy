@@ -481,52 +481,47 @@ function EditApp({ team, app, onDone, onCancel }: { team: string; app: TeamApp; 
   );
 }
 
+/** The latest calls to the applications, from the assistant, confirmed actions and dashboards; mounted only when there are some. */
 function Calls({ calls }: { calls: AppCall[] }) {
   const lang = currentLanguage();
   return (
     <SettingsSection wide title={t('apps.calls')}>
-      {calls.length === 0 ? (
-        <div className="set-row">
-          <p className="muted">{t('apps.callsNone')}</p>
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('apps.calls.when')}</th>
-                <th scope="col">{t('apps.calls.tool')}</th>
-                <th scope="col">{t('apps.calls.who')}</th>
-                <th scope="col">{t('apps.calls.outcome')}</th>
-                <th scope="col">{t('apps.calls.args')}</th>
+      <div className="table-wrap">
+        <table className="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('apps.calls.when')}</th>
+              <th scope="col">{t('apps.calls.tool')}</th>
+              <th scope="col">{t('apps.calls.who')}</th>
+              <th scope="col">{t('apps.calls.outcome')}</th>
+              <th scope="col">{t('apps.calls.args')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {calls.map((c, i) => (
+              <tr key={i}>
+                <td className="small">{relativeTime(c.at)}</td>
+                <td>
+                  <code>
+                    {c.app} · {c.tool}
+                  </code>{' '}
+                  <span className="tag">{t(`apps.source.${c.source ?? 'assistant'}` as MessageKey)}</span>
+                </td>
+                <td className="small">{c.by ?? '—'}</td>
+                <td className="small">
+                  {c.outcome === 'ok' ? <span className="tag good">{t('apps.outcome.ok')}</span> : <WarnTag>{t(`apps.outcome.${c.outcome}` as MessageKey)}</WarnTag>}{' '}
+                  <span className="muted">
+                    {t('apps.calls.ms', { ms: c.duration_ms.toLocaleString(lang) })}
+                    {c.bytes > 0 ? ` · ${t('apps.calls.kb', { kb: (c.bytes / 1024).toLocaleString(lang, { maximumFractionDigits: 1 }) })}` : ''}
+                  </span>
+                  {c.error && <div className="muted small app-call-error">{c.error}</div>}
+                </td>
+                <td className="small">{c.args === null ? <span className="muted">{t('apps.calls.argsHidden')}</span> : <code>{JSON.stringify(c.args)}</code>}</td>
               </tr>
-            </thead>
-            <tbody>
-              {calls.map((c, i) => (
-                <tr key={i}>
-                  <td className="small">{relativeTime(c.at)}</td>
-                  <td>
-                    <code>
-                      {c.app} · {c.tool}
-                    </code>{' '}
-                    <span className="tag">{t(`apps.source.${c.source ?? 'assistant'}` as MessageKey)}</span>
-                  </td>
-                  <td className="small">{c.by ?? '—'}</td>
-                  <td className="small">
-                    {c.outcome === 'ok' ? <span className="tag good">{t('apps.outcome.ok')}</span> : <WarnTag>{t(`apps.outcome.${c.outcome}` as MessageKey)}</WarnTag>}{' '}
-                    <span className="muted">
-                      {t('apps.calls.ms', { ms: c.duration_ms.toLocaleString(lang) })}
-                      {c.bytes > 0 ? ` · ${t('apps.calls.kb', { kb: (c.bytes / 1024).toLocaleString(lang, { maximumFractionDigits: 1 }) })}` : ''}
-                    </span>
-                    {c.error && <div className="muted small app-call-error">{c.error}</div>}
-                  </td>
-                  <td className="small">{c.args === null ? <span className="muted">{t('apps.calls.argsHidden')}</span> : <code>{JSON.stringify(c.args)}</code>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            ))}
+          </tbody>
+        </table>
+      </div>
     </SettingsSection>
   );
 }

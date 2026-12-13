@@ -43,7 +43,7 @@ describe('the team’s database agents', () => {
   });
 
   it('adds one and shows its token once, with how to start it', async () => {
-    const server = fakeServer({ 'POST /api/admin/teams/acme/sales/agents': () => ({ name: 'office', token: 'agt_secret-token-value', prefix: 'agt_secret-' }) });
+    const server = fakeServer({ 'POST /api/admin/teams/acme/sales/agents': () => ({ name: 'office', token: 'agt_secret-token-value', prefix: 'agt_secret-', url: 'https://bi.example.com' }) });
     const reload = vi.fn();
     render(<AgentsPanel team="acme/sales" agents={[]} reload={reload} />);
     const user = userEvent.setup({ delay: null });
@@ -52,9 +52,10 @@ describe('the team’s database agents', () => {
     await user.click(screen.getByRole('button', { name: t('agents.create') }));
     await waitFor(() => expect(server.to('POST /api/admin/teams/acme/sales/agents')[0]!.body).toEqual({ name: 'office' }));
     expect(((await screen.findByLabelText(t('agents.token', { name: 'office' }))) as HTMLInputElement).value).toBe('agt_secret-token-value');
-    expect(screen.getByText(agentCommand('agt_secret-token-value'))).toBeTruthy();
-    expect(agentCommand('agt_x')).toContain(`AGENT_URL=${location.origin}`);
-    expect(agentCommand('agt_x', ['10.0.0.5:8123', 'db.internal'])).toContain('AGENT_ALLOW="10.0.0.5:8123,db.internal"');
+    // The platform's public address, as the server says, not this browser's.
+    expect(screen.getByText(agentCommand('agt_secret-token-value', 'https://bi.example.com'))).toBeTruthy();
+    expect(agentCommand('agt_x', 'https://bi.example.com')).toContain('AGENT_URL=https://bi.example.com ');
+    expect(agentCommand('agt_x', 'https://bi.example.com', ['10.0.0.5:8123', 'db.internal'])).toContain('AGENT_ALLOW="10.0.0.5:8123,db.internal"');
     expect(reload).toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: t('share.createdDone') }));
     expect(screen.queryByLabelText(t('agents.token', { name: 'office' }))).toBeNull();
@@ -62,7 +63,7 @@ describe('the team’s database agents', () => {
 
   it('asks before replacing a token the agent uses', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    const server = fakeServer({ 'POST /api/admin/teams/acme/sales/agents/office/token': () => ({ name: 'office', token: 'agt_new', prefix: 'agt_new' }) });
+    const server = fakeServer({ 'POST /api/admin/teams/acme/sales/agents/office/token': () => ({ name: 'office', token: 'agt_new', prefix: 'agt_new', url: 'https://bi.example.com' }) });
     render(<AgentsPanel team="acme/sales" agents={[office]} reload={vi.fn()} />);
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: t('agents.rotate') }));

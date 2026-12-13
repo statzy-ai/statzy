@@ -9,7 +9,7 @@ someone else wrote.
 
 ## How the platform uses it
 
-- In **Administration › Team › Connections**, each connection has **Access by
+- In **Settings › Team › Connections**, each connection has **Access by
   area**. For each area of the team, a lead chooses:
   - **The team's user** (the default): its members query as everyone else.
   - **A database user of its own**: its members query as that user. The user is

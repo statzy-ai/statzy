@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { account, errorText, saveBlob, type SecondStepMethod, type TwoFactorSetup } from '../api';
 import { t } from '../i18n';
-import { CopyButton, ErrorText, Icon } from '../ui';
+import { CopyButton, ErrorText, Icon, useAction } from '../ui';
 import { cancelled, createPasskey, passkeysSupported, signWithPasskey } from '../webauthn';
 import { SIGN_IN_TICKET_MINUTES } from '../../../src/shared/limits';
 
@@ -11,13 +11,6 @@ import { SIGN_IN_TICKET_MINUTES } from '../../../src/shared/limits';
  * an authenticator app, the recovery codes, and the card that asks for the
  * code after the password. In its own module so the sign-in page does not
  * carry the security page.
- */
-
-/**
- * Two-step sign-in in the web app: the code after the password, setting it
- * up (a QR code to scan with an authenticator app, then the code it shows),
- * the recovery codes shown once, and the person's own page to turn it on,
- * renew those codes or turn it off.
  */
 
 const qrSource = (svg: string) => `data:image/svg+xml;base64,${btoa(svg)}`;
@@ -93,29 +86,35 @@ export function TwoFactorEnroll(props: {
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const action = useAction();
 
+  // One set-up per form: StrictMode runs effects twice in development, and a second call would make a second secret
+  // (and use a second attempt of a sign-in ticket), the QR showing whichever answered last.
+  const started = useRef<{ start: typeof start; setup: Promise<TwoFactorSetup> } | null>(null);
   useEffect(() => {
-    start().then(setSetup, (err: unknown) => setError(errorText(err)));
+    let live = true;
+    if (started.current?.start !== start) started.current = { start, setup: start() };
+    started.current.setup.then(
+      (s) => live && setSetup(s),
+      (err: unknown) => live && action.setError(errorText(err)),
+    );
+    return () => {
+      live = false;
+    };
+    // The action's setError is a state setter: it never changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [start]);
 
   if (codes) return <RecoveryCodes codes={codes} onDone={() => void props.onDone()} />;
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
+    void action.run(async () => {
       const done = await props.confirm(code.trim());
       // With a passkey already, the person has recovery codes: none new to show.
       if (done.recovery_codes.length) setCodes(done.recovery_codes);
       else await props.onDone();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -133,17 +132,17 @@ export function TwoFactorEnroll(props: {
           </div>
         </div>
       ) : (
-        !error && <p className="muted small">{t('app.loading')}</p>
+        !action.error && <p className="muted small">{t('app.loading')}</p>
       )}
       <CodeField value={code} onChange={setCode} recovery={false} />
-      <ErrorText small>{error}</ErrorText>
+      <ErrorText small>{action.error}</ErrorText>
       <div className="row">
         {props.onCancel && (
-          <button type="button" className="btn" onClick={props.onCancel} disabled={busy}>
+          <button type="button" className="btn" onClick={props.onCancel} disabled={action.busy}>
             {t('tf.cancel')}
           </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={busy || !setup || !code.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={action.busy || !setup || !code.trim()}>
           {t('tf.enroll.confirm')}
         </button>
       </div>

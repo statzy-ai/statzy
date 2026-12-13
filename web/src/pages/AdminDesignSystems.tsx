@@ -38,13 +38,16 @@ export function DesignSystemsSetting({
   reload: () => Promise<void> | void;
 }) {
   const action = useAction();
+  // Reading a picture has its own state: "Reading the picture…" only while one is read, not while a system is deleted.
+  const reading = useAction();
+  const busy = action.busy || reading.busy;
   // The system being edited: a new one (id null) or one of the list.
   const [editing, setEditing] = useState<{ id: string | null; name: string; tokens: DesignTokens } | null>(null);
   // A style read from a picture: what the assistant saw, and the picture, beside the editor to compare.
   const [reference, setReference] = useState<{ suggestion: DesignSuggestion; picture: string } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const fromImage = (file: File) =>
-    void action.run(async () => {
+    void reading.run(async () => {
       const suggestion = await admin.designFromImage(org, file, currentLanguage());
       // Shown as a data address: the page's policy takes no blob: images.
       const picture = await new Promise<string>((resolve, reject) => {
@@ -79,11 +82,11 @@ export function DesignSystemsSetting({
         action={
           editing ? undefined : (
             <div className="row">
-              <button type="button" className="btn btn-small" disabled={action.busy} onClick={() => picker.current?.click()} title={t('ds.fromImage.hint')}>
+              <button type="button" className="btn btn-small" disabled={busy} onClick={() => picker.current?.click()} title={t('ds.fromImage.hint')}>
                 <Icon icon={ImagePlus} />
-                {action.busy ? t('ds.fromImage.reading') : t('ds.fromImage')}
+                {reading.busy ? t('ds.fromImage.reading') : t('ds.fromImage')}
               </button>
-              <button type="button" className="btn btn-small btn-primary" disabled={action.busy} onClick={() => setEditing({ id: null, name: '', tokens: { ...PLATFORM_DESIGN, palette: [...PLATFORM_DESIGN.palette] } })}>
+              <button type="button" className="btn btn-small btn-primary" disabled={busy} onClick={() => setEditing({ id: null, name: '', tokens: { ...PLATFORM_DESIGN, palette: [...PLATFORM_DESIGN.palette] } })}>
                 <Icon icon={Plus} />
                 {t('ds.new')}
               </button>
@@ -134,7 +137,7 @@ export function DesignSystemsSetting({
                 kind: 'controls',
                 width: 'max-content',
                 title: t('ds.col.logo'),
-                cell: (s) => <LogoCell org={org} system={s} disabled={action.busy || editing !== null} onChange={reload} />,
+                cell: (s) => <LogoCell org={org} system={s} disabled={busy || editing !== null} onChange={reload} />,
               },
               {
                 key: 'actions',
@@ -144,11 +147,11 @@ export function DesignSystemsSetting({
                 quietTitle: true,
                 cell: (s) => (
                   <>
-                    <button type="button" className="btn btn-small" disabled={action.busy || editing !== null} onClick={() => setEditing({ id: s.id, name: s.name, tokens: s.tokens })}>
+                    <button type="button" className="btn btn-small" disabled={busy || editing !== null} onClick={() => setEditing({ id: s.id, name: s.name, tokens: s.tokens })}>
                       <Icon icon={Pencil} />
                       {t('ds.edit')}
                     </button>
-                    <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy || editing !== null} aria-label={t('ds.deleteNamed', { name: s.name })} onClick={() => void remove(s)}>
+                    <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={busy || editing !== null} aria-label={t('ds.deleteNamed', { name: s.name })} onClick={() => void remove(s)}>
                       <Icon icon={Trash2} />
                     </button>
                   </>
@@ -188,9 +191,9 @@ export function DesignSystemsSetting({
             </div>
           </div>
         )}
-        {action.error && (
+        {(action.error || reading.error) && (
           <div className="set-row">
-            <ErrorText>{action.error}</ErrorText>
+            <ErrorText>{action.error || reading.error}</ErrorText>
           </div>
         )}
       </SettingsSection>

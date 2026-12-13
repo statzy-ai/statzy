@@ -52,6 +52,19 @@ describe('a connection’s limits', () => {
     expect(screen.queryByLabelText(t('team.conn.atOnce'))).toBeNull();
   });
 
+  it('opens the credential form from what is saved, an edit cancelled before not kept', async () => {
+    fakeServer({});
+    render(<ConnectionCard team="acme/sales" conn={replica} areas={[]} agents={[]} reload={vi.fn(async () => {})} setNotice={vi.fn()} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: t('team.conn.editCredential') }));
+    const address = screen.getByLabelText(t('team.conn.url')) as HTMLInputElement;
+    await user.clear(address);
+    await user.type(address, 'http://elsewhere:8123');
+    await user.click(screen.getByRole('button', { name: t('common.cancel') }));
+    await user.click(screen.getByRole('button', { name: t('team.conn.editCredential') }));
+    expect((screen.getByLabelText(t('team.conn.url')) as HTMLInputElement).value).toBe('http://10.0.0.5:8123');
+  });
+
   it('asks how many at once when a connection is added, four unless changed', async () => {
     const server = fakeServer({
       'POST /api/admin/teams/acme/sales/connections/check': () => ({ databases: ['sales'] }),

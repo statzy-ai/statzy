@@ -181,7 +181,7 @@ with its fingerprint (sha256). The platform reads the project's own gallery
 (an https address, an http one on this machine to try a gallery of your own, or
 a file) or is `off` (or `none`).
 
-Installation admins see it in **Administration › Plugins**, next to the
+Installation admins see it in **Settings › Plugins**, next to the
 plugins the installation has. **Install** (or `pnpm run cli plugin install
 <name>`, `--upgrade` for a newer version; an older one is refused) downloads the
 zip and checks it before anything is written:

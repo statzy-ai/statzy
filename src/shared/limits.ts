@@ -4,6 +4,9 @@
  * one side cannot leave the other behind.
  */
 
+/** Longest name of a person, organization, team or area. */
+export const MAX_NAME_LENGTH = 120;
+
 /** Characters a password needs at least. */
 export const MIN_PASSWORD_LENGTH = 10;
 

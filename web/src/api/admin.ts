@@ -781,8 +781,8 @@ export const admin = {
     request<{ ok: true; missing: string[]; extra: string[] }>('POST', `${teamPath(team)}/connections/${enc(name)}/test`, {}),
   deleteConnection: (team: string, name: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/connections/${enc(name)}`),
   /** A database agent of the team, and its token: shown once. */
-  createAgent: (team: string, name: string) => request<{ name: string; token: string; prefix: string }>('POST', `${teamPath(team)}/agents`, { name }),
-  rotateAgentToken: (team: string, name: string) => request<{ name: string; token: string; prefix: string }>('POST', `${teamPath(team)}/agents/${enc(name)}/token`, {}),
+  createAgent: (team: string, name: string) => request<{ name: string; token: string; prefix: string; /** The platform's public address, for the agent. */ url: string }>('POST', `${teamPath(team)}/agents`, { name }),
+  rotateAgentToken: (team: string, name: string) => request<{ name: string; token: string; prefix: string; url: string }>('POST', `${teamPath(team)}/agents/${enc(name)}/token`, {}),
   deleteAgent: (team: string, name: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/agents/${enc(name)}`),
   /** The team's applications (MCP servers), their tools and the latest calls. */
   apps: (team: string) => request<{ apps: TeamApp[]; calls: AppCall[] }>('GET', `${teamPath(team)}/apps`),

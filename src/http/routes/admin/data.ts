@@ -53,7 +53,7 @@ function hostOf(url: string): string {
 
 /** Administration of a team's data: connections, agents, access by area and scheduled extracts. */
 export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
-  const { services, db, pool, guarded, managedTeam, audited } = k;
+  const { services, options, db, pool, guarded, managedTeam, audited } = k;
 
   /**
    * Lists the databases a credential reaches, directly or through an agent, without saving anything. Its address is
@@ -260,7 +260,8 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('agent.create'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await createAgent(db, { teamId: team.id, name: str(await body(c), 'name') ?? '', by: s.userId }));
+      // With the platform's public address, which the agent calls: the browser's may be one only the admin reaches.
+      return c.json({ ...(await createAgent(db, { teamId: team.id, name: str(await body(c), 'name') ?? '', by: s.userId })), url: options.publicUrl });
     }),
   );
 
@@ -273,7 +274,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const rotated = await rotateAgentToken(db, team.id, agent.name);
       // A request the old token keeps open ends now, with nothing.
       pool.relay.release(agent.id);
-      return c.json(rotated);
+      return c.json({ ...rotated, url: options.publicUrl });
     }),
   );
 

@@ -444,6 +444,7 @@ describe('a connection through an agent', () => {
     const created = await req('POST', '/api/admin/teams/demo/spain/agents', { name: 'office' });
     expect(created.status).toBe(200);
     expect(created.json.token).toMatch(/^agt_[\w-]{40,}$/);
+    expect(created.json.url).toBe('http://127.0.0.1:4000');
     token = created.json.token;
     expect((await req('POST', '/api/admin/teams/demo/spain/agents', { name: 'office' })).json.code).toBe('agent.exists');
     const view = await req('GET', '/api/admin/teams/demo/spain');

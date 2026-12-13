@@ -296,6 +296,9 @@ function NewExtract(props: { team: string; datasets: string[]; onDone: () => Pro
   });
   const [inc, setInc] = useState<IncrementalChoice>({ column: '', param: '', start_from: '', keys: [], overlap_minutes: 0 });
   const suffix = (mode: ExtractMode) => (mode === 'append' ? 'history' : 'copy');
+  /** The table's name made from the dataset and the mode; one the lead typed is kept when either changes. */
+  const madeName = (dataset: string, mode: ExtractMode) => `${dataset}_${suffix(mode)}`.slice(0, 63);
+  const generated = form.table === '' || form.table === madeName(form.dataset, form.mode);
   const action = useAction();
   return (
     <form
@@ -324,7 +327,7 @@ function NewExtract(props: { team: string; datasets: string[]; onDone: () => Pro
           <span>{t('ext.dataset')}</span>
           <select
             value={form.dataset}
-            onChange={(e) => setForm({ ...form, dataset: e.target.value, table: `${e.target.value}_${suffix(form.mode)}`.slice(0, 63) })}
+            onChange={(e) => setForm({ ...form, dataset: e.target.value, table: generated ? madeName(e.target.value, form.mode) : form.table })}
           >
             {props.datasets.map((d) => (
               <option key={d} value={d}>
@@ -346,7 +349,7 @@ function NewExtract(props: { team: string; datasets: string[]; onDone: () => Pro
               type="radio"
               name="extract-mode"
               checked={form.mode === m}
-              onChange={() => setForm({ ...form, mode: m, table: form.table === `${form.dataset}_${suffix(form.mode)}`.slice(0, 63) ? `${form.dataset}_${suffix(m)}`.slice(0, 63) : form.table })}
+              onChange={() => setForm({ ...form, mode: m, table: generated ? madeName(form.dataset, m) : form.table })}
             />
             <span>
               <strong>{t(m === 'append' ? 'ext.mode.append' : m === 'incremental' ? 'ext.mode.incremental' : 'ext.mode.replace')}</strong>
