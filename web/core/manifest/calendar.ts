@@ -30,7 +30,7 @@ export const calendar: ComponentManifest = {
       description: 'How to show the values.',
     },
     title: titleAttr('chart'),
-    height: heightAttr({ min: 140, max: 600, defaultText: '210' }),
+    height: heightAttr({ min: 140, max: 600, defaultText: 'by its width (about 130–200)' }),
   },
   example: '<pt-calendar data="orders_by_day" date="day" value="orders" format="int" title="Orders per day"></pt-calendar>',
 };

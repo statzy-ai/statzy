@@ -871,7 +871,7 @@
         "heat": {
           "type": "boolean",
           "default": false,
-          "description": "Shade each cell by its size against the largest."
+          "description": "Shade each cell by its size, from the smallest to the largest shown."
         },
         "sort": {
           "type": "enum",
@@ -1276,7 +1276,7 @@
           "type": "number",
           "min": 140,
           "max": 600,
-          "description": "Height in pixels. Default: 210."
+          "description": "Height in pixels. Default: by its width (about 130–200)."
         }
       },
       "example": "<pt-calendar data=\"orders_by_day\" date=\"day\" value=\"orders\" format=\"int\" title=\"Orders per day\"></pt-calendar>"

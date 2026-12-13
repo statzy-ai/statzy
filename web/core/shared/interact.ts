@@ -32,6 +32,7 @@ export function clickOf(ctx, known) {
   };
 }
 
+/** Makes an element open a detail list on click or with the keyboard. */
 export function drillable(ctx, el, open) {
   el.classList.add('pt-drill');
   el.tabIndex = 0;

@@ -87,14 +87,16 @@ define('pt-pace', {
     const total = countBetween(start, end);
     const elapsed = countBetween(start, through);
     const remaining = countBetween(through + 1, end);
-    // The running total, day by day, and the day it first reached the target.
+    // Past the target: reaching it is enough, but a limit is only gone over once the total is above it.
+    const past = function (v) { return limit ? v > target : v >= target; };
+    // The running total, day by day, and the day it first got past the target.
     const running = [];
     let actual = 0;
     let reachedOn = null;
     for (let day = start; day <= through; day++) {
       actual += byDay.get(day) || 0;
       running.push(actual);
-      if (reachedOn === null && actual >= target) reachedOn = day;
+      if (reachedOn === null && past(actual)) reachedOn = day;
     }
     const rate = elapsed > 0 ? actual / elapsed : 0;
     const projected = actual + rate * remaining;
@@ -104,7 +106,7 @@ define('pt-pace', {
       let sum = actual;
       for (let next = through + 1; next <= through + 3660; next++) {
         if (counts(next)) sum += rate;
-        if (sum >= target) {
+        if (past(sum)) {
           crossing = next;
           break;
         }
@@ -135,6 +137,7 @@ define('pt-pace', {
     if (limit) {
       if (reachedOn !== null) sentence.push(ctx.t('pace.overSince', { date: dayText(reachedOn) }));
       else if (!good && crossing !== null) sentence.push(ctx.t('pace.over', { date: dayText(crossing), value: show(projected - target) }));
+      else if (Math.abs(projected - target) <= 1e-9 * Math.max(1, Math.abs(target))) sentence.push(ctx.t('pace.atLimit'));
       else sentence.push(ctx.t('pace.under', { value: show(target - projected) }));
       if (reachedOn === null && remaining > 0) sentence.push(ctx.t(working ? 'pace.leftWork' : 'pace.left', { value: show((target - actual) / remaining) }));
     } else {

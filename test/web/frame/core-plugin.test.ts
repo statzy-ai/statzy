@@ -692,6 +692,15 @@ describe('pt-table', () => {
     expect(sent('download')).toMatchObject([{ type: 'download', source: 'camp' }]);
   });
 
+  it('downloads its footer too: the data’s total rows, then the totals worked out', () => {
+    const el = show('<pt-table data="camp" columns="campaign,leads" total-row="is_total == 1" totals="leads" download="true"></pt-table>', { camp });
+    click(el.querySelector('.pt-table-tools .pt-link'));
+    const rows = (sent('download').at(-1) as { view: { rows: unknown[][] } }).view.rows;
+    expect(rows.slice(0, 3)).toEqual([['Alpha', 10], ['Beta', 0], ['Total', 10]]);
+    expect(rows).toHaveLength(4);
+    expect(rows[3]![1]).toBe(10);
+  });
+
   it('downloads what it shows: the rows its search keeps, in its order, with its columns and headers', () => {
     vi.useFakeTimers();
     const el = show('<pt-table data="camp" columns="campaign,leads" headers="Campaign,Leads" where="is_total == 0" search="true" download="true"></pt-table>', { camp });
@@ -946,6 +955,19 @@ describe('charts for keyboards and screen readers', () => {
     host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     expect(lastChart().actions.at(-1)).toEqual({ type: 'showTip', seriesIndex: 0, dataIndex: 1 });
+  });
+
+  it('put every series in the table, and say how many past eight the description leaves to it', () => {
+    const cols = Array.from({ length: 10 }, (_, i) => `s${i + 1}`);
+    const wide = source(Object.fromEntries([['day', 'String'], ...cols.map((c) => [c, 'Int32'])]), [['Mon', ...cols.map((_, i) => i)]]);
+    const el = show(`<pt-bar-chart data="wide" x="day" y="${cols.join(',')}"></pt-bar-chart>`, { wide });
+    el.querySelector<HTMLButtonElement>('.pt-data-view button')!.click();
+    expect(cells(el, '.pt-data-table tbody tr')[0]).toHaveLength(11);
+    expect(el.querySelector('.pt-chart')!.getAttribute('aria-label')).toContain('2 more series in the table');
+    // Opened again, the same scroll frame holds the new table.
+    el.querySelector<HTMLButtonElement>('.pt-data-view button')!.click();
+    el.querySelector<HTMLButtonElement>('.pt-data-view button')!.click();
+    expect(el.querySelectorAll('.pt-data-table .pt-scroll-frame')).toHaveLength(1);
   });
 
   it('give the items of scatters, histograms, heat maps, flows and treemaps the same way', () => {

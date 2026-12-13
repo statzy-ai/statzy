@@ -284,10 +284,10 @@ define('pt-table', {
       editDef.key.forEach(function (k) { key[k] = r[k]; });
       return key;
     }
-    // where: rows to show; total-row: rows shown at the bottom as totals, never sorted or searched.
-    const where = ctx.attr('where');
+    // total-row: rows shown at the bottom as totals, never sorted or searched. (where, the rows to show, the frame
+    // applies to every component's data already.)
     const totalRow = ctx.attr('total-row');
-    const visible = where ? table.rows.filter(function (r) { return ctx.test(where, r); }) : table.rows;
+    const visible = table.rows;
     const totals = totalRow ? visible.filter(function (r) { return ctx.test(totalRow, r); }) : [];
     const bodyRows = totalRow ? visible.filter(function (r) { return !ctx.test(totalRow, r); }) : visible;
     // The split's parts are shares when every row's add up to one or to a hundred; otherwise they are
@@ -352,12 +352,14 @@ define('pt-table', {
     wrap.className = ctx.bool('dense', false) ? 'pt-table pt-dense' : 'pt-table';
     ctx.el.appendChild(wrap);
 
-    // The download is what the table shows: every row its search keeps, in its order, with its columns and headers.
+    // The download is what the table shows: every row its search keeps, in its order, with its columns and headers,
+    // then its footer: the data's total rows and the totals worked out over the rows found.
     function downloadShown() {
+      const body = state.view || bodyRows;
       ctx.download(ctx.attr('data'), {
         columns: columns,
         headers: columns.map(function (col, i) { return headers[i] || col; }),
-        rows: state.view || bodyRows,
+        rows: body.concat(totals, sumCols.length && body.length ? [totalOf(body)] : []),
       });
     }
 

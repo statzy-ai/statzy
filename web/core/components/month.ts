@@ -220,13 +220,25 @@ define('pt-month', {
       selected = null;
       pick(keep === null ? start : keep, false);
     };
-    // Arrow keys move day by day and week by week, as in any calendar; Home and End go to the month's ends.
+    // Arrow keys move day by day and week by week, as in any calendar, into the month before or after past an edge
+    // (within the data's months); Home and End go to the month's ends.
     grid.addEventListener('keydown', function (e) {
       const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
       const days = Array.from(cells.keys());
       const target = step ? selected + step : e.key === 'Home' ? days[0] : e.key === 'End' ? days[days.length - 1] : null;
       if (target === null || target === undefined) return;
       e.preventDefault();
+      if (cells.has(target)) {
+        pick(target, true);
+        return;
+      }
+      if (!step) return;
+      const month = target < days[0] ? shown - 1 : shown + 1;
+      if (month < lowest || month > highest) return;
+      shown = month;
+      // Kept by the drawing, as a day picked in the month shown is.
+      selected = target;
+      draw();
       if (cells.has(target)) pick(target, true);
     });
     prev.addEventListener('click', function () {

@@ -69,7 +69,7 @@ define('pt-abtest', {
     if (format === null) return mixedCurrencies(ctx);
     groups.forEach(function (g) {
       if (!means && (g.x < 0 || g.x > g.n)) fail(ctx, 'abtest.counts', { name: g.name });
-      if (means && g.sd < 0) fail(ctx, 'abtest.counts', { name: g.name });
+      if (means && g.sd < 0) fail(ctx, 'abtest.sd', { name: g.name });
       g.value = means ? g.mean : g.x / g.n;
       // The variance of its estimate: of a proportion, or of a mean from its spread.
       g.v = means ? (g.sd * g.sd) / g.n : (g.value * (1 - g.value)) / g.n;

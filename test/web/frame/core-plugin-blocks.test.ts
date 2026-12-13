@@ -614,9 +614,12 @@ describe('pt-pace', () => {
   it('reads a limit with better="down"', () => {
     const over = show(html('target="2500" better="down" target-label="Budget"'), { april });
     expect(figures(over)[2]).toBe('Budget 2,500');
-    expect(says(over)).toBe('⚠ At this pace it goes over on Apr 25, ending 500 over. 75 a day left to stay within it.');
+    // Reaching the limit is not going over it: at 100 a day, 2,500 is reached on the 25th and gone over on the 26th.
+    expect(says(over)).toBe('⚠ At this pace it goes over on Apr 26, ending 500 over. 75 a day left to stay within it.');
     expect(says(show(html('target="4000" better="down"'), { april }))).toBe('✓ At this pace it ends 1,000 under. 150 a day left to stay within it.');
-    expect(says(show(html('target="900" better="down"'), { april }))).toBe('⚠ Over the limit since Apr 9.');
+    expect(says(show(html('target="900" better="down"'), { april }))).toBe('⚠ Over the limit since Apr 10.');
+    // Exactly at the limit with no days left: within it, not over it.
+    expect(says(show(html('target="1000" better="down" end="2026-04-10"'), { april }))).toBe('✓ At this pace it ends right at the limit.');
   });
 
   it('takes its period from start and end, and leaves out the days outside it', () => {
@@ -1164,6 +1167,23 @@ describe('pt-month', () => {
     el.querySelector('.pt-month-grid')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
     expect(part(el, '.pt-month-day-name')).toBe('Wednesday, December 16');
     expect(part(el, '.pt-month-none')).toBe('Nothing this day.');
+  });
+
+  it('steps into the month before or after with the arrow keys, as far as the events go', () => {
+    const el = show(html(), { events });
+    const key = (k: string) => el.querySelector('.pt-month-grid')!.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }));
+    click((all(el, '.pt-month-step') as HTMLButtonElement[])[1]);
+    expect(part(el, '.pt-month-day-name')).toBe('Friday, January 8');
+    key('ArrowUp');
+    key('ArrowLeft');
+    expect(part(el, '.pt-month-name')).toBe('December 2026');
+    expect(part(el, '.pt-month-day-name')).toBe('Thursday, December 31');
+    // Past the last month with events, it stays.
+    key('ArrowRight');
+    key('End');
+    key('ArrowRight');
+    expect(part(el, '.pt-month-name')).toBe('January 2027');
+    expect(part(el, '.pt-month-day-name')).toBe('Sunday, January 31');
   });
 
   it('goes to the months around it, as far as the events go', () => {

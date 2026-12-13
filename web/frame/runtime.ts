@@ -2,12 +2,8 @@
  * Runs inside the sandboxed dashboard frame (opaque origin, no network).
  * The parent page sends {type:'render', html, data, filters, theme, locale, tab, rev};
  * this script turns the template into DOM and asks plugin components to draw.
- * The frame can only ask the parent for two things: open a detail list
- * ({type:'drill'}) and download a data source ({type:'download'}). In
- * selection mode it also tells the parent what the person clicked
- * ({type:'select'}): which numbered element of the page, and the data it shows.
- * In edit mode it sends each change ({type:'edit', edit, rev}) with the rev of
- * the drawing it was made on. A drawing that throws is reported as {type:'error'}.
+ * What the frame may send its page is the list FROM_FRAME in
+ * src/shared/frame-protocol.ts, which the page checks every message against.
  */
 import { FRAME_MAX_HEIGHT, type EditableTable, type RenderMessage } from '../../src/shared/frame-protocol.js';
 import '@fontsource-variable/geist/index.css';
@@ -1215,7 +1211,6 @@ let pendingRender: RenderMessage | null = null;
 /** The block picked in edit mode: the parent shows its properties. */
 let picked: string | null = null;
 
-/** Marks the picked block; with scroll, the parent scrolls it into view. */
 /** Blocks other people edit now, with their names (several on one block are listed together). */
 let others: { block: string; name: string }[] = [];
 
@@ -1229,6 +1224,7 @@ function markOthers() {
   }
 }
 
+/** Marks the picked block; with scroll, the parent scrolls it into view. */
 function markPicked(scroll: boolean) {
   let found: HTMLElement | null = null;
   for (const block of blocks()) {
@@ -1766,7 +1762,7 @@ function render(msg: RenderMessage) {
       const el = rendered as HTMLElement;
       el.classList.add('pt-block');
       el.setAttribute('data-block', block);
-      el.setAttribute('data-width', width && width in WIDTHS ? width : 'full');
+      el.setAttribute('data-width', width && Object.hasOwn(WIDTHS, width) ? width : 'full');
       if (note && !msg.skeleton) {
         el.classList.add('pt-has-note');
         el.prepend(blockNote(note));
@@ -1907,7 +1903,9 @@ window.addEventListener('message', (event: MessageEvent) => {
     clearSelection(false);
     return;
   }
-  if (control?.type === 'snapshot') {
+  // A picture asked for carries neither: one with a url or an error is the frame's own answer, which it hears when
+  // it is the top page (the server renderer, whose parent is itself), and answering it would loop.
+  if (control?.type === 'snapshot' && !('url' in control) && !('error' in control)) {
     // A story or a summary is pictured whole, every chapter and every scene: still while it is copied.
     snapshotting = true;
     updateStill();

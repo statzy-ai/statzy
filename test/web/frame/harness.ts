@@ -41,8 +41,7 @@ export function draw(html: string, more: Record<string, unknown> = {}) {
 /** The drawn page. */
 export const page = () => document.querySelector<HTMLElement>('main.pt-page');
 
-/** The text of an element, with its spaces made single. */
-/** What a person sees in an element: its text, without what is only read out to screen readers (.pt-sr-only). */
+/** What a person sees in an element: its text with its spaces made single, without what is only read out to screen readers (.pt-sr-only). */
 export const text = (el: Element | null | undefined) => {
   if (!el) return '';
   const copy = el.cloneNode(true) as Element;

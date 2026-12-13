@@ -1,4 +1,3 @@
-/** Makes an element open a detail list on click or with the keyboard. */
 /** The smallest a figure is written in full; below it, it is written in its short form ($1.2M). */
 const FIGURE_FULL_FLOOR = 22;
 

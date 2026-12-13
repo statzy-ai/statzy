@@ -47,7 +47,6 @@ const EDITOR = /^\/assets\/(DashboardView|ChatPanel)-[\w-]+\.js$/;
 const newContext = (browser: Browser) => browser.newContext({ baseURL: BASE_URL, locale: 'en-US', timezoneId: 'UTC' });
 const frameOf = (p: Page): FrameLocator => p.frameLocator('iframe.dash-frame');
 
-/** The sample dashboard is drawn in its frame: key figures with numbers, a chart and table rows. */
 /**
  * Waits until the page's colors settle after a change of theme: two frames,
  * so the transitions the change starts are running, then until they end.
@@ -61,6 +60,7 @@ async function settled(p: Page) {
   });
 }
 
+/** The sample dashboard is drawn in its frame: key figures with numbers, a chart and table rows. */
 async function expectSampleDrawn(p: Page) {
   const frame = frameOf(p);
   await expect(frame.locator('.kpi-label', { hasText: 'Revenue' })).toBeVisible();
@@ -1367,9 +1367,13 @@ test('a phone on its side gets the phone layout: the menu opens over the page, a
     for (const path of ['/', `/d/${DASHBOARD}`, '/analysis']) {
       await page.goto(path);
       await expect(page.locator('#main h1, #main .dash-top').first()).toBeAttached();
-      await page.waitForTimeout(300);
-      const sizes = (await page.evaluate("[document.querySelector('#main').scrollWidth, document.querySelector('#main').clientWidth]")) as [number, number];
-      expect(sizes[0], path).toBeLessThanOrEqual(sizes[1]);
+      // Until the page fits, as it settles after loading: nothing wider than the screen.
+      await expect
+        .poll(async () => {
+          const [scroll, client] = (await page.evaluate("[document.querySelector('#main').scrollWidth, document.querySelector('#main').clientWidth]")) as [number, number];
+          return scroll <= client;
+        }, { message: path })
+        .toBe(true);
     }
   } finally {
     await page.setViewportSize(size);

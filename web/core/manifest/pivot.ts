@@ -54,7 +54,7 @@ export const pivot: ComponentManifest = {
     heat: {
       type: 'boolean',
       default: false,
-      description: 'Shade each cell by its size against the largest.',
+      description: 'Shade each cell by its size, from the smallest to the largest shown.',
     },
     sort: {
       type: 'enum',

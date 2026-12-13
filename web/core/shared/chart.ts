@@ -63,6 +63,7 @@ export function pointsOnHover(ctx, chart, axis, pointAt) {
 export function itemsOnHover(ctx, chart, toPoint) {
   if (!ctx.hover) return;
   chart.off('mouseover');
+  chart.off('mouseout');
   chart.off('globalout');
   chart.on('mouseover', function (p) { ctx.hover(p && p.data ? toPoint(p) : null); });
   chart.on('mouseout', function () { ctx.hover(null); });
@@ -100,7 +101,8 @@ export function startChart(ctx, height?) {
 
 /**
  * The chart in words, for screen readers: what it is, its title, its extent and,
- * for each series (up to 8), its first, last, lowest and highest values.
+ * for each series (up to 8), its first, last, lowest and highest values; past 8,
+ * how many more the table holds (it has them all).
  */
 export function describe(ctx, chart, kind, labels, lines, format) {
   const title = ctx.attr('title');
@@ -132,6 +134,7 @@ export function describe(ctx, chart, kind, labels, lines, format) {
     const at = function (i) { return ctx.format(line.data[i], fmt); };
     parts.push(ctx.t('chart.series', { name: line.name, first: at(first), last: at(last), min: at(min), minAt: labels[min], max: at(max), maxAt: labels[max] }));
   });
+  if (lines.length > MAX_LINES) parts.push(ctx.t('chart.moreSeries', { n: ctx.format(lines.length - MAX_LINES, 'int') }));
   // The team's events it marks (events="on"), with where each falls.
   const events = eventsSaid(ctx, chart, function (i) { return labels[i]; });
   if (events) parts.push(events);
@@ -222,7 +225,8 @@ export function dataView(ctx, chart, labels, lines, format, tip?) {
   view.choose = null;
   // The events it marks, as a column of the table: its rows are the chart's categories.
   view.events = eventNotes(chart);
-  view.lines = lines.slice(0, MAX_LINES);
+  // Every series: the table is where those past the description's 8 are read.
+  view.lines = lines;
   view.format = format;
   view.at = -1;
   function fill(v) {
@@ -274,9 +278,11 @@ export function dataView(ctx, chart, labels, lines, format, tip?) {
       body.appendChild(tr);
     });
     table.appendChild(body);
-    const frame = scrollable(ctx, table, null);
-    v.box.appendChild(frame.frame);
-    frame.update();
+    // One scroll frame per chart, its table replaced: each new one would watch the size again until the chart goes.
+    if (!v.scroll) v.scroll = scrollable(ctx, table, null);
+    else v.scroll.frame.firstChild.replaceChildren(table);
+    v.box.appendChild(v.scroll.frame);
+    v.scroll.update();
     if (v.labels.length > VIEW_ROWS) {
       const more = document.createElement('div');
       more.className = 'pt-chart-note';

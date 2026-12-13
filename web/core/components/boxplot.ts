@@ -74,7 +74,7 @@ define('pt-boxplot', {
       ]);
       // The rest of the drawing in words: where the values go, and where half of them are.
       let words = ctx.t('box.aria', { low: show(g.min), high: show(g.max), q1: show(g.q1), q3: show(g.q3) });
-      if (g.far.length) words += '; ' + ctx.t('box.far', { n: g.far.length });
+      if (g.far.length) words += '; ' + ctx.t('box.far', { n: ctx.format(g.far.length, 'int') });
       const li = join(make('li', 'pt-box-row'), [groupCol ? make('span', 'pt-box-name', g.name) : null, track, figures, spoken(', ' + words)]);
       li.title = words;
       if (ctx.mark) ctx.mark(li, { label: g.name || ctx.attr('title') || valueCol, column: valueCol, row: g.row });
