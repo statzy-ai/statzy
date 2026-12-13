@@ -1,5 +1,5 @@
 import { beyondOrganization, createTeam, organizationAdminView, renameTeam } from '../../../admin.js';
-import { canManageOrganization, createInvitation, isInstallationAdmin, listInvitations, renewInvitation, revokeInvitation } from '../../../access.js';
+import { canManageOrganization, createInvitation, isInstallationAdmin, listInvitations, removeOrganizationAdmin, renewInvitation, revokeInvitation } from '../../../access.js';
 import { UserError } from '../../../errors.js';
 import { parseDomains } from '../../../schedules/outside.js';
 import { deleteDesignSystem, designLogoFile, listDesignSystems, saveDesignSystem, setDesignLogo } from '../../../design-systems.js';
@@ -17,7 +17,12 @@ import { flag, type AdminContext } from './context.js';
 import { auditSinkStatus, removeAuditSink, setAuditSink } from '../../../audit-sink.js';
 import { inNetworks, parseNetworks } from '../../../networks.js';
 
-/** Administration of an organization: its teams, administrators, invitations, sign-in rules, the assistant's providers and models, spending and the activity log. */
+/**
+ * Administration of an organization: its teams, administrators, invitations, domains, sign-in rules (single
+ * sign-on, two-step, sessions, networks), design systems, channels, retention and the activity log's receiver;
+ * and taking two-step sign-in off a team member, which only an organization admin may do. The assistant's
+ * providers and models are in assistant.ts, the activity log itself in team.ts.
+ */
 export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
   const { services, options, db, pool, addressOf, guarded, managedTeam, managedOrganization, inviting, deliver, audited, unaudited } = k;
 
@@ -461,17 +466,23 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     }),
   );
 
+  app.delete(
+    '/api/admin/orgs/:org/admins/:email',
+    audited('org_admin.remove'),
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      await removeOrganizationAdmin(db, { organization: org.slug, email: c.req.param('email') ?? '' });
+      return c.json({ ok: true });
+    }),
+  );
+
   app.post(
     '/api/admin/orgs/:org/invitations',
     audited('invitation.create'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      await inviting(s.userId);
-      const inv = await createInvitation(db, {
-        email: str(await body(c), 'email') ?? '',
-        invitedBy: s.userId,
-        target: { kind: 'organization', organizationId: org.id },
-      });
+      const email = str(await body(c), 'email') ?? '';
+      const inv = await inviting(s.userId, () => createInvitation(db, { email, invitedBy: s.userId, target: { kind: 'organization', organizationId: org.id } }));
       return c.json(await deliver(inv, s.name, { kind: 'organization', organization: org.name }));
     }),
   );
@@ -481,8 +492,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('invitation.renew'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      await inviting(s.userId);
-      const inv = await renewInvitation(db, c.req.param('id') ?? '', { organizationId: org.id }, s.userId);
+      const inv = await inviting(s.userId, () => renewInvitation(db, c.req.param('id') ?? '', { organizationId: org.id }, s.userId));
       return c.json(await deliver(inv, s.name, { kind: 'organization', organization: org.name }));
     }),
   );

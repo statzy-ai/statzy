@@ -18,7 +18,7 @@ type Tag = { action: string } | { why: string };
 type Tagged = MiddlewareHandler<Vars> & { [TAG]?: Tag };
 
 /** What a route adds to its entry, read from its answer and the request: where else it goes, what it names, its details. */
-export interface AuditEntry {
+export interface AuditExtra {
   /** The organizations it goes to, when the path names none (or not the right one). */
   organizations?: string[];
   /** What it acts on, in place of the names in the path. */
@@ -26,7 +26,7 @@ export interface AuditEntry {
   /** Its details, in place of the request's body without its secrets. */
   details?: Record<string, unknown>;
 }
-export type AuditHow = (answer: Record<string, unknown>, body: Record<string, unknown>, actorId: string) => AuditEntry | Promise<AuditEntry>;
+export type AuditHow = (answer: Record<string, unknown>, body: Record<string, unknown>, actorId: string) => AuditExtra | Promise<AuditExtra>;
 
 /** What a route's path names: its organization, its team, and the rest of its parameters in order (what it acts on). */
 function namesOf(c: Ctx): { org: string | null; team: string | null; target: string } {

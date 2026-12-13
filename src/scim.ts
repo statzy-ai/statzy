@@ -19,7 +19,8 @@ import { applyTeams, teamsFor, type SsoRule } from './sso.js';
  * Deactivating someone ends their access to the organization at once: they
  * are taken out of its teams (as an admin would: their tokens, links and
  * deliveries end, even as a team's last lead), they lose their admin role in
- * it, their sessions end, and they can sign in neither with the provider nor
+ * it, their sessions end when this organization is all they belong to, and
+ * they can sign in neither with the provider nor
  * with a password. Activating them again gives them back the teams their
  * groups give.
  */
@@ -698,7 +699,7 @@ export function schemas(base: string) {
         attr('displayName', 'string'),
         attr('emails', 'complex', { multiValued: true, subAttributes: [attr('value', 'string'), attr('type', 'string'), attr('primary', 'boolean')] }),
         attr('active', 'boolean'),
-        attr('externalId', 'string', { caseExact: true }),
+        attr('externalId', 'string'),
         { ...ref('groups', 'Group'), mutability: 'readOnly' },
       ],
       meta: { resourceType: 'Schema', location: `${base}/Schemas/${USER_SCHEMA}` },
@@ -708,7 +709,7 @@ export function schemas(base: string) {
       id: GROUP_SCHEMA,
       name: 'Group',
       description: 'A group of the directory: its rules give teams and roles',
-      attributes: [attr('displayName', 'string', { required: true, uniqueness: 'server' }), attr('externalId', 'string', { caseExact: true }), ref('members', 'User')],
+      attributes: [attr('displayName', 'string', { required: true, uniqueness: 'server' }), attr('externalId', 'string'), ref('members', 'User')],
       meta: { resourceType: 'Schema', location: `${base}/Schemas/${GROUP_SCHEMA}` },
     },
   ];

@@ -17,12 +17,14 @@ import type { TokenScope } from './auth.js';
 
 /**
  * Administration of organizations, teams, areas, people, tokens, connections
- * and plugins. Used by the command line today and by the admin screens later.
+ * and plugins, for the command line and the administration pages alike.
  */
 
 export const ROLES: readonly Role[] = ['lead', 'editor', 'viewer'];
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Ids made from names are cut to this; one given by hand is held to it too. */
+const MAX_ID_LENGTH = 48;
 const CONNECTION_NAME = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 /** Dots split the domain, so each part of the pattern has one way to match: checking stays linear. */
 export const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
@@ -54,7 +56,7 @@ export function slugify(text: string, fallback = 'item'): string {
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .slice(0, 48)
+    .slice(0, MAX_ID_LENGTH)
     .replace(/^-+|-+$/g, '');
   return slug || `${fallback}-${randomUUID().slice(0, 6)}`;
 }
@@ -73,6 +75,7 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 function checkSlug(slug: string): string {
+  if (slug.length > MAX_ID_LENGTH) throw new UserError(`The id is too long (at most ${MAX_ID_LENGTH} characters).`, 'invalid', 'id.too_long', { p1: MAX_ID_LENGTH });
   if (!SLUG.test(slug)) throw new UserError(`Invalid id "${slug}". Use lowercase letters, digits and hyphens.`, 'invalid', 'id.invalid', { p1: slug });
   return slug;
 }
@@ -85,7 +88,16 @@ export interface TeamRef {
   organizationSlug: string;
 }
 
-export async function findTeam(db: Db, ref: string): Promise<TeamRef> {
+/**
+ * A team as a caller names it: "org/team" (the command line), or the team a route already found and
+ * authorized, which is used as it is rather than looked up again by a slug that may have changed since.
+ */
+export type TeamName = string | TeamRef;
+
+const teamText = (t: TeamName) => (typeof t === 'string' ? t : `${t.organizationSlug}/${t.slug}`);
+
+export async function findTeam(db: Db, ref: TeamName): Promise<TeamRef> {
+  if (typeof ref !== 'string') return ref;
   const [orgSlug, teamSlug, extra] = ref.split('/');
   if (!orgSlug || !teamSlug || extra !== undefined) {
     throw new UserError('Name the team as organization/team, for example: acme/sales.');
@@ -168,7 +180,7 @@ export async function createTeam(db: Db, input: { organization: string; name: st
 }
 
 /** Changes a team's id, its name, or both. Members, tokens, connections and dashboards stay with the team. */
-export async function renameTeam(db: Db, input: { team: string; slug?: string; name?: string }) {
+export async function renameTeam(db: Db, input: { team: TeamName; slug?: string; name?: string }) {
   const team = await findTeam(db, input.team);
   const slug = input.slug === undefined ? team.slug : checkSlug(input.slug);
   const name = input.name === undefined ? team.name : checkName(input.name, 'team', 'team.name_required');
@@ -230,7 +242,7 @@ export async function setPassword(db: Db, input: { email: string; password: stri
   await db.transaction((tx) => storePasswordHash(tx, { id: userId, email: input.email.trim().toLowerCase() }, hash));
 }
 
-export async function setMember(db: Db, input: { team: string; email: string; role: Role }) {
+export async function setMember(db: Db, input: { team: TeamName; email: string; role: Role }) {
   if (!ROLES.includes(input.role)) throw new UserError(`The role must be one of: ${ROLES.join(', ')}.`, 'invalid', 'role.invalid', { p1: ROLES.join(', ') });
   const team = await findTeam(db, input.team);
   const userId = await findUserId(db, input.email);
@@ -265,16 +277,16 @@ export async function keepOneLead(tx: Db, teamId: string, userId: string) {
  * for the team, the share links they created in it, their areas there, and
  * invitations for their email to the team that are still open.
  */
-export async function removeMember(db: Db, input: { team: string; email: string; force?: boolean }) {
+export async function removeMember(db: Db, input: { team: TeamName; email: string; force?: boolean }) {
   const team = await findTeam(db, input.team);
-  const userId = await findMemberId(db, team.id, input.team, input.email);
+  const userId = await findMemberId(db, team.id, teamText(input.team), input.email);
   /** What they scheduled that was running and stops now: the team's leads are told, as the runner would. */
   const stopped: { what: 'delivery' | 'investigation'; title: string; slug?: string; personal?: boolean }[] = [];
   await db.transaction(async (tx) => {
     // The directory deactivating someone (force) takes them out even as the team's last lead: access ends first.
     if (!input.force) await keepOneLead(tx, team.id, userId);
     const rows = await tx.query('DELETE FROM team_members WHERE team_id = $1 AND user_id = $2 RETURNING user_id', [team.id, userId]);
-    if (!rows.length) throw new UserError(`${input.email} is not a member of "${input.team}".`, 'invalid', 'member.not_found', { p1: input.email, p2: input.team });
+    if (!rows.length) throw new UserError(`${input.email} is not a member of "${teamText(input.team)}".`, 'invalid', 'member.not_found', { p1: input.email, p2: teamText(input.team) });
     await tx.query('DELETE FROM area_members WHERE user_id = $1 AND area_id IN (SELECT id FROM areas WHERE team_id = $2)', [userId, team.id]);
     // Access granted on the team's dashboards ends with membership: a person who comes back starts afresh.
     await tx.query('DELETE FROM dashboard_access WHERE user_id = $1 AND dashboard_id IN (SELECT id FROM dashboards WHERE team_id = $2)', [userId, team.id]);
@@ -333,30 +345,30 @@ export async function removeMember(db: Db, input: { team: string; email: string;
   }
 }
 
-export async function createArea(db: Db, input: { team: string; name: string; slug?: string }) {
+export async function createArea(db: Db, input: { team: TeamName; name: string; slug?: string }) {
   const team = await findTeam(db, input.team);
   const name = checkName(input.name, 'area', 'area.name_required');
   const slug = checkSlug(input.slug ?? slugify(name, 'area'));
   try {
     await db.query('INSERT INTO areas (id, team_id, slug, name) VALUES ($1, $2, $3, $4)', [randomUUID(), team.id, slug, name]);
   } catch (err) {
-    if (isUniqueViolation(err)) throw new UserError(`Area "${slug}" already exists in "${input.team}".`, 'invalid', 'area.exists', { p1: slug, p2: input.team });
+    if (isUniqueViolation(err)) throw new UserError(`Area "${slug}" already exists in "${teamText(input.team)}".`, 'invalid', 'area.exists', { p1: slug, p2: teamText(input.team) });
     throw err;
   }
   return { slug, name };
 }
 
-export async function addAreaMember(db: Db, input: { team: string; area: string; email: string }) {
+export async function addAreaMember(db: Db, input: { team: TeamName; area: string; email: string }) {
   const team = await findTeam(db, input.team);
-  const userId = await findMemberId(db, team.id, input.team, input.email);
+  const userId = await findMemberId(db, team.id, teamText(input.team), input.email);
   const areas = await db.query<{ id: string }>('SELECT id FROM areas WHERE team_id = $1 AND slug = $2', [team.id, input.area]);
-  if (!areas[0]) throw new UserError(`Area "${input.area}" does not exist in "${input.team}".`, 'invalid', 'area.not_found_in', { p1: input.area, p2: input.team });
+  if (!areas[0]) throw new UserError(`Area "${input.area}" does not exist in "${teamText(input.team)}".`, 'invalid', 'area.not_found_in', { p1: input.area, p2: teamText(input.team) });
   await db.query('INSERT INTO area_members (area_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [areas[0].id, userId]);
 }
 
-export async function createToken(db: Db, input: { team: string; email: string; name?: string; readOnly?: boolean }) {
+export async function createToken(db: Db, input: { team: TeamName; email: string; name?: string; readOnly?: boolean }) {
   const team = await findTeam(db, input.team);
-  const userId = await findMemberId(db, team.id, input.team, input.email);
+  const userId = await findMemberId(db, team.id, teamText(input.team), input.email);
   // A service account's tokens are made by a lead, in the team's service accounts, where the log keeps them.
   const [who] = await db.query<{ kind: string }>('SELECT kind FROM users WHERE id = $1', [userId]);
   if (who?.kind !== 'person') throw new UserError(`Nobody has the email ${input.email}.`, 'invalid', 'person.not_found', { p1: input.email });
@@ -402,17 +414,17 @@ export async function listTokens(db: Db, input: { userId: string; teamId: string
   );
 }
 
-export async function revokeToken(db: Db, prefix: string, owner?: { userId: string }) {
+export async function revokeToken(db: Db, prefix: string, owner?: { userId: string; teamId: string }) {
   const rows = await db.query(
     `UPDATE api_tokens SET revoked_at = now()
-      WHERE prefix = $1 AND revoked_at IS NULL ${owner ? 'AND user_id = $2' : ''} RETURNING id`,
-    owner ? [prefix, owner.userId] : [prefix],
+      WHERE prefix = $1 AND revoked_at IS NULL ${owner ? 'AND user_id = $2 AND team_id = $3' : ''} RETURNING id`,
+    owner ? [prefix, owner.userId, owner.teamId] : [prefix],
   );
   if (!rows.length) throw new UserError(`There is no active token starting with ${prefix}.`, 'invalid', 'token.not_found', { p1: prefix });
   return rows.length;
 }
 
-export async function setPluginEnabled(db: Db, plugins: PluginRegistry, input: { team: string; plugin: string; enabled: boolean }) {
+export async function setPluginEnabled(db: Db, plugins: PluginRegistry, input: { team: TeamName; plugin: string; enabled: boolean }) {
   const team = await findTeam(db, input.team);
   const plugin = plugins.get(input.plugin);
   if (!plugin) {
@@ -431,7 +443,7 @@ export async function setPluginEnabled(db: Db, plugins: PluginRegistry, input: {
 }
 
 export interface ConnectionInput {
-  team: string;
+  team: TeamName;
   name: string;
   /** The platform's (clickhouse, postgres, mysql) or a plugin's. */
   kind: string;
@@ -477,12 +489,17 @@ function checkLimits(input: { timeoutMs?: number | undefined; maxRows?: number |
   }
 }
 
+/** A connection's name as it may be written; checked before anything slower (a probe of the database). */
+export function checkConnectionName(name: string): void {
+  if (!CONNECTION_NAME.test(name)) {
+    throw new UserError(`Invalid connection name "${name}". Use lowercase letters, digits, hyphens and underscores.`, 'invalid', 'connection.name_invalid', { p1: name });
+  }
+}
+
 export async function createConnection(db: Db, box: SecretBox, input: ConnectionInput) {
   const team = await findTeam(db, input.team);
   checkLimits(input);
-  if (!CONNECTION_NAME.test(input.name)) {
-    throw new UserError(`Invalid connection name "${input.name}". Use lowercase letters, digits, hyphens and underscores.`, 'invalid', 'connection.name_invalid', { p1: input.name });
-  }
+  checkConnectionName(input.name);
   if (usesCredentials(input.kind) && !input.username.trim()) throw new UserError('The connection needs a database user.', 'invalid', 'connection.user_required');
   const settings = {
     url: connectionUrl(input.url),
@@ -506,14 +523,14 @@ export async function createConnection(db: Db, box: SecretBox, input: Connection
   return { id, team: `${team.organizationSlug}/${team.slug}`, name: input.name };
 }
 
-export async function getConnection(db: Db, teamRef: string, name: string): Promise<ConnectionRow> {
+export async function getConnection(db: Db, teamRef: TeamName, name: string): Promise<ConnectionRow> {
   const team = await findTeam(db, teamRef);
   const rows = await db.query<ConnectionRow>('SELECT * FROM connections WHERE team_id = $1 AND name = $2', [team.id, name]);
-  if (!rows[0]) throw new UserError(`Team "${teamRef}" has no connection named "${name}".`, 'invalid', 'connection.not_found', { p1: teamRef, p2: name });
+  if (!rows[0]) throw new UserError(`Team "${teamText(teamRef)}" has no connection named "${name}".`, 'invalid', 'connection.not_found', { p1: teamText(teamRef), p2: name });
   return rows[0];
 }
 
-export async function setConnectionDatabases(db: Db, input: { team: string; name: string; databases: string[] }) {
+export async function setConnectionDatabases(db: Db, input: { team: TeamName; name: string; databases: string[] }) {
   const conn = await getConnection(db, input.team, input.name);
   await db.query('UPDATE connections SET databases = $1, updated_at = now() WHERE id = $2', [input.databases, conn.id]);
 }
@@ -574,7 +591,7 @@ async function findArea(db: Db, teamId: string, slug: string) {
   return rows[0];
 }
 
-export async function renameArea(db: Db, input: { team: string; area: string; name: string }) {
+export async function renameArea(db: Db, input: { team: TeamName; area: string; name: string }) {
   const team = await findTeam(db, input.team);
   const area = await findArea(db, team.id, input.area);
   const name = checkName(input.name, 'area', 'area.name_required');
@@ -587,7 +604,7 @@ export async function renameArea(db: Db, input: { team: string; area: string; na
  * with the team's database user (no access, or a user of its own): those rules would go with it, and its members
  * would read with the team's user, often more rows. They are set back first, on purpose.
  */
-export async function deleteArea(db: Db, input: { team: string; area: string }) {
+export async function deleteArea(db: Db, input: { team: TeamName; area: string }) {
   const team = await findTeam(db, input.team);
   const area = await findArea(db, team.id, input.area);
   const ruled = await db.query<{ name: string }>('SELECT c.name FROM connection_access x JOIN connections c ON c.id = x.connection_id WHERE x.area_id = $1 ORDER BY c.name', [area.id]);
@@ -606,10 +623,10 @@ export async function deleteArea(db: Db, input: { team: string; area: string }) 
   });
 }
 
-export async function removeAreaMember(db: Db, input: { team: string; area: string; email: string }) {
+export async function removeAreaMember(db: Db, input: { team: TeamName; area: string; email: string }) {
   const team = await findTeam(db, input.team);
   const area = await findArea(db, team.id, input.area);
-  const userId = await findMemberId(db, team.id, input.team, input.email);
+  const userId = await findMemberId(db, team.id, teamText(input.team), input.email);
   await db.query('DELETE FROM area_members WHERE area_id = $1 AND user_id = $2', [area.id, userId]);
 }
 
@@ -620,7 +637,7 @@ export async function updateConnection(
   db: Db,
   box: SecretBox,
   input: {
-    team: string;
+    team: TeamName;
     name: string;
     url?: string;
     username?: string;
@@ -713,7 +730,7 @@ export async function checkConnectionHost(url: string): Promise<void> {
 }
 
 /** Deletes a connection that no dataset uses. Its live connectors are the caller's to let go of (pool.forget). */
-export async function deleteConnection(db: Db, input: { team: string; name: string }) {
+export async function deleteConnection(db: Db, input: { team: TeamName; name: string }) {
   const conn = await getConnection(db, input.team, input.name);
   if (conn.kind === 'files') {
     const tables = await db.query<{ n: number }>('SELECT count(*)::int AS n FROM file_tables WHERE team_id = $1', [conn.team_id]);

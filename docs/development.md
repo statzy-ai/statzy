@@ -96,7 +96,9 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/imports.ts`, `src/sample.ts` | Files imported as tables: reading CSV, Excel and JSON, column types, the sample data and its dashboard |
 | `src/xlsx.ts`, `src/formulas.ts` | Reading Excel workbooks, and working out the formulas a workbook holds without results (`test/formula-cases.ts` has the results Excel gave) |
 | `src/guides.ts`, `src/guide-text.ts`, `src/shared/skill.ts` | Team guides for the assistant, their files, reading them a section at a time, and the `SKILL.md` format |
-| `src/audit.ts` | The audit log |
+| `src/audit.ts`, `src/audit-sink.ts` | The audit log, and sending it to an organization's own receiver |
+| `src/readership.ts`, `src/dashboard-opens.ts` | Who reads what, for a team's leads: dashboards opened, datasets no dashboard reads, members who no longer sign in |
+| `src/outbound.ts` | Requests the server makes over HTTP (applications, identity providers, model APIs, channels): which addresses they may reach |
 | `src/catalog.ts` | The team's datasets as leads review them: where each is used, certification |
 | `src/shared/` | Code both the server and the browsers run: the template language (`template.ts`), limits and choices (`limits.ts`), design tokens, languages |
 | `src/shared/api/` | The HTTP API's contract, written once: what the server sends and the web app reads (`Me`, chat events, alerts, roles…). The server's modules and `web/src/api` re-export these types under their usual names; where the server keeps a richer type of its own (a Zod schema), `test/wire-contract.test.ts` checks it still fits |
@@ -107,7 +109,8 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/agents/` | Database agents: a small program on another network runs the platform's connector there and answers through the server |
 | `src/server-plugins.ts`, `src/plugins.ts`, `src/plugin-kit.ts`, `src/plugin-gallery.ts` | Plugins: their manifests, the server code of connectors and formats, the kit (`plugin new`, `check`, `preview`, `pack`) and the gallery |
 | `src/sso.ts`, `src/saml.ts`, `src/scim.ts`, `src/two-factor.ts`, `src/passkeys.ts`, `src/webauthn.ts`, `src/sessions.ts` | Signing in: sessions, single sign-on (OIDC and SAML), the directory (SCIM), two-step sign-in (codes, and passkeys checked with node:crypto) |
-| `src/admin.ts`, `src/access.ts`, `src/cli.ts` | Administration: who manages what, invitations, password recovery, command line |
+| `src/admin.ts`, `src/access.ts`, `src/domains.ts`, `src/cli.ts` | Administration: who manages what, invitations, password recovery, the organization's verified domains, command line |
+| `src/connection-access.ts`, `src/dashboards/access.ts` | Who reads what: the database user an area's queries run as, and who may see and edit each dashboard |
 | `src/mail.ts` | Outgoing mail |
 | `src/schedules/`, `src/investigations/` | Scheduled deliveries and alerts by email, and scheduled questions to the assistant |
 | `src/render.ts` | The headless Chromium that draws dashboards on the frame: PDFs for deliveries and the PDF button, pictures for the assistant |

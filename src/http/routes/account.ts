@@ -425,7 +425,8 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   app.delete('/api/tokens/:prefix', async (c) => {
     const ctx = withTeam(c);
     const p = ctx.session.principal!;
-    await revokeToken(db, c.req.param('prefix'), { userId: p.userId });
+    // Only a token of this team, as the list shows them: its activity entry then goes to the right organization.
+    await revokeToken(db, c.req.param('prefix'), { userId: p.userId, teamId: p.teamId });
     await audit(db, { organizationId: p.organizationId, teamId: p.teamId, actorId: p.userId, action: 'token.revoke', target: c.req.param('prefix') });
     return c.json({ ok: true });
   });

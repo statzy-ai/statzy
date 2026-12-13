@@ -263,8 +263,10 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
         const latestDraft = d.version.kind === 'draft' || d.version.number === versions[0]?.draft_version;
         const selection = selectionFrom(r['selection'], d.doc.html, latestDraft);
         if (selection) context.selection = selection;
-      } catch {
-        // A dashboard the person cannot see is left out of the context.
+      } catch (err) {
+        // A dashboard the person cannot see (or that is gone) is left out of the context. Anything else is
+        // logged: the turn still goes, without the dashboard, rather than failing on a page detail.
+        if (!(err instanceof UserError)) log.warn('chat', 'The dashboard of a message could not be read for its context', { error: err instanceof Error ? err.message : String(err) });
       }
     }
     const mentions = await resolveMentions(who, r['mentions']);
@@ -469,7 +471,6 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     return c.json(await pinVisual(services, ctx.who, conversations, conv.id, parsed.data));
   });
 
-  /** A picture of a conversation (attached, or taken by the assistant to look at a dashboard), for the person who owns it. */
   /** Branches one of the person's analyses before a turn: a copy up to there, to ask again or ask otherwise. */
   app.post('/api/chat/:id/fork', async (c) => {
     const ctx = memberOf(c);
@@ -488,6 +489,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     return c.json({ ok: true });
   });
 
+  /** A picture of a conversation (attached, or taken by the assistant to look at a dashboard), for the person who owns it. */
   app.get('/api/chat/:id/files/:file', async (c) => {
     const ctx = memberOf(c);
     const conversations = new Conversations(db, ctx.who);

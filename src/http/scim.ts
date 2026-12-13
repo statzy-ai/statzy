@@ -55,14 +55,14 @@ export function scimRoutes(app: Hono, db: Db, publicUrl: string) {
   const scim =
     (handler: (c: Context, org: string) => Promise<Response>) =>
     async (c: Context): Promise<Response> => {
-      const bearer = bearerOf(c.req.header('authorization'));
-      const org = await scimOrganization(db, bearer);
-      if (!org) return failure(c, 401, 'Missing or unknown SCIM token: an organization admin creates one in the organization’s settings.');
       try {
+        // Inside the try: a database that fails here still answers in SCIM's error shape.
+        const org = await scimOrganization(db, bearerOf(c.req.header('authorization')));
+        if (!org) return failure(c, 401, 'Missing or unknown SCIM token: an organization admin creates one in the organization’s settings.');
         return await handler(c, org);
       } catch (err) {
         if (err instanceof ScimError) return failure(c, err.status, err.message, err.scimType);
-        if (err instanceof UserError) return failure(c, err.kind === 'not_found' ? 404 : err.kind === 'forbidden' ? 403 : 400, err.message);
+        if (err instanceof UserError) return failure(c, err.kind === 'not_found' ? 404 : err.kind === 'forbidden' ? 403 : err.kind === 'too_many' ? 429 : 400, err.message);
         log.error('scim', 'A directory request failed', err);
         return failure(c, 500, 'The request could not be completed.');
       }

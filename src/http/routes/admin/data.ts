@@ -1,4 +1,4 @@
-import { CONNECTION_DEFAULTS, connectionKind, checkConnectionHost, connectionUrl, createConnection, deleteConnection, getConnection, MAX_QUERIES_AT_ONCE, updateConnection, type TeamRef } from '../../../admin.js';
+import { CONNECTION_DEFAULTS, connectionKind, checkConnectionHost, checkConnectionName, connectionUrl, createConnection, deleteConnection, getConnection, MAX_QUERIES_AT_ONCE, updateConnection, type TeamRef } from '../../../admin.js';
 import { log, errorText } from '../../../log.js';
 import { pluginKind, usesCredentials } from '../../../connectors/kinds.js';
 import { UserError } from '../../../errors.js';
@@ -52,7 +52,7 @@ function hostOf(url: string): string {
 
 /** Administration of a team's data: connections, agents, access by area and scheduled extracts. */
 export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
-  const { services, db, pool, guarded, managedTeam, teamRef, audited } = k;
+  const { services, db, pool, guarded, managedTeam, audited } = k;
 
   /**
    * Lists the databases a credential reaches, directly or through an agent, without saving anything. Its address is
@@ -127,7 +127,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
    */
   const credential = async (team: TeamRef, b: Record<string, unknown>) => {
     const name = str(b, 'name');
-    const stored = name ? await getConnection(db, teamRef(team), name).catch(() => null) : null;
+    const stored = name ? await getConnection(db, team, name).catch(() => null) : null;
     const url = str(b, 'url') !== undefined ? connectionUrl(str(b, 'url')!) : stored?.settings.url;
     if (url) await checkConnectionHost(url);
     const username = str(b, 'username')?.trim() || stored?.settings.username;
@@ -170,13 +170,15 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const password = credentials ? (str(b, 'password') ?? '') : '';
       const databases = list(b['databases']) ?? [];
       if (!databases.length) throw new UserError('Choose at least one database for the team.', 'invalid', 'connection.no_databases');
-      const agentId = await agentFor(team, b, url);
-      const extra = checkChosen(await reachable({ url, username }, password, agentId), databases);
+      // What costs nothing to check goes before the probe, which can take 20 seconds.
+      checkConnectionName(str(b, 'name') ?? '');
       const timeout = int(b['timeout_s'], 'The time limit', 1, 600);
       const maxRows = int(b['max_rows'], 'The row limit', 1, 1_000_000);
       const atOnce = int(b['max_concurrent'], 'The limit of queries at once', 1, MAX_QUERIES_AT_ONCE);
+      const agentId = await agentFor(team, b, url);
+      const extra = checkChosen(await reachable({ url, username }, password, agentId), databases);
       await createConnection(db, pool.box, {
-        team: teamRef(team),
+        team,
         name: str(b, 'name') ?? '',
         kind: connectionKind(url),
         url,
@@ -199,17 +201,17 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const name = c.req.param('name') ?? '';
       const b = await body(c);
-      const conn = await getConnection(db, teamRef(team), name);
+      const conn = await getConnection(db, team, name);
       if (conn.kind === 'files') throw filesConnection();
       const databases = list(b['databases']);
       if (databases && !databases.length) throw new UserError('Choose at least one database for the team.', 'invalid', 'connection.no_databases');
-      const cred = await credential(team, { ...b, name });
-      const extra = checkChosen(await reachable(cred, cred.password, cred.agentId), databases ?? conn.databases);
       const timeout = int(b['timeout_s'], 'The time limit', 1, 600);
       const maxRows = int(b['max_rows'], 'The row limit', 1, 1_000_000);
       const atOnce = int(b['max_concurrent'], 'The limit of queries at once', 1, MAX_QUERIES_AT_ONCE);
+      const cred = await credential(team, { ...b, name });
+      const extra = checkChosen(await reachable(cred, cred.password, cred.agentId), databases ?? conn.databases);
       await updateConnection(db, pool.box, {
-        team: teamRef(team),
+        team,
         name,
         ...(str(b, 'url') !== undefined ? { url: cred.url } : {}),
         ...(str(b, 'username') !== undefined ? { username: cred.username } : {}),
@@ -229,7 +231,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.test'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const conn = await getConnection(db, teamRef(team), c.req.param('name') ?? '');
+      const conn = await getConnection(db, team, c.req.param('name') ?? '');
       if (conn.kind === 'files') return c.json({ ok: true, missing: [], extra: [] });
       const found = await reachable(conn.settings, pool.box.open(conn.secret), conn.agent_id);
       return c.json({
@@ -245,7 +247,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.delete'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const gone = await deleteConnection(db, { team: teamRef(team), name: c.req.param('name') ?? '' });
+      const gone = await deleteConnection(db, { team, name: c.req.param('name') ?? '' });
       pool.forget(gone.id);
       return c.json({ ok: true });
     }),
@@ -293,7 +295,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.access'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const conn = await getConnection(db, teamRef(team), c.req.param('name') ?? '');
+      const conn = await getConnection(db, team, c.req.param('name') ?? '');
       const b = await body(c);
       const access = b['access'];
       if (access !== 'own' && access !== 'none') throw new UserError('access must be "own" or "none".', 'invalid', 'connection.bad_access');
@@ -323,7 +325,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.access_clear'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const conn = await getConnection(db, teamRef(team), c.req.param('name') ?? '');
+      const conn = await getConnection(db, team, c.req.param('name') ?? '');
       await clearAreaAccess(db, { teamId: team.id, conn, area: c.req.param('area') ?? '' });
       pool.forget(conn.id);
       return c.json({ ok: true });

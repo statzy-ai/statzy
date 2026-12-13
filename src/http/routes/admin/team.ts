@@ -26,7 +26,11 @@ import { tokenMaxDays } from '../../../session-limits.js';
 import { setRunAs } from '../../../run-as.js';
 import { Dashboards } from '../../../dashboards/service.js';
 
-/** Administration of a team: its view, region, design, activity log, invitations, members, areas, datasets and plugins. */
+/**
+ * Administration of a team: its view, region, design, invitations, members, areas, datasets, guides, pages,
+ * components, channels, service accounts, usage, scheduled work and plugins; and the activity log, the
+ * organization's too (it shares the team's filters and CSV).
+ */
 export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
   const { services, options, db, pool, guarded, managedTeam, managedOrganization, teamRef, inviting, deliver, audited } = k;
 
@@ -531,8 +535,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
       const role = roleOf(b['role']);
-      await inviting(s.userId);
-      const inv = await createInvitation(db, { email: str(b, 'email') ?? '', invitedBy: s.userId, target: { kind: 'team', teamId: team.id, role } });
+      const inv = await inviting(s.userId, () => createInvitation(db, { email: str(b, 'email') ?? '', invitedBy: s.userId, target: { kind: 'team', teamId: team.id, role } }));
       return c.json(await deliver(inv, s.name, { kind: 'team', team, role }));
     }),
   );
@@ -542,8 +545,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('invitation.renew'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await inviting(s.userId);
-      const inv = await renewInvitation(db, c.req.param('id') ?? '', { teamId: team.id }, s.userId);
+      const inv = await inviting(s.userId, () => renewInvitation(db, c.req.param('id') ?? '', { teamId: team.id }, s.userId));
       const role = ((await db.query<{ role: Role }>('SELECT role FROM invitations WHERE id = $1', [inv.id]))[0]?.role ?? 'viewer') as Role;
       return c.json(await deliver(inv, s.name, { kind: 'team', team, role }));
     }),
@@ -571,7 +573,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       ]);
       // Changing a role never adds anyone: people join by invitation.
       if (!member.length) throw new UserError(`${email} is not a member of this team.`, 'not_found', 'member.not_in_team', { p1: email });
-      await setMember(db, { team: teamRef(team), email, role: roleOf((await body(c))['role']) });
+      await setMember(db, { team, email, role: roleOf((await body(c))['role']) });
       return c.json({ ok: true });
     }),
   );
@@ -581,7 +583,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('member.remove'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await removeMember(db, { team: teamRef(team), email: c.req.param('email') ?? '' });
+      await removeMember(db, { team, email: c.req.param('email') ?? '' });
       return c.json({ ok: true });
     }),
   );
@@ -592,7 +594,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      const area = await createArea(db, { team: teamRef(team), name: str(b, 'name') ?? '', ...(str(b, 'id') ? { slug: str(b, 'id')! } : {}) });
+      const area = await createArea(db, { team, name: str(b, 'name') ?? '', ...(str(b, 'id') ? { slug: str(b, 'id')! } : {}) });
       return c.json({ id: area.slug, name: area.name });
     }),
   );
@@ -602,7 +604,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('area.rename'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await renameArea(db, { team: teamRef(team), area: c.req.param('area') ?? '', name: str(await body(c), 'name') ?? '' });
+      await renameArea(db, { team, area: c.req.param('area') ?? '', name: str(await body(c), 'name') ?? '' });
       return c.json({ ok: true });
     }),
   );
@@ -612,7 +614,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('area.delete'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await deleteArea(db, { team: teamRef(team), area: c.req.param('area') ?? '' });
+      await deleteArea(db, { team, area: c.req.param('area') ?? '' });
       return c.json({ ok: true });
     }),
   );
@@ -622,7 +624,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('area.member_add'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await addAreaMember(db, { team: teamRef(team), area: c.req.param('area') ?? '', email: c.req.param('email') ?? '' });
+      await addAreaMember(db, { team, area: c.req.param('area') ?? '', email: c.req.param('email') ?? '' });
       return c.json({ ok: true });
     }),
   );
@@ -632,7 +634,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('area.member_remove'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      await removeAreaMember(db, { team: teamRef(team), area: c.req.param('area') ?? '', email: c.req.param('email') ?? '' });
+      await removeAreaMember(db, { team, area: c.req.param('area') ?? '', email: c.req.param('email') ?? '' });
       return c.json({ ok: true });
     }),
   );
@@ -762,7 +764,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     }),
   );
 
-  // --------------------------------------------------------------- scheduled
+  // ------------------------------------------------------- usage and archive
 
   /** Who reads what in the last 30 or 90 days: dashboards, datasets no dashboard reads, members who no longer sign in. */
   app.get(
@@ -796,6 +798,8 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       return c.json(await new Dashboards(services, lead).archive(c.req.param('name') ?? ''));
     }),
   );
+
+  // --------------------------------------------------------------- scheduled
 
   /** Everything the team has scheduled: deliveries and alerts, questions for the analysis assistant, extracts. */
   app.get(
@@ -897,7 +901,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       audited(enabled ? 'plugin.enable' : 'plugin.disable'),
       guarded(async (c, s) => {
         const team = await managedTeam(c, s.userId);
-        await setPluginEnabled(db, services.plugins, { team: teamRef(team), plugin: c.req.param('plugin') ?? '', enabled });
+        await setPluginEnabled(db, services.plugins, { team, plugin: c.req.param('plugin') ?? '', enabled });
         return c.json({ ok: true });
       }),
     );

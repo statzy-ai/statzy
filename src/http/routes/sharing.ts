@@ -100,21 +100,22 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
   });
 
   /**
-   * What someone who opens a link reaches: the published version and its data,
-   * nothing else. Queries run as the person who created the link.
-   */
-  /**
    * Errors for someone outside the team: what the platform says about the link
-   * itself, and nothing about the team's servers (addresses, databases, queries).
+   * itself and about the visitor's own request (a format it does not have),
+   * and nothing about the team's servers (addresses, databases, queries).
    */
   const UNAVAILABLE = 'These figures cannot be loaded right now. Try again later.';
 
   const sharedFail = (c: Ctx, err: unknown) => {
-    if (err instanceof UserError && err.code && /^(share|team_share|dashboard)\./.test(err.code)) return fail(c, err);
+    if (err instanceof UserError && err.code && /^(share|team_share|dashboard|format)\./.test(err.code)) return fail(c, err);
     if (!(err instanceof UserError)) log.error('shared', 'A shared dashboard could not be answered', err);
     return c.json({ error: UNAVAILABLE, code: 'share.unavailable' }, 503);
   };
 
+  /**
+   * What someone who opens a link reaches: the published version and its data,
+   * nothing else. Queries run as the person who created the link.
+   */
   const shared = async (c: Ctx): Promise<{ opened: OpenedLink; dashboards: Dashboards; fixed?: FilterValues } | Response> => {
     const opened = await openShareLink(db, c.req.param('token') ?? '');
     const key = c.req.header('x-share-key') ?? c.req.query('key');

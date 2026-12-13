@@ -4289,6 +4289,7 @@ export const errorsFr: Record<string, string> = {
   'dashboard.not_found': 'Aucun tableau de bord « {p1} » que vous puissiez voir dans cette équipe.',
   'email.invalid': 'L’e-mail {p1} n’est pas valide.',
   'id.invalid': 'L’id « {p1} » n’est pas valide. Utilisez des minuscules, des chiffres et des tirets.',
+  'id.too_long': 'L’id est trop long ({p1} caractères au plus).',
   'invite.account_exists': 'Il existe déjà un compte avec l’e-mail {p1}. Connectez-vous pour accepter l’invitation.',
   'invite.account_elsewhere': '{p1} appartient à une autre organisation de cette installation : votre compte y est créé. Ensuite, connectez-vous et acceptez cette invitation.',
   'invite.sso_required': 'Cette organisation connecte ses membres par authentification unique : continuez avec elle plutôt qu’avec un mot de passe.',

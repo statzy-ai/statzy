@@ -4289,6 +4289,7 @@ export const errorsPt: Record<string, string> = {
   'dashboard.not_found': 'Não há nenhum painel «{p1}» que você possa ver nesta equipe.',
   'email.invalid': 'O e-mail {p1} não é válido.',
   'id.invalid': 'O id «{p1}» não é válido. Use minúsculas, números e hifens.',
+  'id.too_long': 'O id é longo demais (no máximo {p1} caracteres).',
   'invite.account_exists': 'Já existe uma conta com o e-mail {p1}. Entre para aceitar o convite.',
   'invite.account_elsewhere': '{p1} pertence a outra organização desta instalação: a sua conta é criada lá. Depois, entre e aceite este convite.',
   'invite.sso_required': 'Esta organização faz o login das suas pessoas com login único: continue com ele em vez de uma senha.',

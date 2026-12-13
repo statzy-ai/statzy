@@ -39,7 +39,8 @@ export function list(value: unknown): string[] | undefined {
 
 export function int(value: unknown, name: string, min: number, max: number): number | undefined {
   if (value === undefined || value === null || value === '') return undefined;
-  const n = Number(value);
+  // A number, or a string of digits: not true (1) or "1e2" (100).
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\s*-?\d+\s*$/.test(value) ? Number(value) : Number.NaN;
   if (!Number.isInteger(n) || n < min || n > max) throw new UserError(`${name} must be a whole number from ${min} to ${max}.`, 'invalid', 'number.range', { p1: name, p2: min, p3: max });
   return n;
 }
@@ -94,10 +95,19 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
 
   const teamRef = (t: TeamRef) => `${t.organizationSlug}/${t.slug}`;
 
-  /** Each invitation made or renewed counts against its inviter's brake: invitations go out as the platform's email, with the inviter's name in them. */
-  const inviting = async (userId: string) => {
+  /**
+   * Each invitation made or renewed counts against its inviter's brake: invitations go out as the platform's
+   * email, with the inviter's name in them. One refused (a wrong address) gives its place back.
+   */
+  const inviting = async <T,>(userId: string, make: () => Promise<T>): Promise<T> => {
     if (!(await INVITATIONS.take(db, userId))) {
-      throw new UserError(`You sent ${INVITATIONS.max} invitations in the last hour. Wait a while before sending more.`, 'forbidden', 'invite.too_many', { p1: INVITATIONS.max });
+      throw new UserError(`You sent ${INVITATIONS.max} invitations in the last hour. Wait a while before sending more.`, 'too_many', 'invite.too_many', { p1: INVITATIONS.max });
+    }
+    try {
+      return await make();
+    } catch (err) {
+      await INVITATIONS.giveBack(db, userId);
+      throw err;
     }
   };
 

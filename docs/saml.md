@@ -47,7 +47,9 @@ One of three:
   together while the provider changes it.
 
 The settings show each certificate's end date, with a warning in the last 30
-days. Sign-ins fail once it has ended, until the new one is added.
+days, as a reminder: the date itself stops nothing. Sign-ins fail when the
+provider starts signing with a new key that has not been added yet, so add the
+new certificate beside the old one before the provider switches.
 
 The email domains it signs in must be the organization's verified domains
 (see [Email domains](features.md), on the same page, above single sign-on),

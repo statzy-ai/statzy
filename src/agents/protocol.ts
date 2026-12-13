@@ -52,7 +52,7 @@ export interface WireError {
   code?: string | number;
   statusCode?: number;
   /** A UserError of the connector: its kind, code and values. */
-  user?: { kind: 'invalid' | 'forbidden' | 'not_found'; code?: string; params?: Record<string, string | number> };
+  user?: { kind: 'invalid' | 'forbidden' | 'not_found' | 'too_many'; code?: string; params?: Record<string, string | number> };
 }
 
 export type AgentAnswer = { ok: true; value: unknown } | { ok: false; error: WireError };

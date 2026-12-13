@@ -213,7 +213,7 @@ export async function openSession(db: Db, userId: string, from: SessionFrom = {}
       (from.address && normalizeAddress(from.address)) ?? null,
     ],
   );
-  // For a team's leads: members who no longer sign in (usage.ts).
+  // For a team's leads: members who no longer sign in (readership.ts).
   await db.query('UPDATE users SET signed_in_at = now() WHERE id = $1', [userId]);
   return { token, expires, userId };
 }
@@ -297,11 +297,12 @@ export async function switchTeam(db: Db, session: Session, ref: string): Promise
 /** The browser and system a user agent names, in a few words ("Chrome · Windows"); empty when it names neither. */
 export function deviceOf(userAgent: string): string {
   const ua = userAgent;
-  const browser = /Edg\//.test(ua)
+  // Edge and Firefox on phones name themselves EdgiOS/EdgA and FxiOS, beside the Safari or Chrome they run on.
+  const browser = /Edg\/|EdgiOS\/|EdgA\//.test(ua)
     ? 'Edge'
     : /OPR\/|Opera/.test(ua)
       ? 'Opera'
-      : /Firefox\//.test(ua)
+      : /Firefox\/|FxiOS\//.test(ua)
         ? 'Firefox'
         : /Chrome\/|CriOS\//.test(ua)
           ? 'Chrome'

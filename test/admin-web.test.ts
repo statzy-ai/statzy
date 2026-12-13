@@ -196,9 +196,13 @@ describe('invitations', () => {
       [INVITATIONS.keyHash(me!.id)],
     );
     expect(await ana.req('POST', '/api/admin/teams/demo/spain/invitations', { email: 'many@demo.com', role: 'viewer' })).toMatchObject({
-      status: 403,
+      status: 429,
       json: { code: 'invite.too_many' },
     });
+    // One refused (not an address) gives its place back: one left, two wrong ones, still one left.
+    await world.db.query('UPDATE rate_limits SET count = 49 WHERE key_hash = $1', [INVITATIONS.keyHash(me!.id)]);
+    for (const email of ['not an address', 'still not']) expect((await ana.req('POST', '/api/admin/teams/demo/spain/invitations', { email, role: 'viewer' })).status).toBe(400);
+    expect((await world.db.query<{ count: number }>('SELECT count FROM rate_limits WHERE key_hash = $1', [INVITATIONS.keyHash(me!.id)]))[0]?.count).toBe(49);
     await world.db.query('DELETE FROM rate_limits WHERE key_hash = $1', [INVITATIONS.keyHash(me!.id)]);
     expect((await ana.req('POST', '/api/admin/teams/demo/spain/invitations', { email: 'many@demo.com', role: 'viewer' })).status).toBe(200);
   });

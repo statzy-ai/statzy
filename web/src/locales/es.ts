@@ -4291,6 +4291,7 @@ export const errorsEs: Record<string, string> = {
   'dashboard.not_found': "No hay ningún tablero «{p1}» que puedas ver en este equipo.",
   'email.invalid': "El correo {p1} no es válido.",
   'id.invalid': "El id «{p1}» no es válido. Usa minúsculas, números y guiones.",
+  'id.too_long': 'El id es demasiado largo (como mucho {p1} caracteres).',
   'invite.account_exists': "Ya hay una cuenta con el correo {p1}. Inicia sesión para aceptar la invitación.",
   'invite.account_elsewhere': '{p1} pertenece a otra organización de esta instalación: tu cuenta se crea allí. Después, inicia sesión y acepta esta invitación.',
   'invite.sso_required': 'Esta organización inicia la sesión de su gente con inicio de sesión único: continúa con él en lugar de una contraseña.',

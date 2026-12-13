@@ -1,6 +1,5 @@
 import { findTeam, type TeamRef } from '../../../admin.js';
 import { log } from '../../../log.js';
-import { removeOrganizationAdmin } from '../../../access.js';
 import { checkApiKey } from '../../../ai/agent.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
 import { checkBaseUrl, checkKeyShape, checkProvider, costOf, DEFAULT_MODEL, organizationSpending, organizationUsage, recordUsage, setTeamAiLimit, teamToCount, teamUsage } from '../../../ai/settings.js';
@@ -23,7 +22,7 @@ function keyAgain(): UserError {
   return new UserError('The address changed: give the key again. A saved key is only sent to the address it was saved for.', 'invalid', 'ai.key_again');
 }
 
-/** Administration of what the assistant works with in a team: pages, components, guides and applications. */
+/** Administration of the assistant: an organization's settings, providers, models, roles and spending, and a team's settings, applications and evaluations. */
 export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
   const { services, options, db, pool, guarded, managedTeam, managedOrganization, audited } = k;
 
@@ -359,16 +358,6 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
       }
       await setTeamAiLimit(db, team.id, (await body(c))['limit_usd'] ?? null);
-      return c.json({ ok: true });
-    }),
-  );
-
-  app.delete(
-    '/api/admin/orgs/:org/admins/:email',
-    audited('org_admin.remove'),
-    guarded(async (c, s) => {
-      const org = await managedOrganization(c, s.userId);
-      await removeOrganizationAdmin(db, { organization: org.slug, email: c.req.param('email') ?? '' });
       return c.json({ ok: true });
     }),
   );

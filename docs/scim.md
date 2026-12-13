@@ -8,7 +8,7 @@ once.
 
 It builds on the organization's [single sign-on](features.md): the directory
 works only within its email domains (domains the organization verified with a
-DNS record), and its groups give teams with the same
+DNS record, or that an installation admin accepted by hand), and its groups give teams with the same
 group rules. Set up single sign-on first. The directory can be turned on before
 anyone signs in with it, so people find their teams ready at their first
 sign-in.

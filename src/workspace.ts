@@ -78,8 +78,8 @@ function checkSqlFor(conn: { kind: string; databases: string[] }, sql: string): 
 
 /**
  * The operations a person (or an AI acting for them) can perform inside their
- * active team. The MCP server calls these today; the web interface and the
- * built-in chat will call the same ones. Messages are written for the model.
+ * active team: the MCP server, the web API and the assistant all call these.
+ * Messages are written for the model, which reads them as they are.
  */
 
 export interface Services {
@@ -178,25 +178,29 @@ class SharedRun<T> {
     if (signal?.aborted) return Promise.reject(cancelled());
     this.#promise ??= this.run();
     this.#waiting += 1;
-    const leave = () => {
+    // Each viewer is counted out once: when it leaves, or when the run settles, whichever comes first.
+    let counted = true;
+    const out = () => {
+      if (!counted) return false;
+      counted = false;
       this.#waiting -= 1;
-      if (this.#waiting === 0) this.#controller.abort();
+      return true;
     };
     return new Promise<T>((resolve, reject) => {
       const onAbort = () => {
-        leave();
+        if (out() && this.#waiting === 0) this.#controller.abort();
         reject(cancelled());
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       this.#promise!.then(
         (value) => {
           signal?.removeEventListener('abort', onAbort);
-          this.#waiting -= 1;
+          out();
           resolve(value);
         },
         (err: unknown) => {
           signal?.removeEventListener('abort', onAbort);
-          this.#waiting -= 1;
+          out();
           reject(err);
         },
       );
@@ -623,10 +627,6 @@ export class Workspace {
     return toOutput(result);
   }
 
-  /**
-   * The team's datasets. The SQL comes only for the one asked for by name:
-   * every dataset's SQL at once is long and rarely needed.
-   */
   /**
    * The team's datasets, certified ones first (a team lead checked their
    * rules), in short: a team's list grows long, and every read of it goes into

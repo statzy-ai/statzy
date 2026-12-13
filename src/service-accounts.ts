@@ -166,6 +166,6 @@ export async function issueServiceToken(
 /** Revokes one of a service account's tokens. */
 export async function revokeServiceToken(db: Db, teamId: string, id: string, prefix: string): Promise<{ name: string }> {
   const sa = await own(db, teamId, id);
-  await revokeToken(db, prefix, { userId: sa.id });
+  await revokeToken(db, prefix, { userId: sa.id, teamId });
   return { name: sa.name };
 }

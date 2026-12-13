@@ -71,7 +71,7 @@ export function fail(c: Ctx, err: unknown) {
   if (isUserError(err)) {
     return c.json(
       { error: err.message, ...(err.code ? { code: err.code, params: err.params ?? {} } : {}) },
-      err.kind === 'not_found' ? 404 : err.kind === 'forbidden' ? 403 : 400,
+      err.kind === 'not_found' ? 404 : err.kind === 'forbidden' ? 403 : err.kind === 'too_many' ? 429 : 400,
     );
   }
   // A reference the person can quote: the request's id, on every log line of it (and in X-Request-Id).
