@@ -213,4 +213,24 @@ describe('the activity log', () => {
     const targets = posted.flatMap((p) => p.body.trim().split('\n').map((l) => (JSON.parse(l) as { target: string }).target));
     expect(targets).toEqual(['slow@demo.com', 'quick@demo.com']);
   });
+
+  it('is sent once when two server processes send at the same time, and left alone while another holds it', async () => {
+    answer = 200;
+    expect((await admin.req('PUT', '/api/admin/orgs/demo/audit-sink', { url: 'https://logs.example.com/in' })).status).toBe(200);
+    await sendAuditSinks(world.services);
+    posted.length = 0;
+    for (let i = 0; i < 3; i++) await audit(world.db, { organizationId: org, actorId: ana, action: 'member.add', target: `twice${i}@demo.com` });
+    // Another process is sending it: this one leaves it alone until that claim runs out.
+    await world.db.query("UPDATE organization_audit_sinks SET sending_until = now() + interval '1 minute' WHERE organization_id = $1", [org]);
+    expect(await sendAuditSinks(world.services)).toBe(0);
+    expect(posted).toHaveLength(0);
+    await world.db.query("UPDATE organization_audit_sinks SET sending_until = now() - interval '1 second' WHERE organization_id = $1", [org]);
+    // Two at once, as two processes' timers: one takes it, the other finds it taken.
+    const [one, other] = await Promise.all([sendAuditSinks(world.services), sendAuditSinks(world.services)]);
+    expect(one + other).toBe(3);
+    const targets = posted.flatMap((p) => p.body.trim().split('\n').map((l) => (JSON.parse(l) as { target: string }).target));
+    expect(targets).toEqual(['twice0@demo.com', 'twice1@demo.com', 'twice2@demo.com']);
+    const [held] = await world.db.query<{ sending_until: Date | null }>('SELECT sending_until FROM organization_audit_sinks WHERE organization_id = $1', [org]);
+    expect(held!.sending_until).toBeNull();
+  });
 });

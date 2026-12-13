@@ -35,7 +35,7 @@ const entry = (path: string, over: Partial<GuideFile> = {}): GuideFile => ({
   ...over,
 });
 
-const RULES = '# Rules\n\n## Refunds\n\nA refund within 30 days cancels the order.\n\n## Valid sale\n\nPaid orders count.\n\nOlder rules were in `references/gone.md`; the state is in `orders.status`.';
+const RULES = '# Rules\n\n## Refunds\n\nA refund within 30 days cancels the order.\n\n## Valid sale\n\nPaid orders count.\n\nOlder rules were in `references/gone.md`; the state is in `orders.status`.\n\nThe [refund policy](https://example.com/policy) is public, [a script](javascript:alert) is only words, and [back to refunds](#refunds) stays in the file.';
 const BODIES: Record<string, string> = {
   'references/rules.md': RULES,
   'references/old.md': '# Old notes',
@@ -388,6 +388,77 @@ describe('the guide reader', () => {
     expect(text.classList.contains('is-clamped')).toBe(false);
     expect(screen.getByRole('button', { name: t('team.guides.reader.showLess') }).getAttribute('aria-expanded')).toBe('true');
     expect(location.search).toBe('?tab=guides&guide=sales-guide');
+  });
+
+  it('marks in the outline the section scrolled to', async () => {
+    setup(`${START}&file=references/rules.md`);
+    await screen.findByText('Paid orders count.');
+    // Nothing is laid out in jsdom: each heading says where it is, and the page scrolls.
+    const tops: Record<string, number> = { 'gh-rules': -400, 'gh-refunds': 60, 'gh-valid-sale': 700 };
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return DOMRect.fromRect({ x: 0, y: tops[this.id] ?? 0, width: 200, height: 20 });
+    });
+    const outline = within(screen.getByRole('navigation', { name: t('team.guides.reader.onThisPage') }));
+    const marked = () => outline.getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'location').map((a) => a.textContent);
+    act(() => void window.dispatchEvent(new Event('scroll')));
+    await waitFor(() => expect(marked()).toEqual(['Refunds']));
+    tops['gh-refunds'] = -200;
+    tops['gh-valid-sale'] = 90;
+    act(() => void window.dispatchEvent(new Event('scroll')));
+    await waitFor(() => expect(marked()).toEqual(['Valid sale']));
+  });
+
+  it('copies the path of the file open, and downloads the file or the guide as it is', async () => {
+    const made: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      made.push(b as Blob);
+      return 'blob:guide';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.download);
+    });
+    setup(`${START}&file=sql/orders.sql`);
+    // user-event stands in for the clipboard, which browsers give only to secure pages.
+    vi.stubGlobal('isSecureContext', true);
+    const user = userEvent.setup({ delay: null });
+    await screen.findByText('FROM orders');
+    await user.click(screen.getByRole('button', { name: t('team.guides.reader.copyPath') }));
+    expect(await navigator.clipboard.readText()).toBe('sql/orders.sql');
+    expect(await screen.findByRole('button', { name: t('team.guides.reader.copied') })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: t('team.guides.file.download') }));
+    expect(saved).toEqual(['orders.sql']);
+    expect(await made[0]!.text()).toBe(BODIES['sql/orders.sql']);
+
+    // The instructions download as the guide's SKILL.md, with its name and description.
+    await user.click(item(/^SKILL\.md/));
+    await screen.findByText('Run the checks.');
+    await user.click(screen.getByRole('button', { name: t('team.guides.file.download') }));
+    expect(saved.at(-1)).toBe('sales-guide.SKILL.md');
+    const skill = await made.at(-1)!.text();
+    expect(skill).toContain('name: sales-guide');
+    expect(skill).toContain('description: "Use when someone asks about orders"');
+    expect(skill).toContain('Run the checks.');
+  });
+
+  it('opens a web link in a new tab, leaves an unsafe one as words, and goes to a section of the same file', async () => {
+    const server = setup(`${START}&file=references/rules.md`);
+    const web = await screen.findByRole('link', { name: 'refund policy' });
+    expect(web.getAttribute('href')).toBe('https://example.com/policy');
+    expect(web.getAttribute('target')).toBe('_blank');
+    expect(web.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(screen.queryByRole('link', { name: 'a script' })).toBeNull();
+    expect(web.closest('p')!.textContent).toContain('a script is only words');
+
+    const back = screen.getByRole('link', { name: 'back to refunds' });
+    expect(back.getAttribute('href')).toBe(`${START}&file=references/rules.md&section=refunds`);
+    await userEvent.setup({ delay: null }).click(back);
+    await waitFor(() => expect(location.search).toContain('section=refunds'));
+    expect(location.search).toContain('file=references/rules.md');
+    // The same file: it is not read again.
+    expect(server.to(`GET ${BASE}/files/references/rules.md`)).toHaveLength(1);
   });
 
   it('shows a short description whole, with nothing to open', async () => {

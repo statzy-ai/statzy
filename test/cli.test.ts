@@ -112,6 +112,87 @@ describe('the command line', () => {
     await expect(run(rt, 'team', 'rename', { team: 'demo/mx' })).rejects.toThrow('Give a new --id, a new --name, or both.');
   });
 
+  it('runs the admin commands: admins, people, members, a new connection and a plugin back on', async () => {
+    out.length = 0;
+    const said = () => out.join('\n');
+    const admins = async () => (await world.db.query<{ email: string }>('SELECT email FROM users WHERE is_admin ORDER BY email')).map((r) => r.email);
+
+    // Installation admins: the last one stays.
+    await run(rt, 'admin', 'grant', { email: 'ana@demo.com' });
+    await run(rt, 'admin', 'revoke', { email: 'eva@demo.com' });
+    expect(await admins()).toEqual(['ana@demo.com']);
+    expect((await entries('installation_admin.revoke')).map((e) => [e.org, e.target]).sort()).toEqual([
+      ['demo', 'eva@demo.com'],
+      ['other', 'eva@demo.com'],
+    ]);
+    await expect(run(rt, 'admin', 'revoke', { email: 'ana@demo.com' })).rejects.toThrow('The installation needs at least one admin.');
+    await expect(run(rt, 'admin', 'grant', { email: 'nobody@demo.com' })).rejects.toThrow('Nobody has the email nobody@demo.com.');
+
+    // Organization admins: added, refused when the last, removed once another is there.
+    const orgAdmins = async () =>
+      (await world.db.query<{ email: string }>(
+        `SELECT u.email FROM organization_admins a JOIN users u ON u.id = a.user_id JOIN organizations o ON o.id = a.organization_id WHERE o.slug = 'other' ORDER BY u.email`,
+      )).map((r) => r.email);
+    await run(rt, 'org', 'admin-add', { org: 'other', email: 'luis@demo.com' });
+    await expect(run(rt, 'org', 'admin-remove', { org: 'other', email: 'luis@demo.com' })).rejects.toThrow('An organization needs at least one admin.');
+    await run(rt, 'org', 'admin-add', { org: 'other', email: 'eva@demo.com' });
+    await run(rt, 'org', 'admin-remove', { org: 'other', email: 'luis@demo.com' });
+    expect(await orgAdmins()).toEqual(['eva@demo.com']);
+    expect((await entries('org_admin.add')).map((e) => `${e.org} ${e.target}`).sort()).toEqual(['other eva@demo.com', 'other luis@demo.com']);
+    expect((await entries('org_admin.remove')).map((e) => [e.org, e.target])).toEqual([['other', 'luis@demo.com']]);
+
+    // A person: created, given a password from USER_PASSWORD, then two-step sign-in turned off.
+    await run(rt, 'user', 'create', { email: 'Rosa@Demo.com', name: 'Rosa' });
+    expect(said()).toContain('Person created: Rosa <rosa@demo.com>. Set a password with: user password --email rosa@demo.com');
+    await expect(run(rt, 'user', 'create', { email: 'rosa@demo.com', name: 'Rosa' })).rejects.toThrow('Someone already has the email rosa@demo.com.');
+    await run(rt, 'member', 'set', { team: 'demo/spain', email: 'rosa@demo.com', role: 'viewer' });
+    vi.stubEnv('USER_PASSWORD', 'a long enough password 42');
+    try {
+      await run(rt, 'user', 'password', { email: 'rosa@demo.com' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    const [rosa] = await world.db.query<{ id: string; has_password: boolean }>("SELECT id, password_hash IS NOT NULL AS has_password FROM users WHERE email = 'rosa@demo.com'");
+    expect(rosa?.has_password).toBe(true);
+    expect((await entries('person.password_set')).map((e) => [e.org, e.target])).toEqual([['demo', 'rosa@demo.com']]);
+    await world.db.query("UPDATE users SET totp_secret = 'sealed', totp_enabled_at = now() WHERE id = $1", [rosa!.id]);
+    await run(rt, 'user', 'two-factor-off', { email: ' ROSA@demo.com ' });
+    expect((await world.db.query('SELECT totp_secret, totp_enabled_at FROM users WHERE id = $1', [rosa!.id]))[0]).toEqual({ totp_secret: null, totp_enabled_at: null });
+    expect((await entries('member.two_factor_reset')).map((e) => [e.org, e.target])).toEqual([['demo', 'rosa@demo.com']]);
+    await expect(run(rt, 'user', 'two-factor-off', { email: 'nobody@demo.com' })).rejects.toThrow('No one has the email nobody@demo.com.');
+
+    // A member removed: their tokens for that team stop working.
+    await run(rt, 'token', 'create', { team: 'demo/spain', email: 'rosa@demo.com', name: 'rosa script' });
+    await run(rt, 'member', 'remove', { team: 'demo/spain', email: 'rosa@demo.com' });
+    expect(said()).toContain('Member removed. Their tokens for that team stop working.');
+    expect(await world.db.query("SELECT 1 FROM team_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'rosa@demo.com'")).toEqual([]);
+    expect(await entries('member.remove')).toMatchObject([{ org: 'demo', team: 'spain', target: 'rosa@demo.com' }]);
+    await expect(run(rt, 'member', 'set', { team: 'demo/spain', email: 'rosa@demo.com', role: 'owner' })).rejects.toThrow(/The role must be one of:/);
+
+    // A connection: the password from CONNECTION_PASSWORD, the databases checked against what the credential reaches.
+    vi.stubEnv('CONNECTION_PASSWORD', 'secret-spain');
+    try {
+      await expect(run(rt, 'connection', 'create', { team: 'demo/spain', name: 'archive', url: 'http://ch.local:8123', user: 'reader_es', databases: 'sales_es,sales_co' })).rejects.toThrow(
+        'The credential does not reach: sales_co.',
+      );
+      await run(rt, 'connection', 'create', { team: 'demo/spain', name: 'archive', url: 'http://ch.local:8123', user: 'reader_es', databases: 'sales_es', timeout: '15' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(said()).toContain('The credential reaches 2 database(s): sales_es, hr');
+    expect(said()).toContain('Warning: the credential also reaches hr. The platform will only use sales_es');
+    expect(said()).toContain('Connection "archive" saved in demo/spain. The password is stored encrypted.');
+    const [archive] = await world.db.query<{ settings: Record<string, unknown>; databases: string[] }>("SELECT settings, databases FROM connections WHERE name = 'archive'");
+    expect(archive).toMatchObject({ settings: { username: 'reader_es', timeoutMs: 15_000 }, databases: ['sales_es'] });
+    expect(JSON.stringify(await world.db.query("SELECT * FROM connections WHERE name = 'archive'"))).not.toContain('secret-spain');
+    expect(await entries('connection.create')).toMatchObject([{ team: 'spain', target: 'archive', details: { kind: 'clickhouse', databases: ['sales_es'], via: 'cli' } }]);
+
+    // A plugin turned off by the earlier command comes back on.
+    await run(rt, 'plugin', 'enable', { team: 'demo/spain', plugin: 'maps' });
+    expect(said()).toContain('Plugin maps enabled for demo/spain.');
+    expect(await entries('plugin.enable')).toMatchObject([{ team: 'spain', target: 'maps' }]);
+  });
+
   it('says so when the command is unknown', async () => {
     await expect(run(rt, 'member', 'promote', {})).rejects.toThrow(/Unknown command: member promote/);
   });
