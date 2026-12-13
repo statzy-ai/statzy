@@ -100,7 +100,15 @@ export const ANALYSIS_TOOLS = named('analysis');
 export const PLANNING_TOOLS = named('planning');
 /** Tools whose results become evidence that the answer can cite. */
 export const EVIDENCE_TOOLS = named('evidence');
-/** Tools whose results are never cleared from a long conversation. */
+/**
+ * Tools whose results are never cleared from a long conversation: instructions or reference the
+ * model goes on following. read_guide also opens a guide's files, one section or some lines at a
+ * time: those are kept too (the API tells tools apart by name only), and should be. They are the
+ * rules the model follows through the rest of the turn, a section read at step 3 must still be
+ * there at step 30, and the model opens only what the question needs, each read capped at 30,000
+ * characters. search_guides is not kept: its matches point to passages, and the passage that
+ * matters is read with read_guide.
+ */
 export const KEEP_RESULTS_OF = [...named('keepResult')];
 export const DASHBOARD_TOOLS = named('savesDashboard');
 export const RUN_ALONE = named('alone');

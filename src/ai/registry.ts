@@ -73,7 +73,8 @@ interface Joined extends ModelRow {
   provider_updated_at: string | Date;
 }
 
-const JOINED = `SELECT m.id, m.provider_id, m.model, m.label, m.price_input, m.price_output, m.offered, m.max_output_tokens, m.probe, m.probed_at,
+/** A model with its provider; `extra` names more columns to select first. */
+const joined = (extra = '') => `SELECT ${extra}m.id, m.provider_id, m.model, m.label, m.price_input, m.price_output, m.offered, m.max_output_tokens, m.probe, m.probed_at,
        p.name AS provider_name, p.kind, p.server, p.base_url, p.api_key_sealed, p.key_hint, p.updated_at AS provider_updated_at
   FROM ai_models m JOIN ai_providers p ON p.id = m.provider_id`;
 
@@ -122,14 +123,14 @@ function resolved(box: SecretBox, r: Joined): ResolvedModel {
 }
 
 async function roleModel(db: Db, organizationId: string, role: AiRole): Promise<Joined | undefined> {
-  const rows = await db.query<Joined>(`${JOINED} JOIN ai_model_roles r ON r.model_id = m.id WHERE r.organization_id = $1 AND r.role = $2`, [organizationId, role]);
+  const rows = await db.query<Joined>(`${joined()} JOIN ai_model_roles r ON r.model_id = m.id WHERE r.organization_id = $1 AND r.role = $2`, [organizationId, role]);
   return rows[0];
 }
 
 /** The models people of a team may choose: offered, still usable, and on the team's list when it has one. */
 async function choosable(db: Db, organizationId: string, teamId: string | undefined): Promise<Joined[]> {
   const rows = await db.query<Joined>(
-    `${JOINED}
+    `${joined()}
       WHERE p.organization_id = $1 AND m.offered
         AND ($2::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM team_ai_models WHERE team_id = $2)
              OR m.id IN (SELECT model_id FROM team_ai_models WHERE team_id = $2))
@@ -172,7 +173,7 @@ export function aiCredentials(db: Db, box: SecretBox, organizationId: string): P
 export async function modelChoices(db: Db, input: { organizationId: string; teamId: string }): Promise<{ models: ModelChoice[]; defaults: Partial<Record<AiRole, ModelChoice>> }> {
   const choice = (r: Joined): ModelChoice => ({ id: r.id, label: labelOf(r), provider: r.provider_name });
   const defaults: Partial<Record<AiRole, ModelChoice>> = {};
-  const rows = await db.query<Joined & { role: AiRole }>(`${JOINED.replace('SELECT ', 'SELECT r.role, ')} JOIN ai_model_roles r ON r.model_id = m.id WHERE r.organization_id = $1`, [
+  const rows = await db.query<Joined & { role: AiRole }>(`${joined('r.role, ')} JOIN ai_model_roles r ON r.model_id = m.id WHERE r.organization_id = $1`, [
     input.organizationId,
   ]);
   for (const r of rows) if (!isRetired(r)) defaults[r.role] = choice(r);
@@ -522,7 +523,7 @@ async function providerOf(db: Db, organizationId: string, id: unknown): Promise<
 
 async function modelOf(db: Db, organizationId: string, id: unknown): Promise<Joined> {
   if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) throw notFound();
-  const rows = await db.query<Joined>(`${JOINED} WHERE m.id = $1 AND p.organization_id = $2`, [id, organizationId]);
+  const rows = await db.query<Joined>(`${joined()} WHERE m.id = $1 AND p.organization_id = $2`, [id, organizationId]);
   if (!rows[0]) throw notFound();
   return rows[0];
 }
@@ -556,7 +557,7 @@ export async function addProvider(
 }
 
 /** What is stored of a provider before a change, so the caller can check a new key or address with its API. */
-export async function providerFor(
+export async function storedProvider(
   db: Db,
   box: SecretBox,
   input: { organizationId: string; id: unknown },
@@ -721,6 +722,6 @@ export async function saveProbe(db: Db, modelId: string, checks: ProbeCheck[]): 
 
 /** Every usable model of the organization, for choosing one to evaluate. */
 export async function modelsOf(db: Db, organizationId: string): Promise<ModelChoice[]> {
-  const rows = await db.query<Joined>(`${JOINED} WHERE p.organization_id = $1 ORDER BY p.name, m.label, m.model`, [organizationId]);
+  const rows = await db.query<Joined>(`${joined()} WHERE p.organization_id = $1 ORDER BY p.name, m.label, m.model`, [organizationId]);
   return rows.filter((r) => !isRetired(r)).map((r) => ({ id: r.id, label: labelOf(r), provider: r.provider_name }));
 }

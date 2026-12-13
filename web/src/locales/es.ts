@@ -4719,6 +4719,8 @@ export const errorsEs: Record<string, string> = {
   'dataset.bad_cache': 'Los segundos tienen que ser uno de {p1}, o null para lo predeterminado.',
   'pin.no_column': '{p1} no tiene la columna «{p2}».',
   'pin.chart_columns': 'Un gráfico necesita sus columnas x e y.',
+  'pin.bad_condition': '«{p1}» no es una condición.',
+  'pin.no_blocks': 'El tablero no tiene bloques a los que añadir.',
   'import.not_text': 'No se pudo leer el archivo: no es un archivo de texto. Importa un CSV, un libro de Excel (.xlsx) o un archivo JSON.',
   'import.bad_json': 'No se pudo leer el archivo: no es un JSON válido.',
   'import.json_shape': 'No se pudo leer el archivo: el JSON debe ser una lista de objetos, o un objeto con una lista «data».',

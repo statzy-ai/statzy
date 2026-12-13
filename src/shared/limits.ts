@@ -61,6 +61,8 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Longest message a person can send the assistant: the server refuses more, the box takes no more. */
 export const MAX_MESSAGE_CHARS = 20_000;
+/** The longest name a person can give a conversation. */
+export const TITLE_MAX = 120;
 
 /** Files attached to one message, and kept in one conversation, at most. */
 export const MAX_FILES_PER_MESSAGE = 3;

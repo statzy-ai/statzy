@@ -7,7 +7,7 @@ import { UserError } from '../errors.js';
 import { readOtherwise } from '../connection-access.js';
 import { EDITABLE_SQL } from '../dashboards/access.js';
 import { diffDashboards, type BlockChanges } from '../dashboards/diff.js';
-import { AnalysisAnswerSchema, SHOW_VISUAL, SUBMIT_ANALYSIS, VisualSchema, type AnalysisAnswer, type EvidenceData, type Visual } from './analysis.js';
+import { AnalysisAnswerSchema, evidenceOfResult, SHOW_VISUAL, SUBMIT_ANALYSIS, VisualSchema, type AnalysisAnswer, type EvidenceData, type Visual } from './analysis.js';
 import { planView, PlanSchema, ProposalsSchema, savedDatasets, SUBMIT_PLAN, SUBMIT_PROPOSALS, type PlanView, type Proposals, type SavedDatasets } from './create.js';
 import { conversationFilesFull, MAX_CONVERSATION_FILE_CHARS, SENT_CHARS_SQL, sentChars, type FileKind, type ReadFile } from '../files.js';
 import type { DashboardDoc } from '../dashboards/validate.js';
@@ -68,7 +68,7 @@ export interface EvidenceOrigin {
 
 /** Earlier investigations one analysis may build on, and the evidence carried from each. */
 export { MAX_CROSSED } from '../shared/limits.js';
-import { MAX_CROSSED } from '../shared/limits.js';
+import { MAX_CROSSED, TITLE_MAX } from '../shared/limits.js';
 import { CONVERSATION_MODES, type ConversationMode, type Crossed, type RatingSummary, type ConversationListItem } from '../shared/api/chat.js';
 export { CONVERSATION_MODES } from '../shared/api/chat.js';
 export type { ConversationMode, Crossed, RatingSummary, ConversationListItem } from '../shared/api/chat.js';
@@ -167,8 +167,6 @@ export interface TurnEnd {
 
 /** Conversations per page of the list. */
 export const LIST_PAGE = 30;
-/** The longest name a person can give a conversation. */
-export const TITLE_MAX = 120;
 
 export class Conversations {
   readonly #db: Db;
@@ -204,7 +202,6 @@ export class Conversations {
     return rows[0];
   }
 
-  /** This person's conversations, the latest first; only those about one dashboard when it is given. */
   /**
    * This person's conversations: pinned ones first (all of them, on the first
    * page), then the rest, the latest first, a page at a time. q finds words in
@@ -1011,7 +1008,7 @@ export class Conversations {
               tool.ok = !b.is_error;
               const parts = typeof b.content === 'string' ? [] : ((b.content ?? []) as (BetaContentBlockParam | FileRef)[]);
               const text = typeof b.content === 'string' ? b.content : (parts.find((p): p is Extract<BetaContentBlockParam, { type: 'text' }> => p.type === 'text')?.text ?? '');
-              const evidence = /^Evidence (E\d+)/.exec(text)?.[1];
+              const evidence = evidenceOfResult(text);
               if (evidence) tool.evidence = evidence;
               // What a helper kept, named on the first line of its result.
               const kept = tool.name === DELEGATE ? helperEvidence(text) : [];

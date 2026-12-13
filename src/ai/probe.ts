@@ -7,7 +7,7 @@ import { MAX_TOKENS as ASSISTANT_MAX_TOKENS, type ModelCall, type StreamHandlers
  * A model's test: a few tiny calls through the same client the assistant
  * uses, each checking one thing the assistant needs (an answer, a tool call,
  * reading the tool's result, a picture, a system message in the middle of a
- * conversation). It costs a few cents; what it finds is kept with the model.
+ * conversation, room for a whole answer). It costs a few cents; what it finds is kept with the model.
  */
 
 const QUIET: StreamHandlers = { onBlock: () => undefined, onText: () => undefined, onThinking: () => undefined };
@@ -106,6 +106,7 @@ export async function probeModel(call: ModelCall, model: string, signal?: AbortS
     return { ok: /red/i.test(text), detail: text || '(no text)' };
   });
 
+  // The server accepts a system message here; whether the model follows it is not checked (any answer passes).
   await run('mid_system', async () => {
     const m = await ask([
       { role: 'user', content: 'Name a color.' },

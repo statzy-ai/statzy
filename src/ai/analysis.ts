@@ -140,6 +140,14 @@ export interface EvidenceData {
 /** Rows of a piece of evidence kept for showing it again. */
 export const EVIDENCE_ROWS = 500;
 
+/** The line put before a tool result that became evidence: how the model learns its id. */
+export const evidenceLine = (id: string): string => `Evidence ${id}: cite it as ${id}.`;
+
+/** The evidence id a stored tool result names on its first line (evidenceLine), if any: the transcript's chip after a reload. */
+export function evidenceOfResult(text: string): string | undefined {
+  return /^Evidence (E\d+): cite it as \1\./.exec(text)?.[1];
+}
+
 /** Reads a run_query or run_dataset result; null when it is not one. */
 export function evidenceFrom(resultText: string): EvidenceData | null {
   try {

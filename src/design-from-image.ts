@@ -8,6 +8,7 @@ import { costOf, recordUsage, teamToCount, teamUsage } from './ai/settings.js';
 import { resolveModel } from './ai/registry.js';
 import type { SecretBox } from './crypto.js';
 import type { Db } from './db.js';
+import { LANGUAGE_IN_ENGLISH, toLanguage } from './shared/languages.js';
 import { UserError } from './errors.js';
 import { MAX_IMAGE_BYTES, sniff } from './files.js';
 import {
@@ -172,7 +173,8 @@ export async function designFromImage(
       role: 'user',
       content: [
         { type: 'image', source: { type: 'base64', media_type: type as 'image/png', data: Buffer.from(input.image).toString('base64') } },
-        { type: 'text', text: `Describe the style of this picture with ${SUBMIT}. Write the name and the notes in this language: ${input.language}.` },
+        // The language as the platform names it: whatever the address says, only one of its languages reaches the prompt.
+        { type: 'text', text: `Describe the style of this picture with ${SUBMIT}. Write the name and the notes in ${LANGUAGE_IN_ENGLISH[toLanguage(input.language) ?? 'en']}.` },
       ],
     },
   ];

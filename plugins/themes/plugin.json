@@ -59,7 +59,7 @@
         },
         "harbor": {
           "name": "Puerto",
-          "description": "La letra del sistema, un acento azul claro y tablas a rayas: tranquilo y conocido."
+          "description": "La letra del sistema, un acento azul intenso y tablas a rayas: tranquilo y conocido."
         },
         "ledger": {
           "name": "Libro de cuentas",
@@ -77,7 +77,7 @@
         },
         "harbor": {
           "name": "Porto",
-          "description": "A fonte do sistema, um destaque azul-claro e tabelas listradas: tranquilo e familiar."
+          "description": "A fonte do sistema, um destaque azul vivo e tabelas listradas: tranquilo e familiar."
         },
         "ledger": {
           "name": "Livro-caixa",
@@ -95,7 +95,7 @@
         },
         "harbor": {
           "name": "Port",
-          "description": "La police du système, un accent bleu clair et des tableaux rayés : calme et familier."
+          "description": "La police du système, un accent bleu franc et des tableaux rayés : calme et familier."
         },
         "ledger": {
           "name": "Livre de comptes",

@@ -10,8 +10,8 @@ import { log } from '../log.js';
  * of it: once per level, month and limit, across every server process.
  */
 
-/** Share of the budget that warns, and the whole of it. */
-export const BUDGET_WARNING = 0.8;
+/** Share of a month's limit that warns by email, and the whole of it. */
+export const MONTHLY_WARNING = 0.8;
 
 interface Text {
   subject: (team: string, pct: number) => string;
@@ -113,7 +113,7 @@ export async function sendBudgetAlerts(services: { db: Db; timeZone: string; pub
         WHERE EXISTS (SELECT 1 FROM ai_model_roles r WHERE r.organization_id = t.organization_id)
      ) x
      WHERE limit_usd > 0 AND used >= limit_usd * $3`,
-    [services.timeZone, DEFAULT_TEAM_LIMIT_USD, BUDGET_WARNING],
+    [services.timeZone, DEFAULT_TEAM_LIMIT_USD, MONTHLY_WARNING],
   );
   let sent = 0;
   for (const team of teams) {

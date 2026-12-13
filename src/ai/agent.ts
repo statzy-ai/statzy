@@ -21,7 +21,7 @@ import { buildMcpServer, SERVER_INFO, type McpServices } from '../mcp.js';
 import { Conversations, titleFrom, type ConversationRow } from './conversations.js';
 import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
-import { BUILD_BUDGET, profileFor } from './profiles.js';
+import { profileFor } from './profiles.js';
 import { cutAdviceFor, DASHBOARD_TOOLS, KEEP_RESULTS_OF, LOCAL_EDITS, RUN_ALONE } from './tool-policy.js';
 import { DELEGATE, DELEGATE_TOOL, explore, EXPLORE_SYSTEM_PROMPT, exploreTools, helperBudget, helperResult, MAX_DELEGATIONS_PER_TURN, parseDelegate } from './delegate.js';
 import {
@@ -33,6 +33,7 @@ import {
   COMPUTE_ROWS,
   ComputeSchema,
   EVIDENCE_ROWS,
+  evidenceLine,
   EVIDENCE_TOOLS,
   evidenceFrom,
   MAX_VISUALS_PER_TURN,
@@ -76,15 +77,13 @@ import { appToolsFor, fitToTools, type ModelTool } from '../apps/search.js';
 import type { ActionView } from '../apps/calls.js';
 
 /**
- * The assistant's loop: send the conversation to Claude, stream the answer to
+ * The assistant's loop: send the conversation to the model, stream the answer to
  * the web app, run the tools it asks for (the platform's MCP tools, in
  * process, bound to the person and team), and repeat until it is done.
  */
 
 /** Room for the model's thinking and its answer in one response. */
 export const MAX_TOKENS = 64_000;
-/** Model calls in one turn at most, so a confused run cannot go on spending. */
-export const MAX_STEPS = BUILD_BUDGET.steps;
 // What each kind of conversation may do and spend is its profile (profiles.ts).
 export { BUILD_BUDGET, BUILD_BUDGET_NOTE } from './profiles.js';
 /** Tool results longer than this are cut before they reach the model. */
@@ -132,14 +131,7 @@ export const CLEAR_TOOL_RESULTS_AT = CONTEXT_TRIM_AT;
 const CLEAR_AT_LEAST = 50_000;
 /** Tool calls whose results are kept when older ones are cleared. */
 const KEEP_TOOL_USES = 6;
-/**
- * Tools whose results are instructions or reference the model goes on following: never cleared.
- * read_guide also opens a guide's files, one section or some lines at a time: those are kept too
- * (the API tells tools apart by name only), and should be. They are the rules the model follows
- * through the rest of the turn, a section read at step 3 must still be there at step 30, and the
- * model opens only what the question needs, each read capped at 30,000 characters. search_guides
- * is not kept: its matches point to passages, and the passage that matters is read with read_guide.
- */
+/** Past this many tokens, the API summarizes what came before. */
 export const COMPACT_AT = CONTEXT_SUMMARY_AT;
 /** A conversation whose request reaches this many tokens is long: the person is told, once a turn. */
 export const LONG_CONVERSATION_TOKENS = 150_000;
@@ -1035,6 +1027,11 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   /** One tool the model asked for: the platform's own, or one of the MCP tools. */
   async function runTool(use: BetaToolUseBlock, stepSaves: Map<string, { from: number; to: number }>): Promise<ToolOutput> {
     if (lastCall && use.name !== deliverTool) return { text: `The budget is spent: only ${deliverTool} can run now.`, isError: true };
+    // Only a tool this call offered runs: one of another kind of conversation (propose_delivery in an analysis), or a
+    // name the model made up, is refused before anything is dispatched by its name.
+    if (!tools.some((t) => t.name === use.name)) {
+      return { text: profile.refuses(use.name) ?? `There is no tool "${use.name.slice(0, 64)}" in this conversation.`, isError: true };
+    }
     if (use.name === SUBMIT_ANALYSIS) return submit(use.input);
     if (use.name === SHOW_VISUAL) return showVisual(use.input);
     if (use.name === DELEGATE) return delegateTo(use);
@@ -1094,7 +1091,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     const data = profile.evidence && !out.isError ? (out.evidence ?? (EVIDENCE_TOOLS.has(use.name) ? evidenceFrom(out.text) : null)) : null;
     if (data) {
       evidence = await conversations.addEvidence(conv.id, turn, use.name, use.input, data);
-      out = { text: `Evidence ${evidence}: cite it as ${evidence}.\n${out.text}`, isError: false };
+      out = { text: `${evidenceLine(evidence)}\n${out.text}`, isError: false };
     }
     emit({
       type: 'tool_done',

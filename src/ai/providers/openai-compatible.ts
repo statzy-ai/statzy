@@ -325,7 +325,8 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
           }
           for (const tc of d.tool_calls ?? []) {
             const call = calls.get(tc.index) ?? { id: '', name: '', args: '', announced: false };
-            if (tc.id) call.id = tc.id;
+            // Once the call was announced its id stays: a server that sends the id after the name must not leave the tool's row without its end.
+            if (tc.id && !call.announced) call.id = tc.id;
             if (tc.function?.name) call.name += tc.function.name;
             if (tc.function?.arguments) {
               call.args += tc.function.arguments;

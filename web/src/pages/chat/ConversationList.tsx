@@ -3,6 +3,7 @@ import { GitBranch, LoaderCircle, Pencil, Pin, PinOff, Search, Trash2, Users } f
 import { chat, errorText, type ConversationListItem, type ConversationMode } from '../../api';
 import { relativeTime, t, type MessageKey } from '../../i18n';
 import { confirmAction, ErrorText, Icon } from '../../ui';
+import { TITLE_MAX } from '../../../../src/shared/limits';
 
 /** Which part of the list a conversation goes in. */
 type Section = 'pinned' | 'today' | 'week' | 'older';
@@ -170,7 +171,7 @@ export function ConversationList(props: {
                     className="conv-rename"
                     aria-label={t('conv.renameTo', { title: c.title })}
                     value={draft}
-                    maxLength={120}
+                    maxLength={TITLE_MAX}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => onKey(e, c.id)}
                     onBlur={() => save(c.id)}

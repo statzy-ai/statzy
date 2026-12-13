@@ -345,6 +345,8 @@ export class TeamComponents {
   /** A lead approves or rejects the version waiting: an approved one is what published dashboards draw from now on. */
   async review(who: { userId: string; role: Role }, tag: string, version: number, decision: 'approve' | 'reject', note: string | undefined) {
     if (who.role !== 'lead') throw new UserError('Only a team lead reviews components.', 'forbidden', 'component.lead_only');
+    // A version that is not a whole number (a mistyped address) waits for nothing, rather than reaching the database.
+    if (!Number.isSafeInteger(version) || version < 1) throw fail(`<${tag}> version ${version} is not waiting for review.`, 'component.not_pending', { p1: tag, p2: version });
     const rows = await this.#db.query<{ id: string }>(
       `UPDATE team_components SET status = $4, reviewed_by = $5, reviewed_at = now(), review_note = $6
         WHERE team_id = $1 AND tag = $2 AND version = $3 AND status = 'pending' RETURNING id`,
@@ -385,7 +387,12 @@ export class TeamComponents {
       const mine = rows.filter((r) => r.tag === tag);
       const approved = mine.filter((r) => r.status === 'approved').at(-1);
       const pending = mine.find((r) => r.status === 'pending');
-      if (!approved) return [`<${tag}> waits for a team lead to approve it`];
+      if (!approved) {
+        // Nothing waits when every version was turned down: a new one has to be proposed.
+        const rejected = !pending && mine.at(-1)?.status === 'rejected' ? mine.at(-1)! : null;
+        if (rejected) return [`<${tag}> was rejected by ${rejected.reviewed_by ?? 'a team lead'}: propose a new version of it, or take it out of the page`];
+        return [`<${tag}> waits for a team lead to approve it`];
+      }
       if (pending && pending.version > approved.version) return [`a new version of <${tag}> waits for a team lead to approve it`];
       return [];
     });

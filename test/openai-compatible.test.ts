@@ -171,6 +171,21 @@ describe('the streamed answer as a message', () => {
     expect(requests.at(-1)).toMatchObject({ model: 'test-model', stream: true });
   });
 
+  it('keeps the id a tool call was announced with when the server sends its id after the name', async () => {
+    handlers.push((_b, _req, res) =>
+      stream(res, [
+        { id: 'chatcmpl-3', choices: [{ index: 0, delta: { tool_calls: [{ index: 0, type: 'function', function: { name: 'list_datasets', arguments: '' } }] } }] },
+        { id: 'chatcmpl-3', choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_late', function: { arguments: '{}' } }] } }] },
+        { id: 'chatcmpl-3', choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+      ]),
+    );
+    const announced: string[] = [];
+    const call = openAiCompatibleModel({ baseUrl: base, apiKey: 'sk-test' });
+    const message = await call(params(), { onBlock: (kind, block) => kind === 'tool' && announced.push(String(block.id)), onText: () => {}, onThinking: () => {} }, new AbortController().signal);
+    expect(announced).toHaveLength(1);
+    expect(message.content).toEqual([{ type: 'tool_use', id: announced[0], name: 'list_datasets', input: {} }]);
+  });
+
   it('counts a picture it sent as a picture, not as the characters of its data, when the server says no usage', () => {
     const text = JSON.stringify({ messages: [{ role: 'user', content: 'x'.repeat(4_000) }] });
     expect(estimateInputTokens(text)).toBe(Math.ceil(text.length / 4));

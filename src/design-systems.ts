@@ -122,7 +122,7 @@ export async function saveDesignSystem(db: Db, o: { organizationId: string; user
   return (await listDesignSystems(db, o.organizationId)).find((d) => d.id === slug)!;
 }
 
-/** Deletes a design system. Teams that had it as default go back to the platform's look, and so do dashboards that named it. */
+/** Deletes a design system. Teams that had it as default go back to the platform's look; dashboards that named it take their team's default (resolveDesign), or the platform's look when it has none. */
 export async function deleteDesignSystem(db: Db, organizationId: string, id: string): Promise<void> {
   const gone = await db.query('DELETE FROM design_systems WHERE organization_id = $1 AND slug = $2 RETURNING slug', [organizationId, id]);
   if (!gone.length) throw new UserError(`There is no design system "${id}".`, 'not_found', 'design.not_found', { p1: id });
@@ -168,12 +168,6 @@ export async function designLogo(db: Db, teamId: string, design: string | undefi
   );
   if (!row?.logo || !row.logo_mime) return null;
   return { url: `data:${row.logo_mime};base64,${Buffer.from(row.logo).toString('base64')}`, name: resolved.name, size: row.logo.length };
-}
-
-/** The default design system of a team: its id, or null for the platform's look. */
-export async function teamDesignSystem(db: Db, teamId: string): Promise<string | null> {
-  const rows = await db.query<{ slug: string | null }>('SELECT d.slug FROM teams t LEFT JOIN design_systems d ON d.id = t.design_system_id WHERE t.id = $1', [teamId]);
-  return rows[0]?.slug ?? null;
 }
 
 /** Sets a team's default design system, one of its organization's, or none (null). */

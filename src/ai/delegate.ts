@@ -10,7 +10,7 @@ import type {
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { z } from 'zod';
 import type { ModelCall, ToolOutput } from './agent.js';
-import { evidenceFrom, type EvidenceData } from './analysis.js';
+import { evidenceFrom, evidenceLine, type EvidenceData } from './analysis.js';
 import type { TurnBudget } from './profiles.js';
 import { ANALYSIS_TOOLS, EVIDENCE_TOOLS } from './tool-policy.js';
 
@@ -239,7 +239,7 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
       if (data) {
         const id = await run.keep(use.name, use.input, data);
         evidence.push(id);
-        resultText = `Evidence ${id}: cite it as ${id}.\n${resultText}`;
+        resultText = `${evidenceLine(id)}\n${resultText}`;
       }
       results.push({ type: 'tool_result', tool_use_id: use.id, content: run.clip(use.name, resultText), ...(out.isError ? { is_error: true } : {}) });
     }

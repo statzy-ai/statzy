@@ -108,7 +108,7 @@ describe('a design system from a picture', () => {
     expect(call.max_tokens).toBeGreaterThanOrEqual(8_000);
     const content = call.messages[0]!.content as { type: string; source?: { media_type: string; data: string }; text?: string }[];
     expect(content[0]).toMatchObject({ type: 'image', source: { media_type: 'image/png', data: PNG.toString('base64') } });
-    expect(content[1]!.text).toContain('language: es');
+    expect(content[1]!.text).toContain('in Spanish');
     // What it cost is counted in Ana's team; no design system was made.
     expect((await world.db.query<{ n: number }>('SELECT count(*)::int AS n FROM ai_usage')).at(0)!.n).toBe(1);
     expect((await world.db.query('SELECT 1 FROM design_systems')).length).toBe(0);

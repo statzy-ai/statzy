@@ -1291,7 +1291,7 @@ export const en = {
   'ai.probe.check.tool': 'Calls a tool',
   'ai.probe.check.tool_result': "Reads the tool's result",
   'ai.probe.check.picture': 'Reads a picture',
-  'ai.probe.check.mid_system': 'Takes instructions in the middle of a conversation',
+  'ai.probe.check.mid_system': 'Accepts instructions in the middle of a conversation',
   'ai.probe.check.output': 'Takes the room the assistant asks for its answers',
   'ai.providers.caption': 'Providers',
   'ai.providers.address': 'Address',

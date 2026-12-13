@@ -34,7 +34,7 @@ export const PinSchema = z.object({
 });
 export type PinInput = z.infer<typeof PinSchema>;
 
-/** The SQL dialect of the connection the query runs on: ClickHouse, PostgreSQL, MySQL, SQL Server, or DuckDB for imported files. */
+/** The SQL dialect of the connection the query runs on: ClickHouse, PostgreSQL, MySQL, SQL Server, BigQuery, Snowflake, or DuckDB for imported files. */
 export type Dialect = SqlDialect;
 
 /** Dialects that quote names with "…" and double a quote inside a text (standard SQL). */
@@ -94,7 +94,7 @@ export function wrapQuery(sql: string, v: PinInput['visual'], dialect: Dialect =
   const select = columns.length ? columns.map(q).join(', ') : '*';
   const conditions = v.where.map((w) => {
     const c = parseCondition(w);
-    if (!c) throw new UserError(`"${w}" is not a condition.`);
+    if (!c) throw new UserError(`"${w}" is not a condition.`, 'invalid', 'pin.bad_condition', { p1: w });
     const op = c.op === '==' ? '=' : c.op;
     const right = c.right.kind === 'path' ? q(c.right.value[0] ?? '') : c.right.kind === 'number' ? String(c.right.value) : literal(String(c.right.value), dialect);
     return `${q(c.left[0] ?? '')} ${op} ${right}`;
@@ -209,7 +209,7 @@ export async function pinVisual(services: PlatformServices, who: Principal, conv
   const title = (kept.length ? `${v.title} (${kept.join('; ')})` : v.title).slice(0, 200);
   const params = Object.fromEntries(parameters.map((p) => [p.name, p.default ?? null]));
   const after = [...blocks].reverse().find((b) => !tab || doc.html.slice(b.start, b.end).includes(`data-tab="${tab}"`)) ?? blocks.at(-1);
-  if (!after) throw new UserError('The dashboard has no blocks to add to.');
+  if (!after) throw new UserError('The dashboard has no blocks to add to.', 'invalid', 'pin.no_blocks');
   const chosen = pinnedColumns(v);
   const columns = chosen.length ? evidence.columns.filter((c) => chosen.includes(c.name)) : evidence.columns;
   const ctx = await boards.context();

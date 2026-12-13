@@ -9,7 +9,7 @@ import { probeModel } from '../../../ai/probe.js';
 import { ANALYSIS_BUDGET } from '../../../ai/analysis.js';
 import { MAX_EVAL_REPEATS, referenceCounts, startEval, teamEvals } from '../../../evals.js';
 import { monthlyChecks, setMonthlyChecks } from '../../../eval-monthly.js';
-import { addModel, addProvider, aiCredentials, modelChoices, modelsOf, modelToProbe, providerFor, saveProbe, readAiSettings, removeAiKey, removeModel, removeProvider, saveAiSettings, setDelegation, setRoles, setTeamModels, updateModel, updateProvider } from '../../../ai/registry.js';
+import { addModel, addProvider, aiCredentials, modelChoices, modelsOf, modelToProbe, storedProvider, saveProbe, readAiSettings, removeAiKey, removeModel, removeProvider, saveAiSettings, setDelegation, setRoles, setTeamModels, updateModel, updateProvider } from '../../../ai/registry.js';
 import { UserError } from '../../../errors.js';
 import { body, str, type ApiApp } from '../../kit.js';
 import { classifyTool, classifyTools, createApp, deleteApp, listApps, refreshApp, updateApp } from '../../../apps/apps.js';
@@ -141,7 +141,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
       const id = c.req.param('id');
-      const current = await providerFor(db, pool.box, { organizationId: org.id, id });
+      const current = await storedProvider(db, pool.box, { organizationId: org.id, id });
       const apiKey = str(b, 'api_key')?.trim() || undefined;
       const baseUrlIn = current.kind === 'openai' ? str(b, 'base_url') : undefined;
       const baseUrl = baseUrlIn !== undefined ? checkBaseUrl(baseUrlIn) : current.baseUrl;

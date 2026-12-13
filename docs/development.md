@@ -97,6 +97,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/dashboards/picture.ts`, `print.ts`, `layout.ts` | A picture of a dashboard for the assistant, its PDF, and the shape of a template's page for the gallery |
 | `src/dashboards/touch.ts`, `diff.ts`, `texts.ts`, `translate.ts` | Edits made by hand in the studio, what changed between versions, and a page's texts and their translations |
 | `src/ai/` | The assistant: settings and spending, conversations, the agent loop and its instructions, the creation wizard's plan (`create.ts`), the helpers it hands side questions to (`delegate.ts`) |
+| `src/turns.ts` | Assistant turns running now, seen by every server process: one per conversation, two per person and six per team |
 | `src/files.ts` | Files attached for the assistant: images and PDFs as they are, Excel and CSV as text |
 | `src/imports.ts`, `src/sample.ts` | Files imported as tables: reading CSV, Excel and JSON, column types, the sample data and its dashboard |
 | `src/params.ts`, `src/shared/params.ts` | A dataset's parameters: their types, checking the SQL's `{name:Type}` against them, and turning a given value into one the database binds |
