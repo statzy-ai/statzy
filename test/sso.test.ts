@@ -434,7 +434,12 @@ describe('signing in with the provider', () => {
   });
 
   it('can be the only way in for the organization’s people, never for installation admins', async () => {
+    // Someone signed in with a password before is signed out when it becomes the only way in; the admin saving it is not.
+    const before = (await signInWithPassword('luis@demo.com')).browser;
+    expect((await before.req('GET', '/api/me')).status).toBe(200);
     await admin.req('PUT', '/api/admin/orgs/demo/sso', config({ client_secret: '', required: true }));
+    expect((await before.req('GET', '/api/me')).status).toBe(401);
+    expect((await admin.req('GET', '/api/me')).status).toBe(200);
     const luis = await signInWithPassword('luis@demo.com');
     expect(luis).toMatchObject({ status: 403, json: { code: 'auth.sso_required' } });
     // A wrong password still says only that.

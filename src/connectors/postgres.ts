@@ -1,6 +1,9 @@
+import { Socket, type TcpSocketConnectOpts } from 'node:net';
 import pg from 'pg';
 import { log } from '../log.js';
+import { databaseLookup } from '../outbound.js';
 import { checkPostgresPlan, replacePlaceholders } from '../sql-guard.js';
+import { parseValueType } from '../shared/value-type.js';
 import { guarded, hexOf, type Driver } from './kernel.js';
 import { exactDecimal, exactInteger, missingParam, postgresError, quoteName, tlsMode } from './sql-values.js';
 import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext } from './types.js';
@@ -17,12 +20,11 @@ import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext } from
 
 /** The PostgreSQL type of a {name:Type} placeholder, from the types the platform's parameters use. */
 export function postgresType(type: string): string {
-  const t = type.replace(/\s+/g, '');
-  const m = /^([A-Za-z][A-Za-z0-9]*)(?:\((.*)\))?$/.exec(t);
-  const name = (m?.[1] ?? '').toLowerCase();
-  const args = m?.[2] ?? '';
-  if (name === 'nullable' || name === 'lowcardinality') return postgresType(args);
-  if (name === 'array') return `${postgresType(args)}[]`;
+  const { name, lists } = parseValueType(type);
+  return postgresValueType(name) + '[]'.repeat(lists);
+}
+
+function postgresValueType(name: string): string {
   if (name === 'date' || name === 'date32') return 'date';
   if (name === 'datetime' || name === 'datetime64' || name === 'timestamp') return 'timestamp';
   if (name === 'bool' || name === 'boolean') return 'boolean';
@@ -98,6 +100,18 @@ export function createPostgresConnector(settings: ConnectionSettings, password: 
 }
 
 /**
+ * A socket whose name lookup is checked each time it connects (src/outbound.ts):
+ * pg opens it with connect(port, host), so a name pointed at the machine's
+ * metadata service after it was saved leads nowhere.
+ */
+function checkedSocket(): Socket {
+  const socket = new Socket();
+  const connect = socket.connect.bind(socket) as (options: TcpSocketConnectOpts) => Socket;
+  socket.connect = ((port: number, host: string) => connect({ port, host, lookup: databaseLookup })) as Socket['connect'];
+  return socket;
+}
+
+/**
  * The driver: one statement in a read-only transaction, with the search path on the team's schemas, the server's
  * own time limit, the plan checked when a person wrote the query, and its rows read through a cursor. The rest
  * (turns, the time limit from here, rows and bytes kept) is the kernel's.
@@ -116,6 +130,7 @@ export function postgresDriver(settings: ConnectionSettings, password: string): 
     idleTimeoutMillis: 30_000,
     application_name: 'statzy',
     types,
+    stream: checkedSocket,
   };
   const pool = new pg.Pool(config);
   // A connection dropped while idle must not take the server down.

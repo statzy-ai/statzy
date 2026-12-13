@@ -22,6 +22,7 @@ import { setOutboundPolicy } from './outbound.js';
 import { startAuditSinks } from './audit-sink.js';
 import { applyPendingPlugins } from './plugin-gallery.js';
 import { stopJobs } from './jobs.js';
+import { startMailRetries } from './mail-retry.js';
 import { log } from './log.js';
 
 loadDotEnv();
@@ -122,6 +123,8 @@ if (config.background) {
     timers.push(startInvestigations(services, mailer));
     // Teams that passed 80 % or all of the month's assistant budget: their admins and leads are told, checked every five minutes.
     timers.push(startBudgetAlerts(services, mailer));
+    // Comment emails the mail server did not take at once are sent again, checked every minute.
+    timers.push(startMailRetries(runtime.db, mailer));
   }
   // Scheduled extracts whose time came save their dataset's rows, checked every minute.
   timers.push(startExtracts(services));

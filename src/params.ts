@@ -3,6 +3,7 @@ import { UserError } from './errors.js';
 import { findNameParameters, findPlaceholders, type SqlDialect } from './sql-guard.js';
 
 import { PARAM_TYPES, type ParamType } from './shared/params.js';
+import { parseValueType } from './shared/value-type.js';
 
 export { PARAM_TYPES, type ParamType };
 
@@ -208,17 +209,8 @@ export function checkParamDefs(sql: string, defs: readonly ParamDef[], dialect: 
 
 /** What a placeholder's type holds: a list or one value, and of which family (null for one that takes any text, such as String). */
 function placeholderKind(type: string): { list: boolean; family: 'number' | 'time' | 'bool' | null } {
-  let t = type.replace(/\s+/g, '');
-  const unwrap = (name: string) => {
-    const m = new RegExp(`^${name}\\((.*)\\)$`, 'i').exec(t);
-    if (m) t = m[1]!;
-    return !!m;
-  };
-  unwrap('Nullable');
-  const list = unwrap('Array');
-  unwrap('Nullable');
-  unwrap('LowCardinality');
-  unwrap('Nullable');
+  const { base: t, lists } = parseValueType(type.replace(/\s+/g, ''));
+  const list = lists > 0;
   if (/^(U?Int\d+|Float(32|64)|Decimal(32|64|128|256)?(\(.*\))?)$/i.test(t)) return { list, family: 'number' };
   if (/^(Date|Date32|DateTime(64)?(\(.*\))?)$/i.test(t)) return { list, family: 'time' };
   if (/^Bool(ean)?$/i.test(t)) return { list, family: 'bool' };

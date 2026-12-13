@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import mysql from 'mysql2/promise';
-import { duckType, FileStore } from '../src/connectors/files.js';
+import { duckType, FileStore, fileConnector } from '../src/connectors/files.js';
 import { bindMysql, createMysqlConnector, mysqlTarget } from '../src/connectors/mysql.js';
 import { bindPostgres, createPostgresConnector, postgresTarget, postgresType } from '../src/connectors/postgres.js';
 import { exactDecimal, exactInteger } from '../src/connectors/sql-values.js';
+import type { QuerySlots } from '../src/connectors/slots.js';
 import type { Connector } from '../src/connectors/types.js';
 import { checkMysqlSql, checkPostgresSql } from '../src/sql-guard.js';
 
@@ -99,6 +100,31 @@ describe('parameters and values', () => {
       await expect(store.use(team, async () => 1)).rejects.toMatchObject({ code: 'files.cannot_open' });
       rmSync(join(dir, `${team}.duckdb`), { recursive: true });
       expect(await store.use(team, async () => 1)).toBe(1);
+    } finally {
+      await store.closeAll();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('runs a team’s files as any connection: its slots across processes, its row limit, a cut sample, an export and the time limit', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'statzy-files-'));
+    const team = '00000000-0000-4000-8000-0000000000ab';
+    const store = new FileStore(dir);
+    const held: string[] = [];
+    const slots = { run: (id: string, _request: unknown, fn: () => Promise<unknown>) => (held.push(id), fn()) } as unknown as QuerySlots;
+    try {
+      await store.use(team, (conn) => conn.run('CREATE TABLE sales AS SELECT range AS n FROM range(50)'));
+      const files = fileConnector(store, { url: `files:${team}`, username: '', databases: ['files'], timeoutMs: 1_000, maxRows: 10, maxConcurrent: 1 }, { connectionId: 'c-files', slots });
+      const r = await files.query('SELECT n FROM sales WHERE n >= {from:Int64} ORDER BY n', { params: { from: 5 }, maxRows: 100, timeoutMs: 1_000 });
+      expect([r.rows.length, r.rows[0], r.truncated]).toEqual([10, [5], true]);
+      expect(held).toEqual(['c-files']);
+      expect(await files.sampleRows('files', 'sales', 3)).toMatchObject({ rows: [[0], [1], [2]], truncated: true });
+      const out: unknown[][] = [];
+      await files.stream!('SELECT n FROM sales ORDER BY n LIMIT 3', { maxRows: 100, timeoutMs: 1_000 }, { columns: () => undefined, row: (v) => void out.push(v) });
+      expect(out).toEqual([[0], [1], [2]]);
+      expect(await files.listTables(['files'])).toMatchObject([{ name: 'sales', engine: 'DuckDB' }]);
+      await expect(files.query('SELECT count(*) FROM range(10000000000) a, range(10000000000) b', { maxRows: 1, timeoutMs: 300 })).rejects.toMatchObject({ code: 'query.too_long' });
+      await expect(files.query('DELETE FROM sales', { maxRows: 1, timeoutMs: 1_000 })).rejects.toMatchObject({ code: 'query.files_read_only' });
     } finally {
       await store.closeAll();
       rmSync(dir, { recursive: true, force: true });

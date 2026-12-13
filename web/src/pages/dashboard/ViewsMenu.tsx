@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Bookmark, Trash2, Users } from 'lucide-react';
+import { Bookmark, Trash2, Users, UserX } from 'lucide-react';
 import { errorText, views as viewsApi, type FilterValues, type SavedView } from '../../api';
 import { t } from '../../i18n';
 import { confirmAction, ErrorText, Icon, Popover } from '../../ui';
@@ -115,6 +115,14 @@ export function ViewsMenu(props: {
           )}
           <button type="button" className="btn btn-icon btn-ghost btn-small" disabled={busy} aria-label={t('views.delete', { name: v.name })} onClick={() => run(() => viewsApi.remove(name, v.id))}>
             <Icon icon={Trash2} />
+          </button>
+        </span>
+      )}
+      {/* An editor stops sharing someone else's view: its owner may no longer edit the dashboard. */}
+      {!v.mine && v.shared && props.canShare && (
+        <span className="views-actions">
+          <button type="button" className="btn btn-icon btn-ghost btn-small" disabled={busy} aria-label={t('views.unshareOf', { name: v.name, owner: v.owner })} title={t('views.unshareOf', { name: v.name, owner: v.owner })} onClick={() => run(() => viewsApi.update(name, v.id, { shared: false }))}>
+            <Icon icon={UserX} />
           </button>
         </span>
       )}

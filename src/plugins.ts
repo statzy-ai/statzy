@@ -59,6 +59,10 @@ const AttributeSpec = z
   .strict();
 export type AttributeSpec = z.infer<typeof AttributeSpec>;
 
+/** What a component mostly shows, for a template's picture in the gallery: key figures, rows (a table, a list, a feed) or anything else. */
+export const COMPONENT_KINDS = ['figures', 'table', 'chart'] as const;
+export type ComponentKind = (typeof COMPONENT_KINDS)[number];
+
 export const ComponentSpecSchema = z
   .object({
     tag: z.string().regex(/^pt-[a-z][a-z0-9-]*$/, 'Component tags start with "pt-" and use lowercase letters, digits and hyphens'),
@@ -66,6 +70,8 @@ export const ComponentSpecSchema = z
     description: z.string().min(1).max(1000),
     attributes: z.record(z.string().regex(/^[a-z][a-z0-9-]*$/), AttributeSpec),
     example: z.string().min(1).max(2000),
+    /** What it mostly shows (COMPONENT_KINDS); a chart when left out. */
+    kind: z.enum(COMPONENT_KINDS).optional(),
   })
   .strict();
 export type ComponentSpec = z.infer<typeof ComponentSpecSchema>;
@@ -460,6 +466,15 @@ export class PluginRegistry {
       }
     }
     return new PluginRegistry(plugins, skipped);
+  }
+
+  /** What a plugin's component mostly shows, as its manifest says: for a template's picture (dashboards/layout.ts). */
+  componentKind(tag: string): ComponentKind | undefined {
+    for (const p of this.#plugins.values()) {
+      const c = p.components.find((x) => x.tag === tag);
+      if (c) return c.kind;
+    }
+    return undefined;
   }
 
   /** Why the server skipped a plugin folder when it started, if it did. */

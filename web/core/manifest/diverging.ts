@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const diverging: ComponentManifest = {
   tag: 'pt-diverging',
+  kind: 'chart',
   title: 'Changes either side of zero',
   description: 'What moved a figure, and which way: one bar per item from a middle line, to the right for a rise and to the left for a fall, from the largest gain to the largest drop, with the net change and a sentence naming the biggest gain and the biggest drop (change in sales by region, what drove a metric, positive and negative mentions). One row per item with a signed value. It writes the net change and names the biggest gain and drop: no key figures for them are needed beside it.',
   attributes: {

@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const status: ComponentManifest = {
   tag: 'pt-status',
+  kind: 'table',
   title: 'Status by day',
   description: 'A status per item and day: each row shows the status now and a strip of the last days, where trouble stands taller, with the share of days that went well (services up or down, stores open, the days each person met the goal). One row per item and day.',
   attributes: {

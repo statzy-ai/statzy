@@ -1,11 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { UUID } from './shared/uuid.js';
-import { beyondOrganization, isEmail, MAX_NAME_LENGTH, removeMember } from './admin.js';
+import { beyondOrganization, isEmail, MAX_NAME_LENGTH, removeMember, type Role } from './admin.js';
 import { audit } from './audit.js';
 import { hashToken } from './crypto.js';
 import { isServiceEmail } from './service-email.js';
 import type { Db } from './db.js';
-import { applyTeams, teamsFor, type SsoRule } from './sso.js';
+import { applyTeams, teamNamesOf, teamsDiffer, teamsFor, type SsoRule } from './sso.js';
 
 /**
  * SCIM 2.0 (RFC 7643 and 7644): the organization's directory (Microsoft Entra
@@ -211,8 +211,10 @@ async function groupsOfPeople(db: Db, organizationId: string, userIds: string[])
 
 /**
  * The teams each person's groups give, applied (only to those active). Who they
- * are and their groups are read in two queries for all of them; the teams are
- * then applied person by person.
+ * are, their groups, their memberships and the teams' names are read in four
+ * queries for all of them; only those whose teams change are then written,
+ * person by person (a group of thousands whose rules give nothing new costs
+ * those four queries).
  */
 async function recomputeMany(db: Db, organizationId: string, userIds: string[], settings?: Settings): Promise<Map<string, { added: string[]; changed: string[]; removed: string[] }>> {
   const out = new Map<string, { added: string[]; changed: string[]; removed: string[] }>();
@@ -223,11 +225,21 @@ async function recomputeMany(db: Db, organizationId: string, userIds: string[], 
   );
   if (!people.length) return out;
   const { rules } = settings ?? (await settingsOf(db, organizationId));
-  const groups = await groupsOfPeople(db, organizationId, people.map((p) => p.user_id));
+  const ids = people.map((p) => p.user_id);
+  const groups = await groupsOfPeople(db, organizationId, ids);
+  const memberships = new Map<string, { team_id: string; role: Role; managed_by: string | null }[]>();
+  for (const { user_id, ...m } of await db.query<{ user_id: string; team_id: string; role: Role; managed_by: string | null }>(
+    'SELECT m.user_id, m.team_id, m.role, m.managed_by FROM team_members m JOIN teams t ON t.id = m.team_id WHERE t.organization_id = $1 AND m.user_id = ANY($2::uuid[])',
+    [organizationId, ids],
+  )) {
+    memberships.set(user_id, [...(memberships.get(user_id) ?? []), m]);
+  }
+  const teamNames = await teamNamesOf(db, organizationId);
   for (const p of people) {
     // A rule names a group as the provider's sign-in does: by its name or by its id (Entra sends ids).
     const names = (groups.get(p.user_id) ?? []).flatMap((g) => [g.display_name, ...(g.external_id ? [g.external_id] : [])]);
-    out.set(p.user_id, await applyTeams(db, organizationId, p.user_id, p.email, teamsFor(rules, names)));
+    const wanted = teamsFor(rules, names);
+    out.set(p.user_id, teamsDiffer(wanted, memberships.get(p.user_id) ?? []) ? await applyTeams(db, organizationId, p.user_id, p.email, wanted, teamNames) : { added: [], changed: [], removed: [] });
   }
   return out;
 }

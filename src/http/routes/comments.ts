@@ -1,6 +1,7 @@
 import { DashboardComments, type CommentNotice } from '../../dashboards/comments.js';
 import { commentMail } from '../../dashboards/comment-mail.js';
-import { chosenLanguages, trySend } from '../../mail.js';
+import { chosenLanguages } from '../../mail.js';
+import { sendOrRetry } from '../../mail-retry.js';
 import { emailsTurnedOff, notifyByEmail } from '../../notifications.js';
 import { channelEvent } from '../../channel-queue.js';
 import { body, type ApiApp, type Ctx } from '../kit.js';
@@ -38,7 +39,9 @@ export function commentRoutes(app: ApiApp, k: RouteContext) {
     const languages = await chosenLanguages(db, notices.map((n) => n.to));
     for (const n of notices) {
       if (off[n.why].has(n.to.toLowerCase())) continue;
-      await trySend(
+      // A mail server that does not take it now gets it again later.
+      await sendOrRetry(
+        db,
         options.mailer,
         commentMail({
           to: n.to,
@@ -50,6 +53,7 @@ export function commentRoutes(app: ApiApp, k: RouteContext) {
           url: `${options.publicUrl.replace(/\/+$/, '')}/d/${encodeURIComponent(slug)}?comments=${threadId}`,
           language: languages.get(n.to.toLowerCase()) ?? options.locale,
         }),
+        who.teamId,
       );
     }
   };

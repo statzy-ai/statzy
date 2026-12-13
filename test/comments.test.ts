@@ -3,7 +3,9 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
+import { runDueJobs } from '../src/jobs.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
+import { MAIL_RETRY_JOB, mailRetryJob } from '../src/mail-retry.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
@@ -20,7 +22,17 @@ import { TestClient } from './support/http.js';
 let world: World;
 let app: Hono;
 const outbox: MailMessage[] = [];
-const mailer: Mailer = { send: async (m) => void outbox.push(m) };
+/** Messages the mail server refuses before it takes one again: a server that is away for a while. */
+let refusing = 0;
+const mailer: Mailer = {
+  send: async (m) => {
+    if (refusing > 0) {
+      refusing--;
+      throw new Error('connect ECONNREFUSED');
+    }
+    outbox.push(m);
+  },
+};
 let ana: Browser;
 let luis: Browser;
 let ids: { ana: string; luis: string; eva: string };
@@ -235,5 +247,26 @@ describe('who reads a thread, and when comments are written', () => {
     expect(await ana.req('POST', `/api/dashboards/mine/comments/${made.json.thread.id}/replies`, { body: 'x' })).toMatchObject(refused);
     expect(await ana.req('PUT', `/api/dashboards/mine/comments/${made.json.thread.id}/resolved`, { resolved: true })).toMatchObject(refused);
     expect(await ana.req('DELETE', `/api/dashboards/mine/comments/${made.json.thread.id}`)).toMatchObject(refused);
+  });
+});
+
+describe('an email the mail server does not take at once', () => {
+  it('is sent again later, after a wait each time', async () => {
+    outbox.length = 0;
+    refusing = 2;
+    const made = await luis.req('POST', C, { block: 'By campaign', body: '@Ana and the weather?', mentions: [ids.ana] });
+    expect(made.status).toBe(200);
+    const queued = () => world.db.query<{ state: string; attempt: number }>('SELECT state, attempt FROM jobs WHERE kind = $1', [MAIL_RETRY_JOB]);
+    await vi.waitFor(async () => expect(await queued()).toEqual([{ state: 'queued', attempt: 0 }]));
+    expect(outbox).toEqual([]);
+    // Its first wait is a minute: brought forward here. The server is still away, so it waits again.
+    const due = () => world.db.query("UPDATE jobs SET run_after = now() WHERE kind = $1 AND state = 'queued'", [MAIL_RETRY_JOB]);
+    await due();
+    await runDueJobs(world.db, { db: world.db }, [mailRetryJob(mailer)]);
+    expect(await queued()).toEqual([{ state: 'queued', attempt: 1 }]);
+    await due();
+    await runDueJobs(world.db, { db: world.db }, [mailRetryJob(mailer)]);
+    expect(await queued()).toEqual([{ state: 'done', attempt: 2 }]);
+    expect(outbox.map((m) => [m.to, m.subject])).toEqual([['ana@demo.com', 'Luis mentioned you in "Sales"']]);
   });
 });

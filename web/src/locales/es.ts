@@ -284,6 +284,7 @@ export const es: Record<MessageKey, string> = {
   'views.shareWithAll': 'Quien ve el tablero puede usarla',
   'views.defaultOf': 'Abrir con {name} por defecto',
   'views.shareOf': 'Compartir {name} con quien ve el tablero',
+  'views.unshareOf': 'Dejar de compartir {name}, compartida por {owner}',
   'views.delete': 'Borrar la vista {name}',
   'views.saveAs': 'Guardar estos filtros como',
   'views.namePlaceholder': 'Norte, la semana pasada',

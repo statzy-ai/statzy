@@ -371,7 +371,26 @@ export async function saveSso(
       ],
     );
   });
+  // Single sign-on required now, or for more domains: whoever may no longer use a password is signed out, so a
+  // session opened with one does not outlive the rule (the next sign-in goes through the provider). A session
+  // does not say how it was opened, so theirs all end; not the admin's own, who is saving the rule.
+  const required = b['required'] === true && b['enabled'] !== false;
+  const before = current?.required && current.enabled ? current.domains : [];
+  if (required && domains.some((d) => !before.includes(d))) await endRefusedSessions(db, o.organizationId, domains, o.userId);
   return (await ssoSettings(db, o.organizationId, o.publicUrl))!;
+}
+
+/** Ends the sessions of the organization's people of those domains whom passwordAllowed now refuses, but `keep`'s. */
+async function endRefusedSessions(db: Db, organizationId: string, domains: string[], keep: string): Promise<void> {
+  const people = await db.query<{ id: string; email: string }>(
+    `SELECT u.id, u.email FROM users u
+      WHERE u.id <> $3 AND split_part(lower(u.email), '@', 2) = ANY($2::text[])
+        AND EXISTS (SELECT 1 FROM sessions x WHERE x.user_id = u.id)
+        AND (EXISTS (SELECT 1 FROM team_members m JOIN teams t ON t.id = m.team_id WHERE m.user_id = u.id AND t.organization_id = $1)
+             OR EXISTS (SELECT 1 FROM organization_admins a WHERE a.user_id = u.id AND a.organization_id = $1))`,
+    [organizationId, domains, keep],
+  );
+  for (const p of people) if (!(await passwordAllowed(db, p.id, p.email))) await db.query('DELETE FROM sessions WHERE user_id = $1', [p.id]);
 }
 
 /** Takes single sign-on away, and the links of people to their accounts at the provider with it. */
@@ -700,13 +719,33 @@ async function provision(db: Db, config: SsoRow, person: SsoPerson): Promise<str
  * provider gave them (managed_by 'sso'). Teams an admin gave are left as they
  * are. The team's last lead is not demoted or taken out.
  */
-export async function applyTeams(db: Db, orgId: string, userId: string, email: string, wanted: Map<string, Role>): Promise<{ added: string[]; changed: string[]; removed: string[] }> {
+/** The organization's teams by id, as "org/team". */
+export async function teamNamesOf(db: Db, orgId: string): Promise<Map<string, string>> {
+  const rows = await db.query<{ id: string; slug: string; org_slug: string }>('SELECT t.id, t.slug, o.slug AS org_slug FROM teams t JOIN organizations o ON o.id = t.organization_id WHERE o.id = $1', [orgId]);
+  return new Map(rows.map((t) => [t.id, `${t.org_slug}/${t.slug}`]));
+}
+
+/** Whether applyTeams would change anything for someone with these memberships in the organization. */
+export function teamsDiffer(wanted: Map<string, Role>, have: readonly { team_id: string; role: Role; managed_by: string | null }[]): boolean {
+  const by = new Map(have.map((m) => [m.team_id, m]));
+  for (const [team, role] of wanted) {
+    const m = by.get(team);
+    if (!m || (m.managed_by === 'sso' && m.role !== role)) return true;
+  }
+  return have.some((m) => m.managed_by === 'sso' && !wanted.has(m.team_id));
+}
+
+export async function applyTeams(
+  db: Db,
+  orgId: string,
+  userId: string,
+  email: string,
+  wanted: Map<string, Role>,
+  /** The organization's teams by id, as "org/team", when read already for several people. */
+  teamNames?: Map<string, string>,
+): Promise<{ added: string[]; changed: string[]; removed: string[] }> {
   const changes = { added: [] as string[], changed: [] as string[], removed: [] as string[] };
-  const names = new Map(
-    (await db.query<{ id: string; slug: string; org_slug: string }>('SELECT t.id, t.slug, o.slug AS org_slug FROM teams t JOIN organizations o ON o.id = t.organization_id WHERE o.id = $1', [orgId])).map(
-      (t) => [t.id, `${t.org_slug}/${t.slug}`],
-    ),
-  );
+  const names = teamNames ?? (await teamNamesOf(db, orgId));
   const id = await db.transaction(async (tx) => {
     const uid = userId;
     const memberships = await tx.query<{ team_id: string; role: Role; managed_by: string | null }>(

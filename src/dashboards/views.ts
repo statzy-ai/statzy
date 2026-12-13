@@ -47,6 +47,7 @@ const cleanName = (name: unknown) => {
   return text;
 };
 
+const NOT_YOURS = () => new UserError('There is no view of yours with that id on this dashboard.', 'not_found', 'view.not_found');
 const SHARE_EDITORS = () => new UserError('Only people who edit this dashboard share views of it.', 'forbidden', 'view.share_editors');
 
 export class DashboardViews {
@@ -108,8 +109,17 @@ export class DashboardViews {
     });
   }
 
-  /** Changes one of the person's views: opened by default or no longer, shared or no longer, another name. */
-  async update(id: string, input: { name?: unknown; default?: unknown; shared?: unknown }) {
+  /**
+   * Changes one of the person's views: opened by default or no longer, shared or no longer, another name. An editor
+   * may also stop sharing anyone's view, whose owner may no longer edit the dashboard (nothing else of it).
+   */
+  async update(id: string, input: { name?: unknown; default?: unknown; shared?: unknown }): Promise<DashboardView> {
+    const other = await this.#othersShared(id);
+    if (other) {
+      if (!this.dashboard.canEdit || input.shared !== false || input.name !== undefined || input.default !== undefined) throw NOT_YOURS();
+      await this.db.query('UPDATE dashboard_views SET shared = false, updated_at = now() WHERE id = $1', [id]);
+      return { ...other, shared: false };
+    }
     await this.#mine(id);
     if (input.shared === true && !this.dashboard.canEdit) throw SHARE_EDITORS();
     const name = input.name === undefined ? undefined : cleanName(input.name);
@@ -149,10 +159,21 @@ export class DashboardViews {
     return { ok: true as const };
   }
 
+  /** Someone else's view of this dashboard that is shared, as the list shows it; null for one's own or none. */
+  async #othersShared(id: string): Promise<DashboardView | null> {
+    if (!isUuid(id)) return null;
+    const [r] = await this.db.query<{ id: string; name: string; query: string; owner: string }>(
+      `SELECT v.id, v.name, v.query, u.name AS owner FROM dashboard_views v JOIN users u ON u.id = v.user_id
+        WHERE v.id = $1 AND v.dashboard_id = $2 AND v.user_id <> $3 AND v.shared`,
+      [id, this.dashboard.id, this.userId],
+    );
+    return r ? { id: r.id, name: r.name, query: r.query, mine: false, shared: true, is_default: false, owner: r.owner } : null;
+  }
+
   async #mine(id: string) {
     const rows = isUuid(id)
       ? await this.db.query<{ id: string }>('SELECT id FROM dashboard_views WHERE id = $1 AND dashboard_id = $2 AND user_id = $3', [id, this.dashboard.id, this.userId])
       : [];
-    if (!rows[0]) throw new UserError('There is no view of yours with that id on this dashboard.', 'not_found', 'view.not_found');
+    if (!rows[0]) throw NOT_YOURS();
   }
 }

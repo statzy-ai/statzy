@@ -5,6 +5,7 @@ import { log } from '../log.js';
 import { checkParsedQuery } from '../sql-guard.js';
 import { nameParameters, plainValue } from './clickhouse-params.js';
 import { cannotReach, guarded, isUnreachable, type Driver, type RowSink, type RunControl } from './kernel.js';
+import { parseValueType } from '../shared/value-type.js';
 import { cancelled } from './pool.js';
 import { databaseError, exactDecimal, exactInteger, HINTS as ADVICE, type Hint } from './sql-values.js';
 import { RESULT_BYTES, type ColumnInfo, type ConnectionSettings, type Connector, type ConnectorContext } from './types.js';
@@ -77,14 +78,16 @@ const float: Convert = (v) => (typeof v === 'string' && v !== '' && Number.isFin
 
 /** How to turn a column's values into numbers, by its ClickHouse type; undefined when they stay as they come. */
 function converter(type: string): Convert | undefined {
-  const t = type.trim();
-  const wrapped = /^(?:Nullable|LowCardinality)\((.*)\)$/.exec(t);
-  if (wrapped) return converter(wrapped[1]!);
-  const array = /^Array\((.*)\)$/.exec(t);
-  if (array) {
-    const inner = converter(array[1]!);
-    return inner ? (v) => (Array.isArray(v) ? v.map(inner) : v) : undefined;
+  const { base, lists } = parseValueType(type);
+  let convert = valueConverter(base);
+  for (let i = 0; convert && i < lists; i++) {
+    const inner = convert;
+    convert = (v) => (Array.isArray(v) ? v.map(inner) : v);
   }
+  return convert;
+}
+
+function valueConverter(t: string): Convert | undefined {
   if (/^U?Int(64|128|256)$/.test(t)) return bigInteger;
   if (/^Decimal/.test(t)) return decimal;
   if (/^(Float(32|64)|U?Int(8|16|32))$/.test(t)) return float;

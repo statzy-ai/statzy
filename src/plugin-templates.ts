@@ -188,7 +188,7 @@ export function offeredTemplates(registry: PluginRegistry, enabled: Iterable<str
       ...(Object.keys(texts).length ? { texts } : {}),
       sample: t.tables.length > 0,
       tables: t.tables.map((x) => x.name),
-      layout: layoutOf(t.bundle.doc.html, Array.isArray(t.bundle.doc['tabs']) ? (t.bundle.doc['tabs'] as { id: string }[]) : undefined),
+      layout: layoutOf(t.bundle.doc.html, Array.isArray(t.bundle.doc['tabs']) ? (t.bundle.doc['tabs'] as { id: string }[]) : undefined, (tag) => registry.componentKind(tag)),
     };
   });
 }

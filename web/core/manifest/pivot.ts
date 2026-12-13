@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const pivot: ComponentManifest = {
   tag: 'pt-pivot',
+  kind: 'table',
   title: 'Pivot table',
   description: 'Turns rows into a grid: the values of one or more columns become the rows, the values of another column become the columns (a month, a channel…), and each cell combines the value of the rows it covers. Row and column totals count every row. heat shades the cells by size. Use it to compare two dimensions at once.',
   attributes: {

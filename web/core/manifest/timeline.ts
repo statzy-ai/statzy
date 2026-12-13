@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const timeline: ComponentManifest = {
   tag: 'pt-timeline',
+  kind: 'chart',
   title: 'Timeline per person',
   description: 'What each person (or team, machine, room) did when: one lane each, a bar from start to end per task, shift or absence, coloured by status. For schedules and workloads. With progress and today it is a Gantt chart: bars filled as far as done, a line at today and what is late.',
   attributes: {

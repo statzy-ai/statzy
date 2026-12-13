@@ -24,6 +24,7 @@ A component is a manifest (what it is, its attributes, an example) and code that
   - text: for a string attribute people read, so the page's translations change it: "words" (a label, a caption), "list" (labels comma separated, such as a table's headers) or "keyed" (key:Label items comma separated, more :parts after maybe, such as a switch's column:Label:format: only each Label is translated). Not with syntax: what the platform reads is never translated.
   - class, style and data-if are every component's: do not declare them.
 - example: one element using the component, as a page would write it: <pt-x-cohort-grid data="cohorts" row="month" value="retention"></pt-x-cohort-grid>.
+- kind: what it mostly shows, for a template's picture in the gallery: "figures" (key figures), "table" (rows: a table, a list, a feed) or "chart" (anything else, and when left out).
 
 ## The code
 

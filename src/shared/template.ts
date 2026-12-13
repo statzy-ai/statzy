@@ -9,6 +9,8 @@
  *   Components  <pt-bar-chart data="sales" x="campaign" y="total"></pt-bar-chart>
  */
 
+import { parseValueType } from './value-type.js';
+
 export const WIDTHS = { full: 12, 'two-thirds': 8, half: 6, third: 4, quarter: 3 } as const;
 export type Width = keyof typeof WIDTHS;
 
@@ -551,8 +553,6 @@ function baseRange(preset: DatePreset, today: string, custom?: { from?: string; 
 
 // ---- Column kinds ------------------------------------------------------------
 
-/** ClickHouse wraps types in Nullable(…) and LowCardinality(…), in either order. */
-const WRAPPER = /^(?:Nullable|LowCardinality)\((.*)\)$/i;
 /** Number types in ClickHouse's words (Int32, UInt64, Float64, Decimal(18, 3)) and DuckDB's (INTEGER, BIGINT, DOUBLE, DECIMAL(18,3)). */
 const NUMBER_TYPE =
   /^(?:U?Int(?:8|16|32|64|128|256)|Float(?:32|64)|BFloat16|Decimal(?:32|64|128|256)?|TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT|UTINYINT|USMALLINT|UINTEGER|UBIGINT|UHUGEINT|VARINT|BIGNUM|NUMERIC|FLOAT|REAL|DOUBLE)(?:\s*\(.*\))?$/i;
@@ -561,8 +561,9 @@ const DATETIME_TYPE = /^(?:DateTime(?:64)?(?:\s*\(.*\))?|TIMESTAMP(?:_S|_MS|_NS)
 
 /** What a column's type says it holds: numbers, dates or dates with a time; null when it names none of them. */
 export function kindOfType(type: string): 'number' | 'date' | 'datetime' | null {
-  let t = type.trim();
-  for (let m = WRAPPER.exec(t); m; m = WRAPPER.exec(t)) t = m[1]!.trim();
+  // ClickHouse wraps types in Nullable(…) and LowCardinality(…), in either order; a list is none of these.
+  const { base: t, lists } = parseValueType(type);
+  if (lists > 0) return null;
   if (NUMBER_TYPE.test(t)) return 'number';
   if (DATE_TYPE.test(t)) return 'date';
   if (DATETIME_TYPE.test(t)) return 'datetime';

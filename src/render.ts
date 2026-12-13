@@ -7,6 +7,7 @@ import { BRIDGE_FILE, PAGE_BRIDGE, pageCsp, pageFileType, withBridge } from './p
 import type { PluginRegistry } from './plugins.js';
 import { UserError } from './errors.js';
 import { metrics } from './metrics.js';
+import { FRAME_DATA_FILE, FRAME_VERSION, isFrameFile } from './shared/frame-files.js';
 import { FRAME_MAX_FILES } from './shared/limits.js';
 import type { SourceData } from './shared/api/dashboards.js';
 
@@ -145,8 +146,6 @@ export interface PageRenderer {
 
 /** Where the browser thinks the frame lives. The name never resolves: every request is answered here. */
 const ORIGIN = 'http://render.invalid';
-/** The frame's files: the only addresses the browser gets an answer for. */
-const FRAME_FILES = /^\/(?:frame|static\/frame\/[\w.-]+|static\/vendor\/echarts\.min\.js|plugins\/[\w.-]+\/[\w./-]+|plugin-files\/[\w-]+\/[\w-]+|assets\/[\w.-]+\.woff2?)$/;
 /** Where the frame asks for the team's own components; answered here from the page's input. */
 const OWN_SRC = '/api/components/own/draft.js';
 /** A page that takes longer (code in it that never ends) is given up. */
@@ -368,8 +367,8 @@ function askedFiles(asked: unknown): { scripts: string[]; style: string | null }
 export function askedDataFile(asked: unknown, plugins: readonly string[]): string | null {
   if (!asked || typeof asked !== 'object') return null;
   const { src, v } = asked as { src?: unknown; v?: unknown };
-  if (typeof src !== 'string' || typeof v !== 'string' || !/^[\w-]{1,32}$/.test(v)) return null;
-  const plugin = /^\/plugin-files\/([a-z0-9][a-z0-9_-]*)\/[a-z][a-z0-9-]{1,40}$/.exec(src)?.[1];
+  if (typeof src !== 'string' || typeof v !== 'string' || !FRAME_VERSION.test(v)) return null;
+  const plugin = FRAME_DATA_FILE.exec(src)?.[1];
   return plugin !== undefined && plugins.includes(plugin) ? `${src}?v=${encodeURIComponent(v)}` : null;
 }
 
@@ -431,7 +430,8 @@ export function createPageRenderer(
 
   async function serve(address: string): Promise<Response | null> {
     const url = new URL(address, ORIGIN);
-    if (url.origin !== ORIGIN || !FRAME_FILES.test(url.pathname)) return null;
+    // The frame's files (src/shared/frame-files.ts): the only addresses the browser gets an answer for.
+    if (url.origin !== ORIGIN || !isFrameFile(url.pathname)) return null;
     const res = await files.fetch(new Request(url));
     return res.ok ? res : null;
   }

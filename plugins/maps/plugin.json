@@ -8,6 +8,7 @@
   "components": [
     {
       "tag": "pt-map",
+      "kind": "chart",
       "title": "Map",
       "description": "An amount per place on a map, each place shaded from the lightest to the darkest value, with the scale under it: countries on the world map, or the regions of a map of regions (provinces, states). It frames the places that have data, unless focus is all. Places not found are named under the map.",
       "attributes": {

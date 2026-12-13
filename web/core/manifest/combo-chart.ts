@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const comboChart: ComponentManifest = {
   tag: 'pt-combo-chart',
+  kind: 'chart',
   title: 'Bars and lines',
   description: 'Bars and lines on one chart over the same categories or dates: an amount as bars and a rate or average as a line (spend and cost per order, orders and conversion). When the lines are measured another way (line-format differs from format) they get their own axis at the right. Dates and numbers are drawn in their order; other categories in the order of the rows.',
   attributes: {

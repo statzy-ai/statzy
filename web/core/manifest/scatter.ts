@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const scatter: ComponentManifest = {
   tag: 'pt-scatter',
+  kind: 'chart',
   title: 'Scatter chart',
   description: 'How two measures relate, one point per row (spend against sales per campaign). size makes bubbles; series colours points by group. It draws up to 3,000 points and says how many there were. x-line and y-line draw lines across (at a value, the median or the mean) that split the points in four.',
   attributes: {

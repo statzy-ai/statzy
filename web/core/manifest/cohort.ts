@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const cohort: ComponentManifest = {
   tag: 'pt-cohort',
+  kind: 'table',
   title: 'Cohort table',
   description: 'How each group that started together did afterwards: one row per cohort (the month people signed up, the week leads came in), one column per period since, each cell shaded by the share of the cohort still there, and an average row. For retention, repeat purchases or leads that convert with time. One row per cohort and period.',
   attributes: {

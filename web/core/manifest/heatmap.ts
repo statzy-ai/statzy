@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const heatmap: ComponentManifest = {
   tag: 'pt-heatmap',
+  kind: 'chart',
   title: 'Heat map',
   description: 'A grid of two categories (weekday by hour, region by month) with each cell shaded by its value; few cells also show their number. Good to find when or where something peaks.',
   attributes: {

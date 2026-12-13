@@ -24,19 +24,27 @@ export function datasetsOf(doc: Pick<DashboardDoc, 'data' | 'drill'>): Set<strin
 /** The pins of a published dashboard version, as rows: (dataset id, version). Expects dashboards d and dashboard_versions v. */
 const PIN_ROWS = `jsonb_each(CASE WHEN v.version = d.published_version AND jsonb_typeof(v.dataset_pins) = 'object' THEN v.dataset_pins ELSE '{}'::jsonb END)`;
 
+/** The entries of a document's part (data or drill) as rows, an empty set when it is not an object. */
+const PART_ROWS = (part: 'data' | 'drill') => `jsonb_each(CASE WHEN jsonb_typeof(v.doc->'${part}') = 'object' THEN v.doc->'${part}' ELSE '{}'::jsonb END)`;
+
 /**
  * Per dataset, the dashboards (latest draft or published version) that read
  * it, including the dataset versions published dashboards were published with.
+ * With `only`, the database keeps just the versions that read that dataset.
  */
-async function usage(db: Db, teamId: string): Promise<Map<string, { name: string; title: string }[]>> {
+async function usage(db: Db, teamId: string, only?: string): Promise<Map<string, { name: string; title: string }[]>> {
   // Only the parts that name datasets are read, not whole pages.
   const rows = await db.query<{ slug: string; title: string; doc: DashboardDoc; pinned: string[] | null }>(
     `SELECT d.slug, d.title, jsonb_build_object('data', v.doc->'data', 'drill', v.doc->'drill') AS doc,
             (SELECT array_agg(ds.name) FROM ${PIN_ROWS} p JOIN datasets ds ON ds.team_id = d.team_id AND ds.id::text = p.value->>'id') AS pinned
        FROM dashboards d
        JOIN dashboard_versions v ON v.dashboard_id = d.id AND (v.version = d.draft_version OR v.version = d.published_version)
-      WHERE d.team_id = $1`,
-    [teamId],
+      WHERE d.team_id = $1
+        AND ($2::text IS NULL
+             OR EXISTS (SELECT 1 FROM ${PART_ROWS('data')} s WHERE s.value->>'dataset' = $2)
+             OR EXISTS (SELECT 1 FROM ${PART_ROWS('drill')} s WHERE s.value->>'dataset' = $2)
+             OR EXISTS (SELECT 1 FROM ${PIN_ROWS} p JOIN datasets ds ON ds.team_id = d.team_id AND ds.id::text = p.value->>'id' WHERE ds.name = $2))`,
+    [teamId, only ?? null],
   );
   const out = new Map<string, { name: string; title: string }[]>();
   for (const r of rows) {
@@ -56,7 +64,14 @@ export async function datasetsRead(db: Db, teamId: string): Promise<Set<string>>
 
 /** The dashboards that read one dataset, by title: what a change to it reaches. */
 export async function datasetUsage(db: Db, teamId: string, name: string): Promise<{ name: string; title: string }[]> {
-  return ((await usage(db, teamId)).get(name) ?? []).sort((a, b) => a.title.localeCompare(b.title));
+  return ((await usage(db, teamId, name)).get(name) ?? []).sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** The same for every dataset at once, read in one go: for a list that names several. */
+export async function datasetsUsage(db: Db, teamId: string): Promise<Map<string, { name: string; title: string }[]>> {
+  const used = await usage(db, teamId);
+  for (const list of used.values()) list.sort((a, b) => a.title.localeCompare(b.title));
+  return used;
 }
 
 /**
@@ -144,7 +159,7 @@ export async function teamDatasets(db: Db, teamId: string, only?: string) {
       ORDER BY (d.certified_at IS NULL), d.name`,
     [teamId, only ?? null],
   );
-  const used = await usage(db, teamId);
+  const used = await usage(db, teamId, only);
   return rows.map((r) => ({
     name: r.name,
     description: r.description,

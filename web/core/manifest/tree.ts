@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const tree: ComponentManifest = {
   tag: 'pt-tree',
+  kind: 'table',
   title: 'Breakdown tree',
   description: 'A hierarchy of totals, such as a funnel by levels: each level adds up the ones below. Rows are grouped by the level columns in order; empty values skip that level. Shows the value, its share of the total and of its parent, and a bar. The viewer can fold and unfold levels.',
   attributes: {

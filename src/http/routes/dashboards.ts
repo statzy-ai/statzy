@@ -90,7 +90,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       shared_by: tpl.shared_by,
       shared_at: tpl.shared_at,
       description: tpl.doc.description ?? null,
-      layout: layoutOf(tpl.doc.html, tpl.doc.tabs),
+      layout: layoutOf(tpl.doc.html, tpl.doc.tabs, (tag) => services.plugins.componentKind(tag)),
     }));
     // And those plugins offer (template packs), for every team but those that need a plugin the team has not enabled.
     const plugins = offeredTemplates(services.plugins, await enabledPlugins(db, ctx.session.principal!.teamId));

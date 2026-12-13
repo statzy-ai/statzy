@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const treemap: ComponentManifest = {
   tag: 'pt-treemap',
+  kind: 'chart',
   title: 'Treemap',
   description: 'How a total splits: one rectangle per group, its area its share. With parent, groups nest in their parent (category > product). For many parts, where bars would be too many; only groups with a positive total have an area, and the chart says how many it leaves out.',
   attributes: {

@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const profile: ComponentManifest = {
   tag: 'pt-profile',
+  kind: 'table',
   title: 'Profile cards',
   description: 'One card per row for a person, client or store: its initials in a circle, its name, a line under it and a few facts with their labels. For a team, top clients or a store sheet; keep personal data out (no phones or emails).',
   attributes: {

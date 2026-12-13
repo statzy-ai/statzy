@@ -1,3 +1,4 @@
+import { FRAME_DATA_FILE, FRAME_FONT, FRAME_SCRIPT, FRAME_STYLE, FRAME_VERSION } from '../../src/shared/frame-files';
 import { FRAME_MAX_FILES } from '../../src/shared/limits';
 
 /**
@@ -23,17 +24,9 @@ import { FRAME_MAX_FILES } from '../../src/shared/limits';
 const texts = new Map<string, { v: string; text: Promise<string> }>();
 const bytes = new Map<string, Promise<ArrayBuffer>>();
 
-/** The only files a frame may ask for. */
-/** A plugin's script may have dots in its names (index.min.js, dist/v1.2/index.js), never a .. */
-const SCRIPT = /^\/(static\/vendor\/echarts\.min\.js|static\/frame\/frame\.js|plugins\/[a-z0-9][a-z0-9_-]*\/[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*)*\.m?js)$/;
-/** The team's own components (src/http/static.ts names the same addresses): fetched with this page's session or a share's key. */
+/** Besides the frame's files (src/shared/frame-files.ts), the team's own components (src/http/static.ts names the same addresses): fetched with this page's session or a share's key. */
 const OWN_COMPONENTS =
   /^\/api\/(components\/own\/(draft|published|pt-x-[a-z][a-z0-9-]{1,40}\/\d{1,6})|shared\/[A-Za-z0-9_-]{8,100}\/components|team-shares\/[0-9a-f-]{36}\/components)\.js$/;
-const STYLE = /^\/static\/frame\/frame\.css$/;
-/** A plugin's data file, by the plugin's name and the file's (src/http/static.ts). */
-const DATA_FILE = /^\/plugin-files\/([a-z0-9][a-z0-9_-]*)\/[a-z][a-z0-9-]{1,40}$/;
-const FONT = /^\/(assets|static\/frame)\/[\w-]+\.woff2$/;
-const VERSION = /^[\w-]{1,32}$/;
 const MAX_FILES = FRAME_MAX_FILES;
 
 function fetchedFont(address: string): Promise<ArrayBuffer> {
@@ -85,7 +78,7 @@ function mayHave(src: string, named: { plugins: Set<string>; components: string 
 function isVersioned(item: unknown, pattern: RegExp): item is { src: string; v: string } {
   const src = (item as { src?: unknown } | null)?.src;
   const v = (item as { v?: unknown } | null)?.v;
-  return typeof src === 'string' && typeof v === 'string' && pattern.test(src) && !src.includes('..') && VERSION.test(v);
+  return typeof src === 'string' && typeof v === 'string' && pattern.test(src) && !src.includes('..') && FRAME_VERSION.test(v);
 }
 
 /**
@@ -103,12 +96,12 @@ export function answerFrameRequest(msg: unknown, frame: Window, address: string)
   }
   if (!msg || typeof msg !== 'object' || (msg as { type?: unknown }).type !== 'scripts-needed') return false;
   const { scripts, style, fonts } = msg as { scripts?: unknown; style?: unknown; fonts?: unknown };
-  if (!Array.isArray(scripts) || scripts.length === 0 || scripts.length > MAX_FILES || !scripts.every((s) => isVersioned(s, SCRIPT) || isVersioned(s, OWN_COMPONENTS))) return true;
+  if (!Array.isArray(scripts) || scripts.length === 0 || scripts.length > MAX_FILES || !scripts.every((s) => isVersioned(s, FRAME_SCRIPT) || isVersioned(s, OWN_COMPONENTS))) return true;
   const named = namedIn(address);
   if (!scripts.every((s: { src: string }) => mayHave(s.src, named))) return true;
   // A frame of an older server asks for scripts only.
-  const css = style === undefined || style === null ? null : isVersioned(style, STYLE) ? style : undefined;
-  const faces = fonts === undefined ? [] : Array.isArray(fonts) && fonts.length <= MAX_FILES && fonts.every((f) => typeof f === 'string' && FONT.test(f)) ? (fonts as string[]) : undefined;
+  const css = style === undefined || style === null ? null : isVersioned(style, FRAME_STYLE) ? style : undefined;
+  const faces = fonts === undefined ? [] : Array.isArray(fonts) && fonts.length <= MAX_FILES && fonts.every((f) => typeof f === 'string' && FRAME_FONT.test(f)) ? (fonts as string[]) : undefined;
   if (css === undefined || faces === undefined) return true;
   Promise.all([
     Promise.all(scripts.map((s: { src: string; v: string }) => fetchedText(s))),
@@ -127,8 +120,8 @@ export function answerFrameRequest(msg: unknown, frame: Window, address: string)
 function answerFileRequest({ id, src, v }: { id?: unknown; src?: unknown; v?: unknown }, frame: Window, address: string) {
   if (typeof id !== 'number' || !Number.isSafeInteger(id)) return;
   const reply = (body: { text: string } | { error: string }) => frame.postMessage({ type: 'file', id, ...body }, '*');
-  const plugin = typeof src === 'string' ? DATA_FILE.exec(src)?.[1] : undefined;
-  if (plugin === undefined || typeof v !== 'string' || !VERSION.test(v) || !namedIn(address).plugins.has(plugin)) {
+  const plugin = typeof src === 'string' ? FRAME_DATA_FILE.exec(src)?.[1] : undefined;
+  if (plugin === undefined || typeof v !== 'string' || !FRAME_VERSION.test(v) || !namedIn(address).plugins.has(plugin)) {
     reply({ error: 'not a file of this frame' });
     return;
   }

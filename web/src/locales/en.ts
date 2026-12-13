@@ -282,6 +282,7 @@ export const en = {
   'views.shareWithAll': 'Everyone who sees the dashboard can use it',
   'views.defaultOf': 'Open with {name} by default',
   'views.shareOf': 'Share {name} with everyone who sees the dashboard',
+  'views.unshareOf': 'Stop sharing {name}, shared by {owner}',
   'views.delete': 'Delete the view {name}',
   'views.saveAs': 'Save these filters as',
   'views.namePlaceholder': 'North, last week',

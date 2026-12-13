@@ -284,6 +284,7 @@ export const fr: Record<MessageKey, string> = {
   'views.shareWithAll': 'Ceux qui voient le tableau de bord peuvent l’utiliser',
   'views.defaultOf': 'Ouvrir avec {name} par défaut',
   'views.shareOf': 'Partager {name} avec ceux qui voient le tableau de bord',
+  'views.unshareOf': 'Ne plus partager {name}, partagée par {owner}',
   'views.delete': 'Supprimer la vue {name}',
   'views.saveAs': 'Enregistrer ces filtres comme',
   'views.namePlaceholder': 'Nord, semaine dernière',

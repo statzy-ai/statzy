@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const table: ComponentManifest = {
   tag: 'pt-table',
+  kind: 'table',
   title: 'Table',
   description: 'Rows of a data source as a table the viewer can sort and search. Numbers align right and use the formats you give.',
   attributes: {

@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const month: ComponentManifest = {
   tag: 'pt-month',
+  kind: 'chart',
   title: 'Month of events',
   description: "A month as a calendar, with each day's events in it (launches, visits, deliveries, holidays, deadlines): arrows go to the months before and after, and the day picked lists its events in full under the grid. Events of several days show on each of them; statuses take the tone the page gives them. In a narrow block each day shows a dot per event. One row per event.",
   attributes: {

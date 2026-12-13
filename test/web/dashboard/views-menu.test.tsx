@@ -63,6 +63,21 @@ describe('the views menu', () => {
     await waitFor(() => expect(server.requests.filter((r) => r.method === 'POST')).toHaveLength(1));
   });
 
+  it('lets an editor stop sharing a view someone else shared, and no reader', async () => {
+    const server = fakeServer({ 'GET /api/dashboards/sales/views': () => ({ views: VIEWS }), 'PATCH /api/dashboards/sales/views/v2': () => ({ ok: true }) });
+    const { unmount } = render(<ViewsMenu name="sales" current="" canShare={false} onApply={vi.fn()} />);
+    const user = userEvent.setup();
+    const unshare = t('views.unshareOf', { name: 'Team view', owner: 'Ana' });
+    await user.click(screen.getByRole('button', { name: t('views.button') }));
+    await screen.findByRole('button', { name: /Team view/ });
+    expect(screen.queryByRole('button', { name: unshare })).toBeNull();
+    unmount();
+    render(<ViewsMenu name="sales" current="" canShare onApply={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: t('views.button') }));
+    await user.click(await screen.findByRole('button', { name: unshare }));
+    await waitFor(() => expect(server.requests.find((r) => r.method === 'PATCH')?.body).toEqual({ shared: false }));
+  });
+
   it('says why the views could not be read, rather than that there are none', async () => {
     fakeServer({ 'GET /api/dashboards/sales/views': () => new Fail(500, 'The views could not be read.') });
     render(<ViewsMenu name="sales" current="" canShare={false} onApply={vi.fn()} />);

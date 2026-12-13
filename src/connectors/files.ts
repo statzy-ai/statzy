@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { DuckDBInstance, LIST, listValue, StatementType, VARCHAR, type DuckDBConnection, type DuckDBPreparedStatement, type DuckDBResult } from '@duckdb/node-api';
 import { UserError } from '../errors.js';
 import { replacePlaceholders } from '../sql-guard.js';
-import { tookTooLong } from './kernel.js';
-import { cancelled, Gate } from './pool.js';
+import { parseValueType } from '../shared/value-type.js';
+import { guarded, TimeUp, tookTooLong, type Driver } from './kernel.js';
+import { cancelled } from './pool.js';
 import { exactDecimal, exactInteger, missingParam } from './sql-values.js';
 import {
   RESULT_BYTES,
@@ -12,10 +13,8 @@ import {
   type ConnectionSettings,
   type Connector,
   type ConnectorContext,
-  type Lane,
   type QueryOptions,
   type QueryResult,
-  type TableInfo,
 } from './types.js';
 
 /**
@@ -173,11 +172,11 @@ async function dropLeftovers(db: DuckDBInstance): Promise<void> {
 
 /** DuckDB's type for a placeholder written the platform's way ({from:Date}, {brands:Array(String)}). */
 export function duckType(type: string): string {
-  const t = type.replace(/\s+/g, '');
-  const inner = /^(?:Nullable|LowCardinality)\((.*)\)$/i.exec(t);
-  if (inner) return duckType(inner[1]!);
-  const array = /^Array\((.*)\)$/i.exec(t);
-  if (array) return `${duckType(array[1]!)}[]`;
+  const { base, lists } = parseValueType(type);
+  return duckValueType(base) + '[]'.repeat(lists);
+}
+
+function duckValueType(t: string): string {
   if (/^Date(32)?$/i.test(t)) return 'DATE';
   if (/^(DateTime|Timestamp)/i.test(t)) return 'TIMESTAMP';
   // ClickHouse's wide integers keep every value (hash ids reach 2^64); past 128 bits DuckDB has no number for them.
@@ -220,18 +219,18 @@ function asUserError(err: unknown): Error {
   return new UserError(said, 'invalid', 'query.files_error', { p1: said });
 }
 
-/** Runs one read statement with a time limit, a row and byte limit and a way to stop it. */
-async function runRead(conn: DuckDBConnection, sql: string, options: QueryOptions): Promise<QueryResult> {
-  const started = Date.now();
-  const maxBytes = options.maxBytes ?? RESULT_BYTES.dashboard;
-  if (options.signal?.aborted) throw cancelled();
-  let timedOut = false;
-  const stop = () => conn.interrupt();
-  const timer = setTimeout(() => {
-    timedOut = true;
-    stop();
-  }, options.timeoutMs);
-  options.signal?.addEventListener('abort', stop, { once: true });
+/**
+ * One read statement on a connection: checked by DuckDB's parser to be a
+ * single SELECT, its placeholders bound, and its rows streamed to `out` until
+ * it keeps no more (false): only the rows kept are ever held, the rest of the
+ * result is never built.
+ */
+async function readStatement(
+  conn: DuckDBConnection,
+  sql: string,
+  params: Record<string, unknown>,
+  out: { columns(columns: ColumnInfo[]): void; row(values: unknown[]): boolean },
+): Promise<void> {
   let result: DuckDBResult | undefined;
   try {
     // Parse and bind errors (an unknown column, a typo) are the person's to fix.
@@ -246,7 +245,6 @@ async function runRead(conn: DuckDBConnection, sql: string, options: QueryOption
     if (prepared.statementType !== StatementType.SELECT) {
       throw new UserError('Only read queries are allowed (SELECT, WITH or FROM). Imported files cannot be changed with SQL.', 'invalid', 'query.files_read_only');
     }
-    const params = options.params ?? {};
     for (let i = 1; i <= prepared.parameterCount; i++) {
       const name = prepared.parameterName(i);
       const value = params[name];
@@ -255,25 +253,55 @@ async function runRead(conn: DuckDBConnection, sql: string, options: QueryOption
       else if (Array.isArray(value)) prepared.bindList(i, listValue(value.map(String)), LIST(VARCHAR));
       else prepared.bindVarchar(i, String(value));
     }
-    // Streamed, so only the rows kept are ever held: the rest of the result is never built.
     result = await prepared.stream();
     const names = result.columnNames();
     const types = result.columnTypes().map((t) => t.toString());
-    const rows: unknown[][] = [];
-    let truncated = false;
-    let bytes = 0;
+    out.columns(names.map((name, i) => ({ name, type: types[i]! })));
     read: for await (const chunk of result.yieldRowsJson()) {
-      for (const row of chunk) {
+      for (const row of chunk) if (!out.row(row.map((v, i) => plain(v, types[i]!)))) break read;
+    }
+  } finally {
+    try {
+      result?.closeSync();
+    } catch {
+      // Already closed.
+    }
+  }
+}
+
+/** One read statement with a time limit, a row and byte limit and a way to stop it, outside any connection's turns: the assistant's compute. */
+async function runRead(conn: DuckDBConnection, sql: string, options: QueryOptions): Promise<QueryResult> {
+  const started = Date.now();
+  const maxBytes = options.maxBytes ?? RESULT_BYTES.dashboard;
+  if (options.signal?.aborted) throw cancelled();
+  let timedOut = false;
+  const stop = () => conn.interrupt();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stop();
+  }, options.timeoutMs);
+  options.signal?.addEventListener('abort', stop, { once: true });
+  let columns: ColumnInfo[] = [];
+  const rows: unknown[][] = [];
+  let truncated = false;
+  let bytes = 0;
+  try {
+    await readStatement(conn, sql, options.params ?? {}, {
+      columns: (c) => {
+        columns = c;
+      },
+      row: (row) => {
         const size = Buffer.byteLength(JSON.stringify(row)) + 1;
         if (rows.length >= options.maxRows || bytes + size > maxBytes) {
           truncated = true;
-          break read;
+          return false;
         }
         bytes += size;
-        rows.push(row.map((v, i) => plain(v, types[i]!)));
-      }
-    }
-    return { columns: names.map((name, i) => ({ name, type: types[i]! })), rows, truncated, elapsedMs: Date.now() - started };
+        rows.push(row);
+        return true;
+      },
+    });
+    return { columns, rows, truncated, elapsedMs: Date.now() - started };
   } catch (err) {
     if (options.signal?.aborted) throw cancelled();
     if (timedOut) throw tookTooLong(options.timeoutMs);
@@ -281,11 +309,6 @@ async function runRead(conn: DuckDBConnection, sql: string, options: QueryOption
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', stop);
-    try {
-      result?.closeSync();
-    } catch {
-      // Already closed.
-    }
   }
 }
 
@@ -346,64 +369,81 @@ async function loadTable(conn: DuckDBConnection, table: NonNullable<QueryOptions
   }
 }
 
+/** A statement on a team's files: its SQL and values, and rows of other connections it reads as tables. */
+interface FileStatement {
+  sql: string;
+  params: Record<string, unknown>;
+  tables: NonNullable<QueryOptions['tables']>;
+}
+
 /**
- * A team's imported files, seen as one more connection with one database named "files". Its turns are the
- * connection's (the pool shares them between the team's and the areas' connectors).
+ * A team's imported files, seen as one more connection with one database named "files": a driver of the kernel, so
+ * its queries take the connection's turns (the pool shares them between the team's and the areas' connectors) and
+ * its slots across server processes, and keep its time limit, rows and bytes as every other connection's do.
  */
 export function fileConnector(store: FileStore, settings: ConnectionSettings, context: ConnectorContext = {}): Connector {
   const teamId = settings.url.startsWith(FILES_URL_PREFIX) ? settings.url.slice(FILES_URL_PREFIX.length) : '';
-  const gate = context.gate ?? new Gate(settings.maxConcurrent);
-  const withConnection = <T>(run: (conn: DuckDBConnection) => Promise<T>, signal?: AbortSignal, lane?: Lane): Promise<T> =>
-    gate.run(() => store.use(teamId, run), signal, settings.timeoutMs, lane);
+  return guarded(fileDriver(store, teamId), settings, context);
+}
+
+function fileDriver(store: FileStore, teamId: string): Driver<FileStatement> {
   return {
     dialect: 'duckdb',
-    async listDatabases() {
-      return [FILES_DATABASE];
-    },
-    async listTables(): Promise<TableInfo[]> {
-      return withConnection(async (conn) => {
-        const r = await conn.runAndReadAll(
-          "SELECT table_name, estimated_size, comment FROM duckdb_tables() WHERE schema_name = 'main' AND NOT internal ORDER BY table_name",
-        );
-        // Tables starting with "__" are an import in progress.
-        return (r.getRowsJson() as [string, string | number, string | null][]).filter(([name]) => !name.startsWith('__')).map(([name, size, comment]) => ({
-          database: FILES_DATABASE,
-          name,
-          engine: 'DuckDB',
-          rows: Number(size),
-          comment: comment ?? '',
-        }));
+    bind: (sql, params, tables) => ({ sql, params, tables: tables ?? [] }),
+    async run(statement, control, sink) {
+      // A database inside this process: it always answers, and sets no time limit of its own.
+      control.heard();
+      await store.use(teamId, async (conn) => {
+        let timedOut = false;
+        const stop = () => conn.interrupt();
+        const timer = setTimeout(() => {
+          timedOut = true;
+          stop();
+        }, control.timeoutMs);
+        control.signal.addEventListener('abort', stop, { once: true });
+        try {
+          // Rows from other connections, as temporary tables of this connection only: they go when it closes.
+          for (const table of statement.tables) await loadTable(conn, table);
+          await readStatement(conn, statement.sql, statement.params, sink);
+        } catch (err) {
+          if (timedOut) throw new TimeUp();
+          throw err;
+        } finally {
+          clearTimeout(timer);
+          control.signal.removeEventListener('abort', stop);
+        }
       });
     },
-    async describeTable(_database, table): Promise<ColumnInfo[]> {
-      return withConnection(async (conn) => {
-        const r = await conn.runAndReadAll(
-          "SELECT column_name, data_type, comment FROM duckdb_columns() WHERE schema_name = 'main' AND table_name = $1 ORDER BY column_index",
-          [table],
-        );
-        return (r.getRowsJson() as [string, string, string | null][]).map(([name, type, comment]) => ({ name, type, ...(comment ? { comment } : {}) }));
-      });
-    },
-    async sampleRows(_database, table, n, options = {}) {
-      return withConnection(
-        (conn) =>
-          runRead(conn, `SELECT * FROM "${table.replace(/"/g, '""')}"`, {
-            maxRows: n,
-            timeoutMs: settings.timeoutMs,
-            ...(options.maxBytes ? { maxBytes: options.maxBytes } : {}),
-            ...(options.signal ? { signal: options.signal } : {}),
+    catalog: {
+      calls: {
+        databases: async () => [FILES_DATABASE],
+        tables: () =>
+          store.use(teamId, async (conn) => {
+            const r = await conn.runAndReadAll(
+              "SELECT table_name, estimated_size, comment FROM duckdb_tables() WHERE schema_name = 'main' AND NOT internal ORDER BY table_name",
+            );
+            // Tables starting with "__" are an import in progress.
+            return (r.getRowsJson() as [string, string | number, string | null][]).filter(([name]) => !name.startsWith('__')).map(([name, size, comment]) => ({
+              database: FILES_DATABASE,
+              name,
+              engine: 'DuckDB',
+              rows: Number(size),
+              comment: comment ?? '',
+            }));
           }),
-        options.signal,
-      );
+        columns: (_database, table) =>
+          store.use(teamId, async (conn) => {
+            const r = await conn.runAndReadAll(
+              "SELECT column_name, data_type, comment FROM duckdb_columns() WHERE schema_name = 'main' AND table_name = $1 ORDER BY column_index",
+              [table],
+            );
+            return (r.getRowsJson() as [string, string, string | null][]).map(([name, type, comment]) => ({ name, type, ...(comment ? { comment } : {}) }));
+          }),
+      },
     },
-    async query(sql, options) {
-      return withConnection(async (conn) => {
-        // Rows from other connections, as temporary tables of this connection only: they go when it closes.
-        for (const table of options.tables ?? []) await loadTable(conn, table);
-        // The connection's most rows, as on any other connection.
-        return runRead(conn, sql, { ...options, maxRows: Math.min(options.maxRows, settings.maxRows) });
-      }, options.signal, options.lane);
-    },
+    // One more row than asked tells the sample it was cut.
+    sampleQuery: (_database, table, rows) => ({ sql: `SELECT * FROM "${table.replace(/"/g, '""')}" LIMIT ${rows + 1}` }),
+    explain: asUserError,
     async close() {
       // The store keeps each team's database open while it is in use.
     },

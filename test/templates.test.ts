@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { wizardLines } from '../src/ai/create.js';
 import { layoutOf } from '../src/dashboards/layout.js';
+import { PluginRegistry } from '../src/plugins.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { TeamShares } from '../src/dashboards/team-shares.js';
 import { Workspace } from '../src/workspace.js';
@@ -17,13 +18,17 @@ import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './he
  */
 
 describe('the shape of a page', () => {
+  // What each component shows, as the platform's plugins' manifests say.
+  const plugins = PluginRegistry.load('plugins', () => undefined);
+  const kinds = (tag: string) => plugins.componentKind(tag);
+
   it('lists its blocks with their width and what each shows, without data', () => {
     const html = `
       <section data-block="Summary"><h2 class="title">Sales {{sales.sales|sum}}</h2><div class="kpis"><pt-kpi data="s" value="v"></pt-kpi></div></section>
       <section data-block="Trend" data-width="two-thirds"><pt-line-chart data="s"></pt-line-chart></section>
       <section data-block="Detail" data-width="third"><table class="table"><tr><td>{{r.x}}</td></tr></table></section>
       <section data-block="Note" data-width="giant"><p>Read me.</p></section>`;
-    expect(layoutOf(html)).toEqual([
+    expect(layoutOf(html, undefined, kinds)).toEqual([
       { label: 'Sales', width: 'full', kind: 'figures' },
       { label: 'Trend', width: 'two-thirds', kind: 'chart' },
       { label: 'Detail', width: 'third', kind: 'table' },
@@ -31,15 +36,18 @@ describe('the shape of a page', () => {
     ]);
   });
 
-  it('draws lists of rows as tables and figures with a trend as figures', () => {
+  it('draws each component as its manifest says, lists of rows as tables and figures with a trend as figures', () => {
     const block = (name: string, tag: string) => `<section data-block="${name}"><${tag} data="s"></${tag}></section>`;
-    const html = block('Top', 'pt-leaderboard') + block('Side', 'pt-metric-list') + block('Latest', 'pt-feed') + block('Spark', 'pt-sparkline') + block('Bars', 'pt-bar-chart');
-    expect(layoutOf(html).map((b) => b.kind)).toEqual(['table', 'table', 'table', 'figures', 'chart']);
+    const html =
+      block('Top', 'pt-leaderboard') + block('Side', 'pt-metric-list') + block('Latest', 'pt-feed') + block('Spark', 'pt-sparkline') + block('Bars', 'pt-bar-chart') + block('Own', 'pt-x-gauge');
+    expect(layoutOf(html, undefined, kinds).map((b) => b.kind)).toEqual(['table', 'table', 'table', 'figures', 'chart', 'chart']);
+    // Every component of the platform's plugins says what it shows.
+    for (const p of plugins.list()) for (const c of p.components) expect(c.kind, c.tag).toBeDefined();
   });
 
   it('draws only the first tab of a page with tabs', () => {
     const html = '<section data-block="A" data-tab="one"><p>a</p></section><section data-block="B" data-tab="two"><pt-bar-chart data="s"></pt-bar-chart></section>';
-    expect(layoutOf(html, [{ id: 'one' }, { id: 'two' }]).map((b) => b.label)).toEqual(['A']);
+    expect(layoutOf(html, [{ id: 'one' }, { id: 'two' }], kinds).map((b) => b.label)).toEqual(['A']);
   });
 });
 

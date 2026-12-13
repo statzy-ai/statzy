@@ -1,7 +1,9 @@
+import { connect as connectSocket } from 'node:net';
 import mysql from 'mysql2/promise';
 import type { Connection as CoreConnection, FieldPacket } from 'mysql2';
 import { replacePlaceholders } from '../sql-guard.js';
 import { UserError } from '../errors.js';
+import { databaseLookup } from '../outbound.js';
 import { guarded, hexOf, TimeUp, type Driver } from './kernel.js';
 import { exactDecimal, exactInteger, missingParam, mysqlError, quoteName, tlsMode } from './sql-values.js';
 import type { ConnectionSettings, Connector, ConnectorContext } from './types.js';
@@ -90,7 +92,21 @@ export function createMysqlConnector(settings: ConnectionSettings, password: str
 export function mysqlDriver(settings: ConnectionSettings, password: string): Driver<{ text: string; values: unknown[] }> {
   const where = mysqlTarget(settings.url);
   const databases = settings.databases ?? [];
-  const server = { host: where.host, port: where.port, user: settings.username, password, ...(where.ssl ? { ssl: where.ssl } : {}) };
+  const server = {
+    host: where.host,
+    port: where.port,
+    user: settings.username,
+    password,
+    ...(where.ssl ? { ssl: where.ssl } : {}),
+    // Each connection's name lookup is checked (src/outbound.ts): a name pointed at the machine's metadata service
+    // after it was saved leads nowhere. Set up as the driver sets up its own socket.
+    stream: () => {
+      const socket = connectSocket({ host: where.host, port: where.port, lookup: databaseLookup });
+      socket.on('connect', () => socket.setKeepAlive(true, 0));
+      socket.setNoDelay(true);
+      return socket;
+    },
+  };
   const pool = mysql.createPool({
     ...server,
     ...(settings.defaultDatabase || databases[0] || where.database ? { database: settings.defaultDatabase || databases[0] || where.database } : {}),
@@ -131,6 +147,13 @@ export function mysqlDriver(settings: ConnectionSettings, password: string): Dri
     }
   };
 
+  /**
+   * Each pooled connection's session as last set (its time limit), its SQL mode checked: set and checked again only
+   * when the limit differs, so a query on a connection used before costs three round trips, not five. Statements
+   * that change the session are refused before they get here, so what was set stays set.
+   */
+  const sessions = new WeakMap<object, string>();
+
   return {
     dialect: 'mysql',
     bind: bindMysql,
@@ -151,16 +174,22 @@ export function mysqlDriver(settings: ConnectionSettings, password: string): Dri
       try {
         const limit =
           (await flavourOf(conn)) === 'mariadb' ? `max_statement_time = ${Math.max(0.001, control.timeoutMs / 1000)}` : `max_execution_time = ${Math.max(1, Math.ceil(control.timeoutMs))}`;
-        await conn.query(`SET SESSION sql_mode = ${SAFE_SQL_MODE}, SESSION ${limit}`);
-        const [modes] = await conn.query('SELECT @@SESSION.sql_mode AS mode');
-        const unsafe = unsafeMode(String((modes as { mode: string }[])[0]?.mode ?? '').toUpperCase());
-        if (unsafe) {
-          throw new UserError(
-            `The MySQL server keeps the ${unsafe} SQL mode on in this session, which changes how quotes and backslashes read: nothing ran. Its administrator turns it off for the platform's user.`,
-            'invalid',
-            'connection.mysql_sql_mode',
-            { p1: unsafe },
-          );
+        // The connection under the promise wrapper: the same one each time the pool lends it.
+        const core = (conn as unknown as { connection: CoreConnection }).connection;
+        if (sessions.get(core) !== limit) {
+          sessions.delete(core);
+          await conn.query(`SET SESSION sql_mode = ${SAFE_SQL_MODE}, SESSION ${limit}`);
+          const [modes] = await conn.query('SELECT @@SESSION.sql_mode AS mode');
+          const unsafe = unsafeMode(String((modes as { mode: string }[])[0]?.mode ?? '').toUpperCase());
+          if (unsafe) {
+            throw new UserError(
+              `The MySQL server keeps the ${unsafe} SQL mode on in this session, which changes how quotes and backslashes read: nothing ran. Its administrator turns it off for the platform's user.`,
+              'invalid',
+              'connection.mysql_sql_mode',
+              { p1: unsafe },
+            );
+          }
+          sessions.set(core, limit);
         }
         await conn.query('START TRANSACTION READ ONLY');
         const statementStarted = performance.now();
@@ -173,7 +202,6 @@ export function mysqlDriver(settings: ConnectionSettings, password: string): Dri
             resolve();
           };
           // The connection under the promise wrapper streams rows as events.
-          const core = (conn as unknown as { connection: CoreConnection }).connection;
           const q = core.query({ sql: text, values, rowsAsArray: true });
           q.on('fields', (f: FieldPacket[]) => {
             fields = f;

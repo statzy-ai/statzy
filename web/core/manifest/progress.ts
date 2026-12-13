@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const progress: ComponentManifest = {
   tag: 'pt-progress',
+  kind: 'figures',
   title: 'Progress toward a goal',
   description: 'How far a figure has come toward its goal: a bar, the share reached and what is left. With better="down" it is a limit to stay under instead (a budget): passing it is marked. With by, one bar per group (a campaign, a brand…), each against its own goal. The goal comes from a column (goal) or is a fixed number (target). shape="ring" draws rings instead of bars.',
   attributes: {

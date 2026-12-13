@@ -8,6 +8,7 @@
   "components": [
     {
       "tag": "pt-kpi",
+      "kind": "figures",
       "title": "Key figure",
       "description": "One large number with a label and an optional note, from a data source. Put several inside an element with class=\"kpis\" to make a row of figures.",
       "attributes": {
@@ -108,6 +109,7 @@
     },
     {
       "tag": "pt-bar-chart",
+      "kind": "chart",
       "title": "Bar chart",
       "description": "Compares values across categories. One bar per row; several y columns make grouped (or stacked) bars. Horizontal bars suit long category names and rankings. percent stacks them as shares of each category (100 %). target draws a line across at a goal or a limit.",
       "attributes": {
@@ -210,6 +212,7 @@
     },
     {
       "tag": "pt-line-chart",
+      "kind": "chart",
       "title": "Line chart",
       "description": "Shows how values change over time or another ordered axis. Either several y columns (one line each), or one y column split into lines by a series column (long format: one row per date and series). Dates and numbers are put in order, whatever the order of the rows; rows with the same x add up. dashed draws some columns as dashed lines (the period before); target draws a line across at a goal. forecast carries one line on with a straight-line forecast and its range. scenarios carries it on under several rates of growth. forecast-by=\"weekday\" forecasts daily data with a weekly rhythm.",
       "attributes": {
@@ -308,6 +311,7 @@
     },
     {
       "tag": "pt-table",
+      "kind": "table",
       "title": "Table",
       "description": "Rows of a data source as a table the viewer can sort and search. Numbers align right and use the formats you give.",
       "attributes": {
@@ -505,6 +509,7 @@
     },
     {
       "tag": "pt-tree",
+      "kind": "table",
       "title": "Breakdown tree",
       "description": "A hierarchy of totals, such as a funnel by levels: each level adds up the ones below. Rows are grouped by the level columns in order; empty values skip that level. Shows the value, its share of the total and of its parent, and a bar. The viewer can fold and unfold levels.",
       "attributes": {
@@ -559,6 +564,7 @@
     },
     {
       "tag": "pt-combo-chart",
+      "kind": "chart",
       "title": "Bars and lines",
       "description": "Bars and lines on one chart over the same categories or dates: an amount as bars and a rate or average as a line (spend and cost per order, orders and conversion). When the lines are measured another way (line-format differs from format) they get their own axis at the right. Dates and numbers are drawn in their order; other categories in the order of the rows.",
       "attributes": {
@@ -630,6 +636,7 @@
     },
     {
       "tag": "pt-sparkline",
+      "kind": "figures",
       "title": "Figure with trend",
       "description": "A key figure with its trend: the number (the last value by default, or a sum, average…), a small line of every value in the order of x, and the change from the first point to the last. Put several inside an element with class=\"kpis\" to make a row of figures, next to pt-kpi.",
       "attributes": {
@@ -710,6 +717,7 @@
     },
     {
       "tag": "pt-progress",
+      "kind": "figures",
       "title": "Progress toward a goal",
       "description": "How far a figure has come toward its goal: a bar, the share reached and what is left. With better=\"down\" it is a limit to stay under instead (a budget): passing it is marked. With by, one bar per group (a campaign, a brand…), each against its own goal. The goal comes from a column (goal) or is a fixed number (target). shape=\"ring\" draws rings instead of bars.",
       "attributes": {
@@ -803,6 +811,7 @@
     },
     {
       "tag": "pt-pivot",
+      "kind": "table",
       "title": "Pivot table",
       "description": "Turns rows into a grid: the values of one or more columns become the rows, the values of another column become the columns (a month, a channel…), and each cell combines the value of the rows it covers. Row and column totals count every row. heat shades the cells by size. Use it to compare two dimensions at once.",
       "attributes": {
@@ -900,6 +909,7 @@
     },
     {
       "tag": "pt-treemap",
+      "kind": "chart",
       "title": "Treemap",
       "description": "How a total splits: one rectangle per group, its area its share. With parent, groups nest in their parent (category > product). For many parts, where bars would be too many; only groups with a positive total have an area, and the chart says how many it leaves out.",
       "attributes": {
@@ -953,6 +963,7 @@
     },
     {
       "tag": "pt-sankey",
+      "kind": "chart",
       "title": "Flow between stages",
       "description": "How volume flows from one stage to the next (lead source to status to outcome), as bands as wide as each flow. One row per flow: from, to and how much. Stages must not flow back to an earlier one. Up to 60 stages are drawn: group the smaller ones in the dataset past that. Rows of zero or less, and from a stage to itself, are left out, and the chart says how many.",
       "attributes": {
@@ -1000,6 +1011,7 @@
     },
     {
       "tag": "pt-scatter",
+      "kind": "chart",
       "title": "Scatter chart",
       "description": "How two measures relate, one point per row (spend against sales per campaign). size makes bubbles; series colours points by group. It draws up to 3,000 points and says how many there were. x-line and y-line draw lines across (at a value, the median or the mean) that split the points in four.",
       "attributes": {
@@ -1087,6 +1099,7 @@
     },
     {
       "tag": "pt-histogram",
+      "kind": "chart",
       "title": "Histogram",
       "description": "How values are spread: rows counted in ranges of equal width (order amounts, days to close, call minutes). One row per item, not aggregated. marks draws lines at the median, the mean or percentiles; limit marks the ranges past a threshold and says their share.",
       "attributes": {
@@ -1155,6 +1168,7 @@
     },
     {
       "tag": "pt-heatmap",
+      "kind": "chart",
       "title": "Heat map",
       "description": "A grid of two categories (weekday by hour, region by month) with each cell shaded by its value; few cells also show their number. Good to find when or where something peaks.",
       "attributes": {
@@ -1229,6 +1243,7 @@
     },
     {
       "tag": "pt-calendar",
+      "kind": "chart",
       "title": "Calendar",
       "description": "Days of the year as a calendar, each shaded by its value (orders per day, absences): weekly and seasonal rhythms at a glance. Shows up to the last 53 weeks of the data.",
       "attributes": {
@@ -1283,6 +1298,7 @@
     },
     {
       "tag": "pt-timeline",
+      "kind": "chart",
       "title": "Timeline per person",
       "description": "What each person (or team, machine, room) did when: one lane each, a bar from start to end per task, shift or absence, coloured by status. For schedules and workloads. With progress and today it is a Gantt chart: bars filled as far as done, a line at today and what is late.",
       "attributes": {
@@ -1354,6 +1370,7 @@
     },
     {
       "tag": "pt-profile",
+      "kind": "table",
       "title": "Profile cards",
       "description": "One card per row for a person, client or store: its initials in a circle, its name, a line under it and a few facts with their labels. For a team, top clients or a store sheet; keep personal data out (no phones or emails).",
       "attributes": {
@@ -1405,6 +1422,7 @@
     },
     {
       "tag": "pt-leaderboard",
+      "kind": "table",
       "title": "Ranking",
       "description": "A ranked list: who or what comes first, each with its place, its value and a bar against the first of the list (top products, agents by sales, slowest pages). With compare, each row shows its change since the previous period, or with rank-change how many places it moved. One row per item, already added up. shape=\"podium\" puts the first three on a podium. Each row writes its place, value, change and share: no table of the same numbers is needed beside it.",
       "attributes": {
@@ -1536,6 +1554,7 @@
     },
     {
       "tag": "pt-breakdown",
+      "kind": "chart",
       "title": "Parts of a whole",
       "description": "How a total splits into a few parts: the total, one bar split in segments (or a ring, or a grid of a hundred squares) and each part with its value and its share. For up to eight parts (the smallest go together into \"Other\"). For many parts, or parts inside parts, use pt-treemap; to compare the mix of several groups, a pt-bar-chart with percent. It lists each part's value and share: no table of the same numbers is needed beside it.",
       "attributes": {
@@ -1601,6 +1620,7 @@
     },
     {
       "tag": "pt-dumbbell",
+      "kind": "chart",
       "title": "Before and after",
       "description": "Two values per row on one scale, joined by a line: before and after, last year and this one, plan and actual. It shows at a glance who moved, which way and how far. With better, rows that got worse are drawn in grey and marked. One row per item.",
       "attributes": {
@@ -1687,6 +1707,7 @@
     },
     {
       "tag": "pt-waterfall",
+      "kind": "chart",
       "title": "Bridge between totals",
       "description": "How a total came to be, step by step: each row adds to or takes from a running total, drawn as a bar that starts where the one before ended, and the closing total is worked out at the end (revenue down to profit, recurring revenue from the start to the end of a month, what moved a figure between two periods). One row per step, in order, with a signed amount. Up to 30 steps are drawn: past that, the last ones are added together into one step, and the closing total counts every row.",
       "attributes": {
@@ -1740,6 +1761,7 @@
     },
     {
       "tag": "pt-feed",
+      "kind": "table",
       "title": "Event list",
       "description": "What happened, event by event: the latest orders, incidents, visits or changes, newest first and grouped by day, each with a line of detail, who did it, its status as a tag and an amount. With sort=\"asc\" it is what is coming (deadlines, renewals). One row per event; for many rows to search and sort, use pt-table.",
       "attributes": {
@@ -1815,6 +1837,7 @@
     },
     {
       "tag": "pt-status",
+      "kind": "table",
       "title": "Status by day",
       "description": "A status per item and day: each row shows the status now and a strip of the last days, where trouble stands taller, with the share of days that went well (services up or down, stores open, the days each person met the goal). One row per item and day.",
       "attributes": {
@@ -1871,6 +1894,7 @@
     },
     {
       "tag": "pt-cohort",
+      "kind": "table",
       "title": "Cohort table",
       "description": "How each group that started together did afterwards: one row per cohort (the month people signed up, the week leads came in), one column per period since, each cell shaded by the share of the cohort still there, and an average row. For retention, repeat purchases or leads that convert with time. One row per cohort and period.",
       "attributes": {
@@ -1941,6 +1965,7 @@
     },
     {
       "tag": "pt-boxplot",
+      "kind": "chart",
       "title": "Spread by group",
       "description": "How the values of each group are spread, to compare groups: a box for the middle half of the values with a line at the median, whiskers for the rest and dots for values far from the others (delivery days by carrier, order amounts by channel, call minutes by team). One row per item, not aggregated; for the shape of one group in detail, use pt-histogram.",
       "attributes": {
@@ -1990,6 +2015,7 @@
     },
     {
       "tag": "pt-pace",
+      "kind": "figures",
       "title": "Pace toward a target",
       "description": "Whether a period is on track for its target: the running total so far, where it ends at the pace of the days gone (dashed), an even pace to the target (dotted) and the target as a line; above it, the total so far, the projection and the target, and a sentence on when it reaches the target or how short it falls, and how much a day it needs. With better=\"down\" it is a limit to stay under, such as a budget. One row per day (several rows of a day add up); the period is the month (or quarter, year) of the latest day, or from start to end. It writes the total so far, the projection, the target and what is needed a day: no key figures for them are needed beside it.",
       "attributes": {
@@ -2088,6 +2114,7 @@
     },
     {
       "tag": "pt-board",
+      "kind": "table",
       "title": "Board by stage",
       "description": "Items in columns by stage, as on a board: open deals by stage, tickets by status, orders by step. Each column says how many items it has and their total; each card shows its name, a line under it, its amount, who has it, its status as a tag and how many days it has waited, marked when past stuck. It only shows: moving a card is done where the data lives. One row per item.",
       "attributes": {
@@ -2186,6 +2213,7 @@
     },
     {
       "tag": "pt-metric-list",
+      "kind": "table",
       "title": "List of metrics",
       "description": "Several metrics in a compact list, one per line: its name, a small line of its trend, its value and its change (since its first point, or against a previous period's column). For a side panel of key numbers that would take a row of cards each. Data in long form: one row per metric and point (metric, day, value).",
       "attributes": {
@@ -2262,6 +2290,7 @@
     },
     {
       "tag": "pt-diverging",
+      "kind": "chart",
       "title": "Changes either side of zero",
       "description": "What moved a figure, and which way: one bar per item from a middle line, to the right for a rise and to the left for a fall, from the largest gain to the largest drop, with the net change and a sentence naming the biggest gain and the biggest drop (change in sales by region, what drove a metric, positive and negative mentions). One row per item with a signed value. It writes the net change and names the biggest gain and drop: no key figures for them are needed beside it.",
       "attributes": {
@@ -2331,6 +2360,7 @@
     },
     {
       "tag": "pt-abtest",
+      "kind": "figures",
       "title": "A/B test",
       "description": "Whether a variant does better than the control, or the difference may be chance: each variant's rate (or mean), its change against the control with its confidence interval drawn against zero, and a sentence per variant on what it means. Counts (visitors and conversions) or means (visitors, mean and its standard deviation, such as revenue per visitor). One row per variant; rows of the same variant add up when they are counts (by day). It writes each variant's counts, rate, change, interval and p value, and what they mean: no key figures or sentences for them are needed beside it.",
       "attributes": {
@@ -2412,6 +2442,7 @@
     },
     {
       "tag": "pt-month",
+      "kind": "chart",
       "title": "Month of events",
       "description": "A month as a calendar, with each day's events in it (launches, visits, deliveries, holidays, deadlines): arrows go to the months before and after, and the day picked lists its events in full under the grid. Events of several days show on each of them; statuses take the tone the page gives them. In a narrow block each day shows a dot per event. One row per event.",
       "attributes": {
@@ -2461,6 +2492,7 @@
     },
     {
       "tag": "pt-image",
+      "kind": "chart",
       "title": "Image",
       "description": "A logo, a photo or a diagram, uploaded to this dashboard from the block’s settings (PNG, JPEG, WebP or GIF, up to 1 MB). Say in alt what it shows. The assistant cannot upload images: it adds the block and says which one to upload.",
       "attributes": {

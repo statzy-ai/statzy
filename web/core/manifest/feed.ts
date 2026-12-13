@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const feed: ComponentManifest = {
   tag: 'pt-feed',
+  kind: 'table',
   title: 'Event list',
   description: 'What happened, event by event: the latest orders, incidents, visits or changes, newest first and grouped by day, each with a line of detail, who did it, its status as a tag and an amount. With sort="asc" it is what is coming (deadlines, renewals). One row per event; for many rows to search and sort, use pt-table.',
   attributes: {

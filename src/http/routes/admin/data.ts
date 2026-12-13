@@ -59,7 +59,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
    * Lists the databases a credential reaches, directly or through an agent, without saving anything. Its address is
    * checked first, every time: one saved before an address was refused (a link-local one) is not reached by a test.
    */
-  const reachable = async (settings: { url: string; username: string }, password: string, agentId?: string | null): Promise<string[]> => {
+  const reachable = async (settings: { url: string; username: string }, password: string, agentId?: string | null, signal?: AbortSignal): Promise<string[]> => {
     await checkConnectionHost(settings.url);
     const probe = pool.probe(
       connectionKind(settings.url),
@@ -68,7 +68,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       agentId,
     );
     try {
-      return await probe.listDatabases();
+      return await probe.listDatabases(signal ? { signal } : {});
     } catch (err) {
       // The agent's own words: it is not connected, or does not reach that address.
       if (err instanceof UserError && /^(agent\.|connection\.agent_)/.test(err.code ?? '')) throw err;
@@ -155,7 +155,8 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const cred = await credential(team, await body(c));
-      return c.json({ databases: await reachable(cred, cred.password, cred.agentId) });
+      // A check the lead leaves before it answers stops reading the catalog.
+      return c.json({ databases: await reachable(cred, cred.password, cred.agentId, c.req.raw.signal) });
     }),
   );
 

@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const kpi: ComponentManifest = {
   tag: 'pt-kpi',
+  kind: 'figures',
   title: 'Key figure',
   description: 'One large number with a label and an optional note, from a data source. Put several inside an element with class="kpis" to make a row of figures.',
   attributes: {

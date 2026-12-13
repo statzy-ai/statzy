@@ -660,7 +660,8 @@ export class Workspace {
     const tablesOf = new Map(input.tables || wanted ? all.map((d) => [d.name, tablesOfQuery(d.sql, dialectOf(d.kind))]) : []);
     const rows = wanted ? all.filter((d) => tablesOf.get(d.name)!.includes(wanted)) : all;
     // What a change to that table reaches: the dashboards that read those datasets.
-    const usage = wanted && rows.length ? await import('./catalog.js').then(async (c) => new Map(await Promise.all(rows.map(async (d) => [d.name, await c.datasetUsage(this.#s.db, this.who.teamId, d.name)] as const)))) : null;
+    // Read once for all of them, not once per dataset.
+    const usage = wanted && rows.length ? await import('./catalog.js').then((c) => c.datasetsUsage(this.#s.db, this.who.teamId)) : null;
     return {
       datasets: rows.map((d) => ({
         name: d.name,
@@ -676,7 +677,7 @@ export class Workspace {
         // A rule its rows must hold is false, or its check could not run (the daily check of its content).
         ...(d.checks === 'failed' || d.checks === 'error' ? { checks: d.checks } : {}),
         ...(tablesOf.has(d.name) ? { tables: tablesOf.get(d.name)! } : {}),
-        ...(usage ? { used_by: usage.get(d.name)!.map((u) => u.title) } : {}),
+        ...(usage ? { used_by: (usage.get(d.name) ?? []).map((u) => u.title) } : {}),
       })),
       note: wanted
         ? `The datasets whose query reads a table named "${wanted}" (in any schema), with the dashboards that read each one: what a change to that table reaches. Give a name to get one in full.`

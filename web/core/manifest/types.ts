@@ -20,6 +20,8 @@ export interface AttributeManifest {
 
 export interface ComponentManifest {
   tag: string;
+  /** What it mostly shows, for a template's picture in the gallery. */
+  kind: 'figures' | 'chart' | 'table';
   title: string;
   description: string;
   attributes: Record<string, AttributeManifest>;

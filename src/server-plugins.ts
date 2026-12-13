@@ -4,6 +4,7 @@ import { UserError } from './errors.js';
 import { guarded, type Driver, type RowSink } from './connectors/kernel.js';
 import { setPluginKinds, type PluginConnectorKind } from './connectors/kinds.js';
 import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext, ConnectorFactory, SqlDialect, TableInfo } from './connectors/types.js';
+import { parseValueType } from './shared/value-type.js';
 import { replacePlaceholders } from './sql-guard.js';
 import { partTexts, type ConnectorSpec, type FormatSpec, type PluginRegistry, type Translation } from './plugins.js';
 
@@ -106,9 +107,7 @@ const WRITE_LIMIT_MS = 30_000;
 
 /** A placeholder's type without Nullable, LowCardinality or Array around it: the type of each value. */
 export function valueTypeOf(type: string): string {
-  let t = type.trim();
-  for (let m = /^(Nullable|LowCardinality|Array)\s*\((.*)\)$/i.exec(t); m; m = /^(Nullable|LowCardinality|Array)\s*\((.*)\)$/i.exec(t)) t = m[2]!.trim();
-  return t;
+  return parseValueType(type).base;
 }
 
 /** The SQL with its placeholders written as the driver takes them, the values, and their types. A list goes in as one value per item. */

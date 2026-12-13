@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const dumbbell: ComponentManifest = {
   tag: 'pt-dumbbell',
+  kind: 'chart',
   title: 'Before and after',
   description: 'Two values per row on one scale, joined by a line: before and after, last year and this one, plan and actual. It shows at a glance who moved, which way and how far. With better, rows that got worse are drawn in grey and marked. One row per item.',
   attributes: {

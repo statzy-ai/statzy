@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const histogram: ComponentManifest = {
   tag: 'pt-histogram',
+  kind: 'chart',
   title: 'Histogram',
   description: 'How values are spread: rows counted in ranges of equal width (order amounts, days to close, call minutes). One row per item, not aggregated. marks draws lines at the median, the mean or percentiles; limit marks the ranges past a threshold and says their share.',
   attributes: {

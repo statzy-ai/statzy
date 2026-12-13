@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const image: ComponentManifest = {
   tag: 'pt-image',
+  kind: 'chart',
   title: 'Image',
   description:
     'A logo, a photo or a diagram, uploaded to this dashboard from the block’s settings (PNG, JPEG, WebP or GIF, up to 1 MB). Say in alt what it shows. The assistant cannot upload images: it adds the block and says which one to upload.',

@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const boxplot: ComponentManifest = {
   tag: 'pt-boxplot',
+  kind: 'chart',
   title: 'Spread by group',
   description: 'How the values of each group are spread, to compare groups: a box for the middle half of the values with a line at the median, whiskers for the rest and dots for values far from the others (delivery days by carrier, order amounts by channel, call minutes by team). One row per item, not aggregated; for the shape of one group in detail, use pt-histogram.',
   attributes: {

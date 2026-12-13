@@ -284,6 +284,7 @@ export const pt: Record<MessageKey, string> = {
   'views.shareWithAll': 'Quem vê o painel pode usá-la',
   'views.defaultOf': 'Abrir com {name} por padrão',
   'views.shareOf': 'Compartilhar {name} com quem vê o painel',
+  'views.unshareOf': 'Parar de compartilhar {name}, compartilhada por {owner}',
   'views.delete': 'Excluir a visão {name}',
   'views.saveAs': 'Salvar estes filtros como',
   'views.namePlaceholder': 'Norte, semana passada',

@@ -5,7 +5,7 @@ import { checkConnectionHost, connectionUrl } from '../src/admin.js';
 import { checkBaseUrl } from '../src/ai/settings.js';
 import { setPluginKinds } from '../src/connectors/kinds.js';
 import { appUrl } from '../src/apps/apps.js';
-import { checkAddress, checkHost, outboundFetch, outboundLookup, privateAddress, reservedAddress, reservedHost, setOutboundPolicy, textWithin } from '../src/outbound.js';
+import { checkAddress, checkedLookup, checkHost, databaseLookup, outboundFetch, outboundLookup, privateAddress, reservedAddress, reservedHost, setOutboundPolicy, textWithin } from '../src/outbound.js';
 
 /**
  * Addresses people set never reach the machine's metadata service (its cloud
@@ -204,9 +204,26 @@ describe('requests to addresses people set', () => {
       // A database's address is not a request over HTTP: private networks stay reachable for it.
       await expect(checkHost('10.0.0.5')).resolves.toBeUndefined();
       await expect(checkConnectionHost('postgres://10.0.0.5:5432/sales')).resolves.toBeUndefined();
+      // Nor when a database client looks a name up as it connects.
+      expect((await lookupWith(databaseLookup, 'localhost')).addresses).toEqual(expect.arrayContaining([expect.objectContaining({ address: expect.any(String) })]));
     } finally {
       setOutboundPolicy({ privateNetworks: true });
     }
     expect((await outboundFetch(`${base}/end`)).status).toBe(200);
   });
+
+  it('checks every address a name resolves to each time a client connects, and answers in the form asked for', async () => {
+    // A name that now resolves to a closed address (DNS rebinding) is refused, whatever it answered when it was saved.
+    expect((await lookupWith(checkedLookup(() => true), 'localhost')).code).toBe('EADDRNOTALLOWED');
+    const one = await new Promise<{ address: unknown; family: unknown }>((resolve) =>
+      databaseLookup('localhost', { family: 4 }, ((_err: unknown, address: unknown, family: unknown) => resolve({ address, family })) as never),
+    );
+    expect(one).toEqual({ address: '127.0.0.1', family: 4 });
+  });
 });
+
+function lookupWith(lookup: typeof databaseLookup, name: string) {
+  return new Promise<{ code?: string; addresses?: unknown }>((resolve) =>
+    lookup(name, { all: true }, ((err: NodeJS.ErrnoException | null, addresses: unknown) => resolve(err ? { code: err.code } : { addresses })) as never),
+  );
+}

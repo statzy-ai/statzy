@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const breakdown: ComponentManifest = {
   tag: 'pt-breakdown',
+  kind: 'chart',
   title: 'Parts of a whole',
   description: 'How a total splits into a few parts: the total, one bar split in segments (or a ring, or a grid of a hundred squares) and each part with its value and its share. For up to eight parts (the smallest go together into "Other"). For many parts, or parts inside parts, use pt-treemap; to compare the mix of several groups, a pt-bar-chart with percent. It lists each part\'s value and share: no table of the same numbers is needed beside it.',
   attributes: {

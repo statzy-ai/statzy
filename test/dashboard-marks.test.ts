@@ -119,6 +119,19 @@ describe('saved views', () => {
       await world.db.query('INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)', [who.teamId, who.userId, left!.role]);
     }
     expect(await sharedNames()).toEqual(['Team view']);
+    // A viewer cannot stop sharing it; an editor can (its owner may no longer edit), and change nothing else of it.
+    expect((await luis.req('PATCH', `/api/dashboards/sales/views/${shared.json.id}`, { shared: false })).status).toBe(404);
+    const luisWho = (await authenticate(world.db, world.tokens.luisSpain))!;
+    await world.db.query("UPDATE team_members SET role = 'editor' WHERE team_id = $1 AND user_id = $2", [luisWho.teamId, luisWho.userId]);
+    try {
+      expect((await luis.req('PATCH', `/api/dashboards/sales/views/${shared.json.id}`, { name: 'Renamed', shared: false })).status).toBe(404);
+      const stopped = await luis.req('PATCH', `/api/dashboards/sales/views/${shared.json.id}`, { shared: false });
+      expect(stopped.json).toMatchObject({ name: 'Team view', mine: false, shared: false, owner: 'Ana' });
+      expect(await sharedNames()).toEqual([]);
+      expect((await ana.req('GET', '/api/dashboards/sales/views')).json.views.find((v: { name: string }) => v.name === 'Team view')).toMatchObject({ mine: true, shared: false });
+    } finally {
+      await world.db.query("UPDATE team_members SET role = 'viewer' WHERE team_id = $1 AND user_id = $2", [luisWho.teamId, luisWho.userId]);
+    }
     // Not on a dashboard they cannot see.
     expect((await luis.req('GET', '/api/dashboards/private-notes/views')).status).toBe(404);
   });

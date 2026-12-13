@@ -501,7 +501,7 @@ export class Dashboards {
           by: s.template.by,
           at: s.template.at,
           area: s.area,
-          layout: layoutOf(doc.html, doc.tabs),
+          layout: layoutOf(doc.html, doc.tabs, (tag) => this.#s.plugins.componentKind(tag)),
         },
       ];
     });

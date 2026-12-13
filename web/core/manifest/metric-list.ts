@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const metricList: ComponentManifest = {
   tag: 'pt-metric-list',
+  kind: 'table',
   title: 'List of metrics',
   description: "Several metrics in a compact list, one per line: its name, a small line of its trend, its value and its change (since its first point, or against a previous period's column). For a side panel of key numbers that would take a row of cards each. Data in long form: one row per metric and point (metric, day, value).",
   attributes: {

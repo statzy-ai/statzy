@@ -172,22 +172,32 @@ export async function insideNetwork(url: string | URL): Promise<boolean> {
 }
 
 /**
- * Name lookups for the connections outbound requests open: the addresses a
- * name resolves to when the connection is made, each one checked. So the
- * connection goes where the check looked, whatever the name answered before.
+ * A name lookup for the connections a client opens: the addresses a name
+ * resolves to when the connection is made, each one checked. So the connection
+ * goes where the check looked, whatever the name answered before (DNS
+ * rebinding). A host written as an address is never looked up: it was checked
+ * as written.
  */
-export const outboundLookup: LookupFunction = (hostname, options, callback) => {
-  const opts: LookupOneOptions | LookupAllOptions = typeof options === 'object' ? options : { family: options };
-  const answer = callback as (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
-  lookupCallback(hostname, { ...opts, all: true }, (err, addresses) => {
-    if (err) return answer(err, '');
-    if (!addresses.length || addresses.some((a) => closedToHttp(a.address))) {
-      return answer(Object.assign(new Error(`${hostname} leads to an address the platform does not reach`), { code: 'EADDRNOTALLOWED' }), '');
-    }
-    if ((opts as LookupAllOptions).all) answer(null, addresses);
-    else answer(null, addresses[0]!.address, addresses[0]!.family);
-  });
-};
+export function checkedLookup(closed: (address: string) => boolean): LookupFunction {
+  return (hostname, options, callback) => {
+    const opts: LookupOneOptions | LookupAllOptions = typeof options === 'object' ? options : { family: options };
+    const answer = callback as (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void;
+    lookupCallback(hostname, { ...opts, all: true }, (err, addresses) => {
+      if (err) return answer(err, '');
+      if (!addresses.length || addresses.some((a) => closed(a.address))) {
+        return answer(Object.assign(new Error(`${hostname} leads to an address the platform does not reach`), { code: 'EADDRNOTALLOWED' }), '');
+      }
+      if ((opts as LookupAllOptions).all) answer(null, addresses);
+      else answer(null, addresses[0]!.address, addresses[0]!.family);
+    });
+  };
+}
+
+/** The connections of outbound requests over HTTP: no metadata service, and no private network when the installation closes them. */
+export const outboundLookup: LookupFunction = checkedLookup((address) => closedToHttp(address));
+
+/** The connections of the PostgreSQL and MySQL clients, each time one connects: databases live on private networks, so only the metadata service is closed. */
+export const databaseLookup: LookupFunction = checkedLookup(reservedAddress);
 
 /**
  * The answer as the platform's own fetch gives it: code that checks for a

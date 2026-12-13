@@ -8,6 +8,7 @@
   "components": [
     {
       "tag": "pt-funnel",
+      "kind": "chart",
       "title": "Funnel",
       "description": "Stages of a process in order, with the volume at each stage and the conversion from the previous and the first stage.",
       "attributes": {

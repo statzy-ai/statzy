@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const barChart: ComponentManifest = {
   tag: 'pt-bar-chart',
+  kind: 'chart',
   title: 'Bar chart',
   description: 'Compares values across categories. One bar per row; several y columns make grouped (or stacked) bars. Horizontal bars suit long category names and rankings. percent stacks them as shares of each category (100 %). target draws a line across at a goal or a limit.',
   attributes: {

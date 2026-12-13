@@ -82,12 +82,17 @@ export interface StreamResult {
   elapsedMs: number;
 }
 
+/** What a catalog read may be given: a signal that stops it when whoever asked goes away. */
+export interface CatalogOptions {
+  signal?: AbortSignal;
+}
+
 export interface Connector {
   dialect?: SqlDialect;
-  /** Databases the credential can reach (system databases excluded). */
-  listDatabases(): Promise<string[]>;
-  listTables(databases: readonly string[]): Promise<TableInfo[]>;
-  describeTable(database: string, table: string): Promise<ColumnInfo[]>;
+  /** Databases the credential can reach (system databases excluded). A signal stops a catalog read nobody waits for. */
+  listDatabases(options?: CatalogOptions): Promise<string[]>;
+  listTables(databases: readonly string[], options?: CatalogOptions): Promise<TableInfo[]>;
+  describeTable(database: string, table: string, options?: CatalogOptions): Promise<ColumnInfo[]>;
   sampleRows(database: string, table: string, rows: number, options?: { maxBytes?: number; signal?: AbortSignal }): Promise<QueryResult>;
   /** Runs SQL that has already passed the read-only checks. */
   query(sql: string, options: QueryOptions): Promise<QueryResult>;

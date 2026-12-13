@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const calendar: ComponentManifest = {
   tag: 'pt-calendar',
+  kind: 'chart',
   title: 'Calendar',
   description: 'Days of the year as a calendar, each shaded by its value (orders per day, absences): weekly and seasonal rhythms at a glance. Shows up to the last 53 weeks of the data.',
   attributes: {

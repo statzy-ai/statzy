@@ -3,6 +3,7 @@ import type { ComponentManifest } from './types.js';
 
 export const board: ComponentManifest = {
   tag: 'pt-board',
+  kind: 'table',
   title: 'Board by stage',
   description: 'Items in columns by stage, as on a board: open deals by stage, tickets by status, orders by step. Each column says how many items it has and their total; each card shows its name, a line under it, its amount, who has it, its status as a tag and how many days it has waited, marked when past stuck. It only shows: moving a card is done where the data lives. One row per item.',
   attributes: {

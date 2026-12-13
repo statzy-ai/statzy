@@ -106,8 +106,8 @@ export interface CatalogCalls {
 
 export interface Driver<S = unknown> {
   dialect: SqlDialect;
-  /** The SQL with its {name:Type} placeholders written the driver's way, and the values. */
-  bind(sql: string, params: Record<string, unknown>): S;
+  /** The SQL with its {name:Type} placeholders written the driver's way, and the values; rows of other connections it reads, for a driver that takes them (a team's files). */
+  bind(sql: string, params: Record<string, unknown>, tables?: QueryOptions['tables']): S;
   /** Runs one read statement, its answer to the sink. Throws the server's error as it came (explain says it). */
   run(statement: S, control: RunControl, sink: RowSink): Promise<void>;
   catalog: { sql: CatalogSql } | { calls: CatalogCalls };
@@ -275,7 +275,7 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
   }
 
   function run(sql: string, options: QueryOptions, checked: boolean): Promise<QueryResult> {
-    const statement = driver.bind(sql, options.params ?? {});
+    const statement = driver.bind(sql, options.params ?? {}, options.tables);
     return guard(options, checked, async (control) => {
       const { sink, result } = collect(control);
       const started = performance.now();
@@ -284,8 +284,8 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
     });
   }
 
-  const internal = async (sql: string, params: Record<string, unknown> = {}) => {
-    const r = await run(sql, { params, maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs }, false);
+  const internal = async (sql: string, params: Record<string, unknown> = {}, signal?: AbortSignal) => {
+    const r = await run(sql, { params, maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs, ...(signal ? { signal } : {}) }, false);
     // A catalog past its cap is cut: said in the log, since the lists that read it have no way to say so.
     if (r.truncated) log.warn('connectors', `A catalog list was cut at ${CATALOG_ROWS} rows`, { dialect: driver.dialect });
     return r;
@@ -293,22 +293,22 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
   const calls = 'calls' in driver.catalog ? driver.catalog.calls : null;
   const catalogSql = 'sql' in driver.catalog ? driver.catalog.sql : null;
   // A driver asked directly sets no time limit of its own: past the connection's, it took too long.
-  const asked = <T>(fn: (signal: AbortSignal) => Promise<T>) =>
-    guard({ maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs }, false, (control) => {
+  const asked = <T>(fn: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) =>
+    guard({ maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs, ...(signal ? { signal } : {}) }, false, (control) => {
       control.heard();
       return fn(control.signal);
     });
 
   return {
     dialect: driver.dialect,
-    async listDatabases() {
-      if (calls) return (await asked((signal) => calls.databases(signal))).map(String);
-      return (await internal(catalogSql!.databases)).rows.map((row) => String(row[0]));
+    async listDatabases(options = {}) {
+      if (calls) return (await asked((signal) => calls.databases(signal), options.signal)).map(String);
+      return (await internal(catalogSql!.databases, {}, options.signal)).rows.map((row) => String(row[0]));
     },
-    async listTables(databases) {
+    async listTables(databases, options = {}) {
       if (!databases.length) return [];
       if (calls) {
-        return (await asked((signal) => calls.tables(databases, signal))).map((t) => ({
+        return (await asked((signal) => calls.tables(databases, signal), options.signal)).map((t) => ({
           database: String(t.database),
           name: String(t.name),
           engine: t.engine ?? '',
@@ -316,7 +316,7 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
           comment: t.comment ?? '',
         }));
       }
-      const r = await internal(catalogSql!.tables, { databases: [...databases] });
+      const r = await internal(catalogSql!.tables, { databases: [...databases] }, options.signal);
       return r.rows.map(([database, name, engine, rows, comment]) => ({
         database: String(database),
         name: String(name),
@@ -325,15 +325,15 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
         comment: String(comment ?? ''),
       }));
     },
-    async describeTable(database, table) {
+    async describeTable(database, table, options = {}) {
       if (calls) {
-        return (await asked((signal) => calls.columns(database, table, signal))).map((col) => ({
+        return (await asked((signal) => calls.columns(database, table, signal), options.signal)).map((col) => ({
           name: String(col.name),
           type: String(col.type ?? 'String'),
           ...(col.comment ? { comment: String(col.comment) } : {}),
         }));
       }
-      const r = await internal(catalogSql!.columns, { database, table });
+      const r = await internal(catalogSql!.columns, { database, table }, options.signal);
       return r.rows.map(([name, type, comment]) => ({ name: String(name), type: String(type), ...(comment ? { comment: String(comment) } : {}) }));
     },
     sampleRows(database, table, n, options = {}) {
@@ -362,7 +362,7 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
     query: (sql, options) => run(sql, { ...options, maxRows: Math.min(options.maxRows, settings.maxRows) }, true),
     // An export: each row passed on as it comes, within the same turn, time limit, rows and bytes.
     stream(sql, options, out) {
-      const statement = driver.bind(sql, options.params ?? {});
+      const statement = driver.bind(sql, options.params ?? {}, options.tables);
       return guard({ ...options, maxRows: Math.min(options.maxRows, settings.maxRows) }, true, async (control) => {
         let rows = 0;
         let bytes = 0;
