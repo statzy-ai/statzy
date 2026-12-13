@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { admin, type Me } from '../api';
 import { t } from '../i18n';
 import { Link, useNavigate } from '../router';
-import { CopyButton, ErrorText, formatDate, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
+import { CopyButton, EmptyState, ErrorText, formatDate, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
 import { PluginsSetting } from './AdminPlugins';
 
 /** Everything a person administers: the installation, organizations and teams. */
@@ -17,7 +17,7 @@ export function AdminHome({ me }: { me: Me }) {
 
   if (only) return null;
   if (!scope.installation && !scope.organizations.length && !scope.teams.length) {
-    return <div className="empty">{t('admin.nothing')}</div>;
+    return <EmptyState>{t('admin.nothing')}</EmptyState>;
   }
 
   return (

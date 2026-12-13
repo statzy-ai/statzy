@@ -82,7 +82,7 @@ Between the frame and the site the script uses these messages, posted to the sit
 | --- | --- |
 | `title=0` | Hides the title, the line under it and the description. |
 | `filters=0` | Hides the filters and the downloads. |
-| `theme=light` or `theme=dark` | Chooses the theme. Left out, it follows the viewer's device. |
+| `theme=light` or `theme=dark` | Chooses the theme. Left out, it is the theme the viewer chose in that browser, or else their device's. |
 | `lang=en`, `lang=es`, `lang=pt` or `lang=fr` | Chooses the language of the interface. |
 | Filter values, such as `period=last_7_days` or `channel=Web` | Opens the dashboard with those filters set, as in any link. |
 

@@ -6,7 +6,7 @@ import { api, audienceLabel, errorText, teamSharing, type DashboardSummary, type
 import { plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { areaColor, areasOf } from '../shell';
-import { ErrorText, Icon, initials } from '../ui';
+import { EmptyState, ErrorText, Icon, initials } from '../ui';
 import { useTabReturns, useTabTitle } from '../tabs';
 import { GettingStarted } from './GettingStarted';
 import { PageUploadMenu } from './PageUpload';
@@ -481,10 +481,7 @@ function Templates({ gallery, words, area }: { gallery: { team: TeamTemplate[]; 
   const shared = area ? [] : gallery.shared.filter((x) => matches(`${x.title} ${x.team} ${x.description ?? ''}`));
   if (!own.length && !shared.length) {
     return (
-      <div className="empty">
-        <h2>{t('home.empty.templates.title')}</h2>
-        <p className="muted">{t('home.empty.templates.body')}</p>
-      </div>
+      <EmptyState title={t('home.empty.templates.title')}>{t('home.empty.templates.body')}</EmptyState>
     );
   }
   return (
@@ -591,35 +588,33 @@ function Card({ d, color }: { d: Entry; color: string }) {
 }
 
 function Empty({ scope, state, team, search, total, assistant, quiet }: { scope: Scope; state: State; team: string; search: string; total: number; assistant: boolean; quiet: boolean }) {
-  if (search) return <div className="empty">{t('home.empty.search', { query: search })}</div>;
+  if (search) return <EmptyState>{t('home.empty.search', { query: search })}</EmptyState>;
   // The getting-started steps above already lead to the first dashboard: one line, not a second call to action.
   if (total === 0 && quiet) return <p className="muted home-empty-quiet">{t('home.empty.first.quiet')}</p>;
   // What is empty is said by what was asked: the state first (nothing archived), then whose (nothing of mine).
   const asked = state === 'archived' || state === 'drafts' ? state : state === 'published' ? 'team' : scope;
   if (total === 0 && state !== 'archived') {
     return (
-      <div className="empty">
-        <h2>{t('home.empty.first.title')}</h2>
-        <p className="muted">{t(assistant ? 'home.empty.first.body' : 'home.empty.first.noAssistant')}</p>
-        <div className="row">
-          {assistant && (
-            <Link href="/new" className="btn btn-primary">
-              <Icon icon={Plus} />
-              {t('nav.new')}
+      <EmptyState
+        title={t('home.empty.first.title')}
+        actions={
+          <>
+            {assistant && (
+              <Link href="/new" className="btn btn-primary">
+                <Icon icon={Plus} />
+                {t('nav.new')}
+              </Link>
+            )}
+            <Link href="/connect" className={`btn${assistant ? '' : ' btn-primary'}`}>
+              {t('nav.connect')}
             </Link>
-          )}
-          <Link href="/connect" className={`btn${assistant ? '' : ' btn-primary'}`}>
-            {t('nav.connect')}
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+      >
+        {t(assistant ? 'home.empty.first.body' : 'home.empty.first.noAssistant')}
+      </EmptyState>
     );
   }
-  if (asked === 'all') return <div className="empty">{t('home.empty.area')}</div>;
-  return (
-    <div className="empty">
-      <h2>{t(`home.empty.${asked}.title` as MessageKey)}</h2>
-      <p className="muted">{t(`home.empty.${asked}.body` as MessageKey, { team })}</p>
-    </div>
-  );
+  if (asked === 'all') return <EmptyState>{t('home.empty.area')}</EmptyState>;
+  return <EmptyState title={t(`home.empty.${asked}.title` as MessageKey)}>{t(`home.empty.${asked}.body` as MessageKey, { team })}</EmptyState>;
 }

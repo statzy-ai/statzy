@@ -94,6 +94,9 @@ export function FormActions(props: {
  * from what the form started with. While one does, the page's tab asks before it closes (useUnsaved); reset
  * after saving takes the saved values as the new start.
  */
+/** The keys of a form whose values are text. */
+type TextKeys<T> = { [K in keyof T]: T[K] extends string ? K : never }[keyof T];
+
 export function useForm<T extends object>(initial: T, options: { guard?: boolean } = {}) {
   const start = useRef(initial);
   // Bumped when the start moves (reset), so what changed is worked out again even when the values did not move.
@@ -101,9 +104,10 @@ export function useForm<T extends object>(initial: T, options: { guard?: boolean
   const [values, setValues] = useState<T>(initial);
   const set = useCallback(<K extends keyof T>(key: K, value: T[K]) => setValues((v) => ({ ...v, [key]: value })), []);
   const patch = useCallback((change: Partial<T>) => setValues((v) => ({ ...v, ...change })), []);
+  // Text fields only: a control gives text, so a number kept in the form would become "30" and look changed.
   const bind = useCallback(
-    <K extends keyof T>(key: K) => ({
-      value: values[key] as T[K] & (string | number),
+    <K extends TextKeys<T>>(key: K) => ({
+      value: values[key] as string,
       onChange: (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => set(key, e.target.value as T[K]),
     }),
     [values, set],

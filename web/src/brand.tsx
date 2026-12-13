@@ -34,15 +34,3 @@ export function BootLoading({ label }: { label: string }) {
     </div>
   );
 }
-
-/** The mark on its tile, as the app's icon: where a square is wanted. */
-export function StatzyIcon({ className }: { className?: string }) {
-  return (
-    <svg className={`statzy-icon${className ? ` ${className}` : ''}`} viewBox="0 0 1360 1360" aria-hidden="true" focusable="false">
-      <rect className="statzy-tile" width="1360" height="1360" rx="300" />
-      <g transform="translate(680 680) scale(1.02) translate(-680 -570)">
-        <Bars />
-      </g>
-    </svg>
-  );
-}

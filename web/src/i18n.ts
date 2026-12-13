@@ -236,9 +236,14 @@ export function t(key: MessageKey, vars: Record<string, string | number> = {}): 
   return fill((messages && lookup(messages, key)) ?? lookup(en, key) ?? String(key), vars);
 }
 
+/** One set of plural rules per language, made the first time it is needed. */
+const pluralRules = new Map<string, Intl.PluralRules>();
+
 /** The singular or the plural message for a count, by the language's rules; {n} is the count. */
 export function plural(n: number, one: MessageKey, other: MessageKey, vars: Record<string, string | number> = {}): string {
-  return t(new Intl.PluralRules(current).select(n) === 'one' ? one : other, { n, ...vars });
+  let rules = pluralRules.get(current);
+  if (!rules) pluralRules.set(current, (rules = new Intl.PluralRules(current)));
+  return t(rules.select(n) === 'one' ? one : other, { n, ...vars });
 }
 
 /** Names for a question or a note: all of a few ("Ana, Luis and Marta"), or the first ones and how many more. */

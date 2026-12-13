@@ -165,7 +165,7 @@ function ComponentForm(props: { component: PageComponent; spec: ComponentSpec | 
   const main = entries.filter(([attr, a]) => a.required || initial[attr] !== null);
   const more = entries.filter(([attr, a]) => !a.required && initial[attr] === null);
   const field = ([attr, a]: [string, ComponentAttribute]) => (
-    <Field key={attr} id={`${uid}-ctrl-${component.node}-${attr}`} name={attr} spec={a} value={values[attr] ?? null} values={values} context={props.context} busy={props.busy} onChange={(v) => set(attr, v)} />
+    <AttributeField key={attr} id={`${uid}-ctrl-${component.node}-${attr}`} name={attr} spec={a} value={values[attr] ?? null} values={values} context={props.context} busy={props.busy} onChange={(v) => set(attr, v)} />
   );
   return (
     <form
@@ -211,7 +211,7 @@ function withCurrent(choices: { value: string; label: string }[], current: strin
   return [...choices, { value: current, label: t('ctrl.custom', { value: current }) }];
 }
 
-function Field(props: {
+function AttributeField(props: {
   id: string;
   name: string;
   spec: ComponentAttribute;

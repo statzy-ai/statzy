@@ -156,12 +156,20 @@ export interface RecentDashboard {
   at: string;
 }
 
+/** The last list read, by its text: tabs and the palette ask on every drawing and keystroke, and it rarely changes. */
+let lastRecent: { raw: string; list: RecentDashboard[] } | null = null;
+
+/** The dashboards opened lately in a team (do not change the list it gives: it is shared). */
 export function recentDashboards(team: string): RecentDashboard[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(recentKey(team)) ?? '[]') as unknown;
-    return Array.isArray(raw)
+    const text = localStorage.getItem(recentKey(team)) ?? '[]';
+    if (lastRecent?.raw === text) return lastRecent.list;
+    const raw = JSON.parse(text) as unknown;
+    const list = Array.isArray(raw)
       ? raw.filter((r): r is RecentDashboard => Boolean(r) && typeof r.name === 'string' && typeof r.title === 'string' && typeof r.at === 'string')
       : [];
+    lastRecent = { raw: text, list };
+    return list;
   } catch {
     return [];
   }
@@ -358,7 +366,8 @@ export function Shell(props: {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       const key = e.key.toLowerCase();
-      if (key === 'k') {
+      // Without a team there is no palette: the browser keeps its own Ctrl+K.
+      if (key === 'k' && team) {
         e.preventDefault();
         setPalette((v) => (v ? false : 'go'));
       } else if (key === 'b' && !typing(e)) {
@@ -368,7 +377,7 @@ export function Shell(props: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle]);
+  }, [toggle, team]);
 
   // Over the page (a phone), choosing a page closes the menu; so do Escape and a tap beside it.
   useEffect(() => setPhoneOpen(false), [path, props.area, beside]);

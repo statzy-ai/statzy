@@ -39,6 +39,15 @@ describe('catalogs', () => {
     expect(Object.keys(catalog).sort()).toEqual(Object.keys(en).sort());
   });
 
+  // In one order, so the catalogs read side by side and merge cleanly: the English one's, and for the server's errors the Spanish one's.
+  it.each(Object.entries(catalogs))('keep the English order (%s)', (_, catalog) => {
+    expect(Object.keys(catalog)).toEqual(Object.keys(en));
+  });
+
+  it.each(Object.entries(errors))('keep the server errors in one order (%s)', (_, catalog) => {
+    expect(Object.keys(catalog)).toEqual(Object.keys(errorsEs));
+  });
+
   it.each(Object.entries(catalogs))('fill the same values in every language (%s)', (_, catalog) => {
     const differ = Object.keys(en).filter((key) => placeholders(en[key as keyof typeof en]).join() !== placeholders(catalog[key as keyof typeof catalog]).join());
     expect(differ).toEqual([]);

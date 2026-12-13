@@ -5,7 +5,7 @@ import { api, errorText, isApiError, onSessionEnded, onTeamChanged, setActiveTea
 import { askedLanguage, currentLanguage, followAccount, keepLanguageWith, onLanguageChange, t, toLanguage } from './i18n';
 import { onToast, type Toast } from './toast';
 import { BootLoading } from './brand';
-import { Icon, PageErrorBoundary, PageLoading } from './ui';
+import { EmptyState, Icon, PageErrorBoundary, PageLoading } from './ui';
 import { FILES_HOME, forgetStoredWork, setStorageUser, Shell } from './shell';
 import { Link, safeDecode, setAddress, useAddress, useNavigate, type Location } from './router';
 import { TabHost } from './tabs';
@@ -57,7 +57,7 @@ const AdminHome = lazy(() => pageFiles.adminHome().then((m) => ({ default: m.Adm
 const AdminOrganization = lazy(() => pageFiles.adminOrganization().then((m) => ({ default: m.AdminOrganization })));
 const AdminTeam = lazy(() => pageFiles.adminTeam().then((m) => ({ default: m.AdminTeam })));
 
-/** The file of the page at an address, the first that matches; any other address is the library. */
+/** The file of the page at an address, the first that matches; any other address loads home's (an unknown one shows NotFound there). */
 const pageAt: [match: (path: string) => boolean, file: () => Promise<unknown>][] = [
   [(p) => p.startsWith('/s/') || p.startsWith('/embed/') || p.startsWith('/from/'), pageFiles.shared],
   [(p) => p.startsWith('/invite/') || p.startsWith('/reset/') || p === '/forgot', pageFiles.account],
@@ -287,14 +287,17 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       if (path === '/security') return <SecurityPage />;
       if (!team) {
         return (
-          <div className="empty">
-            <p>{t('nav.noTeam')}</p>
-            {canAdmin && (
-              <Link href="/admin" className="btn btn-primary">
-                {t('nav.admin')}
-              </Link>
-            )}
-          </div>
+          <EmptyState
+            actions={
+              canAdmin && (
+                <Link href="/admin" className="btn btn-primary">
+                  {t('nav.admin')}
+                </Link>
+              )
+            }
+          >
+            {t('nav.noTeam')}
+          </EmptyState>
         );
       }
       // Where whoever runs the team's organization turns the assistant on, when it is off.

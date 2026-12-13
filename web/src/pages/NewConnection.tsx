@@ -3,7 +3,7 @@ import { admin, installationExtras, type DatabaseAgent } from '../api';
 import { localized, t } from '../i18n';
 import { ErrorText, Notice, useAction, WarnTag } from '../ui';
 import { CONNECTION_KIND_NAMES, connectionKind, type ConnectionKind } from '../../../src/shared/connection-kind';
-import { useForm } from '../forms';
+import { Field, useForm } from '../forms';
 
 /**
  * Connecting a database: the form for a new connection, the databases its
@@ -11,19 +11,13 @@ import { useForm } from '../forms';
  * steps take it without the team's whole settings.
  */
 
-/**
- * The databases to choose from: the ones the credential reaches, and any the team uses that it no longer
- * reaches, marked so, to be unchecked (they cannot be checked again).
- */
 /** How the platform reaches a database: itself, or through one of the team's agents. */
 export function AgentChoice({ agents, value, onChange }: { agents: DatabaseAgent[]; value: string; onChange: (agent: string) => void }) {
-  const uid = useId();
   if (!agents.length && !value) return null;
   return (
-    <div className="stack-tight">
-      <label className="field">
-        <span>{t('team.conn.reachedBy')}</span>
-        <select value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${uid}-conn-agent-hint`}>
+    <Field label={t('team.conn.reachedBy')} hint={t('team.conn.agentHint')}>
+      {(control) => (
+        <select {...control} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">{t('team.conn.direct')}</option>
           {agents.map((a) => (
             <option key={a.name} value={a.name}>
@@ -31,14 +25,15 @@ export function AgentChoice({ agents, value, onChange }: { agents: DatabaseAgent
             </option>
           ))}
         </select>
-      </label>
-      <p id={`${uid}-conn-agent-hint`} className="muted small">
-        {t('team.conn.agentHint')}
-      </p>
-    </div>
+      )}
+    </Field>
   );
 }
 
+/**
+ * The databases to choose from: the ones the credential reaches, and any the team uses that it no longer
+ * reaches, marked so, to be unchecked (they cannot be checked again).
+ */
 export function DatabasePicker({
   found,
   chosen,

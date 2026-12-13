@@ -72,21 +72,33 @@ function selectBeside(button: HTMLElement) {
 
 export function CopyButton({ text, label }: { text: string; label?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'manual'>('idle');
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const said = state === 'done' ? t('connect.copied') : state === 'manual' ? t('copy.manual') : '';
   return (
-    <button
-      type="button"
-      className="btn btn-small"
-      onClick={(e) => {
-        const button = e.currentTarget;
-        void copyText(text).then((ok) => {
-          if (!ok) selectBeside(button);
-          setState(ok ? 'done' : 'manual');
-          if (ok) setTimeout(() => setState('idle'), 1500);
-        });
-      }}
-    >
-      {state === 'done' ? t('connect.copied') : state === 'manual' ? t('copy.manual') : (label ?? t('connect.copy'))}
-    </button>
+    <>
+      <button
+        type="button"
+        className="btn btn-small"
+        onClick={(e) => {
+          const button = e.currentTarget;
+          clearTimeout(timer.current);
+          setState('idle');
+          void copyText(text).then((ok) => {
+            if (!ok) selectBeside(button);
+            setState(ok ? 'done' : 'manual');
+            // Back to its name after a moment: the word that it was copied, or how to copy it by hand, a little longer.
+            timer.current = setTimeout(() => setState('idle'), ok ? 1500 : 6000);
+          });
+        }}
+      >
+        {said || (label ?? t('connect.copy'))}
+      </button>
+      {/* Said aloud by screen readers: the button's own text changing may not be. */}
+      <span className="sr-only" aria-live="polite">
+        {said}
+      </span>
+    </>
   );
 }
 
@@ -164,9 +176,10 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true
 }
 
 /**
- * A dialog over the page, the one way the app opens one: above everything (OnTop), the focus kept inside and
- * given back on closing, Escape and a click on the backdrop close it. Its content brings its own head and body
- * (.modal-head, .modal-body). `active` is false while its tab is behind another.
+ * A dialog over the page, as the app opens most (the block library, the palette and the inspector draw their own):
+ * above everything (OnTop), the focus kept inside and given back on closing, Escape and a click on the backdrop
+ * close it. Its content brings its own head and body (.modal-head, .modal-body). `active` is false while its tab is
+ * behind another.
  */
 export function Dialog({
   onClose,
@@ -394,10 +407,6 @@ export function WarnTag({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * A short note in a page. info is neutral (something to know); good says a thing
- * worked; warn is the signal colour, and always comes with its icon.
- */
 /** A text's opening: its first sentence, or two when the first is short; null when the text is short already. */
 export function introSplit(text: string): [string, string] | null {
   if (text.split(/\s+/).length <= 30) return null;
@@ -484,6 +493,8 @@ export function SettingRow(props: {
   label: ReactNode;
   description?: ReactNode;
   info?: string;
+  /** What the info tip is about, when the label is not plain text: several tips in one section then read apart. */
+  infoAbout?: string;
   control?: ReactNode;
   children?: ReactNode;
   plain?: boolean;
@@ -493,7 +504,7 @@ export function SettingRow(props: {
       <div className="set-label">
         <span className="set-name">
           {props.plain ? <span id={`${props.id}-name`}>{props.label}</span> : <label htmlFor={props.id}>{props.label}</label>}
-          {props.info && <InfoTip text={props.info} about={typeof props.label === 'string' ? props.label : ''} />}
+          {props.info && <InfoTip text={props.info} about={props.infoAbout ?? (typeof props.label === 'string' ? props.label : '')} />}
         </span>
         {props.description && <p id={`${props.id}-desc`}>{props.description}</p>}
       </div>
@@ -764,6 +775,10 @@ export function AssistantOff({ setup }: { setup: string | null }) {
   );
 }
 
+/**
+ * A short note in a page. info is neutral (something to know); good says a thing
+ * worked; warn is the signal colour, and always comes with its icon.
+ */
 export function Notice({
   tone = 'info',
   children,
@@ -820,7 +835,7 @@ export function formatDay(iso: string): string {
 /** Choice of interface language, remembered in this browser. */
 export function LanguageSelect({ className }: { className?: string }) {
   return (
-    <label className={className ?? 'team-select'}>
+    <label className={className}>
       <span className="sr-only">{t('nav.language')}</span>
       <select value={currentLanguage()} onChange={(e) => void pickLanguage(e.target.value as Language)}>
         {(Object.keys(LANGUAGES) as Language[]).map((code) => (
@@ -905,7 +920,6 @@ export function Icon({ icon: Glyph, className }: { icon: LucideIcon; className?:
   return <Glyph aria-hidden="true" focusable="false" {...(className ? { className } : {})} />;
 }
 
-/** Initials for an avatar: first letters of the first two words. */
 /** The box that scrolls el: the page sheet inside the app, the window elsewhere (a shared dashboard). */
 export function scrollParent(el: Element): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) {
@@ -923,6 +937,7 @@ export function scrollToPoint(el: Element, y: number) {
   else window.scrollTo({ top: Math.max(window.scrollY + y, 0), behavior });
 }
 
+/** Initials for an avatar: first letters of the first two words. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   return ((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase() || '?';

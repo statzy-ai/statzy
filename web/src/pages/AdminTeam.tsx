@@ -748,6 +748,7 @@ function Plugins({ team, data, reload }: { team: string; data: TeamAdmin; reload
             }
             description={localized(p, 'description')}
             info={adds.length ? adds.join(' · ') : undefined}
+            infoAbout={localized(p, 'title')}
             control={
               fixed ? (
                 <span className="tag">{p.builtin ? t('team.plugins.builtin') : t('team.plugins.everyone')}</span>

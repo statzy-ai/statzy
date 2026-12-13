@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { t } from '../../web/src/i18n';
 import { Link, navigate, safeDecode, ScopeContext, useAddress, type Navigate } from '../../web/src/router';
 import { applyStoredTheme, useTheme } from '../../web/src/theme';
-import { ConfirmHost, confirmAction, copyText, formatDay, initials, introSplit, LoadFailed, Popover, StaleNotice, useLoad } from '../../web/src/ui';
+import { ConfirmHost, confirmAction, CopyButton, copyText, formatDay, initials, introSplit, LoadFailed, Popover, StaleNotice, useLoad } from '../../web/src/ui';
 
 /** Small pieces every page uses: loading, confirming, copying, menus, links and the theme. */
 
@@ -180,6 +180,26 @@ describe('copyText', () => {
       expect(writeText).toHaveBeenCalledTimes(2);
     } finally {
       document.execCommand = original;
+    }
+  });
+});
+
+describe('CopyButton', () => {
+  it('says aloud that it copied, and goes back to its name after a moment', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal('isSecureContext', true);
+      vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText: vi.fn(async () => undefined) } }));
+      const { container } = render(<CopyButton text="pt_secret" />);
+      const live = container.querySelector('[aria-live="polite"]')!;
+      expect(live.textContent).toBe('');
+      fireEvent.click(screen.getByRole('button', { name: t('connect.copy') }));
+      await waitFor(() => expect(live.textContent).toBe(t('connect.copied')));
+      act(() => vi.advanceTimersByTime(1600));
+      expect(live.textContent).toBe('');
+      expect(screen.getByRole('button', { name: t('connect.copy') })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

@@ -99,10 +99,10 @@ const scroller = () => document.getElementById('main');
 
 /** How wide a tab is with its whole title, to show only the tabs that fit whole. */
 let ruler: CanvasRenderingContext2D | null = null;
-function tabWidth(title: string, on: boolean): number {
+function tabWidth(title: string, on: boolean, family: string): number {
   ruler ??= document.createElement('canvas').getContext('2d');
   if (!ruler) return 160;
-  ruler.font = `${on ? 650 : 500} 13px ${getComputedStyle(document.body).fontFamily}`;
+  ruler.font = `${on ? 650 : 500} 13px ${family}`;
   return Math.min(TAB_MAX, Math.ceil(ruler.measureText(title).width) + TAB_CHROME);
 }
 
@@ -792,7 +792,9 @@ function TabBar({ state, actions, onNew }: { state: State; actions: Actions; onN
   const room = width - CONTROLS - pinned.length * (PINNED_WIDTH + GAP);
   let shown = loose;
   if (width) {
-    const widths = new Map(loose.map((x) => [x.id, tabWidth(x.title, x.id === state.active)]));
+    // The page's font, read once for the whole pass.
+    const family = getComputedStyle(document.body).fontFamily;
+    const widths = new Map(loose.map((x) => [x.id, tabWidth(x.title, x.id === state.active, family)]));
     const sum = (list: Tab[]) => list.reduce((n, x) => n + (widths.get(x.id) ?? 0) + GAP, 0);
     shown = [];
     for (const x of loose) {

@@ -15,8 +15,8 @@ import { HistoryPanel } from './HistoryPanel';
 import { currentLanguage, t, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTab, useTabActive, useTabTitle } from '../tabs';
-import { useMedia, useShell } from '../shell';
-import { chooseDataFormat, confirmAction, copyText, ErrorText, Icon, scrollToPoint, shortcutLabel } from '../ui';
+import { forgetDashboard, useMedia, useShell } from '../shell';
+import { chooseDataFormat, confirmAction, copyText, EmptyState, ErrorText, Icon, scrollToPoint, shortcutLabel } from '../ui';
 import { DashboardHeader, DashboardTitle } from './dashboard/DashboardHeader';
 import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
@@ -415,12 +415,15 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   }
   if (dash === 'missing') {
     return (
-      <div className="empty">
-        <p>{t('dash.notFound')}</p>
-        <Link href="/" className="btn">
-          {t('dash.back')}
-        </Link>
-      </div>
+      <EmptyState
+        actions={
+          <Link href="/" className="btn">
+            {t('dash.back')}
+          </Link>
+        }
+      >
+        {t('dash.notFound')}
+      </EmptyState>
     );
   }
 
@@ -472,6 +475,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     if (!(await confirmAction(t('dash.delete.confirm', { title: dash.doc.title }), { danger: true, confirm: t('dash.delete') }))) return;
     void housekeeping(async () => {
       await api.deleteDashboard(name);
+      forgetDashboard(team.id, name);
       navigate('/?state=archived');
       // The dashboard is gone: its tab goes with it.
       workspaceTab?.close();
