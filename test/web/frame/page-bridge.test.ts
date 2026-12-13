@@ -16,6 +16,7 @@ type Platform = {
   onData(fn: (s: Record<string, any>) => void): () => void; // eslint-disable-line @typescript-eslint/no-explicit-any
   drill(name: string, inputs?: Record<string, unknown>, title?: string): void;
   download(source: string): void;
+  filter(values: Record<string, unknown>, tab?: string): void;
 };
 const platform = () => (window as unknown as { platform: Platform }).platform;
 
@@ -98,5 +99,14 @@ describe('the platform’s script in a page', () => {
     // A list goes one value per line: it fills a list parameter of the detail list's dataset.
     expect(sent('drill')).toEqual([{ type: 'drill', name: 'leads', inputs: { campaign: 'Spring', n: '3', brands: 'North\nSouth' }, title: 'Leads of Spring' }]);
     expect(sent('download')).toEqual([{ type: 'download', source: 'sales' }]);
+  });
+
+  it('asks the app to set filters above the page, and a tab, as plain text', () => {
+    platform().filter({ period: 'last_7_days', team: 7, none: null });
+    platform().filter({ period: 'this_month' }, 'detail');
+    expect(sent('filter')).toEqual([
+      { type: 'filter', values: { period: 'last_7_days', team: '7' } },
+      { type: 'filter', values: { period: 'this_month' }, tab: 'detail' },
+    ]);
   });
 });

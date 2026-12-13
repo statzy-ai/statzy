@@ -116,6 +116,8 @@ export function useDraftHistory(o: {
     setStatus({ kind: 'saving', text: t('edit.saving') });
     let failure: string | null = null;
     queue.current = queue.current.then(async () => {
+      // Said again as each change starts: one queued behind another is still saving once the first is saved.
+      setStatus({ kind: 'saving', text: t('edit.saving') });
       // Changes always apply to the latest draft, even when an earlier version is on screen.
       const base = drawnOn ?? latest.current ?? fallback;
       try {

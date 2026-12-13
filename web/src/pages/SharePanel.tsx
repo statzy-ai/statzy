@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent, useId } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { errorText, sharing, type CreatedLink, type ShareLink } from '../api';
 import { confirmAction, copyText, ErrorText, formatDate, Icon, Notice } from '../ui';
-import { relativeTime, t, type MessageKey } from '../i18n';
+import { plural, relativeTime, t, type MessageKey } from '../i18n';
 
 const EXPIRIES = [7, 30, 90, 0] as const;
 
@@ -335,9 +335,9 @@ export function SharePanel({
                   {t('share.meta', {
                     who: l.created_by ?? '–',
                     when: relativeTime(l.created_at),
-                    expires: l.expires_at ? formatDate(l.expires_at) : t('share.never'),
-                    uses: l.uses,
-                    last: l.last_used_at ? relativeTime(l.last_used_at) : t('share.notYet'),
+                    // Each a whole phrase: "until 3 Jan", or "until revoked" alone.
+                    expiry: l.expires_at ? t('share.until', { date: formatDate(l.expires_at) }) : t('share.never'),
+                    opened: plural(l.uses, 'share.opened.one', 'share.opened.other', { last: l.last_used_at ? relativeTime(l.last_used_at) : t('share.notYet') }),
                   })}
                 </span>
               </div>

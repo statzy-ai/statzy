@@ -160,7 +160,11 @@ export async function createShareLink(
   if (!(SHARE_EXPIRY_DAYS as readonly number[]).includes(input.expiresDays)) {
     throw new UserError(`A link lasts ${SHARE_EXPIRY_DAYS.filter(Boolean).join(', ')} days, or until it is revoked (0).`, 'invalid', 'share.expiry');
   }
-  const password = input.password?.trim() ? input.password : undefined;
+  // A password of spaces only is refused: the link would be made open although a password was typed.
+  if (input.password !== undefined && input.password !== '' && !input.password.trim()) {
+    throw new UserError('A link password cannot be only spaces.', 'invalid', 'share.password_blank');
+  }
+  const password = input.password ? input.password : undefined;
   if (password !== undefined && password.length < SHARE_PASSWORD_MIN) {
     throw new UserError(`A link password needs at least ${SHARE_PASSWORD_MIN} characters.`, 'invalid', 'share.password_short', { min: SHARE_PASSWORD_MIN });
   }

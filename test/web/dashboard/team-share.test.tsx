@@ -90,6 +90,29 @@ describe('TeamSharePanel', () => {
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
   });
 
+  it('changes how a team has it without stopping the share, asking first when it becomes a data share', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    let current = page({ shares: [{ team: 'demo/peru', team_name: 'Peru', mode: 'template', shared_by: 'Marta', shared_at: new Date().toISOString(), working: true }] });
+    const server = fakeServer({
+      'GET /api/dashboards/sales/teams': () => current,
+      'POST /api/dashboards/sales/teams': (req) => {
+        const body = req.body as { mode: 'data' | 'template' };
+        current = { ...current, shares: current.shares.map((x) => ({ ...x, mode: body.mode })) };
+        return current;
+      },
+    });
+    show();
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('app.actionOn', { action: t('teamShare.toData'), item: 'Peru' }) }));
+    expect(confirm).toHaveBeenCalledWith(t('teamShare.confirmData', { team: 'Peru' }));
+    await waitFor(() => expect(server.to('POST /api/dashboards/sales/teams')[0]!.body).toEqual({ team: 'demo/peru', mode: 'data' }));
+    confirm.mockClear();
+    await user.click(await screen.findByRole('button', { name: t('app.actionOn', { action: t('teamShare.toTemplate'), item: 'Peru' }) }));
+    expect(confirm).not.toHaveBeenCalled();
+    await waitFor(() => expect(server.to('POST /api/dashboards/sales/teams')[1]!.body).toEqual({ team: 'demo/peru', mode: 'template' }));
+    expect(server.to('DELETE /api/dashboards/sales/teams/demo/peru')).toHaveLength(0);
+  });
+
   it('says why it cannot be shared while it is published for its owner only', async () => {
     fakeServer({ 'GET /api/dashboards/sales/teams': () => page({ can_share: false, visibility: 'private' }) });
     show();

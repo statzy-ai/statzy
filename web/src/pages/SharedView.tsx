@@ -42,10 +42,16 @@ export interface EmbedOptions {
 /** What the address of an embedded page says about how it looks, not about its filters. */
 const DISPLAY = ['title', 'filters', 'theme', 'lang'];
 
-/** The token a site's server signed for this view of an embedded page, from the address (#jwt=…). */
+/** The token a site's server signed for this view of an embedded page, from the address (#jwt=…); none when it is malformed. */
 function signedToken(): string | undefined {
   const m = /(?:^#|&)jwt=([^&]+)/.exec(location.hash);
-  return m ? decodeURIComponent(m[1]!) : undefined;
+  if (!m) return undefined;
+  try {
+    return decodeURIComponent(m[1]!);
+  } catch {
+    // A broken escape (%E0%A4%A): the page asks for a token rather than falling over.
+    return undefined;
+  }
 }
 
 const KEY = (token: string) => `share-key:${token}`;
@@ -83,11 +89,8 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
    */
   const [dash, setDash] = useState<SharedDashboard | null | 'gone' | 'password' | 'token' | { failed: string }>(null);
   const [attempt, setAttempt] = useState(0);
-  const [values, setValues] = useState<FilterValues>(() => {
-    const all = filterValuesFrom(query);
-    if (embed) for (const k of DISPLAY) delete all[k];
-    return all;
-  });
+  // The display names (DISPLAY) are reserved: filterValuesFrom leaves them out.
+  const [values, setValues] = useState<FilterValues>(() => filterValuesFrom(query));
   const [display] = useState(() => DISPLAY.flatMap((k) => (embed && query.get(k) !== null ? [[k, query.get(k)!] as const] : [])));
   const root = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState(() => query.get('tab') ?? '');

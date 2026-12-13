@@ -68,6 +68,12 @@ export function TeamSharePanel({ name, published, visibility }: { name: string; 
     await run(() => teamSharing.share(name, chosen, mode));
   };
 
+  // A second share with the same team changes its mode: no need to stop it and share again.
+  const change = async (ref: string, teamName: string, to: TeamShareMode) => {
+    if (to === 'data' && !(await confirmAction(t('teamShare.confirmData', { team: teamName }), { confirm: t('teamShare.share') }))) return;
+    await run(() => teamSharing.share(name, ref, to));
+  };
+
   const unshare = async (ref: string, teamName: string) => {
     if (!(await confirmAction(t('teamShare.confirmStop', { team: teamName }), { confirm: t('teamShare.stop'), danger: true }))) return;
     await run(() => teamSharing.unshare(name, ref));
@@ -93,6 +99,17 @@ export function TeamSharePanel({ name, published, visibility }: { name: string; 
                   </span>
                 )}
               </div>
+              {page.can_share && (
+                <button
+                  type="button"
+                  className="btn btn-small"
+                  aria-label={t('app.actionOn', { action: t(s.mode === 'data' ? 'teamShare.toTemplate' : 'teamShare.toData'), item: s.team_name })}
+                  disabled={busy}
+                  onClick={() => void change(s.team, s.team_name, s.mode === 'data' ? 'template' : 'data')}
+                >
+                  {t(s.mode === 'data' ? 'teamShare.toTemplate' : 'teamShare.toData')}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-small btn-danger"

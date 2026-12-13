@@ -530,6 +530,8 @@ export function withBridge(html: string, src: string): string {
  *   platform.state         the last state, or null before the first.
  *   platform.drill(name, inputs)   opens a detail list the page declares.
  *   platform.download(source)     downloads a data source as CSV.
+ *   platform.filter(values, tab)  sets filters above the page (by name, as
+ *                          the address writes them) and, if given, the tab.
  *
  * It tells the platform the page's height, so the frame grows with it, and
  * stops growing a page that grows with its own frame (height: 100vh plus a
@@ -612,7 +614,12 @@ export const PAGE_BRIDGE = `(function () {
       Object.keys(inputs || {}).forEach(function (k) { var v = inputs[k]; if (v !== null && v !== undefined) values[k] = Array.isArray(v) ? v.map(String).join('\\n') : String(v); });
       send({ type: 'drill', name: String(name), inputs: values, title: title ? String(title) : undefined });
     },
-    download: function (source) { send({ type: 'download', source: String(source) }); }
+    download: function (source) { send({ type: 'download', source: String(source) }); },
+    filter: function (values, tab) {
+      var v = {};
+      Object.keys(values || {}).forEach(function (k) { if (values[k] !== null && values[k] !== undefined) v[k] = String(values[k]); });
+      send({ type: 'filter', values: v, tab: tab ? String(tab) : undefined });
+    }
   });
 
   // The page's height, for the frame. A page as tall as its frame plus something

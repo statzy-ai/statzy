@@ -28,7 +28,8 @@ export function FavouriteButton({ name, title, on, onChange, small }: { name: st
       },
     );
   };
-  const label = t(on ? 'fav.remove' : 'fav.add', { title });
+  // One name, whether it is on or not: aria-pressed says which (a changing name too would say it twice).
+  const label = t('fav.label', { title });
   return (
     <button type="button" className={`btn btn-icon btn-ghost fav-btn${small ? ' btn-small' : ''}${on ? ' on' : ''}`} aria-pressed={on} aria-label={label} title={label} disabled={busy} onClick={toggle}>
       <Icon icon={Star} />

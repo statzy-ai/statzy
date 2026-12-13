@@ -1731,6 +1731,9 @@ export class Dashboards {
       edit_policy: d.edit_policy,
       area: d.area_slug ? { id: d.area_slug, name: d.area_name } : null,
       owner: d.owner_name,
+      // A lead may manage someone else's private dashboard (its owner left): the panel names the owner.
+      mine: this.#isOwner(d),
+      published: d.published_version !== null && d.archived_at === null,
       members: (await this.#members(d)).map(({ user_id: _, ...m }) => m),
     };
   }

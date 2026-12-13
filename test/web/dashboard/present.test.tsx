@@ -28,7 +28,7 @@ describe('presenting a dashboard', () => {
     expect(presentAddress('/d/sales', { refreshMinutes: 5, rotateTabs: false, everySeconds: 30 })).toBe('/d/sales?present=1&refresh=5');
   });
 
-  it('marks the page, reads the data again every few minutes and turns the tabs, then the next dashboard', () => {
+  it('marks the page, reads the data again every few minutes and turns the tabs, back to the first after the last', () => {
     vi.useFakeTimers();
     const reread = vi.fn();
     const setTab = vi.fn();
@@ -40,7 +40,8 @@ describe('presenting a dashboard', () => {
     expect(setTab).toHaveBeenLastCalledWith('b');
     rerender(<Presented o={o} tabs={['a', 'b']} active="b" setTab={setTab} reread={reread} next={next} />);
     vi.advanceTimersByTime(30_000);
-    expect(next).toHaveBeenCalledTimes(1);
+    expect(setTab).toHaveBeenLastCalledWith('a');
+    expect(next).not.toHaveBeenCalled();
     vi.advanceTimersByTime(5 * 60_000 - 60_000);
     expect(reread).toHaveBeenCalledTimes(1);
     unmount();

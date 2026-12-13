@@ -75,11 +75,12 @@ describe('the library', () => {
     await waitFor(() => expect(names()).toEqual(['Returns', 'Margin']));
     // No favourites yet: the tab stays out of the way.
     expect(screen.queryByRole('tab', { name: new RegExp(t('home.tab.favourites')) })).toBeNull();
-    await user.click(screen.getByRole('button', { name: t('fav.add', { title: 'Margin' }) }));
+    expect(screen.getByRole('button', { name: t('fav.label', { title: 'Margin' }) }).getAttribute('aria-pressed')).toBe('false');
+    await user.click(screen.getByRole('button', { name: t('fav.label', { title: 'Margin' }) }));
     expect(server.requests.some((r) => r.method === 'PUT' && r.path === '/api/dashboards/margin/favourite')).toBe(true);
     await user.click(await screen.findByRole('tab', { name: new RegExp(t('home.tab.favourites')) }));
     expect(names()).toEqual(['Margin']);
-    expect(screen.getByRole('button', { name: t('fav.remove', { title: 'Margin' }) }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: t('fav.label', { title: 'Margin' }) }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('takes in at once a dashboard archived elsewhere in the app, without being opened again', async () => {

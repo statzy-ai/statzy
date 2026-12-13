@@ -68,6 +68,8 @@ describe('creating a link', () => {
     expect((await req('POST', '/api/dashboards/sales/links', { expires_days: 30 }, luis)).status).toBe(403);
     expect(await req('POST', '/api/dashboards/sales/links', { expires_days: 12 }, ana)).toMatchObject({ status: 400, json: { code: 'share.expiry' } });
     expect(await req('POST', '/api/dashboards/sales/links', { expires_days: 7, password: 'short' }, ana)).toMatchObject({ status: 400, json: { code: 'share.password_short' } });
+    // Spaces only would have made the link open although a password was typed.
+    expect(await req('POST', '/api/dashboards/sales/links', { expires_days: 7, password: '          ' }, ana)).toMatchObject({ status: 400, json: { code: 'share.password_blank' } });
 
     const created = await req('POST', '/api/dashboards/sales/links', { expires_days: 30, label: 'For the board' }, ana);
     expect(created.status).toBe(200);

@@ -94,10 +94,15 @@ export function AccessPanel({
     }
   };
 
-  const audience =
-    access.visibility === 'area' && access.area
+  const audience = !access.published
+    ? t('access.audience.unpublished')
+    : access.visibility === 'area' && access.area
       ? t('access.audience.area', { area: access.area.name })
-      : t(access.visibility === 'team' ? 'access.audience.team' : 'access.audience.private');
+      : access.visibility === 'team'
+        ? t('access.audience.team')
+        : access.mine
+          ? t('access.audience.private')
+          : t('access.audience.privateOf', { owner: access.owner });
 
   return (
     <section className="access-panel stack">

@@ -85,7 +85,8 @@ export function DashboardHeader(props: {
           </button>
         )}
         {dash.can_edit && !archived && !props.outside && (
-          <button type="button" className="btn" aria-pressed={editing} title={t('edit.modeHint')} onClick={props.onToggleEditing}>
+          // A short tooltip, for when the word is hidden: how editing works is said in the editing strip.
+          <button type="button" className="btn" aria-pressed={editing} title={editing ? t('edit.done') : t('edit.mode')} onClick={props.onToggleEditing}>
             <Icon icon={editing ? Check : Pencil} />
             <span className="btn-label">{editing ? t('edit.done') : t('edit.mode')}</span>
           </button>

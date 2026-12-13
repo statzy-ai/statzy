@@ -202,13 +202,18 @@ describe('editing only for the people listed', () => {
   it('is changed only by the owner or a lead', async () => {
     await expect(boards('pablo').access('weekly')).rejects.toThrow(/Only the owner of "weekly" or a lead/);
     await expect(boards('rosa').setAccess('weekly', { editPolicy: 'role' })).rejects.toThrow(/Only the owner/);
-    expect((await boards('marta').access('weekly')).edit_policy).toBe('listed');
+    expect(await boards('marta').access('weekly')).toMatchObject({ edit_policy: 'listed', mine: true });
+    // A lead reads someone else's: the panel names the owner rather than "only you".
+    expect((await boards('ana').access('weekly')).mine).toBe(false);
   });
 
   it('of a private dashboard, only by its owner: a lead given access does not widen it', async () => {
     const pablo = boards('pablo');
     const saved = await pablo.save({ name: 'notes', doc: sampleDashboard(), source: 'web' });
+    // The panel says "Not published yet" until it is.
+    expect(await pablo.access('notes')).toMatchObject({ mine: true, published: false });
     await pablo.publish('notes', 'private', saved.version);
+    expect(await pablo.access('notes')).toMatchObject({ mine: true, published: true });
     await pablo.setAccess('notes', { grants: [{ email: 'ana@demo.com', can_edit: false }] });
     expect((await boards('ana').get('notes')).can_share).toBe(false);
     await expect(boards('ana').setAccess('notes', { grants: [{ email: 'ana@demo.com', can_edit: true }] })).rejects.toThrow(/Only the owner/);

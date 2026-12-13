@@ -84,8 +84,13 @@ describe('SharedView inside another site', () => {
     expect(screen.queryByText(t('shared.password.title'))).toBeNull();
     unmount();
     history.replaceState(null, '', `/embed/${TOKEN}#jwt=old.token.sig`);
-    render(<SharedView source={{ kind: 'link', token: TOKEN }} theme="light" embed={{ title: true, filters: true }} />);
+    const expired = render(<SharedView source={{ kind: 'link', token: TOKEN }} theme="light" embed={{ title: true, filters: true }} />);
     await screen.findByText(t('embed.token.expired'));
+    expired.unmount();
+    // A broken escape in the token is no token: the page says so rather than falling over.
+    history.replaceState(null, '', `/embed/${TOKEN}#jwt=%E0%A4%A`);
+    render(<SharedView source={{ kind: 'link', token: TOKEN }} theme="light" embed={{ title: true, filters: true }} />);
+    await screen.findByText(t('embed.token.title'));
   });
 });
 

@@ -47,14 +47,15 @@ export function useDashboardData(o: { name: string; dash: Dashboard | null; valu
     const params = toParams(values);
     params.set('version', versionQuery(dash));
     if (activeTab) params.set('tab', activeTab);
+    // A Refresh is used up when its request goes out, not before: a filter changed within the wait still reads fresh.
     if (fresh.current) params.set('fresh', '1');
-    fresh.current = false;
     setLoading(true);
     setError('');
     const forVersion = shownVersion;
     const forTab = activeTab;
     const timer = setTimeout(
       () => {
+        fresh.current = false;
         api
           .data(name, params, controller.signal)
           .then((d) => {
@@ -101,7 +102,8 @@ export function useDashboardData(o: { name: string; dash: Dashboard | null; valu
         const params = toParams(values);
         params.set('version', versionQuery(dash));
         params.set('tab', tab.id);
-        const key = params.toString();
+        // The version on screen is part of it: a new draft may change what other tabs read.
+        const key = `${shownVersion}|${params.toString()}`;
         if (prefetched.current.has(key)) continue;
         prefetched.current.add(key);
         void api.data(name, params).catch(() => prefetched.current.delete(key));

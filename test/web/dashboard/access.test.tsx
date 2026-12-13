@@ -20,7 +20,9 @@ const access = (over: Partial<DashboardAccess> = {}): DashboardAccess => ({
   visibility: 'area',
   edit_policy: 'role',
   area: { id: 'a1', name: 'Marketing' },
-  owner: 'marta@demo.com',
+  owner: 'Marta',
+  mine: true,
+  published: true,
   members: [
     { email: 'marta@demo.com', name: 'Marta', role: 'editor', owner: true, in_area: true, grant: null, sees: true, edits: true },
     { email: 'rosa@demo.com', name: 'Rosa', role: 'viewer', owner: false, in_area: true, grant: null, sees: true, edits: false },
@@ -32,6 +34,17 @@ const access = (over: Partial<DashboardAccess> = {}): DashboardAccess => ({
 const row = (name: string) => screen.getByText(name).closest('tr')!;
 
 describe('AccessPanel', () => {
+  it('names the owner of a private dashboard managed by someone else, and says when nothing is published', async () => {
+    const server = fakeServer({ 'GET /api/dashboards/campaigns/access': () => access({ visibility: 'private', area: null, mine: false }) });
+    const { unmount } = render(<AccessPanel name="campaigns" onChanged={() => {}} />);
+    await screen.findByText(t('access.audience.privateOf', { owner: 'Marta' }));
+    expect(screen.queryByText(t('access.audience.private'))).toBeNull();
+    unmount();
+    server.routes['GET /api/dashboards/campaigns/access'] = () => access({ visibility: 'private', area: null, published: false });
+    render(<AccessPanel name="campaigns" onChanged={() => {}} />);
+    await screen.findByText(t('access.audience.unpublished'));
+  });
+
   it('shows who it is for and what each member can do, and why', async () => {
     fakeServer({ 'GET /api/dashboards/campaigns/access': () => access() });
     render(<AccessPanel name="campaigns" onChanged={() => {}} />);

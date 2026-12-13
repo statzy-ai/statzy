@@ -1,0 +1,5 @@
+---
+section: Fixes
+upgrade: false
+---
+A link password of only spaces is refused instead of creating an open link. The access panel names the owner of a private dashboard a lead manages for someone who left, and says "Not published yet" before the first publish. A team a dashboard is shared with can be switched between "with its data" and "as a template" without stopping the share. Pages made outside the platform get `platform.filter(values, tab)` to set the filters above them, which they could already ask for. Inserting a block no longer takes a column such as `point` or `paint` for a number. A share link's line ("until …", "opened 3 times") reads as whole sentences in every language, and the embed code's hint says where filters go in the address. An embedded view whose `#jwt=` is malformed asks for a token instead of failing. The favourite star keeps one name and says whether it is on, and the Edit button's tooltip is just "Edit", since the editing strip already explains how editing works. Presenting with `rotate=tabs` goes back to the first tab after the last, as before.

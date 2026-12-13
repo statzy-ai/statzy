@@ -18,9 +18,10 @@ export interface Column {
 
 type Kind = 'number' | 'time' | 'text';
 
-const NUMBER = /int|float|double|decimal|numeric|real|number|money/i;
+/** A number type, as a whole word of the type (Int32, UInt64, bigint, Decimal(18,2), double precision), never part of one (point, interval). */
+const NUMBER = /^(u?int\d*|(tiny|small|medium|big)?int(eger)?|float\d*|double|decimal\d*|numeric|real|number|(small)?money)$/i;
 const TIME = /date|time/i;
-const kindOf = (type: string): Kind => (TIME.test(type) ? 'time' : NUMBER.test(type) ? 'number' : 'text');
+const kindOf = (type: string): Kind => (TIME.test(type) ? 'time' : type.split(/[^A-Za-z0-9]+/).some((word) => NUMBER.test(word)) ? 'number' : 'text');
 
 /** Attributes that take a measure, a moment, whatever the component. */
 const MEASURES = new Set(['value', 'y', 'bars', 'lines', 'size', 'goal', 'compare', 'compare-value', 'from', 'to', 'visitors', 'conversions', 'amount', 'target']);

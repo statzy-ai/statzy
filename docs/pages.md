@@ -133,7 +133,11 @@ platform.state;                                // the last state, or null
 platform.drill('orders', { campaign: 'Spring' }, 'Orders of Spring'); // opens a detail list the page declares
 platform.drill('orders', { brands: ['North', 'South'] }); // an array fills a list parameter (Array(String)) of its dataset
 platform.download('sales');                      // downloads a source as CSV
+platform.filter({ period: 'last_7_days' });      // sets filters above the page, by name; a second argument names a tab
 ```
+
+`drill`, `download` and `filter` work right after a click in the page, and
+only on what the page declares: a filter it does not have is left as it is.
 
 `onData` returns a function that stops the calls. The frame grows with the
 page; a page as tall as its own frame plus something (`height: 100vh` and a

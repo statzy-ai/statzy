@@ -8,7 +8,6 @@ import { WIDTH_ORDER } from '../../../../src/shared/blocks';
 import { linkTarget } from '../../../../src/shared/links';
 import { confirmAction } from '../../ui';
 
-/** What the page inside the frame may ask for. Everything else it sends is ignored. */
 /** What a component shows of a data source, to download as it is. */
 export interface DownloadView {
   columns: string[];
@@ -28,6 +27,7 @@ function downloadView(value: unknown): DownloadView | undefined {
   return { columns, headers, rows };
 }
 
+/** What the page inside the frame may ask for. Everything else it sends is ignored. */
 export type FrameRequest =
   | { type: 'drill'; name: string; inputs: Record<string, string>; title?: string; tooLong?: string[] }
   /** A data source to download: whole, or as a component shows it (view). */
@@ -127,7 +127,6 @@ function frameEdit(value: unknown): TouchEdit | null {
 /** The longest value a detail list's input takes: a list of ids, one per line, fits; longer is refused, never cut. */
 export const DRILL_INPUT_MAX = 4000;
 
-/** A detail list, a download or filters a frame asked for, checked: what it sends is never taken as is. */
 /**
  * A click the frame reports (a "click" message), with what it carries checked and cut to size: the block, the
  * component, the point's label and column, and up to 30 plain values of its row. Null when it is not one.
@@ -153,6 +152,10 @@ export function frameClick(msg: unknown): FrameClick | null {
   };
 }
 
+/**
+ * What a frame asked for, checked: a detail list, a download, a link to open, or filters and a tab to set. What it
+ * sends is never taken as is. A page made outside the platform sends the same requests (see PageFrame).
+ */
 export function frameRequest(msg: unknown): FrameRequest | null {
   if (!msg || typeof msg !== 'object') return null;
   const m = msg as Record<string, unknown>;
@@ -234,12 +237,6 @@ const SNAPSHOT_TIMEOUT = 30_000;
 export const userActed = () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ?? true;
 
 /**
- * The sandboxed frame the page is drawn in. It only receives the page and its data.
- * The page in it runs code the assistant wrote, so what it sends back is only taken
- * when it makes sense now: a selection while selecting, an edit while editing, a
- * picture when one was asked for, a download or a detail list right after a click.
- */
-/**
  * The frame's address: its plugins, the team's own components by the address
  * and hash of their script, and, inside a link embedded in another site, the
  * link's start, so the frame may be shown in that site too.
@@ -251,6 +248,12 @@ export function frameAddress(plugins: string[], components?: { src: string; sha2
 
 const NO_OTHERS: readonly { block: string; name: string }[] = [];
 
+/**
+ * The sandboxed frame the page is drawn in. It only receives the page and its data.
+ * The page in it runs code the assistant wrote, so what it sends back is only taken
+ * when it makes sense now: a selection while selecting, an edit while editing, a
+ * picture when one was asked for, a download or a detail list right after a click.
+ */
 export function DashboardFrame({
   plugins,
   components,
@@ -342,7 +345,7 @@ export function DashboardFrame({
       const type = msg['type'];
       const mode = modes.current;
       if (type === 'ready') setReady(true);
-      else if (type === 'height' && typeof msg['height'] === 'number') setHeight(Math.min(Math.max(msg['height'], 120), FRAME_MAX_HEIGHT));
+      else if (type === 'height' && typeof msg['height'] === 'number' && Number.isFinite(msg['height'])) setHeight(Math.min(Math.max(msg['height'], 120), FRAME_MAX_HEIGHT));
       else if (type === 'shortcut' && (msg['key'] === 'k' || msg['key'] === 'b' || msg['key'] === 'j')) {
         // A shortcut pressed with the focus in the frame: played here, where the app listens for it.
         window.dispatchEvent(new KeyboardEvent('keydown', { key: msg['key'], ctrlKey: true, bubbles: true }));

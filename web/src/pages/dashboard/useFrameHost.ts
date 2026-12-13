@@ -25,7 +25,7 @@ export function useFrameHost(
       const msg = event.data as { type?: string; height?: unknown } | null;
       if (answerFrameRequest(msg, frame, ref.current?.getAttribute('src') ?? '')) return;
       if (msg?.type === 'ready') setReady(true);
-      if (msg?.type === 'height' && typeof msg.height === 'number') setHeight(Math.min(Math.max(msg.height, min), max));
+      if (msg?.type === 'height' && typeof msg.height === 'number' && Number.isFinite(msg.height)) setHeight(Math.min(Math.max(msg.height, min), max));
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);

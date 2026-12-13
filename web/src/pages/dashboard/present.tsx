@@ -105,12 +105,9 @@ export function usePresentation(
     if (!o || (!o.rotateTabs && !o.list.length)) return;
     const turn = setInterval(() => {
       const { tabs, activeTab, setTab, next } = latest.current;
-      if (o.rotateTabs && tabs.length > 1) {
-        const at = tabs.findIndex((x) => x.id === activeTab);
-        // Past the last tab, the next dashboard of the list (if any), else the first tab again.
-        if (at === tabs.length - 1 && next) next();
-        else setTab(tabs[(at + 1) % tabs.length]!.id);
-      } else next?.();
+      // rotate=tabs names no list (presentOptions): past the last tab, the first again.
+      if (o.rotateTabs && tabs.length > 1) setTab(tabs[(tabs.findIndex((x) => x.id === activeTab) + 1) % tabs.length]!.id);
+      else next?.();
     }, o.everySeconds * 1000);
     return () => clearInterval(turn);
   }, [o]);

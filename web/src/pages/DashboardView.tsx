@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
 import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
@@ -171,10 +171,17 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const [printing, setPrinting] = useState(false);
   // The ask bar tucks into a corner button while the page scrolls down, so it covers no chart, and comes back on the
   // way up, at the end of the page, or when it has the focus.
-  const askDock = useRef<HTMLDivElement>(null);
+  const askDock = useRef<HTMLDivElement | null>(null);
   const [askTucked, setAskTucked] = useState(false);
+  // The dock as an element in state: listening starts when it is drawn and stops when it goes, not at every render
+  // (which would also forget where the last scroll was).
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
+  const dockRef = useCallback((el: HTMLDivElement | null) => {
+    askDock.current = el;
+    setDockEl(el);
+  }, []);
   useEffect(() => {
-    const dock = askDock.current;
+    const dock = dockEl;
     const scroller = dock?.closest<HTMLElement>('.content');
     if (!dock || !scroller) return;
     let last = scroller.scrollTop;
@@ -188,7 +195,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
-  });
+  }, [dockEl]);
   // The title is said once: the page's heading while it is in view, the bar's breadcrumb once it scrolls under the bar.
   // Without IntersectionObserver the bar always says it, as before.
   const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null);
@@ -1010,7 +1017,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           )}
         </div>
         {canAsk && !studio && !shown && !editing && !selecting && (
-          <div ref={askDock} className={`ask-dock${askTucked ? ' is-tucked' : ''}`}>
+          <div ref={dockRef} className={`ask-dock${askTucked ? ' is-tucked' : ''}`}>
             <button type="button" className="ask-bar" onClick={() => setPanel('assistant')} title={`${t('dash.ask')} (${shortcutLabel('j')})`} aria-keyshortcuts="Control+J Meta+J">
               <Icon icon={Sparkles} />
               <span className="ask-bar-text">{t('dash.ask')}</span>

@@ -57,8 +57,9 @@ export function usePageState(payload: FramePayload | null, loading: boolean): Pa
  * A page made outside the platform, in a frame of its own. Its files come
  * from an address that sandboxes them (an opaque origin: none of the app's
  * session, cookies or API); the frame's sandbox gives the same flags. The page
- * gets its data from here; it may only ask to open a detail list or download a
- * source, right after a click, and say how tall it is.
+ * gets its data from here. Right after a click it may ask what a dashboard's
+ * frame asks (frameRequest): open a detail list, download a source, open a
+ * link, or set the filters and the tab above it. It also says how tall it is.
  */
 export function PageFrame({ page, state, onRequest }: { page: OutsidePage; state: PageState | null; onRequest: (r: FrameRequest) => void }) {
   const ref = useRef<HTMLIFrameElement>(null);

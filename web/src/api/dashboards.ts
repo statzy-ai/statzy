@@ -139,6 +139,10 @@ export interface DashboardAccess {
   edit_policy: 'role' | 'listed';
   area: { id: string; name: string } | null;
   owner: string;
+  /** The person asking owns it. */
+  mine: boolean;
+  /** It has a published version (and is not archived). */
+  published: boolean;
   /** Every member of the team, with what they were granted and what they can do with it. */
   members: { email: string; name: string; role: Role; owner: boolean; in_area: boolean; grant: 'view' | 'edit' | null; sees: boolean; edits: boolean }[];
 }

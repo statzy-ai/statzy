@@ -48,6 +48,17 @@ describe('a block added by hand', () => {
     expect(blockContent(spark, 'leads', COLUMNS, 'Leads')).toMatch(/^<div class="kpis"><pt-sparkline [^>]*data="leads"[^>]*><\/pt-sparkline><\/div>$/);
   });
 
+  it('never takes a type that only contains a number word (point, interval) as a measure', () => {
+    const bar = core.components.find((c) => c.tag === 'pt-bar-chart')!;
+    const odd = [
+      { name: 'place', type: 'point' },
+      { name: 'gap', type: 'interval' },
+      { name: 'campaign', type: 'String' },
+      { name: 'leads', type: 'Nullable(Int32)' },
+    ];
+    expect(blockContent(bar, 'leads', odd, 'Leads')).toContain('y="leads"');
+  });
+
   it('takes texts for a sankey’s stages and a heatmap’s rows, though other components measure from, to and y', () => {
     const sankey = core.components.find((c) => c.tag === 'pt-sankey')!;
     expect(blockContent(sankey, 'leads', COLUMNS, 'Flow')).toContain('from="campaign" to="channel" value="leads"');
