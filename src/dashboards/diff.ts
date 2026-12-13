@@ -29,6 +29,11 @@ function canonical(v: unknown): unknown {
   return v;
 }
 
+/** Two JSON values are the same, whatever the order of their keys (the database may reorder them). */
+export function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
 /** What a page shows (filters, data, labels) apart from how it looks and its translations. */
 function settingsOf(doc: DashboardDoc): string {
   const { html: _html, look: _look, currency: _currency, page: _page, language: _language, texts: _texts, ...rest } = doc;
@@ -71,7 +76,3 @@ export function diffDashboards(before: DashboardDoc | null, after: DashboardDoc)
   return diffParsed(before ? parseVersion(before) : null, parseVersion(after));
 }
 
-/** True when two versions show the same page. */
-export function isEmptyChange(c: BlockChanges): boolean {
-  return !c.added.length && !c.changed.length && !c.removed.length && !c.settings && !c.moved && !c.look && !c.texts;
-}

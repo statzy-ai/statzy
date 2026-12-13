@@ -252,7 +252,11 @@ class Parser {
       else if (!this.#take('+')) break;
     }
     let node = this.#operand();
-    while (this.#take('%')) node = { t: 'percent', a: node };
+    // Each sign is a part of its own: 1%%%… would otherwise nest deeper than the limits allow.
+    while (this.#take('%')) {
+      if (++this.#parts > MAX_PARTS) throw NOT_CALCULATED;
+      node = { t: 'percent', a: node };
+    }
     // However many signs, two at most are kept: two make a number of a text and change nothing else.
     for (let n = minus === 0 ? 0 : 2 - (minus % 2); n > 0; n--) node = { t: 'negative', a: node };
     return node;
@@ -795,7 +799,7 @@ export class Calculator {
       case 'percent': {
         const n = this.#number(this.#scalar(node.a));
         if (n instanceof FormulaError) return n;
-        return node.t === 'negative' ? -n : n / 100;
+        return node.t === 'negative' ? -n : finite(n / 100);
       }
       case 'binary':
         return this.#binary(node.op, this.#scalar(node.a), this.#scalar(node.b));

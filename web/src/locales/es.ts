@@ -4370,6 +4370,8 @@ export const errorsEs: Record<string, string> = {
   'dashboard.no_block': 'No hay ningún bloque «{p1}» en el último borrador.',
   'dashboard.text_not_editable': 'Este texto sale de los datos o contiene otros elementos: pídele el cambio al asistente.',
   'dashboard.text_empty': 'Escribe algo, o quita el bloque.',
+  'dashboard.text_binding': 'Un texto escrito aquí se muestra tal cual, así que no puede llevar {{ ni }}: pídele al asistente un texto que salga de los datos.',
+  'dashboard.unfinished_tag': 'La página tiene una etiqueta sin terminar.',
   'dashboard.last_block': 'Un tablero necesita al menos un bloque.',
   'dashboard.conflict': 'No se guardó nada: {p1} cambió el bloque «{p2}» mientras tanto. Mira su cambio, o pon el tuyo encima.',
   'dashboard.conflict_look': 'No se guardó nada: {p1} cambió el aspecto de la página mientras tanto. Mira su cambio, o pon el tuyo encima.',
@@ -4648,7 +4650,7 @@ export const errorsEs: Record<string, string> = {
   'param.unknown': 'Parámetro desconocido «{p1}». Este dataset acepta: {p2}.',
   'param.unknown_none': 'Parámetro desconocido «{p1}». Este dataset no tiene parámetros.',
   'param.duplicate': 'El parámetro «{p1}» está declarado dos veces.',
-  'param.name_type': 'El SQL usa {{p1}:{p2}}, pero un parámetro solo puede llevar un valor (String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, o estos en Nullable(…) o Array(…)), nunca el nombre de una tabla, columna o base de datos. Escribe los nombres en el propio SQL.',
+  'param.name_type': 'El SQL usa {{p1}:{p2}}, pero un parámetro solo puede llevar un valor (por ejemplo String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, o estos en Nullable(…) o Array(…)), nunca el nombre de una tabla, columna o base de datos. Escribe los nombres en el propio SQL.',
   'param.undeclared': 'El SQL usa {{p1}:{p2}}, pero «{p1}» no está declarado en los parámetros. Declara su tipo ({p3}).',
   'param.type_mismatch': 'El parámetro «{p1}» está declarado como {p2}, pero el SQL lo lee como {p3}. Declara el tipo que lee el SQL o cambia el tipo en el SQL.',
   'param.unused': 'El parámetro «{p1}» está declarado, pero el SQL no lo usa. Escribe {{p1}:Tipo} donde va su valor, o quítalo.',
@@ -4864,4 +4866,5 @@ export const errorsEs: Record<string, string> = {
   'page.nothing': 'Envía la página: sus archivos o un zip.',
   'page.publish_unallowed': 'Todavía no se puede publicar: antes un responsable del equipo tiene que permitir los archivos de la página (Editar › Página › Permitirla).',
   'picture.page_blocks': '«{p1}» es una página hecha fuera de la plataforma: no tiene bloques.',
+  'picture.no_tab': '«{p1}» no tiene la pestaña «{p2}». Sus pestañas: {p3}.',
 };

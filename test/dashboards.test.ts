@@ -32,6 +32,19 @@ function errorsOf(html: string, extra: Record<string, unknown> = {}, enabled: st
   return validateDashboard({ ...sampleDashboard(), ...extra, html }, ctx(enabled)).errors;
 }
 
+describe('what a check says', () => {
+  it('says how many problems are left past the first 40, and which tabs have no blocks', () => {
+    const blocks = Array.from({ length: 45 }, (_, i) => `<section data-block="B${i}"><span title="{{nowhere.x}}">x</span></section>`).join('');
+    const errors = errorsOf(blocks);
+    expect(errors).toHaveLength(41);
+    expect(errors.at(-1)).toMatch(/^…and \d+ more problems, shown once these are fixed\.$/);
+    const tabs = [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }];
+    const page = '<section data-block="A" data-tab="one"><p>a</p></section>';
+    expect(validateDashboard({ ...sampleDashboard(), tabs, html: page }, ctx()).warnings).toContain('Tab "two" has no blocks.');
+    expect(validateDashboard({ ...sampleDashboard(), tabs, html: page }, ctx()).warnings).not.toContain('Tab "one" has no blocks.');
+  });
+});
+
 describe('plugins', () => {
   it('loads the built-in plugin, the example and the maps', () => {
     expect(plugins.list().map((p) => [p.name, p.builtin])).toEqual([

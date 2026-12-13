@@ -3,7 +3,7 @@ import { log } from '../log.js';
 import { isTag } from 'domhandler';
 import { UserError } from '../errors.js';
 import { Limiter } from '../limiter.js';
-import type { PageRenderer, ShotDevice } from '../render.js';
+import { DEVICES, type PageRenderer, type ShotDevice } from '../render.js';
 import type { Dashboards, VersionRef } from './service.js';
 
 /**
@@ -70,7 +70,8 @@ export async function pictureDashboard(boards: Dashboards, renderer: PageRendere
   let ref = input.version;
   if (ref === undefined) {
     const seen = await boards.get(input.name);
-    ref = seen.can_edit ? 'draft' : seen.version.kind === 'history' ? seen.version.number : seen.version.kind;
+    // Without a version asked for, get() gives the draft or the published one, never an earlier one.
+    ref = seen.can_edit || seen.version.kind !== 'published' ? 'draft' : 'published';
   }
   const d = await boards.get(input.name, ref);
   const doc = d.doc;
@@ -96,7 +97,11 @@ export async function pictureDashboard(boards: Dashboards, renderer: PageRendere
   if (tabs.length) {
     tab = tab ?? input.tab ?? tabs[0]!.id;
     if (!tabs.some((t) => t.id === tab)) {
-      throw new UserError(`"${input.name}" has no tab "${tab}". Its tabs: ${tabs.map((t) => t.id).join(', ')}.`, 'not_found', 'picture.no_tab');
+      throw new UserError(`"${input.name}" has no tab "${tab}". Its tabs: ${tabs.map((t) => t.id).join(', ')}.`, 'not_found', 'picture.no_tab', {
+        p1: input.name,
+        p2: tab,
+        p3: tabs.map((t) => t.id).join(', '),
+      });
     }
   } else tab = undefined;
 
@@ -156,7 +161,7 @@ export async function pictureDashboard(boards: Dashboards, renderer: PageRendere
       // A page made outside is drawn here with its own files only: what it loads from other sites is missing.
       ...(page ? { drawn: 'A page made outside the platform, drawn with its own files only: libraries or data it loads from other sites are missing here, though not in the browser once a lead allows them.' } : {}),
       theme,
-      device: `${device}, ${device === 'phone' ? 390 : 1280} px wide`,
+      device: `${device}, ${DEVICES[device].width} px wide`,
       ...(design ? { design_system: design.name } : {}),
       filters: 'Each filter at its default value.',
       size_px: { width: shot.width, height: shot.height },

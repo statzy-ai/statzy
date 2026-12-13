@@ -62,7 +62,7 @@ Give each block a description in data-description: what it measures and how to r
 ## HTML inside blocks
 
 Allowed tags: ${ALLOWED_TAG_LIST.join(', ')}.
-Attributes: class, style, title, aria-label, lang, colspan/rowspan on table cells, scope on header cells (row, col), href on links, data-drill attributes (above), and the template attributes below. No scripts, images, inline SVG, <style> or event handlers.
+Attributes: class, style, title, aria-label, lang, colspan/rowspan on table cells, scope on header cells (row, col), href on links, open on <details> (open when the page loads), data-drill attributes (above), and the template attributes below. No scripts, images, inline SVG, <style> or event handlers.
 Links: <a href="https://crm.example.com/leads/{{r.lead_id}}">{{r.name}}</a>. The address starts with https:// and the site written out; bindings may fill in the rest (each value is encoded as one piece of the address). The viewer is told where a link leads before it opens in a new tab. Link to the systems the data comes from (a CRM record, a ticket), not to explain the page: that is the block's description.
 Comments are written <!-- like this -->; no other "<!" or "<?" markup (no CDATA). Elements nest at most ${MAX_DEPTH} levels deep.
 style accepts layout, spacing, color and typography properties (no positioning, no url()).

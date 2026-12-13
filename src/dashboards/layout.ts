@@ -16,8 +16,9 @@ export type LayoutKind = 'figures' | 'chart' | 'table' | 'text';
 /** At most this many blocks are drawn: a template's picture is a thumbnail. */
 const MAX_BLOCKS = 24;
 
-const FIGURE_TAGS = /^pt-(kpi|figure|progress|gauge|stat)/;
-const TABLE_TAGS = /^pt-(table|pivot|list|cards)/;
+/** The core plugin's components that show key figures, and those that show rows (lists and tables); any other is drawn as a chart. */
+const FIGURE_TAGS = /^pt-(kpi|sparkline|progress)$/;
+const TABLE_TAGS = /^pt-(table|pivot|leaderboard|metric-list|feed|status)$/;
 
 /** What an element shows, if it says: a component's kind, a table, a row of key figures. */
 function kindOfElement(el: Element): LayoutKind | null {

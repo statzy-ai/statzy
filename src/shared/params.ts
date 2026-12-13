@@ -2,7 +2,7 @@
 export const PARAM_TYPES = ['string', 'int', 'float', 'date', 'datetime', 'bool', 'string[]', 'int[]', 'float[]'] as const;
 export type ParamType = (typeof PARAM_TYPES)[number];
 
-/** A dataset's parameter as it is declared: its name, type, default and what it is for. */
+/** A dataset's parameter as it is declared: its name, type, default and what it is for. test/wire-contract.test.ts holds it equal to the server's ParamDef. */
 export interface ParamDeclaration {
   name: string;
   type: ParamType;

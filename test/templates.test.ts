@@ -31,6 +31,12 @@ describe('the shape of a page', () => {
     ]);
   });
 
+  it('draws lists of rows as tables and figures with a trend as figures', () => {
+    const block = (name: string, tag: string) => `<section data-block="${name}"><${tag} data="s"></${tag}></section>`;
+    const html = block('Top', 'pt-leaderboard') + block('Side', 'pt-metric-list') + block('Latest', 'pt-feed') + block('Spark', 'pt-sparkline') + block('Bars', 'pt-bar-chart');
+    expect(layoutOf(html).map((b) => b.kind)).toEqual(['table', 'table', 'table', 'figures', 'chart']);
+  });
+
   it('draws only the first tab of a page with tabs', () => {
     const html = '<section data-block="A" data-tab="one"><p>a</p></section><section data-block="B" data-tab="two"><pt-bar-chart data="s"></pt-bar-chart></section>';
     expect(layoutOf(html, [{ id: 'one' }, { id: 'two' }]).map((b) => b.label)).toEqual(['A']);

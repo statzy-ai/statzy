@@ -34,6 +34,8 @@ describe('editing the page source', () => {
     expect(() => applyTouchEdit(PAGE, { op: 'text', node: subtitle, text: 'x' }, 'copy')).toThrow(/comes from the data/);
     const title = titleNode(PAGE);
     expect(() => applyTouchEdit(PAGE, { op: 'text', node: title, text: '   ' }, 'copy')).toThrow(/Write something/);
+    // Typed text is shown as written: it cannot become a binding.
+    expect(() => applyTouchEdit(PAGE, { op: 'text', node: title, text: 'Sales {{sales.total}}' }, 'copy')).toThrow(expect.objectContaining({ code: 'dashboard.text_binding' }));
   });
 
   it('moves a block before or after another', () => {

@@ -49,10 +49,13 @@ function integer(digits: string): number | string {
   return Number.isSafeInteger(n) ? n : digits.replace(/^(-?)0+(?=\d)/, '$1');
 }
 
+/** A number written in decimal (12, -0.5, .5, 1e3): not 0x10, 0b11 or Infinity, which Number() also reads. */
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+
+/** A finite number, given as one or written in decimal; float and float[] take the same. */
 function toNumber(value: unknown): number | undefined {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string' && value.trim() !== '') return Number(value);
-  return undefined;
+  const n = typeof value === 'number' ? value : typeof value === 'string' && DECIMAL.test(value.trim()) ? Number(value.trim()) : undefined;
+  return n !== undefined && Number.isFinite(n) ? n : undefined;
 }
 
 function validDate(value: string): boolean {
@@ -82,7 +85,7 @@ export function coerceValue(def: ParamDef, value: unknown): unknown {
     }
     case 'float': {
       const n = toNumber(value);
-      if (n !== undefined && Number.isFinite(n)) return n;
+      if (n !== undefined) return n;
       break;
     }
     case 'bool':
@@ -109,7 +112,10 @@ export function coerceValue(def: ParamDef, value: unknown): unknown {
       }
       break;
     case 'float[]':
-      if (Array.isArray(value) && value.every((v) => typeof v === 'number' && Number.isFinite(v))) return value;
+      if (Array.isArray(value)) {
+        const numbers = value.map(toNumber);
+        if (numbers.every((n) => n !== undefined)) return numbers;
+      }
       break;
   }
   const got = JSON.stringify(value)?.slice(0, 200) ?? String(value);
@@ -160,7 +166,7 @@ export function checkParamDefs(sql: string, defs: readonly ParamDef[], dialect: 
   for (const { name, type } of findNameParameters(sql, dialect)) {
     if (seen.has(name)) {
       throw new UserError(
-        `The SQL uses {${name}:${type}}, but a parameter can only carry a value (String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, or these in Nullable(…) or Array(…)), never the name of a table, column or database. Write names in the SQL itself.`,
+        `The SQL uses {${name}:${type}}, but a parameter can only carry a value (for example String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, or these in Nullable(…) or Array(…)), never the name of a table, column or database. Write names in the SQL itself.`,
         'invalid',
         'param.name_type',
         { p1: name, p2: type },

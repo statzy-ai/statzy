@@ -4,7 +4,9 @@ import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { commentMail } from '../src/dashboards/comment-mail.js';
 import { Dashboards } from '../src/dashboards/service.js';
+import { printDashboard } from '../src/dashboards/print.js';
 import { MAX_VIEWS, viewQuery } from '../src/dashboards/views.js';
+import type { PageRenderer } from '../src/render.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
@@ -107,8 +109,32 @@ describe('saved views', () => {
     // Someone else's default is not theirs.
     expect(seen).toMatchObject({ mine: false, shared: true, is_default: false, owner: 'Ana', query: 'region=South' });
     expect((await luis.req('DELETE', `/api/dashboards/sales/views/${shared.json.id}`)).status).toBe(404);
+    // Once its owner leaves the team, nobody there could stop sharing it: it is no longer listed, and is back when they return.
+    const who = (await authenticate(world.db, world.tokens.anaSpain))!;
+    const sharedNames = async () => ((await luis.req('GET', '/api/dashboards/sales/views')).json.views as { name: string; mine: boolean }[]).filter((v) => !v.mine).map((v) => v.name);
+    const [left] = await world.db.query<{ role: string }>('DELETE FROM team_members WHERE team_id = $1 AND user_id = $2 RETURNING role', [who.teamId, who.userId]);
+    try {
+      expect(await sharedNames()).toEqual([]);
+    } finally {
+      await world.db.query('INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)', [who.teamId, who.userId, left!.role]);
+    }
+    expect(await sharedNames()).toEqual(['Team view']);
     // Not on a dashboard they cannot see.
     expect((await luis.req('GET', '/api/dashboards/private-notes/views')).status).toBe(404);
+  });
+});
+
+describe('a PDF of one tab', () => {
+  it('refuses a tab the page does not have instead of printing another one', async () => {
+    const who = (await authenticate(world.db, world.tokens.anaSpain))!;
+    const tabs = [{ id: 'one', label: 'One' }, { id: 'two', label: 'Two' }];
+    const html = '<section data-block="A" data-tab="one"><p>a</p></section><section data-block="B" data-tab="two"><p>b</p></section>';
+    await new Dashboards(world.services, who).save({ name: 'tabbed', doc: { ...sampleDashboard(), title: 'Tabbed', tabs, html }, source: 'mcp' });
+    const renderer = { available: async () => true, pdf: async () => Buffer.from('%PDF') } as unknown as PageRenderer;
+    await expect(printDashboard(world.services, who, renderer, { name: 'tabbed', version: 'draft', values: {}, tab: 'three' })).rejects.toMatchObject({
+      code: 'picture.no_tab',
+      params: { p1: 'tabbed', p2: 'three', p3: 'one, two' },
+    });
   });
 });
 

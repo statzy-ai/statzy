@@ -15,7 +15,7 @@ export const ALLOWED_TAGS: ReadonlySet<string> = new Set([
 ]);
 
 /** Elements whose text a person can type over in the studio (the server checks it again). */
-export const TEXT_TAGS: ReadonlySet<string> = new Set(['h1', 'h2', 'h3', 'h4', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'mark', 'li', 'summary', 'figcaption', 'caption', 'th', 'td', 'blockquote', 'a']);
+export const TEXT_TAGS: ReadonlySet<string> = new Set(['h2', 'h3', 'h4', 'p', 'span', 'strong', 'em', 'b', 'i', 'small', 'mark', 'li', 'summary', 'figcaption', 'caption', 'th', 'td', 'blockquote', 'a']);
 
 /** A block's widths, widest first: what making it wider or narrower steps through. */
 export const WIDTH_ORDER = Object.keys(WIDTHS) as readonly Width[];

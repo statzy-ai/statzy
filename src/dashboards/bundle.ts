@@ -14,7 +14,8 @@ import { CUSTOM_TAG, customTagsIn, MAX_CODE_CHARS, ProposalSchema, TeamComponent
 import { DATASET_NAME, dialectOf, MAX_COLUMN_NOTE, pinOf, Workspace, type DatasetPin } from '../workspace.js';
 import { ZipReader, zipFiles, type ZipErrors } from '../zip.js';
 import { assetIdsIn, imageType } from './assets.js';
-import { Dashboards, sameJson, type PlatformServices } from './service.js';
+import { sameJson } from './diff.js';
+import { Dashboards, type PlatformServices } from './service.js';
 
 /**
  * Dashboards as files: a dashboard written out as a folder (or a zip of one) that another team or another

@@ -91,9 +91,14 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/workspace.ts` | What a person can do with data in their team |
 | `src/apps/` | The team's other applications over MCP: their servers, the leads' decisions about each tool, and the tools as the assistant sees them (limits, log, data marks) |
 | `src/dashboards/` | Dashboard format, validation, drafts, publishing and data |
+| `src/dashboards/comments.ts`, `comment-mail.ts` | Comments on a dashboard's blocks, their replies and mentions, and the emails about them |
+| `src/dashboards/views.ts`, `team-shares.ts` | Filters saved under a name (one's own, or shared by an editor), and dashboards shared with another team |
+| `src/dashboards/picture.ts`, `print.ts`, `layout.ts` | A picture of a dashboard for the assistant, its PDF, and the shape of a template's page for the gallery |
+| `src/dashboards/touch.ts`, `diff.ts`, `texts.ts`, `translate.ts` | Edits made by hand in the studio, what changed between versions, and a page's texts and their translations |
 | `src/ai/` | The assistant: settings and spending, conversations, the agent loop and its instructions, the creation wizard's plan (`create.ts`), the helpers it hands side questions to (`delegate.ts`) |
 | `src/files.ts` | Files attached for the assistant: images and PDFs as they are, Excel and CSV as text |
 | `src/imports.ts`, `src/sample.ts` | Files imported as tables: reading CSV, Excel and JSON, column types, the sample data and its dashboard |
+| `src/params.ts`, `src/shared/params.ts` | A dataset's parameters: their types, checking the SQL's `{name:Type}` against them, and turning a given value into one the database binds |
 | `src/xlsx.ts`, `src/formulas.ts` | Reading Excel workbooks, and working out the formulas a workbook holds without results (`test/formula-cases.ts` has the results Excel gave) |
 | `src/guides.ts`, `src/guide-text.ts`, `src/shared/skill.ts` | Team guides for the assistant, their files, reading them a section at a time, and the `SKILL.md` format |
 | `src/audit.ts`, `src/audit-sink.ts` | The audit log, and sending it to an organization's own receiver |

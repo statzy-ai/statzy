@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { DRILL_ROW_LIMIT } from '../shared/limits.js';
+import { DRILL_ROW_LIMIT, MAX_TEMPLATE_NOTE } from '../shared/limits.js';
 import { log } from '../log.js';
 import type { Role } from '../admin.js';
 import type { Principal } from '../auth.js';
@@ -19,24 +19,29 @@ import { listMetrics, metricMismatches, metricsOn } from '../metric-catalog.js';
 import { applyTouchEdit, rebaseTouchEdit, lookWithoutDefaults, type TouchEdit } from './touch.js';
 import { layoutOf } from './layout.js';
 import { bundleFiles, bundleInfo, type PageFile } from '../pages.js';
-import { diffDashboards, diffParsed, parseVersion, type BlockChanges } from './diff.js';
+import { diffDashboards, diffParsed, parseVersion, sameJson, type BlockChanges } from './diff.js';
 import { checkTranslations, coverage, normalText, pageTexts, pruneTexts, textAttributes, translateDoc, type PageText, type TextAttributes, type Translations } from './texts.js';
 import { LANGUAGE_CODES, LANGUAGES, languageOf, type Language } from '../shared/languages.js';
 import { edits, seesPublished, type AccessFacts, type EditPolicy, type Visibility } from './access.js';
-
-/** Two JSON values are the same, whatever the order of their keys (the database may reorder them). */
-export function sameJson(a: unknown, b: unknown): boolean {
-  const canon = (v: unknown): unknown =>
-    Array.isArray(v)
-      ? v.map(canon)
-      : v && typeof v === 'object'
-        ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])]))
-        : v;
-  return JSON.stringify(canon(a)) === JSON.stringify(canon(b));
-}
+import {
+  dependentFilters,
+  PARAM_FILTER_REF,
+  sourcesForTab,
+  splitBlocks,
+  validateDashboard,
+  type DashboardDoc,
+  type ValidationContext,
+  type ValidationResult,
+} from './validate.js';
+import { recordOpen } from '../dashboard-opens.js';
+import { notify } from '../notifications.js';
+import { channelEvent } from '../channel-queue.js';
+import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
+import type { ExportSink, Lane } from '../connectors/types.js';
+import { dashboardReadership } from '../readership.js';
 
 /** A detail list's input for a list parameter: its values one per line, none when empty; numbers for float[]. */
-export function listInput(value: string, type: string): unknown[] {
+function listInput(value: string, type: string): unknown[] {
   const items = value
     .split('\n')
     .map((v) => v.trim())
@@ -71,25 +76,7 @@ function nameTaken(name: string): UserError {
 function ownEntry<T>(record: Record<string, T> | undefined, name: string): T | undefined {
   return record && Object.hasOwn(record, name) ? record[name] : undefined;
 }
-import {
-  dependentFilters,
-  PARAM_FILTER_REF,
-  sourcesForTab,
-  splitBlocks,
-  validateDashboard,
-  type DashboardDoc,
-  type ValidationContext,
-  type ValidationResult,
-} from './validate.js';
-import { recordOpen } from '../dashboard-opens.js';
-import { notify } from '../notifications.js';
-import { channelEvent } from '../channel-queue.js';
-import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
-import type { ExportSink, Lane } from '../connectors/types.js';
-import { dashboardReadership } from '../readership.js';
 
-/** What a template is good for, as its gallery card says it. */
-export const MAX_TEMPLATE_NOTE = 300;
 
 export { DRILL_ROW_LIMIT };
 /** Rows of a detail list on one page, and at most when asked. */
@@ -149,12 +136,6 @@ async function pinBases(db: Db, dashboardId: string, version: number) {
   if (added) await db.query('UPDATE dashboard_versions SET dataset_pins = $3 WHERE dashboard_id = $1 AND version = $2', [dashboardId, version, JSON.stringify(pins)]);
 }
 
-/**
- * Dashboards of the active team: listing, drafts and versions, block edits,
- * publishing and loading their data with the viewer's permissions.
- * Called by the MCP tools and by the web API.
- */
-
 export interface PlatformServices extends Services {
   plugins: PluginRegistry;
   /** Plugin code that runs in the server: its formats to download data in. */
@@ -174,8 +155,8 @@ export interface PluginSetup {
   gallery: string | null;
   serverPlugins: string[];
 }
-export type FilterValues = Record<string, string | string[] | undefined>;
 /** A filter's value for a request: a date range's dates, a list's choices, or the text searched ('' for none). */
+export type FilterValues = Record<string, string | string[] | undefined>;
 /** A filter as resolved: a period, the choices of a list, a searched text, a range of numbers, or a what-if parameter's number. */
 export type FilterState = DateRange | NumberRange | string[] | string | number;
 /** Longest text a search filter passes on. */
@@ -242,12 +223,12 @@ const selectFor = (user: string) => `SELECT d.id, d.team_id, d.slug, d.title, d.
                   LEFT JOIN users tu ON tu.id = d.template_by`;
 
 /** Data kept this long or less is live: a page showing it reads it again by itself. */
-export const LIVE_SECONDS = 60;
+const LIVE_SECONDS = 60;
 /** A live page reads its data at most this often. */
-export const MIN_REFRESH_SECONDS = 10;
+const MIN_REFRESH_SECONDS = 10;
 
 /** A window that has not said it is still there for this long no longer counts as present. */
-export const PRESENCE_SECONDS = 30;
+const PRESENCE_SECONDS = 30;
 
 /**
  * A page with the data source a block added by hand reads: a new one on a
@@ -264,6 +245,11 @@ function withSource(doc: DashboardDoc, source: { name: string; dataset: string }
   return { ...doc, data: { ...(doc.data ?? {}), [source.name]: { dataset: source.dataset } } };
 }
 
+/**
+ * Dashboards of the active team: listing, drafts and versions, block edits,
+ * publishing and loading their data with the viewer's permissions.
+ * Called by the MCP tools and by the web API.
+ */
 export class Dashboards {
   readonly #s: PlatformServices;
   readonly #who: Principal;
@@ -976,9 +962,10 @@ export class Dashboards {
     return this.save({ name: input.name, doc: { ...current.doc, html: next, ...(data ? { data } : {}) }, source: input.source, baseVersion: current.version.number });
   }
 
-  /** Where a data source of a dashboard comes from, for a person who can see that version. */
-  /** The versions of a dashboard, newest first, with who saved each, how, and what it changed. Editors only. */
-  /** The newest `limit` versions, or those before version `before`; `more` says whether older ones are left. */
+  /**
+   * The versions of a dashboard, newest first, with who saved each, how, and what it changed. Editors only. The
+   * newest `limit` versions, or those before version `before`; `more` says whether older ones are left.
+   */
   async history(slug: string, limit = 50, before?: number) {
     const d = await this.#find(slug);
     if (!d || !this.canEdit(d)) {
@@ -1041,6 +1028,7 @@ export class Dashboards {
     return out;
   }
 
+  /** Where a data source of a dashboard comes from, for a person who can see that version. */
   async sourceInfo(slug: string, kind: VersionRef | undefined, source: string) {
     const { dashboard, pins } = await this.#load(slug, kind);
     const entry = ownEntry(dashboard.doc.data, source);
@@ -1272,10 +1260,11 @@ export class Dashboards {
   async touch(name: string, edit: TouchEdit, baseVersion: number, copyLabel: string, force = false) {
     // A save in between (two people at the same moment) makes it try again on the newest draft.
     for (let attempt = 0; ; attempt += 1) {
+      const current = await this.#latestDraft(name);
+      // A base newer than the draft is not one a retry finds: the page was read from somewhere else.
+      if (current.version.number < baseVersion) throw this.#stale(name, current.version.number, baseVersion);
       try {
-        const current = await this.#latestDraft(name);
         if (current.version.number === baseVersion) return await this.#touchOn(name, current.doc, edit, baseVersion, copyLabel);
-        if (current.version.number < baseVersion) throw this.#stale(name, current.version.number, baseVersion);
         const base = await this.version(name, baseVersion);
         return await this.#touchOver(name, base.doc, current.doc, current.version.number, edit, baseVersion, copyLabel, force);
       } catch (err) {
@@ -1761,9 +1750,8 @@ export class Dashboards {
 
   /**
    * The members of the team who open the dashboard, as get() decides for each: its published version, or its draft
-   * as those who change it do. Worked out for all of them in one query.
+   * as those who change it do (sees_draft: those who change it, or look after it). Worked out for all of them in one query.
    */
-  /** The members who see a dashboard; sees_draft: its draft too (those who change it, or look after it). */
   async readers(name: string): Promise<{ user_id: string; email: string; name: string; sees_draft: boolean }[]> {
     const d = await this.#visible(name);
     return (await this.#members(d)).flatMap((m) => {

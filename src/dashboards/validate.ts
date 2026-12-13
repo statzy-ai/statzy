@@ -73,7 +73,7 @@ export const DashboardDocSchema = z.object({
             .array(z.string().min(1).max(200))
             .max(50)
             .optional()
-            .describe('Choices picked when the page opens, such as ["Acme"]. Without it the page opens on all; with it, all is still one click away.'),
+            .describe('Choices picked when the page opens, such as ["North"]. Without it the page opens on all; with it, all is still one click away.'),
         }),
         z.object({
           name: NAME,
@@ -143,7 +143,7 @@ export const DashboardDocSchema = z.object({
       z.object({
         table: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/).describe("A table of the team's imported files (Data › Files), such as schedules."),
         key: z.array(z.string().min(1).max(200)).min(1).max(4).describe('The columns that name a row, such as ["ext"].'),
-        columns: z.array(z.string().min(1).max(200)).min(1).max(20).describe('The columns people may change, such as ["entrada", "salida"].'),
+        columns: z.array(z.string().min(1).max(200)).min(1).max(20).describe('The columns people may change, such as ["starts", "ends"].'),
         label: z.string().max(80).optional(),
       }),
     )
@@ -270,6 +270,8 @@ class Checker {
   /** edit name -> the key columns and the columns it changes */
   readonly edits = new Map<string, { key: string[]; columns: string[] }>();
   readonly tabs = new Set<string>();
+  /** Tabs that blocks say they belong to, as the page was read. */
+  readonly tabsWithBlocks = new Set<string>();
   /** Data sources the checked blocks read: every reference, loop and component attribute that names one. */
   readonly used = new Set<string>();
   /** Blocks already told that they nest too deep. */
@@ -285,8 +287,17 @@ class Checker {
     readonly html: string,
   ) {}
 
+  /** Problems past the first MAX_ERRORS, counted so the list says that more are left. */
+  #dropped = 0;
+
   error(where: string, message: string) {
     if (this.errors.length < MAX_ERRORS) this.errors.push(where ? `${where}: ${message}` : message);
+    else this.#dropped += 1;
+  }
+
+  /** The problems found, with a last line saying how many more there are past the first MAX_ERRORS. */
+  report(): string[] {
+    return this.#dropped ? [...this.errors, `…and ${this.#dropped} more problem${this.#dropped === 1 ? '' : 's'}, shown once these are fixed.`] : this.errors;
   }
 
   /** A reference such as sales.total, r.campaign or filters.period.from. */
@@ -825,11 +836,8 @@ class Checker {
       const where = `${inBlock} <${q(el.name)}>`;
       const component = this.ctx.components.get(el.name);
       if (component) {
-        let inner = scope;
-        for (const [name, value] of Object.entries(el.attribs)) {
-          if (name === 'data-each') this.error(where, 'Components cannot repeat with data-each; put them inside a repeated element.');
-          if (name === 'data-if') inner = this.checkGenericAttribute(name, value, el, inner, where, true);
-        }
+        if (el.attribs['data-each'] !== undefined) this.error(where, 'Components cannot repeat with data-each; put them inside a repeated element.');
+        // data-if, like the other generic attributes, is checked with the component's own.
         this.checkComponent(el, component, scope, where);
         this.placed.push({ ...this.#current, tag: el.name, label: el.attribs['label'] ?? el.attribs['title'], data: el.attribs['data'] });
         for (const child of el.children) if (!isTag(child) && !isText(child)) this.checkMarkup(child, where);
@@ -900,6 +908,7 @@ class Checker {
       }
       const tab = node.attribs['data-tab'];
       if (onlyTab !== undefined && tab !== onlyTab) continue;
+      if (tab !== undefined) this.tabsWithBlocks.add(tab);
       const name = node.attribs['data-block'].trim();
       const label = `Block "${q(name)}"`;
       if (!name || name.length > 60) this.error('html', 'Every block needs a name of 1 to 60 characters in data-block.');
@@ -1120,10 +1129,10 @@ export function validateDashboard(input: unknown, ctx: ValidationContext): Valid
   if (doc.page) {
     if (doc.html.trim()) c.error('html', 'A page made outside the platform draws this dashboard: leave html empty, or remove "page" to draw it with blocks.');
     if (doc.tabs?.length) c.error('tabs', 'A page made outside the platform has no tabs: its own code shows its parts.');
-    return { ok: c.errors.length === 0, errors: c.errors, warnings: c.warnings, blocks: [], doc };
+    return { ok: c.errors.length === 0, errors: c.report(), warnings: c.warnings, blocks: [], doc };
   }
   c.checkPage();
-  if (c.pageTooDeep) return { ok: false, errors: c.errors, warnings: c.warnings, blocks: [], doc };
+  if (c.pageTooDeep) return { ok: false, errors: c.report(), warnings: c.warnings, blocks: [], doc };
   if (!c.blocks.length && !c.errors.length) c.error('html', 'Add at least one block: <section data-block="Name">…</section>.');
 
   // A list filter's choices come from a data source: that counts as a use.
@@ -1132,11 +1141,11 @@ export function validateDashboard(input: unknown, ctx: ValidationContext): Valid
     if (!c.used.has(name) && !forFilters.has(name)) c.warnings.push(`Data source "${name}" is declared but not used.`);
   }
   for (const tab of c.tabs) {
-    if (!blocksOfTab(doc.html, tab).length) c.warnings.push(`Tab "${tab}" has no blocks.`);
+    if (!c.tabsWithBlocks.has(tab)) c.warnings.push(`Tab "${tab}" has no blocks.`);
   }
   c.warnings.push(...repeatedFigures(c.placed));
 
-  return { ok: c.errors.length === 0, errors: c.errors, warnings: c.warnings, blocks: c.blocks, doc };
+  return { ok: c.errors.length === 0, errors: c.report(), warnings: c.warnings, blocks: c.blocks, doc };
 }
 
 /** What a filter is: a period, a list of choices, a text to search, a range of numbers, or a number the viewer sets (what if). */
@@ -1205,6 +1214,7 @@ function circles(reads: Map<string, string[]>): string[][] {
  * and lead types, each counted within what the others have chosen). Each
  * keeps its choices when another changes, and none is dropped for having no
  * rows with the others: that combination shows no data. One group per circle.
+ * Exported for its tests, which check the groups apart from the page.
  */
 export function facetGroups(doc: Pick<DashboardDoc, 'filters' | 'data'>): string[][] {
   return circles(filterReads(doc));
@@ -1263,18 +1273,6 @@ export function splitBlocks(html: string): { name: string; start: number; end: n
   for (const node of dom.children) {
     if (isTag(node) && node.name === 'section' && node.attribs['data-block'] !== undefined && node.startIndex !== null && node.endIndex !== null) {
       out.push({ name: node.attribs['data-block'].trim(), start: node.startIndex, end: node.endIndex + 1 });
-    }
-  }
-  return out;
-}
-
-/** The source text of the blocks of one tab. */
-export function blocksOfTab(html: string, tab: string): string[] {
-  const dom = parseMarkup(html, { withStartIndices: true, withEndIndices: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
-  const out: string[] = [];
-  for (const node of dom.children) {
-    if (isTag(node) && node.attribs['data-tab'] === tab && node.startIndex !== null && node.endIndex !== null) {
-      out.push(html.slice(node.startIndex, node.endIndex + 1));
     }
   }
   return out;

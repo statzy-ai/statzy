@@ -103,6 +103,14 @@ describe('dataset parameters', () => {
     // A day alone is its first second.
     expect(resolveParams([{ name: 'h', type: 'datetime' }], { h: '2026-11-01' })).toEqual({ h: '2026-11-01 00:00:00' });
     expect(() => resolveParams([{ name: 'h', type: 'datetime' }], { h: '2026-02-30' })).toThrow(/date and time/);
+    // A number is written in decimal, alone or in a list: not in hexadecimal or binary, which Number() also reads.
+    const float: ParamDef = { name: 'f', type: 'float' };
+    const floats: ParamDef = { name: 'f', type: 'float[]' };
+    expect(coerceValue(float, ' -1.5e2 ')).toBe(-150);
+    expect(coerceValue(float, '.5')).toBe(0.5);
+    for (const bad of ['0x10', '0b11', '0o7', 'Infinity', '1e999', '']) expect(() => coerceValue(float, bad), bad).toThrow(/must be a number/);
+    expect(coerceValue(floats, [1, '2.5', '-3'])).toEqual([1, 2.5, -3]);
+    expect(() => coerceValue(floats, [1, '0x10'])).toThrow(/must be a list of numbers/);
     // Hours, minutes and seconds in range; fractions of a second are dropped, a time zone is not guessed.
     expect(resolveParams([{ name: 'h', type: 'datetime' }], { h: '2026-11-01T23:59:59.123' })).toEqual({ h: '2026-11-01 23:59:59' });
     for (const h of ['2026-11-30 25:99', '2026-11-30 24:00', '2026-11-30 10:60', '2026-11-30 10:00:60', '2026-11-30T14:00:00.000Z', '2026-11-30T14:00:00+01:00']) {
@@ -124,7 +132,7 @@ describe('dataset parameters', () => {
       ['int', '0012', 12],
     ];
     for (const [type, value, want] of cases) expect(coerceValue({ name: 'p', type }, value), `${type} ${JSON.stringify(value)}`).toEqual(want);
-    for (const [type, value] of [['bool', 'yes'], ['float', 'x'], ['string[]', ['a', 1]], ['float[]', ['1']], ['int', 2.5]] as const) {
+    for (const [type, value] of [['bool', 'yes'], ['float', 'x'], ['string[]', ['a', 1]], ['float[]', ['0x1']], ['int', 2.5]] as const) {
       expect(() => coerceValue({ name: 'p', type }, value), `${type} ${JSON.stringify(value)}`).toThrow(expect.objectContaining({ code: 'param.type' }));
     }
     // An explicit null is no value: refused for a required parameter, taken for an optional one or one whose default is none.

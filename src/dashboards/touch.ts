@@ -40,7 +40,6 @@ export const TouchEditSchema = z.discriminatedUnion('op', [
   }),
   // The assumptions still to check: a person removes the ones they checked, never adds.
   z.object({ op: z.literal('assumptions'), keep: z.array(z.string().max(300)).max(12) }),
-  // A component's attributes set by hand: each one to a value, or taken out (null). Saving checks them against its manifest.
   // A block added by hand from the studio's library: a component on a data source of the page, or on a new one
   // that reads a dataset of the team. It goes after a block (taking its tab), or last; saving checks it like any page.
   z.object({
@@ -52,6 +51,7 @@ export const TouchEditSchema = z.discriminatedUnion('op', [
     html: z.string().trim().min(1).max(20_000),
     source: z.object({ name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/), dataset: z.string().min(1).max(64) }).optional(),
   }),
+  // A component's attributes set by hand: each one to a value, or taken out (null). Saving checks them against its manifest.
   z.object({
     op: z.literal('attrs'),
     node: z.number().int().min(0),
@@ -104,7 +104,7 @@ function startTagEnd(html: string, start: number): number {
     } else if (ch === '"' || ch === "'") quote = ch;
     else if (ch === '>') return i + 1;
   }
-  throw new UserError('The page has an unfinished tag.');
+  throw new UserError('The page has an unfinished tag.', 'invalid', 'dashboard.unfinished_tag');
 }
 
 /** The element's start tag again, with one attribute set; the rest of the tag keeps its attributes and order. */
@@ -182,6 +182,10 @@ export function applyTouchEdit(html: string, edit: HtmlTouchEdit, copyLabel: str
       if (!range) throw new UserError('This text comes from the data or holds other elements: ask the assistant to change it.', 'invalid', 'dashboard.text_not_editable');
       const text = edit.text.replace(/\s+/g, ' ').trim();
       if (!text) throw new UserError('Write something, or remove the block.', 'invalid', 'dashboard.text_empty');
+      // Typed text is shown as written: {{…}} would read the data, which is the assistant's to write.
+      if (text.includes('{{') || text.includes('}}')) {
+        throw new UserError('A text typed here is shown as written, so it cannot hold {{ or }}: ask the assistant for a text from the data.', 'invalid', 'dashboard.text_binding');
+      }
       return html.slice(0, range.start) + escapeText(text) + html.slice(range.end);
     }
     case 'width': {

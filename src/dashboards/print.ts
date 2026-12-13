@@ -1,3 +1,4 @@
+import { UserError } from '../errors.js';
 import type { Principal } from '../auth.js';
 import type { McpServices } from '../mcp.js';
 import { paperFor, type PageRenderer } from '../render.js';
@@ -23,8 +24,13 @@ export async function printDashboard(
 ): Promise<Buffer> {
   const dashboards = new Dashboards(services, who);
   const page = await dashboards.get(o.name, o.version);
-  // With tabs, the one on screen; the data read is that tab's.
-  const tab = (o.tab ? page.doc.tabs?.find((t) => t.id === o.tab) : undefined) ?? page.doc.tabs?.[0];
+  // With tabs, the one on screen (the first when none is asked for); the data read is that tab's. A tab the page
+  // does not have is refused, as view_dashboard refuses it, rather than printing another one.
+  const tabs = page.doc.tabs ?? [];
+  const tab = o.tab && tabs.length ? tabs.find((t) => t.id === o.tab) : tabs[0];
+  if (o.tab && tabs.length && !tab) {
+    throw new UserError(`"${o.name}" has no tab "${o.tab}". Its tabs: ${tabs.map((t) => t.id).join(', ')}.`, 'not_found', 'picture.no_tab', { p1: o.name, p2: o.tab, p3: tabs.map((t) => t.id).join(', ') });
+  }
   const result = await dashboards.data(o.name, o.version, o.values, o.signal, { tab: tab?.id });
   const region = await dashboards.regionOf(page.doc);
   const words = pdfText(

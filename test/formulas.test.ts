@@ -240,6 +240,10 @@ describe('formulas without results', () => {
     // Signs cost no depth: any number of them is one or none.
     expect(one(`${'-'.repeat(2001)}3`)).toBe(-3);
     expect(one(`${'-+'.repeat(1000)}"4"`)).toBe(4);
+    // A percent sign is a part: a run of them is held to the number of parts, and a result next to nothing is not given.
+    expect(one('50%%')).toBe(0.005);
+    expect(one(`1${'%'.repeat(2000)}`)).toBeUndefined();
+    expect(one(`1E-300${'%'.repeat(5)}`)).toBeUndefined();
     // Text with quotes in it, and sheets, cells and functions whatever their case.
     expect(one('"say ""hi"""&"!"')).toBe('say "hi"!');
     expect(one("'más DATOS'!b2*data!$c$2")).toBe(20);

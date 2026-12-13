@@ -79,3 +79,6 @@ export const DRILL_ROW_LIMIT = 5_000;
 
 /** What the author of a dashboard assumed, for someone to check before publishing: sentences at most. */
 export const MAX_ASSUMPTIONS = 12;
+
+/** What a template is good for, as its gallery card says it: characters at most. */
+export const MAX_TEMPLATE_NOTE = 300;

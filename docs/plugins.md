@@ -275,7 +275,7 @@ A component is a manifest (what it is, its attributes, an example) and code that
   - filters: filter:column pairs, comma separated (person:ext): a click sets each filter to that column's value in the row clicked. tab: one of the page's tabs.
   - syntax: for a string attribute written in a small language the platform knows, checked when a page is saved (its columns against the data source in "of", data by default): column-formats (revenue:money), name-formats (Revenue:money0), column-pairs (campaign:campaign_id), column-values (leads:all), input-columns (campaign_ref, brand:brand_name), lights (margin:up:0.3:0.15), compare (spend:spend_prev:down), ratios (ctr=clicks/impressions*100), tones (Paid:good), better (Revenue:up), dates (2026-12-25), colors (s6, neutral).
   - text: for a string attribute people read, so the page's translations change it: "words" (a label, a caption), "list" (labels comma separated, such as a table's headers) or "keyed" (key:Label items comma separated, more :parts after maybe, such as a switch's column:Label:format: only each Label is translated). Not with syntax: what the platform reads is never translated.
-  - class, style and data-if are every component's: do not declare them.
+  - class, style, data-if and data-if-off (a data-if switched off) are every component's, and so is where (a condition on the rows of its "data") for one that reads data: do not declare them.
 - example: one element using the component, as a page would write it: <pt-x-cohort-grid data="cohorts" row="month" value="retention"></pt-x-cohort-grid>.
 
 ### The code

@@ -57,12 +57,17 @@ export class DashboardViews {
     private readonly dashboard: { id: string; canEdit: boolean },
   ) {}
 
-  /** The person's views, then those others shared, by name. */
+  /**
+   * The person's views, then those others shared, by name. A view shared by someone who left the team is no
+   * longer listed (nobody there could stop sharing it); it is back if they return.
+   */
   async list(): Promise<DashboardView[]> {
     const rows = await this.db.query<{ id: string; name: string; query: string; user_id: string; shared: boolean; is_default: boolean; owner: string }>(
       `SELECT v.id, v.name, v.query, v.user_id, v.shared, v.is_default, u.name AS owner
          FROM dashboard_views v JOIN users u ON u.id = v.user_id
-        WHERE v.dashboard_id = $1 AND (v.user_id = $2 OR v.shared)
+        WHERE v.dashboard_id = $1
+          AND (v.user_id = $2
+               OR (v.shared AND EXISTS (SELECT 1 FROM dashboards d JOIN team_members m ON m.team_id = d.team_id AND m.user_id = v.user_id WHERE d.id = v.dashboard_id)))
         ORDER BY (v.user_id <> $2), lower(v.name)`,
       [this.dashboard.id, this.userId],
     );

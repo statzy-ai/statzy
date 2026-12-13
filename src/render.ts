@@ -177,7 +177,7 @@ const PX_PER_MM = 96 / 25.4;
  * picture. Each one stays under what the model reads without shrinking it
  * (about 1.15 million pixels, 1,568 on the long side), so text stays legible.
  */
-const DEVICES: Record<ShotDevice, { width: number; height: number; scale: number; tile: number }> = {
+export const DEVICES: Record<ShotDevice, { width: number; height: number; scale: number; tile: number }> = {
   desktop: { width: 1280, height: 900, scale: 1, tile: 880 },
   phone: { width: 390, height: 844, scale: 2, tile: 700 },
 };

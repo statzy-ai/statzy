@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, errorText, type Dashboard } from '../../api';
+import { api, errorText, MAX_TEMPLATE_NOTE, type Dashboard } from '../../api';
 import { relativeTime, t } from '../../i18n';
 import { ErrorText } from '../../ui';
 
@@ -50,7 +50,7 @@ export function TemplatePanel({ dash, onChanged }: { dash: Dashboard; onChanged:
         <form className="stack-tight" onSubmit={save}>
           <label className="field">
             <span>{t('tpl.panel.note')}</span>
-            <textarea rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('tpl.panel.notePlaceholder')} />
+            <textarea rows={2} maxLength={MAX_TEMPLATE_NOTE} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('tpl.panel.notePlaceholder')} />
           </label>
           <div className="row">
             <button type="submit" className="btn btn-small btn-primary" disabled={busy || (offered !== null && note.replace(/\s+/g, ' ').trim() === offered.note)}>

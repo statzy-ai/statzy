@@ -332,7 +332,8 @@ export function compare(a: unknown, op: Condition['op'], b: unknown): boolean {
 /**
  * Whether a row of a data source passes a component's where: a condition on
  * its columns, such as is_total == 0 or brand != ''. A condition that cannot
- * be read lets no row through (the page was checked when saved).
+ * be read lets no row through (the page was checked when saved). Exported
+ * for its tests; the pages filter many rows with rowFilter, the same test.
  */
 export function rowMatches(where: string, row: Record<string, unknown>): boolean {
   return rowFilter(where)(row);
@@ -631,7 +632,6 @@ function dateFormat(locale: string, key: string, options: Intl.DateTimeFormatOpt
 
 export const EMPTY_VALUE = '–';
 
-/** Formats a value for display. Dates are formatted as written (no time zone shift). */
 /** The currency when nothing else says one. */
 export const DEFAULT_CURRENCY = 'USD';
 
@@ -705,6 +705,7 @@ export function compactValue(value: unknown, format: Format | undefined, locale:
   return numberFormat(locale, 'compact', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
 }
 
+/** Formats a value for display. Dates are formatted as written (no time zone shift). */
 export function formatValue(value: unknown, format: Format | undefined, locale: string, currency: string = DEFAULT_CURRENCY): string {
   if (value === null || value === undefined || value === '') return EMPTY_VALUE;
   // "text" is the value as it is: a year or an id is not a quantity to group.
