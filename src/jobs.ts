@@ -191,16 +191,6 @@ export async function runDueJobs<S>(db: Db, services: S, handlers: JobHandler<S>
   return ran;
 }
 
-/** The latest runs of one subject (an extract, a delivery), newest first. */
-export async function jobRuns(db: Db, kind: string, subjectId: string, limit = 10) {
-  const rows = await db.query<{ state: string; attempt: number; started_at: string | Date | null; finished_at: string | Date | null; error: string | null; outcome: Record<string, unknown> | null }>(
-    'SELECT state, attempt, started_at, finished_at, error, outcome FROM jobs WHERE kind = $1 AND subject_id = $2 ORDER BY created_at DESC LIMIT $3',
-    [kind, subjectId, limit],
-  );
-  const iso = (d: string | Date | null) => (d ? new Date(d).toISOString() : null);
-  return rows.map((r) => ({ state: r.state, attempt: r.attempt, started_at: iso(r.started_at), finished_at: iso(r.finished_at), error: r.error, outcome: r.outcome }));
-}
-
 /** Finished jobs past KEEP_DAYS (housekeeping). */
 export async function trimJobs(db: Db): Promise<number> {
   return deleteInBatches(db, 'jobs', `SELECT ctid FROM jobs WHERE state IN ('done', 'failed', 'dead') AND finished_at < now() - make_interval(days => ${KEEP_DAYS})`);

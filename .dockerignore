@@ -11,3 +11,9 @@ scripts
 *.log
 .playwright-mcp
 package-lock.json
+# Worktrees are whole copies of the repository; the rest is not part of the image.
+.claude
+.github
+e2e
+brand
+gallery

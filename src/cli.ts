@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { audit } from './audit.js';
 import type { Db } from './db.js';
-import { loadConfig, loadDotEnv, serverPluginsOf } from './config.js';
+import { loadConfig, loadDotEnv, pluginSetupOf } from './config.js';
 import { isUserError, UserError } from './errors.js';
 import { openRuntime, type Runtime } from './runtime.js';
 import { resealAll } from './secret-key.js';
@@ -44,7 +44,6 @@ import { parseAllow, runAgent } from './agents/run.js';
 import { PluginRegistry } from './plugins.js';
 import { ServerPlugins } from './server-plugins.js';
 
-/** A throwaway connector per kind of database, to check a credential before saving it. */
 import { addOrganizationAdmin, createPasswordReset, findOrganization, listPeopleAdmins, removeOrganizationAdmin, setInstallationAdmin } from './access.js';
 import { backup, restore, verifyBackup } from './backup.js';
 import { principalFor } from './auth.js';
@@ -87,8 +86,8 @@ Usage: pnpm run cli <command> [options]
   backup --out <folder>                  A copy of the installation: its database (the embedded one's folder, with the
                                          server stopped; pg_dump for PostgreSQL), imported files and installed plugins
   backup verify <folder>                 Checks every file of a backup against its manifest
-  restore --from <folder> [--force]      Puts a backup back (the same SECRET_KEY needed); --force replaces what is there,
-                                         keeping the embedded database, files and plugins aside, not deleted
+  restore --from <folder> [--force]      Puts a backup back (the same SECRET_KEY needed); --force replaces a database
+                                         there. Files, plugins and (with --force) the old database are kept aside, not deleted
   dashboard export --team <org/team> --as <email> --name <dashboard> --out <folder | file.zip> [--draft]
                                          A dashboard as files (docs/dashboards-as-files.md): its published version
                                          (--draft: its latest draft), the datasets it reads, the team's components and
@@ -778,7 +777,6 @@ async function dashboardFiles(rt: Runtime, action: string | undefined, target: s
   if (done.failed) process.exitCode = 1;
 }
 
-/** The gallery's commands: what it offers, and installing or removing one of its plugins. */
 /** The database agent, until it is stopped (Ctrl+C, or the container stops). */
 async function agent(flags: Flags) {
   const url = flags['url']?.trim() || process.env['AGENT_URL']?.trim();
@@ -788,12 +786,15 @@ async function agent(flags: Flags) {
   const stop = new AbortController();
   process.once('SIGINT', () => stop.abort());
   process.once('SIGTERM', () => stop.abort());
-  // Kinds of database plugins add (SQL Server): the ones in its plugins folder that SERVER_PLUGINS allows, as on the platform.
-  const registry = PluginRegistry.load([resolve(process.env['PLUGINS_DIR'] || 'plugins')]);
-  const added = await ServerPlugins.load(registry, serverPluginsOf(process.env['SERVER_PLUGINS']), () => undefined);
+  // Kinds of database plugins add (SQL Server): the ones in its plugins folders (shipped and installed) that
+  // SERVER_PLUGINS allows, as on the platform.
+  const setup = pluginSetupOf();
+  const registry = PluginRegistry.load([setup.pluginsDir, setup.installedPluginsDir], () => undefined);
+  const added = await ServerPlugins.load(registry, setup.serverPlugins, () => undefined);
   await runAgent({ url, token, allow: parseAllow(allow), signal: stop.signal, plugins: { kinds: added.kinds, factories: added.factories() } });
 }
 
+/** The gallery's commands: what it offers, and installing or removing one of its plugins. */
 async function gallery(action: string, target: string | undefined, flags: Flags & { upgrade?: boolean }) {
   const config = loadConfig();
   const source = flags.gallery ?? config.pluginGallery;
@@ -830,7 +831,7 @@ async function gallery(action: string, target: string | undefined, flags: Flags 
 
 /** The plugin kit's commands. */
 async function kit(action: string, target: string | undefined, flags: Flags) {
-  const pluginsDir = process.env['PLUGINS_DIR'] || 'plugins';
+  const { pluginsDir, installedPluginsDir: installedDir } = pluginSetupOf();
   if (action === 'guide') {
     console.log(componentGuide());
     return;
@@ -862,7 +863,6 @@ async function kit(action: string, target: string | undefined, flags: Flags) {
   }
   if (action === 'check') {
     // Against the installed plugins too: the server skips one that takes what they have.
-    const installedDir = join(resolve(process.env['DATA_DIR'] || './data'), 'plugins');
     const result = await checkPlugin({ dir: target, pluginsDir, installedDir, pictures: flags.pictures, browser: flags.browser });
     console.log(result.lines.join('\n'));
     console.log(result.ok ? 'The plugin is ready.' : 'The plugin has problems (✗ above).');

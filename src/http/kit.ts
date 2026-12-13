@@ -16,6 +16,9 @@ export type Vars = { Variables: { parsedBody?: unknown; session?: Session } };
 export type Ctx = Context<Vars>;
 export type ApiApp = Hono<Vars>;
 
+/** The token of an `Authorization: Bearer <token>` header, or undefined. */
+export const bearerOf = (header: string | undefined): string | undefined => /^Bearer\s+(\S+)\s*$/i.exec(header ?? '')?.[1];
+
 export async function body(c: Ctx): Promise<Record<string, unknown>> {
   const parsed = c.get('parsedBody');
   if (parsed && typeof parsed === 'object') return parsed as Record<string, unknown>;
@@ -33,13 +36,14 @@ export function str(b: Record<string, unknown>, key: string): string | undefined
 }
 
 /**
- * Who is calling does not fit the route: not signed in (401), in no team yet
- * (403), or showing another team than the session's (409). Thrown by the guards.
+ * Who is calling does not fit the route: not signed in (401) or in no team yet
+ * (403). Thrown by the guards. (A page showing another team than the session's
+ * is answered 409 `team.changed` before any route, in api.ts.)
  */
 export class Refusal extends Error {
   override readonly name = 'Refusal';
   constructor(
-    readonly status: 401 | 403 | 409,
+    readonly status: 401 | 403,
     message: string,
     readonly code?: string,
   ) {

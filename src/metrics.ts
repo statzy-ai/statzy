@@ -3,8 +3,9 @@
  * teams' connections, the dashboard cache, the assistant's use and emails, in
  * Prometheus' text format at /metrics (with METRICS_TOKEN). Each process
  * counts from its start: with several server processes, each is scraped on
- * its own. Labels only take values from short fixed lists, never names,
- * addresses or anything a person typed.
+ * its own. Labels take values from short fixed lists, never names of people,
+ * addresses or anything a person typed. One exception: the AI model, which is
+ * the model's name as the organization set it (cut to 80 characters).
  */
 
 type Labels = Record<string, string>;
@@ -112,7 +113,8 @@ export const metrics = {
 
 /** The part of the platform a request is for: a short fixed list, so a path never becomes a label. */
 export function partOf(path: string): string {
-  if (path === '/health' || path === '/metrics') return path.slice(1);
+  if (path === '/health' || path.startsWith('/health/')) return 'health';
+  if (path === '/metrics') return 'metrics';
   if (path.startsWith('/api/')) return 'api';
   if (path === '/mcp' || path.startsWith('/mcp/')) return 'mcp';
   if (path.startsWith('/scim/')) return 'scim';

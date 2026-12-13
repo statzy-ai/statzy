@@ -21,7 +21,7 @@ import { clientAddress, socketAddress } from './limiter.js';
 import { tokenAllowed } from './networks.js';
 import { apiRoutes, type ApiOptions } from './http/api.js';
 import { v1Routes } from './http/v1.js';
-import { fail, type Ctx } from './http/kit.js';
+import { bearerOf as bearer, fail, type Ctx } from './http/kit.js';
 import { staticRoutes } from './http/static.js';
 import { embedSitesByPrefix, embedSitesOf } from './shares.js';
 import { unsubscribeRoutes } from './http/unsubscribe.js';
@@ -31,6 +31,7 @@ import { buildMcpServer, SERVER_INFO, type McpServices } from './mcp.js';
 import type { Mailer } from './mail.js';
 import type { PageRenderer } from './render.js';
 import { metrics, partOf, renderMetrics, statusClass } from './metrics.js';
+import { FRESH_SINCE } from './turns.js';
 import { timingSafeEqual } from 'node:crypto';
 import { log, requestIdFrom, withLogContext, type LogContext } from './log.js';
 import { UserError } from './errors.js';
@@ -38,7 +39,8 @@ import { UserError } from './errors.js';
 export interface AppOptions {
   host: string;
   allowedHosts?: string[];
-  locale: string;
+  /** Numbers and dates for teams with no format of their own, when the services carry none (LOCALE; en-US by default). */
+  locale?: string | undefined;
   /** LOCALE was set: the web app speaks its language to people who have not chosen one (else their browser's). */
   localeChosen?: boolean | undefined;
   /** Sends invitations and recovery links. Without it, the web app shows links to copy. */
@@ -51,11 +53,6 @@ export interface AppOptions {
   trustProxy?: number | undefined;
   /** The token a scraper sends to read /metrics (METRICS_TOKEN). Without it, /metrics does not answer. */
   metricsToken?: string | undefined;
-}
-
-function bearer(header: string | undefined): string | undefined {
-  const m = /^Bearer\s+(\S+)\s*$/i.exec(header ?? '');
-  return m?.[1];
 }
 
 function principalOf(auth: AuthInfo | undefined): Principal {
@@ -87,7 +84,8 @@ const PROBE_PATHS = new Set(['/health', '/health/ready', '/metrics']);
 /** HTTP entry point: the MCP endpoint (personal tokens), the web API (sessions), the web app and the dashboard frame. */
 export function createApp(input: McpServices, options: AppOptions) {
   // Teams that set no number and date format of their own read them as the installation does.
-  const services: McpServices = { ...input, locale: input.locale ?? options.locale };
+  const locale = input.locale ?? options.locale ?? 'en-US';
+  const services: McpServices = { ...input, locale };
   const app = new Hono();
   const local = ['127.0.0.1', 'localhost', '::1'].includes(options.host);
   // Every answer is counted by part of the platform and status class; its time too, except event streams,
@@ -207,7 +205,7 @@ export function createApp(input: McpServices, options: AppOptions) {
         new Promise<number>((resolve) => setTimeout(() => resolve(-1), 2_000).unref()),
       ]);
     const sessions = await count('SELECT count(*)::int AS n FROM sessions WHERE expires_at > now()');
-    const turns = await count(`SELECT count(*)::int AS n FROM running_turns WHERE heartbeat_at > now() - interval '2 minutes'`);
+    const turns = await count(`SELECT count(*)::int AS n FROM running_turns WHERE heartbeat_at > ${FRESH_SINCE}`);
     const body = renderMetrics([
       { name: 'platform_info', help: 'The platform and its version.', value: 1, labels: { version: SERVER_INFO.version } },
       { name: 'platform_database_up', help: "1 when the platform's own database answered within two seconds.", value: sessions >= 0 ? 1 : 0 },
@@ -243,8 +241,8 @@ export function createApp(input: McpServices, options: AppOptions) {
   });
 
   // The read API for scripts and spreadsheets: a token made for it, never a session.
-  v1Routes(app, services, { locale: options.locale, trustProxy: options.trustProxy });
-  apiRoutes(app, services, { publicUrl: services.publicUrl, locale: options.locale, localeChosen: options.localeChosen, mailer: options.mailer, pdf: options.pdf, ai: options.ai, trustProxy: options.trustProxy });
+  v1Routes(app, services, { locale, trustProxy: options.trustProxy });
+  apiRoutes(app, services, { publicUrl: services.publicUrl, locale, localeChosen: options.localeChosen, mailer: options.mailer, pdf: options.pdf, ai: options.ai, trustProxy: options.trustProxy });
   // Whatever a route of the web API throws gets its usual answer: a person's mistake its own message and
   // code, anything else an unexpected error with a reference; never Hono's plain-text page.
   // Elsewhere, an unexpected error is logged with the request's id before its plain answer.
@@ -253,6 +251,11 @@ export function createApp(input: McpServices, options: AppOptions) {
     if (!(err instanceof UserError)) log.error('http', `${c.req.method} ${c.req.routePath || c.req.path} failed`, err);
     return c.text('Internal Server Error', 500);
   });
+  // An address of the web API that does not exist (or a method it does not take) answers in the API's own
+  // shape, so the web app shows a message rather than a generic error. Elsewhere, Hono's plain 404.
+  app.notFound((c) =>
+    c.req.path.startsWith('/api/') ? c.json({ error: 'The web API has no such address.', code: 'api.not_found' }, 404) : c.text('404 Not Found', 404),
+  );
   // The link in delivery emails to stop receiving them: no session, its own page.
   unsubscribeRoutes(app, services);
   // Organizations' directories (SCIM 2.0), each with its organization's token.

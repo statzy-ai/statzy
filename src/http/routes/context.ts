@@ -156,10 +156,6 @@ export function routeContext(services: McpServices, options: ApiOptions) {
   };
 
   /**
-   * Rows as a file to download: CSV, or the format a plugin adds that the
-   * request names (?format=xlsx). The name is made of its parts and the day.
-   */
-  /**
    * A page of a detail list's rows (?page.offset=, ?page.limit=): the rows are read once,
    * up to DRILL_ROW_LIMIT, and sliced here, so every page and the download
    * share one query. total is what was read; truncated, that the data has more.
@@ -187,6 +183,10 @@ export function routeContext(services: McpServices, options: ApiOptions) {
   /** Formats plugins add, as the web app offers them next to CSV. */
   const dataFormats = () => (services.serverPlugins?.formats ?? []).map(({ id, title, extension, texts }) => ({ id, title, extension, texts: texts ?? {} }));
 
+  /**
+   * Rows as a file to download: CSV, or the format a plugin adds that the
+   * request names (?format=xlsx). The name is made of its parts and the day.
+   */
   const dataResponse = async (
     c: Ctx,
     o: { name: string[]; title: string; columns: { name: string; type?: string }[]; rows: unknown[][]; truncated: boolean; locale?: string | undefined },

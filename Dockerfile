@@ -14,7 +14,7 @@ COPY web ./web
 # checked by test/core-build.test.ts) and the image takes plugins/ as committed, below: build:core is not run here.
 RUN pnpm run build:server && pnpm run build:app
 
-# slim, not alpine: the file store (DuckDB) ships native binaries built for glibc.
+# slim, not alpine: Debian has the Chromium that prints PDFs and its fonts, and glibc builds of every native module.
 FROM node:24-slim
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="Statzy" \
@@ -63,4 +63,5 @@ USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-CMD ["node", "dist/main.js"]
+# Stack traces in the log point at the TypeScript sources (the build emits source maps).
+CMD ["node", "--enable-source-maps", "dist/main.js"]

@@ -8,7 +8,7 @@ import { loadConfig } from '../src/config.js';
 import { deleteInBatches } from '../src/db.js';
 import { sweep } from '../src/housekeeping.js';
 import { countedMailer } from '../src/mail.js';
-import { Counter, Histogram, metrics, renderMetrics } from '../src/metrics.js';
+import { Counter, Histogram, metrics, partOf, renderMetrics } from '../src/metrics.js';
 import { retentionOf, setRetention } from '../src/retention.js';
 import { SERVER_INFO } from '../src/server-info.js';
 import { Workspace } from '../src/workspace.js';
@@ -134,6 +134,13 @@ describe('how long data is kept', () => {
 });
 
 describe('/metrics', () => {
+  it('counts both health probes as health, not as the app', () => {
+    expect(partOf('/health')).toBe('health');
+    expect(partOf('/health/ready')).toBe('health');
+    expect(partOf('/healthy-page')).toBe('app');
+    expect(partOf('/metrics')).toBe('metrics');
+  });
+
   it('counts in the text format scrapers read', () => {
     const c = new Counter('t_total', 'Things.');
     c.inc({ kind: 'a"b' });

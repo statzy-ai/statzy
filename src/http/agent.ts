@@ -6,6 +6,7 @@ import type { Db } from '../db.js';
 import { AGENT_PATH, POLL_HOLD_MS, type AgentAnswer } from '../agents/protocol.js';
 import type { AgentRelay } from '../agents/relay.js';
 import { agentByToken, touchAgent } from '../agents/service.js';
+import { bearerOf } from './kit.js';
 
 /**
  * An answer travels compressed up to this size, and opens up to the next: a
@@ -23,7 +24,7 @@ const gunzipAsync = promisify(gunzip);
  */
 export function agentRoutes(app: Hono, db: Db, relay: AgentRelay) {
   const refused = (c: Context) => c.json({ error: 'Unknown or replaced agent token.' }, 401, { 'WWW-Authenticate': 'Bearer realm="agent"' });
-  const tokenOf = (c: Context) => /^Bearer\s+(\S+)\s*$/i.exec(c.req.header('authorization') ?? '')?.[1];
+  const tokenOf = (c: Context) => bearerOf(c.req.header('authorization'));
   const agentOf = (c: Context) => agentByToken(db, tokenOf(c));
   const noStore = { 'cache-control': 'no-store' };
 

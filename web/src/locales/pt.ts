@@ -4321,6 +4321,7 @@ export const errorsPt: Record<string, string> = {
   'team.exists': 'Já existe a equipe «{p1}/{p2}».',
   'team.gone': 'Essa equipe não existe.',
   'team.changed': 'Outra janela trocou de equipe: esta janela passa para essa equipe.',
+  'api.not_found': 'Este endereço não existe na plataforma. Recarregue a página, caso ela tenha sido atualizada.',
   'team.last_lead': 'Uma equipe precisa de pelo menos um responsável. Nomeie outra pessoa como responsável antes.',
   'team.name_required': 'A equipe precisa de um nome.',
   'team.not_found': 'A equipe «{p1}» não existe.',

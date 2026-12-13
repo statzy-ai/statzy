@@ -97,7 +97,7 @@ export function unsubscribeRoutes(app: Hono, services: McpServices) {
   app.post('/unsubscribe/:token', async (c) => {
     const token = c.req.param('token');
     const found = await stopLink(services, token);
-    if (!found || !(await stopDelivery(services, token))) return gone(c);
+    if (!found || !(await stopDelivery(services, token, found))) return gone(c);
     const lang = languageOf(found.region.locale);
     return page(c, lang, TEXT[lang].done, paragraph(TEXT[lang].doneText(found.email, found.title)));
   });

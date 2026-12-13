@@ -55,7 +55,6 @@ export interface Config {
   secretKey: Buffer;
   /** Keys SECRET_KEY replaces (SECRET_KEY_PREVIOUS): they still open what they sealed until it is sealed again. */
   previousSecretKeys: Buffer[];
-  production: boolean;
   /** Address people use to open the platform, for links. Defaults to http://HOST:PORT. */
   publicUrl: string;
   pluginsDir: string;
@@ -163,7 +162,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .split(/[\s,]+/)
       .filter(Boolean)
       .map((k, i) => decodeKey(k, `SECRET_KEY_PREVIOUS (key ${i + 1})`)),
-    production,
     publicUrl: (e.PUBLIC_URL ?? `http://${urlHost}:${e.PORT}`).replace(/\/$/, ''),
     pluginsDir: resolve(e.PLUGINS_DIR),
     installedPluginsDir: join(dataDir, 'plugins'),
@@ -193,7 +191,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (e.DATABASE_URL) config.databaseUrl = e.DATABASE_URL;
   const metricsToken = e.METRICS_TOKEN?.trim();
   if (metricsToken) {
-    if (metricsToken.length < MIN_METRICS_TOKEN) throw new Error(`METRICS_TOKEN must have at least ${MIN_METRICS_TOKEN} characters.`);
+    if (metricsToken.length < MIN_METRICS_TOKEN) throw new Error(`Invalid configuration: METRICS_TOKEN must have at least ${MIN_METRICS_TOKEN} characters.`);
     config.metricsToken = metricsToken;
   }
   if (e.SMTP_URL) {
@@ -227,6 +225,20 @@ function galleryOf(value: string | undefined): string | null {
     throw new Error(`Invalid configuration: PLUGIN_GALLERY must be an https address, a file, or off; "${v}" is not.`);
   }
   return /^file:\/\//i.test(v) ? v : resolve(v);
+}
+
+/**
+ * The plugin folders and SERVER_PLUGINS alone, with the server's defaults, for
+ * commands that run without the rest of the configuration (the database agent,
+ * the plugin kit): no SECRET_KEY or database needed.
+ */
+export function pluginSetupOf(env: NodeJS.ProcessEnv = process.env): { pluginsDir: string; installedPluginsDir: string; serverPlugins: string[] } {
+  const value = (name: string, fallback: string) => env[name]?.trim() || fallback;
+  return {
+    pluginsDir: resolve(value('PLUGINS_DIR', './plugins')),
+    installedPluginsDir: join(resolve(value('DATA_DIR', './data')), 'plugins'),
+    serverPlugins: serverPluginsOf(env['SERVER_PLUGINS']),
+  };
 }
 
 /** Plugins that ship with the platform and have server code: allowed unless SERVER_PLUGINS says otherwise. */
@@ -275,7 +287,7 @@ function pdfBrowserOf(value: string | undefined, sandbox: string | undefined): C
 function readSecretKey(value: string | undefined, dataDir: string, production: boolean): Buffer {
   if (value) return decodeKey(value, 'SECRET_KEY');
   if (production) {
-    throw new Error('SECRET_KEY is missing. In production the encryption key is never generated automatically.');
+    throw new Error('Invalid configuration: SECRET_KEY is missing. In production the encryption key is never generated automatically.');
   }
   const file = join(dataDir, 'secret.key');
   if (existsSync(file)) return decodeKey(readFileSync(file, 'utf8').trim(), file);
@@ -289,7 +301,7 @@ function readSecretKey(value: string | undefined, dataDir: string, production: b
 function decodeKey(value: string, source: string): Buffer {
   const key = Buffer.from(value, 'base64');
   if (key.length !== 32) {
-    throw new Error(`${source} must be a 32-byte key in base64 (it has ${key.length} bytes).`);
+    throw new Error(`Invalid configuration: ${source} must be a 32-byte key in base64 (it has ${key.length} bytes).`);
   }
   return key;
 }

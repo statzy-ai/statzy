@@ -12,6 +12,7 @@ import { dataFileName, toCsv } from '../shared/csv.js';
 import { isReservedQueryName } from '../shared/template.js';
 import { Workspace } from '../workspace.js';
 import { openApi } from './v1-openapi.js';
+import { bearerOf as bearer } from './kit.js';
 
 /**
  * The read API for scripts, spreadsheets and automation tools: a few routes,
@@ -27,7 +28,6 @@ const CALLS = new Limiter('api-v1', 120, 60_000);
 /** PDFs one person may ask for in ten minutes: each one opens a page in the server's browser. */
 const PDFS = new Limiter('api-v1-pdf', 10, 10 * 60_000);
 
-const bearer = (header: string | undefined) => /^Bearer\s+(\S+)\s*$/i.exec(header ?? '')?.[1];
 
 /** A query's values by name, the names the API itself uses left out. */
 function valuesOf(c: Context, own: readonly string[]): FilterValues {

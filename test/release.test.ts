@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseFragment, release } from '../scripts/release.js';
+import { isNewer, parseFragment, release } from '../scripts/release.js';
 
 /** Changelog entries kept one file per change in changes/, and gathered by the release script. */
 
@@ -33,6 +33,7 @@ describe('a release', () => {
     expect(() => parseFragment('b.md', 'No front matter')).toThrow(/front matter/);
     expect(() => parseFragment('c.md', '---\nupgrade: false\n---\nText')).toThrow(/section/);
     expect(() => parseFragment('d.md', '---\nsection: Data\n---\n  \n')).toThrow(/says nothing/);
+    expect(() => parseFragment('e.md', '---\nsection: Dashbords\n---\nText')).toThrow(/"Dashbords" is not/);
   });
 
   it('makes the version’s section from Unreleased and the fragments, what to do on upgrade first, and empties Unreleased', () => {
@@ -67,6 +68,21 @@ Intro.
 ### Security
 - Older.
 `);
+  });
+
+  it('puts the new sections of fragments in the order of the list, after those written by hand', () => {
+    const out = release(CHANGELOG, '0.3.0', '2026-12-10', [
+      { file: 'a.md', section: 'Install', upgrade: false, text: 'Installed.' },
+      { file: 'b.md', section: 'Data', upgrade: false, text: 'Data.' },
+    ]);
+    expect([...out.matchAll(/^### (.+)$/gm)].map((m) => m[1]).slice(0, 4)).toEqual(['Security', 'Fixes', 'Data', 'Install']);
+  });
+
+  it('only takes a version after the current one', () => {
+    expect(isNewer('0.3.0', '0.2.9')).toBe(true);
+    expect(isNewer('0.10.0', '0.9.0')).toBe(true);
+    expect(isNewer('0.3.0', '0.3.0')).toBe(false);
+    expect(isNewer('0.2.0', '0.3.0')).toBe(false);
   });
 
   it('refuses to make an empty release', () => {

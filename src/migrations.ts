@@ -8,7 +8,8 @@ import type { Migration } from './migrations/types.js';
  * Schema changes, applied in order and never edited once released. Each one
  * is a file of src/migrations named after its version (0061-something.ts),
  * found here by its name, so branches that add migrations at the same time
- * never edit the same file. Every row that belongs to a team carries team_id,
+ * never edit the same file. Every entity a team owns carries team_id (its
+ * children, such as versions and schedules, reach it through their parent),
  * and every team belongs to an organization: isolation is part of the model
  * from the first version.
  */

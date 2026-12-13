@@ -53,6 +53,15 @@ describe('a route of the web API that throws', () => {
     expect(await res.json()).toEqual({ error: 'That is not yours.', code: 'test.refused', params: { p1: 'x' } });
   });
 
+  it('answers an address it does not have as JSON too, and leaves other unknown addresses plain', async () => {
+    const res = await get('/api/no-such-thing');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: 'api.not_found' });
+    const other = await get('/robots.txt');
+    expect(other.status).toBe(404);
+    expect(other.headers.get('content-type')).toMatch(/^text\/plain/);
+  });
+
   it('refuses a caller without a session the same way everywhere', async () => {
     for (const path of ['/api/areas', '/api/chat', '/api/files', '/api/admin/orgs/demo/ai', '/api/me/sessions']) {
       const res = await get(path);

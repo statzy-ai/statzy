@@ -1443,8 +1443,9 @@ export async function stopLink(services: McpServices, token: string) {
 }
 
 /** Stops a delivery for whoever holds the link: they leave its list. Recorded in the team's audit log. */
-export async function stopDelivery(services: McpServices, token: string): Promise<boolean> {
-  const found = await stopLink(services, token);
+export async function stopDelivery(services: McpServices, token: string, link?: Awaited<ReturnType<typeof stopLink>>): Promise<boolean> {
+  // The page that asked already looked the token up: its row is passed along rather than read again.
+  const found = link ?? (await stopLink(services, token));
   if (!found) return false;
   const gone =
     found.kind === 'investigation'

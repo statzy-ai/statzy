@@ -5,10 +5,18 @@
 
 name: dashboards
 
+# Docker keeps each container's log in files that grow without end unless told otherwise.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
 services:
   db:
     image: postgres:17-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_DB: dashboards
       POSTGRES_USER: dashboards
@@ -25,6 +33,7 @@ services:
     build: ..
     image: statzy:local
     restart: unless-stopped
+    logging: *logging
     # The server drains requests for up to 15 s and stops by 20 s; Docker's default 10 s would cut it.
     stop_grace_period: 25s
     # Reaps the processes of the browser that prints PDFs.

@@ -31,7 +31,7 @@ export function parseFragment(file: string, source: string): Fragment {
       .map((x) => [x[1]!, x[2]!.trim()]),
   );
   const section = fields['section'] ?? '';
-  if (!section || section === 'Upgrade notes') throw new Error(`${file}: "section" must name a section, such as ${SECTIONS.slice(1, 4).join(', ')}.`);
+  if (!SECTIONS.includes(section) || section === 'Upgrade notes') throw new Error(`${file}: "section" must be one of ${SECTIONS.slice(1).join(', ')}; "${section}" is not.`);
   const text = m[2]!.trim().replace(/\s*\n\s*/g, ' ');
   if (!text) throw new Error(`${file}: it says nothing.`);
   return { file, section, upgrade: fields['upgrade'] === 'true', text };
@@ -66,8 +66,9 @@ export function release(changelog: string, version: string, date: string, fragme
   const next = changelog.indexOf('\n## ', bodyStart);
   const end = next < 0 ? changelog.length : next + 1;
   const sections = sectionsOf(changelog.slice(bodyStart, end));
-  // Sections written by hand keep their order; a fragment's new section goes after them.
-  for (const f of fragments) sections.set(f.section, [...(sections.get(f.section) ?? []), `- ${f.text}`]);
+  // Sections written by hand keep their order; the fragments' new sections go after them, in the order of SECTIONS.
+  const bySection = [...fragments].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section));
+  for (const f of bySection) sections.set(f.section, [...(sections.get(f.section) ?? []), `- ${f.text}`]);
   // What people upgrading must do comes first, also repeated under its own section.
   const upgrade = [...fragments.filter((f) => f.upgrade).map((f) => `- ${f.text}`), ...(sections.get('Upgrade notes') ?? [])];
   sections.delete('Upgrade notes');
@@ -77,6 +78,13 @@ export function release(changelog: string, version: string, date: string, fragme
   return `${changelog.slice(0, start)}\n## Unreleased\n\n## ${version} — ${date}\n\n${body}\n${changelog.slice(end)}`;
 }
 
+/** Whether version a (x.y.z) comes after version b. */
+export function isNewer(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((v) => v.split('.').map(Number));
+  for (let i = 0; i < 3; i++) if (x![i] !== y![i]) return (x![i] ?? 0) > (y![i] ?? 0);
+  return false;
+}
+
 function main() {
   const version = process.argv[2] ?? '';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -84,10 +92,16 @@ function main() {
     process.exit(1);
   }
   const root = resolve(import.meta.dirname, '..');
+  const current = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version;
+  if (!isNewer(version, current)) {
+    console.error(`The version must come after the current one, ${current}.`);
+    process.exit(1);
+  }
   const dir = join(root, 'changes');
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.md') && f !== 'README.md').sort() : [];
   const fragments = files.map((f) => parseFragment(f, readFileSync(join(dir, f), 'utf8')));
-  const date = new Date().toISOString().slice(0, 10);
+  // The day where it is cut, not in UTC (sv-SE writes dates as YYYY-MM-DD).
+  const date = new Date().toLocaleDateString('sv-SE');
   const changelogPath = join(root, 'CHANGELOG.md');
   writeFileSync(changelogPath, release(readFileSync(changelogPath, 'utf8'), version, date, fragments));
   for (const f of files) unlinkSync(join(dir, f));

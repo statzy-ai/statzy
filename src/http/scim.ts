@@ -3,6 +3,7 @@ import { log } from '../log.js';
 import { bodyLimit } from 'hono/body-limit';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
+import { bearerOf } from './kit.js';
 import {
   createGroup,
   createUser,
@@ -54,7 +55,7 @@ export function scimRoutes(app: Hono, db: Db, publicUrl: string) {
   const scim =
     (handler: (c: Context, org: string) => Promise<Response>) =>
     async (c: Context): Promise<Response> => {
-      const bearer = /^Bearer\s+(\S+)\s*$/i.exec(c.req.header('authorization') ?? '')?.[1];
+      const bearer = bearerOf(c.req.header('authorization'));
       const org = await scimOrganization(db, bearer);
       if (!org) return failure(c, 401, 'Missing or unknown SCIM token: an organization admin creates one in the organization’s settings.');
       try {

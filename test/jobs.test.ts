@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db.js';
-import { enqueue, jobRuns, requeueStale, runDueJobs, runNextJob, trimJobs, type JobHandler } from '../src/jobs.js';
+import { enqueue, requeueStale, runDueJobs, runNextJob, trimJobs, type JobHandler } from '../src/jobs.js';
 import { openWorldDb } from './helpers.js';
 
 /**
@@ -43,7 +43,7 @@ describe('background jobs', () => {
     expect(a + b).toBe(1);
     expect(runs).toBe(1);
     expect(await state(id)).toMatchObject({ state: 'done', attempt: 1 });
-    expect((await jobRuns(db, 'once', subject))[0]).toMatchObject({ state: 'done', outcome: { ok: true } });
+    expect((await db.query('SELECT outcome FROM jobs WHERE id = $1', [id]))[0]).toMatchObject({ outcome: { ok: true } });
   });
 
   it('try again after a wait when their kind allows, and are given up past their attempts', async () => {

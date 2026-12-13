@@ -109,9 +109,15 @@ async function load(file: string): Promise<Cached | null> {
 
 /** The encoding to send: brotli, then gzip, when the browser says it accepts them. */
 function encodingFor(accept: string | undefined): 'br' | 'gzip' | null {
-  const a = (accept ?? '').toLowerCase();
-  if (/(^|,)\s*br\s*(;q=(1|0?\.\d*[1-9]))?\s*(,|$)/.test(a)) return 'br';
-  if (/(^|,)\s*gzip\s*(;q=(1|0?\.\d*[1-9]))?\s*(,|$)/.test(a)) return 'gzip';
+  // Each token is a name with optional parameters (spaces allowed around them); q=0 means "not this one".
+  const accepted = new Set<string>();
+  for (const part of (accept ?? '').toLowerCase().split(',')) {
+    const [name, ...params] = part.split(';').map((p) => p.trim());
+    const q = params.find((p) => /^q\s*=/.test(p));
+    if (name && (q === undefined || Number(q.replace(/^q\s*=\s*/, '')) > 0)) accepted.add(name);
+  }
+  if (accepted.has('br')) return 'br';
+  if (accepted.has('gzip')) return 'gzip';
   return null;
 }
 

@@ -47,6 +47,13 @@ describe('the frame page', () => {
     expect(gunzipSync(gz.body).toString('utf8')).toBe(plain);
   });
 
+  it('reads the accepted encodings with their weights however they are spaced, and q=0 as refused', async () => {
+    expect((await frame('/frame?plugins=funnel', 'br;q=1.0')).res.headers.get('content-encoding')).toBe('br');
+    expect((await frame('/frame?plugins=funnel', 'gzip; q=0.50')).res.headers.get('content-encoding')).toBe('gzip');
+    expect((await frame('/frame?plugins=funnel', 'br;q=0, gzip;q=0.8')).res.headers.get('content-encoding')).toBe('gzip');
+    expect((await frame('/frame?plugins=funnel', 'br; q=0.0')).res.headers.get('content-encoding')).toBeNull();
+  });
+
   it('compresses each distinct page: other plugins make another page', async () => {
     const first = await frame('/frame?plugins=funnel', 'br');
     const again = await frame('/frame?plugins=funnel', 'br');
