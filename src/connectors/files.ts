@@ -264,7 +264,7 @@ async function runRead(conn: DuckDBConnection, sql: string, options: QueryOption
     let bytes = 0;
     read: for await (const chunk of result.yieldRowsJson()) {
       for (const row of chunk) {
-        const size = JSON.stringify(row).length + 1;
+        const size = Buffer.byteLength(JSON.stringify(row)) + 1;
         if (rows.length >= options.maxRows || bytes + size > maxBytes) {
           truncated = true;
           break read;
@@ -304,7 +304,8 @@ export async function computeOver(
   const conn = await db.connect();
   try {
     for (const table of tables) await loadTable(conn, table);
-    return await runRead(conn, sql, { timeoutMs: options.timeoutMs, maxRows: options.maxRows, ...(options.signal ? { signal: options.signal } : {}) });
+    // The assistant reads a tool's answer cut far shorter than a dashboard's: rows past that would be built for nothing.
+    return await runRead(conn, sql, { timeoutMs: options.timeoutMs, maxRows: options.maxRows, maxBytes: RESULT_BYTES.tool, ...(options.signal ? { signal: options.signal } : {}) });
   } finally {
     conn.closeSync();
     db.closeSync();

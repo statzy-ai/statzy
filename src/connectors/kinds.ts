@@ -1,4 +1,4 @@
-import { CONNECTION_KIND_NAMES, connectionKind, type ConnectionKind } from '../shared/connection-kind.js';
+import { connectionKind, type ConnectionKind } from '../shared/connection-kind.js';
 import type { SqlDialect } from './types.js';
 
 /**
@@ -61,7 +61,3 @@ export function usesCredentials(kind: string): boolean {
   return pluginKind(kind)?.credentials ?? true;
 }
 
-/** The name people know a kind by. */
-export function kindName(kind: string): string {
-  return pluginKind(kind)?.title ?? CONNECTION_KIND_NAMES[kind as ConnectionKind] ?? kind;
-}

@@ -387,7 +387,9 @@ export function clickHouseDriver(settings: ConnectionSettings, password: string)
       }
       await stream(statement.sql, statement.params, control, sink, current);
     },
-    // A query a person wrote may first be checked: two statements.
+    // A query a person wrote may first be checked: up to two statements. Often the check is remembered and
+    // only one is sent, but the slot is held for two all the same: that length only matters when a process
+    // dies holding it, and knowing here would mean binding the query twice.
     statements: (checked) => (checked && settings.databases ? 2 : 1),
     catalog: {
       sql: {

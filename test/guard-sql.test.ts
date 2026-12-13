@@ -315,6 +315,10 @@ describe('SQL Server queries', () => {
   it('refuses anything but one read, even without a ";" between statements', () => {
     no('DELETE FROM sales.orders', /Only read queries are allowed \(SELECT, WITH\)/);
     no('SELECT 1 DELETE FROM sales.orders', /DELETE starts another statement/);
+    // MERGE as a join hint is not the MERGE statement; the statement still is.
+    ok('SELECT o.id FROM sales.orders o INNER MERGE JOIN sales.customers c ON c.id = o.customer_id');
+    ok('SELECT o.id FROM sales.orders o JOIN sales.customers c ON c.id = o.customer_id OPTION (MERGE JOIN)');
+    no('SELECT 1 MERGE sales.orders USING sales.customers c ON 1 = 1 WHEN MATCHED THEN DELETE;', /MERGE starts another statement/);
     no('SELECT * FROM sales.orders DROP TABLE sales.orders', /DROP starts another statement/);
     no("SELECT 1 EXEC('SELECT * FROM other.secrets')", /EXEC starts another statement/);
     no('SELECT 1 EXEC xp_cmdshell \'dir\'', /EXEC starts another statement/);

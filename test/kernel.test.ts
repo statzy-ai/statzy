@@ -96,7 +96,8 @@ describe('the connector kernel', () => {
     await expect(slow.query('q', { maxRows: 5, timeoutMs: 100 })).rejects.toThrow(/took longer than 0 s and was stopped/);
     const silent = fake(hang(false));
     const conn = guarded(silent, settings);
-    await expect(conn.query('q', { maxRows: 5, timeoutMs: 100 })).rejects.toThrow(/not answering/);
+    // The first silence says what happened; the second opens the breaker, and says when it tries again.
+    await expect(conn.query('q', { maxRows: 5, timeoutMs: 100 })).rejects.toThrow(/did not answer within 0 s/);
     await expect(conn.query('q', { maxRows: 5, timeoutMs: 100 })).rejects.toThrow(/not answering/);
     // Two silences in a row: the next is told without reaching the database.
     const runs = silent.runs;

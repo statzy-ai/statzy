@@ -23,24 +23,32 @@ function newToken() {
   return { token, prefix: token.slice(0, 11), hash: sha(token) };
 }
 
+/** PostgreSQL's code for what refused a statement (23505 a unique value taken, 23503 a row still referenced). */
+const sqlState = (err: unknown) => (typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined);
+
 /** A new agent of the team, and its token: shown once. */
 export async function createAgent(db: Db, input: { teamId: string; name: string; by: string }): Promise<{ name: string; token: string; prefix: string }> {
   const name = input.name.trim();
   if (!NAME.test(name)) {
     throw new UserError(`Invalid agent name "${name}". Use lowercase letters, digits, hyphens and underscores.`, 'invalid', 'agent.name_invalid', { p1: name });
   }
-  if ((await db.query('SELECT 1 FROM db_agents WHERE team_id = $1 AND name = $2', [input.teamId, name])).length) {
-    throw new UserError(`The team already has an agent named "${name}".`, 'invalid', 'agent.exists', { p1: name });
-  }
+  const exists = () => new UserError(`The team already has an agent named "${name}".`, 'invalid', 'agent.exists', { p1: name });
+  if ((await db.query('SELECT 1 FROM db_agents WHERE team_id = $1 AND name = $2', [input.teamId, name])).length) throw exists();
   const t = newToken();
-  await db.query('INSERT INTO db_agents (id, team_id, name, token_hash, prefix, created_by) VALUES ($1, $2, $3, $4, $5, $6)', [
-    randomUUID(),
-    input.teamId,
-    name,
-    t.hash,
-    t.prefix,
-    input.by,
-  ]);
+  try {
+    await db.query('INSERT INTO db_agents (id, team_id, name, token_hash, prefix, created_by) VALUES ($1, $2, $3, $4, $5, $6)', [
+      randomUUID(),
+      input.teamId,
+      name,
+      t.hash,
+      t.prefix,
+      input.by,
+    ]);
+  } catch (err) {
+    // Another made one of that name between the check and here.
+    if (sqlState(err) === '23505') throw exists();
+    throw err;
+  }
   return { name, token: t.token, prefix: t.prefix };
 }
 
@@ -61,12 +69,20 @@ export async function rotateAgentToken(db: Db, teamId: string, name: string): Pr
 /** Deletes an agent no connection goes through. */
 export async function deleteAgent(db: Db, teamId: string, name: string): Promise<void> {
   const agent = await findAgent(db, teamId, name);
-  const using = await db.query<{ name: string }>('SELECT name FROM connections WHERE agent_id = $1 ORDER BY name', [agent.id]);
-  if (using.length) {
+  const inUse = async () => {
+    const using = await db.query<{ name: string }>('SELECT name FROM connections WHERE agent_id = $1 ORDER BY name', [agent.id]);
     const names = using.map((c) => c.name).join(', ');
-    throw new UserError(`Connections reach their databases through this agent: ${names}. Change them first.`, 'invalid', 'agent.in_use', { p1: names });
+    return using.length ? new UserError(`Connections reach their databases through this agent: ${names}. Change them first.`, 'invalid', 'agent.in_use', { p1: names }) : null;
+  };
+  const refused = await inUse();
+  if (refused) throw refused;
+  try {
+    await db.query('DELETE FROM db_agents WHERE id = $1', [agent.id]);
+  } catch (err) {
+    // A connection was set to go through it between the check and here.
+    if (sqlState(err) === '23503') throw (await inUse()) ?? err;
+    throw err;
   }
-  await db.query('DELETE FROM db_agents WHERE id = $1', [agent.id]);
 }
 
 /** The agent a token belongs to, or null. */

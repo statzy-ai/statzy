@@ -2,7 +2,7 @@ import type { Db } from './db.js';
 import type { DashboardDoc } from './dashboards/validate.js';
 import { UserError } from './errors.js';
 import { metricsUsing } from './metric-catalog.js';
-import { tablesReadIn } from './sql-guard.js';
+import { findAppRefs, tablesReadIn } from './sql-guard.js';
 import type { ParamDef } from './params.js';
 import { DATASET_NAME } from './workspace.js';
 
@@ -105,7 +105,18 @@ export async function checkTableUnused(db: Db, teamId: string, table: string): P
   }
 }
 
-export async function teamDatasets(db: Db, teamId: string) {
+/** Whether a saved dataset reads an application's tool: a {{app:…}} reference outside comments and strings, on the files' connection where they run. */
+function readsApps(sql: string, kind: string): boolean {
+  if (kind !== 'files' || !/\{\{\s*app\s*:/i.test(sql)) return false;
+  try {
+    return findAppRefs(sql).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** The team's datasets, or only the one named `only`. */
+export async function teamDatasets(db: Db, teamId: string, only?: string) {
   const rows = await db.query<{
     name: string;
     description: string;
@@ -119,18 +130,19 @@ export async function teamDatasets(db: Db, teamId: string) {
     certified_by: string | null;
     cache_seconds: number | null;
     bases: string[];
-    reads_apps: boolean;
+    sql: string;
+    kind: string;
   }>(
     `SELECT d.name, d.description, c.name AS connection, d.parameters, d.columns, d.version, d.updated_at,
             u.name AS updated_by, d.certified_at, cu.name AS certified_by, d.cache_seconds, d.bases,
-            d.sql ~* '\\{\\{\\s*app\\s*:' AS reads_apps
+            d.sql, c.kind
        FROM datasets d
        JOIN connections c ON c.id = d.connection_id
        LEFT JOIN users u ON u.id = d.updated_by
        LEFT JOIN users cu ON cu.id = d.certified_by
-      WHERE d.team_id = $1
+      WHERE d.team_id = $1 AND ($2::text IS NULL OR d.name = $2)
       ORDER BY (d.certified_at IS NULL), d.name`,
-    [teamId],
+    [teamId, only ?? null],
   );
   const used = await usage(db, teamId);
   return rows.map((r) => ({
@@ -138,7 +150,7 @@ export async function teamDatasets(db: Db, teamId: string) {
     description: r.description,
     connection: r.connection,
     // It reads a tool of one of the team's applications: kept 30 seconds by default, so its dashboards stay live.
-    reads_apps: r.reads_apps,
+    reads_apps: readsApps(r.sql, r.kind),
     parameters: r.parameters.length,
     columns: r.columns.length,
     used_by: (used.get(r.name) ?? []).sort((a, b) => a.title.localeCompare(b.title)),
@@ -158,8 +170,8 @@ export async function teamDatasets(db: Db, teamId: string) {
 
 /** One dataset with its query, for a lead to review before certifying it. */
 export async function teamDataset(db: Db, teamId: string, name: string) {
-  const all = await teamDatasets(db, teamId);
-  const summary = all.find((d) => d.name === name);
+  // Only its row is read; where it is used still reads the team's dashboards, which name datasets in their documents.
+  const [summary] = await teamDatasets(db, teamId, name);
   const rows = await db.query<{ sql: string; parameters: ParamDef[]; columns: { name: string; type: string }[] }>(
     'SELECT sql, parameters, columns FROM datasets WHERE team_id = $1 AND name = $2',
     [teamId, name],

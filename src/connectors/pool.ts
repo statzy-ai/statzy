@@ -125,11 +125,16 @@ export const notAnswering = (seconds: number) =>
     { p1: seconds },
   );
 
+/** What a query hears when its database did not answer in time, before the breaker opens. */
+export const notAnsweredWithin = (seconds: number) =>
+  new UserError(`The database of this connection did not answer within ${seconds} s.`, 'invalid', 'connection.no_answer', { p1: seconds });
+
 /**
  * A database that stopped answering: after a few queries in a row got no
  * answer at all, the next ones are told at once for a while, instead of each
- * taking a turn and waiting out its time limit; then one is let through to
- * try again. Any answer, even an error, shows the database is there.
+ * taking a turn and waiting out its time limit. When that while ends, queries
+ * go through again; the next one that gets no answer starts another while.
+ * Any answer, even an error, shows the database is there.
  */
 export class Silence {
   #misses = 0;

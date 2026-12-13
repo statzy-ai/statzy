@@ -18,7 +18,7 @@ import { log } from './log.js';
 /**
  * Where a process keeps two things several processes on one database must
  * agree on: dashboard results (so everyone sees the same figures, and a
- * refresh refreshes them for all) and the queries running on each ClickHouse
+ * refresh refreshes them for all) and the queries running on each database
  * connection (so its limit holds for all of them together).
  *
  * - database: in the platform's database, shared by every process on it.

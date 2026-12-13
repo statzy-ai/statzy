@@ -150,6 +150,16 @@ describe('reading files to import', () => {
     expect(() => readTable('bad.xlsx', bad)).toThrow(expect.objectContaining({ code: 'import.bad_workbook' }));
   });
 
+  it('reads text written as CDATA, around comments, as the cell holds it', () => {
+    const sheet = `<row r="1"><c r="A1" t="inlineStr"><is><t><![CDATA[name]]></t></is></c><c r="B1" t="s"><v>0</v></c></row>
+      <row r="2"><c r="A2" t="inlineStr"><is><t>a &amp; <![CDATA[<b> & c]]><!-- note --> d</t></is></c><c r="B2" t="s"><v>1</v></c></row>`;
+    const strings = '<sst><si><t><![CDATA[note]]></t></si><si><t>x<![CDATA[]]>y</t></si></sst>';
+    expect(readTable('cdata.xlsx', workbook(sheet, { 'xl/sharedStrings.xml': strings }))).toMatchObject({
+      header: ['name', 'note'],
+      rows: [['a & <b> & c d', 'xy']],
+    });
+  });
+
   it('reads thousands separators in files with decimal commas', () => {
     expect(columnKind(['1.234', '2.500', '980'], true)).toBe('BIGINT_GROUPED');
     expect(columnKind(['1.234,50', '1.234', '7'], true)).toBe('DOUBLE_COMMA');

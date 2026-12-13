@@ -1,5 +1,6 @@
 import type { Gate, Silence } from './pool.js';
 import type { QuerySlots } from './slots.js';
+import type { SqlDialect } from '../shared/sql-dialects.js';
 
 /** What every data source plugs into: ClickHouse, PostgreSQL and MySQL databases, the kinds plugins add, and the files a team imported (DuckDB). */
 
@@ -65,8 +66,8 @@ export interface QueryResult {
   elapsedMs: number;
 }
 
-/** The SQL a connection speaks. Placeholders are always {name:Type}; each connector binds them its way. */
-export type SqlDialect = 'clickhouse' | 'duckdb' | 'postgres' | 'mysql' | 'tsql' | 'bigquery' | 'snowflake';
+/** The SQL a connection speaks (src/shared/sql-dialects.ts). */
+export type { SqlDialect };
 
 /** Where a streamed query's answer goes, as it arrives: its columns once, then each row. */
 export interface ExportSink {

@@ -1,6 +1,7 @@
 import { CONNECTION_DEFAULTS, connectionKind, checkConnectionHost, checkConnectionName, connectionUrl, createConnection, deleteConnection, getConnection, MAX_QUERIES_AT_ONCE, updateConnection, type TeamRef } from '../../../admin.js';
 import { log, errorText } from '../../../log.js';
 import { pluginKind, usesCredentials } from '../../../connectors/kinds.js';
+import { MYSQL_NEEDS_TLS } from '../../../connectors/sql-values.js';
 import { UserError } from '../../../errors.js';
 import { createAgent, deleteAgent, findAgent, rotateAgentToken } from '../../../agents/service.js';
 import { agentReaches } from '../../../agents/protocol.js';
@@ -28,7 +29,7 @@ export function connectionProblem(err: unknown): { code: string; text: string } 
     sqlCode === '28000' ||
     sqlCode === 'ER_ACCESS_DENIED_ERROR';
   // MySQL 8 checks the password over TLS only (caching_sha2_password): the address must ask for it.
-  if (/caching_sha2_password|serverPublicKey|allowPublicKeyRetrieval/.test(message)) {
+  if (MYSQL_NEEDS_TLS.test(message)) {
     return { code: 'connection.mysql_tls', text: 'the server checks passwords only over an encrypted connection: add ?ssl=true to the address.' };
   }
   if (refused || status === 401 || status === 403) {

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { PLATFORM_CONTRACT } from './shared/contract.js';
+import { SQL_DIALECTS } from './shared/sql-dialects.js';
 import { ATTRIBUTE_SYNTAXES } from './shared/attribute-syntax.js';
 import { DESIGN_SLUG, readTokens, type DesignTokens } from './shared/design.js';
 
@@ -81,7 +82,7 @@ const ThemeSpecSchema = z
 export type ThemeSpec = Omit<z.infer<typeof ThemeSpecSchema>, 'tokens'> & { tokens: DesignTokens };
 
 /** The SQL dialects the platform checks: a connector's SQL is read, checked and quoted as one of them. */
-export const CONNECTOR_SQL = ['clickhouse', 'duckdb', 'postgres', 'mysql', 'tsql', 'bigquery', 'snowflake'] as const;
+export const CONNECTOR_SQL = SQL_DIALECTS;
 /**
  * The dialects a plugin's connector may say it speaks. DuckDB's check reads
  * only that a query is one read statement: the platform's own files

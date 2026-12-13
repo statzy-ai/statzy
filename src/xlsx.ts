@@ -141,10 +141,25 @@ function unescape(text: string): string {
     .replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
 }
 
-/** The text between a tag and the next tag. */
+/** The text between a tag and the next tag. CDATA sections (some generators write <t><![CDATA[…]]></t>) count as text, as written; comments do not. */
 function textAfter(xml: Buffer, tag: Tag): string {
-  const lt = xml.indexOf(LT, tag.end);
-  return unescape(xml.toString('utf8', tag.end, lt < 0 ? xml.length : lt));
+  let out = '';
+  let pos = tag.end;
+  for (;;) {
+    const lt = xml.indexOf(LT, pos);
+    out += unescape(xml.toString('utf8', pos, lt < 0 ? xml.length : lt));
+    if (lt < 0) return out;
+    if (xml.toString('latin1', lt, lt + 9) === '<![CDATA[') {
+      const close = xml.indexOf(']]>', lt + 9);
+      if (close < 0) throw damaged();
+      out += xml.toString('utf8', lt + 9, close);
+      pos = close + 3;
+    } else if (xml.toString('latin1', lt, lt + 4) === '<!--') {
+      const close = xml.indexOf('-->', lt + 4);
+      if (close < 0) throw damaged();
+      pos = close + 3;
+    } else return out;
+  }
 }
 
 // ---------------------------------------------------------------- numbers and dates

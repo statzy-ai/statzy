@@ -1,4 +1,5 @@
 import { UserError } from './errors.js';
+import type { SqlDialect } from './shared/sql-dialects.js';
 
 /**
  * Checks done before a query reaches a database. They are a second line of
@@ -12,7 +13,7 @@ import { UserError } from './errors.js';
  * round. Where the text could be read two ways, the query is refused.
  */
 
-export type SqlDialect = 'clickhouse' | 'duckdb' | 'postgres' | 'mysql' | 'tsql' | 'bigquery' | 'snowflake';
+export type { SqlDialect };
 
 const ALLOWED_START = new Set(['SELECT', 'WITH', 'SHOW', 'DESCRIBE', 'DESC', 'EXPLAIN', 'EXISTS']);
 
@@ -688,18 +689,17 @@ function placeholderShapes(sql: string, tokens: Token[]): Placeholder[] {
 }
 
 /** Replaces each {name:Type} by one 'param' token. ClickHouse placeholders must carry values. */
-function collapseParams(sql: string, tokens: Token[], strict: boolean): Token[] {
+function collapseParams(sql: string, tokens: Token[]): Token[] {
   const shapes = placeholderShapes(sql, tokens);
   if (!shapes.length) return tokens;
   const out: Token[] = [];
   let next = 0;
   for (const p of shapes) {
-    if (strict && !isValueType(p.type)) {
+    if (!isValueType(p.type)) {
       throw refuse(
         `The parameter {${p.name}:${p.type}} has the type ${p.type}. Parameters can only carry values (String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, or these in Nullable(…) or Array(…)), never the name of a table, column or database. Write names in the SQL itself.`,
       );
     }
-    if (!isValueType(p.type)) continue;
     out.push(...tokens.slice(next, p.from));
     out.push({ kind: 'param', text: sql.slice(p.start, p.end), value: p.name, start: p.start, end: p.end, type: p.type });
     next = p.to + 1;
@@ -1678,7 +1678,7 @@ class ClickHouseCheck {
  */
 export function checkReadOnlySql(sql: string, databases: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'clickhouse');
-  new ClickHouseCheck(collapseParams(text, tokens, true), databases).run();
+  new ClickHouseCheck(collapseParams(text, tokens), databases).run();
   return text;
 }
 
@@ -1819,7 +1819,9 @@ export function tablesOfQuery(sql: string, dialect: SqlDialect = 'duckdb'): stri
 function onlyReads(tokens: Token[]): void {
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i]!;
-    if (isSymbol(t, '(') && isWord(tokens[i + 1], 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'TRUNCATE', 'CALL', 'DO', 'COPY')) {
+    // OPTION (MERGE JOIN) is a T-SQL join hint: a MERGE statement is never followed by JOIN or UNION.
+    const hint = isWord(tokens[i + 1], 'MERGE') && isWord(tokens[i + 2], 'JOIN', 'UNION');
+    if (isSymbol(t, '(') && !hint && isWord(tokens[i + 1], 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'TRUNCATE', 'CALL', 'DO', 'COPY')) {
       throw refuse(`Only read queries are allowed: ${upper(tokens[i + 1])} cannot run inside a query.`);
     }
     if (isWord(t, 'FOR') && (isWord(tokens[i + 1], 'UPDATE', 'SHARE') || (isWord(tokens[i + 1], 'NO', 'KEY') && isWord(tokens[i + 2], 'KEY', 'UPDATE', 'SHARE')))) {
@@ -1840,7 +1842,7 @@ function onlyReads(tokens: Token[]): void {
 export function checkPostgresSql(sql: string, schemas: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'postgres');
   // PostgreSQL reads a name written without quotes in lower case: Sales.orders is sales.orders, and a name in quotes is taken as written.
-  const collapsed = collapseParams(text, tokens, true).map((t) => (t.kind === 'word' ? { ...t, value: t.value.toLowerCase() } : t));
+  const collapsed = collapseParams(text, tokens).map((t) => (t.kind === 'word' ? { ...t, value: t.value.toLowerCase() } : t));
   new ClickHouseCheck(collapsed, schemas, POSTGRES_RULES).run();
   onlyReads(collapsed);
   return text;
@@ -1853,7 +1855,7 @@ export function checkPostgresSql(sql: string, schemas: readonly string[]): strin
  */
 export function checkMysqlSql(sql: string, databases: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'mysql');
-  const collapsed = collapseParams(text, tokens, true);
+  const collapsed = collapseParams(text, tokens);
   // MySQL reads ODBC escapes: { OJ a LEFT JOIN b ON … } is a table, {fn …} a call, {d '…'} a date.
   if (collapsed.some((t) => isSymbol(t, '{') || isSymbol(t, '}'))) {
     throw refuse('Braces are only for parameters, written {name:Type}: ODBC escapes ({oj …}, {fn …}, {d …}) are not allowed.');
@@ -1896,8 +1898,9 @@ function tsqlOnlyReads(tokens: Token[]): void {
     }
     if (t.kind !== 'word') continue;
     const w = t.value.toUpperCase();
-    // OFFSET 10 ROWS FETCH NEXT 10 ROWS ONLY; OPTION (USE HINT (…)).
-    const allowed = (w === 'FETCH' && isWord(prev, 'ROW', 'ROWS')) || (w === 'USE' && isWord(next, 'HINT'));
+    // OFFSET 10 ROWS FETCH NEXT 10 ROWS ONLY; OPTION (USE HINT (…)); INNER MERGE JOIN and OPTION (MERGE JOIN | UNION),
+    // join hints: a MERGE statement is never followed by JOIN or UNION, both reserved.
+    const allowed = (w === 'FETCH' && isWord(prev, 'ROW', 'ROWS')) || (w === 'USE' && isWord(next, 'HINT')) || (w === 'MERGE' && isWord(next, 'JOIN', 'UNION'));
     if (!allowed && (TSQL_STATEMENTS.has(w) || w === 'FETCH' || w === 'USE')) {
       throw refuse(`Only one read query is allowed: ${w} starts another statement. A column named ${w.toLowerCase()} is written [${w.toLowerCase()}].`);
     }
@@ -1916,7 +1919,7 @@ function tsqlOnlyReads(tokens: Token[]): void {
  */
 export function checkTsqlSql(sql: string, schemas: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'tsql');
-  const collapsed = collapseParams(text, tokens, true);
+  const collapsed = collapseParams(text, tokens);
   // What kind of statement it is comes first: "DELETE FROM t" is not a read, before it is another statement.
   const first = collapsed.find((t) => !isSymbol(t, '('));
   if (!TSQL_RULES.start.has(upper(first))) {
@@ -1937,7 +1940,7 @@ export function checkTsqlSql(sql: string, schemas: readonly string[]): string {
  */
 export function checkSnowflakeSql(sql: string, schemas: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'snowflake');
-  const collapsed = collapseParams(text, tokens, true).map((t) => (t.kind === 'word' ? { ...t, value: t.value.toUpperCase() } : t));
+  const collapsed = collapseParams(text, tokens).map((t) => (t.kind === 'word' ? { ...t, value: t.value.toUpperCase() } : t));
   new ClickHouseCheck(collapsed, schemas, SNOWFLAKE_RULES).run();
   onlyReads(collapsed);
   return text;
@@ -1951,7 +1954,7 @@ export function checkSnowflakeSql(sql: string, schemas: readonly string[]): stri
  */
 export function checkBigQuerySql(sql: string, datasets: readonly string[]): string {
   const { text, tokens } = prepare(sql, 'bigquery');
-  const collapsed = collapseParams(text, tokens, true);
+  const collapsed = collapseParams(text, tokens);
   new ClickHouseCheck(collapsed, datasets, BIGQUERY_RULES).run();
   onlyReads(collapsed);
   return text;
@@ -2129,7 +2132,8 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
     } else if (db) checkTable(db, table, databases);
   };
   statement(root);
-  if (root.type === 'Explain') for (const c of root.children) if (/^(Show|Exists|Describe)/.test(c.type)) statement(c);
+  // What EXPLAIN explains is held to the same list as a statement of its own; its settings (Set) are not a statement.
+  if (root.type === 'Explain') for (const c of root.children) if (c.type !== 'Set') statement(c);
 
   const all: Node[] = [];
   const collect = (n: Node) => {

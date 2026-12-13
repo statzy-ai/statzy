@@ -4579,6 +4579,7 @@ export const errorsFr: Record<string, string> = {
   'pin.invalid': 'Ceci ne peut pas être épinglé à « {p1} » : {p2}',
   'connection.busy': 'La connexion est occupée par d’autres requêtes. Réessayez dans un instant.',
   'connection.not_answering': 'La base de données de cette connexion ne répond pas. La plateforme réessaie dans {p1} s.',
+  'connection.no_answer': 'La base de données de cette connexion n’a pas répondu en {p1} s.',
   'query.broken_result': 'ClickHouse s’est arrêté pendant l’envoi du résultat : {p1}',
   'query.missing_param': 'La requête a besoin d’une valeur pour le paramètre « {p1} ». Passez-en une dans params pour chaque marqueur {name:Type}.',
   'import.open_quote': 'Le fichier n’a pas pu être lu : des guillemets (") ouverts à la ligne {p1} ne sont jamais fermés. Fermez-les ou retirez-les.',

@@ -4579,6 +4579,7 @@ export const errorsPt: Record<string, string> = {
   'pin.invalid': 'Isto não pode ser fixado em «{p1}»: {p2}',
   'connection.busy': 'A conexão está ocupada com outras consultas. Tente de novo em instantes.',
   'connection.not_answering': 'O banco de dados desta conexão não responde. A plataforma tenta de novo em {p1} s.',
+  'connection.no_answer': 'O banco de dados desta conexão não respondeu em {p1} s.',
   'query.broken_result': 'O ClickHouse parou enquanto enviava o resultado: {p1}',
   'query.missing_param': 'A consulta precisa de um valor para o parâmetro «{p1}». Passe um em params para cada marcador {name:Type}.',
   'import.open_quote': 'Não foi possível ler o arquivo: umas aspas (") abertas na linha {p1} nunca são fechadas. Feche-as ou remova-as.',

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { authenticate, type Principal } from '../src/auth.js';
 import { classifyTool, createApp } from '../src/apps/apps.js';
-import { setDatasetCache } from '../src/catalog.js';
+import { setDatasetCache, teamDatasets } from '../src/catalog.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { filesConnection, importTable } from '../src/imports.js';
 import { MemoryResults } from '../src/results.js';
@@ -93,6 +93,12 @@ describe('a dataset that reads an application', () => {
     // Stored as written: the tool is called each time.
     const [row] = await world.db.query<{ sql: string }>("SELECT sql FROM datasets WHERE name = 'customers_live'");
     expect(row!.sql).toContain("{{app:crm.find_customer(name = 'o')}}");
+    // The datasets' list says it reads an application; one that only mentions one in a comment does not.
+    await ws.saveDataset({ name: 'mentions_app', connection: 'files', sql: "SELECT 1 AS one -- {{app:crm.find_customer(name = 'o')}}" });
+    const listed = await teamDatasets(world.db, ana.teamId);
+    expect(listed.find((d) => d.name === 'customers_live')?.reads_apps).toBe(true);
+    expect(listed.find((d) => d.name === 'mentions_app')?.reads_apps).toBe(false);
+    await world.db.query("DELETE FROM datasets WHERE team_id = $1 AND name = 'mentions_app'", [ana.teamId]);
   });
 
   it('passes the dataset’s parameters to the tool, and joins its rows with imported files', async () => {

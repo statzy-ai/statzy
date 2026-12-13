@@ -5,6 +5,7 @@ import { createClickHouseConnector } from '../connectors/clickhouse.js';
 import { createMysqlConnector } from '../connectors/mysql.js';
 import { createPostgresConnector } from '../connectors/postgres.js';
 import type { PluginConnectorKind } from '../connectors/kinds.js';
+import { CONNECTION_KIND_NAMES } from '../shared/connection-kind.js';
 import type { Connector, ConnectorFactory, QueryOptions } from '../connectors/types.js';
 import { UserError } from '../errors.js';
 import { SERVER_INFO } from '../server-info.js';
@@ -123,7 +124,7 @@ export async function runAgent(o: AgentOptions): Promise<void> {
   const factories: Record<string, ConnectorFactory> = { ...(o.factories ?? FACTORIES), ...Object.fromEntries(added.map((k) => [k.kind, o.plugins!.factories[k.kind]!])) };
   const reaches = new Set<string>([...AGENT_KINDS, ...added.map((k) => k.kind)]);
   const ports = Object.fromEntries(added.flatMap((k) => k.schemes.map((s) => [`${s}:`, k.port!])));
-  const kindNames = ['ClickHouse', 'PostgreSQL', 'MySQL', ...added.map((k) => k.title)];
+  const kindNames = [...Object.values(CONNECTION_KIND_NAMES), ...added.map((k) => k.title)];
   const backoff = o.backoff ?? BACKOFF;
   const signal = o.signal ?? new AbortController().signal;
   const concurrency = o.concurrency ?? 32;

@@ -1,5 +1,6 @@
 import { UserError } from '../errors.js';
-import { cancelled, Gate, notAnswering, silenceFor } from './pool.js';
+import { log } from '../log.js';
+import { cancelled, Gate, notAnswering, notAnsweredWithin, silenceFor } from './pool.js';
 import { RESULT_BYTES, type ColumnInfo, type ConnectionSettings, type Connector, type ConnectorContext, type QueryOptions, type QueryResult, type SqlDialect, type TableInfo } from './types.js';
 
 /**
@@ -221,7 +222,9 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
               // A server that limits the statement's time stops it itself and says so: when not even that came, it is not answering.
               if (!heard) {
                 silence.missed();
-                throw notAnswering(Math.round(silence.forMs / 1000));
+                // "Tried again in N s" only once the breaker is open; before that, what happened.
+                const left = silence.left();
+                throw left > 0 ? notAnswering(left) : notAnsweredWithin(Math.round(options.timeoutMs / 1000));
               }
               throw tookTooLong(options.timeoutMs);
             }
@@ -258,7 +261,8 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
           return false;
         }
         const clean = values.slice(0, columns.length || values.length).map(jsonSafe);
-        bytes += weight ?? JSON.stringify(clean).length;
+        // Bytes as they travel (UTF-8), not characters: a row of accented text weighs more than its length.
+        bytes += weight ?? Buffer.byteLength(JSON.stringify(clean));
         if (bytes > control.maxBytes) {
           truncated = true;
           return false;
@@ -280,7 +284,12 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
     });
   }
 
-  const internal = (sql: string, params: Record<string, unknown> = {}) => run(sql, { params, maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs }, false);
+  const internal = async (sql: string, params: Record<string, unknown> = {}) => {
+    const r = await run(sql, { params, maxRows: CATALOG_ROWS, timeoutMs: settings.timeoutMs }, false);
+    // A catalog past its cap is cut: said in the log, since the lists that read it have no way to say so.
+    if (r.truncated) log.warn('connectors', `A catalog list was cut at ${CATALOG_ROWS} rows`, { dialect: driver.dialect });
+    return r;
+  };
   const calls = 'calls' in driver.catalog ? driver.catalog.calls : null;
   const catalogSql = 'sql' in driver.catalog ? driver.catalog.sql : null;
   // A driver asked directly sets no time limit of its own: past the connection's, it took too long.
