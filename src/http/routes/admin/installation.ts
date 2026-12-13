@@ -2,7 +2,7 @@ import { findOrganization } from '../../../access.js';
 import { createOrganization, listPeople } from '../../../admin.js';
 import { serverCodeRuns } from '../../../connectors/kinds.js';
 import { pluginTexts } from '../../../plugins.js';
-import { addsOf, installedOnDisk, installedRecords, installPlugin, readGallery, removePlugin, type Gallery } from '../../../plugin-gallery.js';
+import { addsOf, compareVersions, installedOnDisk, installedRecords, installPlugin, readGallery, removePlugin, type Gallery } from '../../../plugin-gallery.js';
 import { createPasswordReset } from '../../../access.js';
 import { UserError } from '../../../errors.js';
 import { audit } from '../../../audit.js';
@@ -48,7 +48,9 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
         const p = loaded.find((x) => x.name === name);
         if (p && p.source !== 'installed') return 'shipped';
         const have = records.find((r) => r.name === name)?.version ?? (onDisk.includes(name) ? p?.version : undefined);
-        return have === undefined ? 'available' : have === version ? 'installed' : 'update';
+        if (have === undefined) return 'available';
+        // Only a newer version is an update; one the server cannot order is, when it differs.
+        return have === version || (compareVersions(version, have) ?? 1) <= 0 ? 'installed' : 'update';
       };
       return c.json({
         installed: loaded.map((p) => ({

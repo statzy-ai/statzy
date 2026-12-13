@@ -37,8 +37,7 @@ export const files = {
   setSource: (table: string, input: { every_minutes?: number; paused?: boolean }) => request<FileSourceView>('PUT', `/api/files/${enc(table)}/source`, input),
   /** Stops reading a table from its address; the table stays. */
   stopSource: (table: string) => request<{ ok: true }>('DELETE', `/api/files/${enc(table)}/source`),
-  /** Sample tables, their datasets and a dashboard on them. */
-  /** Loads the sample data; its dashboard comes in the person's language. */
+  /** Loads the sample data: tables, their datasets and a dashboard on them, in the person's language. */
   sample: () => request<{ connection: string; tables: string[]; datasets: string[]; dashboard: string; created: boolean }>('POST', '/api/files/sample', { language: currentLanguage() }),
 };
 

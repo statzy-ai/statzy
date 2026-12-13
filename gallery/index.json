@@ -10,8 +10,8 @@
         "components"
       ],
       "server": false,
-      "sha256": "b0810b26ef8bada54a51296b352d09c068fce60342e14b94ba617f5c7225d125",
-      "size": 3116,
+      "sha256": "17d61945cd3f95e5754952ac840ad138a9c62fe3f5e58fb47a287c034bf69480",
+      "size": 3114,
       "url": "gauge-1.0.0.zip"
     },
     {
@@ -24,8 +24,8 @@
         "files"
       ],
       "server": false,
-      "sha256": "dd43eb24c5e6f5b9d70f8b4ee1460db35ba5d007e931e16025127ae0900a2b90",
-      "size": 17694,
+      "sha256": "793b8ad3fddd87896f9058bc16ce99e847c475dd9865c5d228f3d65dccf2f6f1",
+      "size": 17692,
       "url": "map-spain-1.0.0.zip"
     }
   ]

@@ -244,7 +244,26 @@ function unpack(bytes: Buffer, name: string): Map<string, Buffer> {
   return out;
 }
 
-/** What else in the registry the new plugin would clash with: a tag, a kind, a scheme, a format. */
+/**
+ * Two versions in order: numbers with dots (1.4.2; a leading v and a -pre-release allowed, a
+ * pre-release coming before its release). Null when either is written otherwise: those are only
+ * the same or different.
+ */
+export function compareVersions(a: string, b: string): number | null {
+  const parse = (v: string) => /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?$/.exec(v.trim());
+  const x = parse(a);
+  const y = parse(b);
+  if (!x || !y) return null;
+  for (let i = 1; i <= 3; i++) {
+    const d = Number(x[i] ?? 0) - Number(y[i] ?? 0);
+    if (d) return Math.sign(d);
+  }
+  if (x[4] === y[4]) return 0;
+  if (x[4] === undefined) return 1;
+  if (y[4] === undefined) return -1;
+  return x[4] < y[4] ? -1 : 1;
+}
+
 /**
  * Installs (or, with upgrade, replaces) a plugin of a gallery in the folder of
  * installed plugins. It loads when the server starts again.
@@ -272,6 +291,14 @@ export async function installPlugin(o: {
   // Removed since the server started: installing it again is not installing over it.
   if (existsSync(target) && !existsSync(removalOf(o.installedDir, entry.name)) && !o.upgrade) {
     throw new UserError(`"${entry.name}" is already installed${before ? ` (${before.version})` : ''}.`, 'invalid', 'gallery.installed', { p1: entry.name, p2: before?.version ?? '' });
+  }
+  // An upgrade never goes back to an older version.
+  if (o.upgrade && before && (compareVersions(entry.version, before.version) ?? 0) < 0) {
+    throw new UserError(`The gallery has "${entry.name}" ${entry.version}, older than the ${before.version} installed: it was not installed.`, 'invalid', 'gallery.older', {
+      p1: entry.name,
+      p2: entry.version,
+      p3: before.version,
+    });
   }
 
   // The zip, as the gallery describes it: from a gallery on the internet, over https only (never a file or this machine).

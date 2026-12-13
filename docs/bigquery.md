@@ -81,7 +81,7 @@ the test data in `test/fixtures`:
 ```sh
 docker run -d --name bq-test -p 127.0.0.1:9050:9050 -v "$PWD/test/fixtures:/work:ro" \
   ghcr.io/goccy/bigquery-emulator --project=test-project --data-from-yaml=/work/bigquery-emulator.yaml
-BIGQUERY_EMULATOR=on TEST_BIGQUERY=http://127.0.0.1:9050 npm test
+BIGQUERY_EMULATOR=on TEST_BIGQUERY=http://127.0.0.1:9050 pnpm test
 ```
 
 A connection to it is `bigquery://test-project?endpoint=http://127.0.0.1:9050`,

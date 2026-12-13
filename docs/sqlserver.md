@@ -113,7 +113,7 @@ A test server in a container (the Developer edition is free for tests):
 ```sh
 docker run -d --name mssql-test -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Test_pass_2026!' \
   -p 127.0.0.1:14330:1433 mcr.microsoft.com/mssql/server:2022-latest
-TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCertificate=true' npm test
+TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCertificate=true' pnpm test
 ```
 
 The tests create the database `pt_shop` and the login `pt_reader`, and drop

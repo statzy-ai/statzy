@@ -56,6 +56,23 @@ describe('pt-funnel', () => {
     ]);
   });
 
+  it('shows a stage without a volume as –, with no bar and no rate from it or to it', () => {
+    const el = funnel('format="int"', source({ stage: 'String', n: 'Int32' }, [['Leads', 100], ['Contacted', null], ['Sold', 20]]));
+    expect(Array.from(el.querySelectorAll('.pt-funnel-value')).map(text)).toEqual(['100', '–', '20']);
+    expect(Array.from(el.querySelectorAll<HTMLElement>('.pt-funnel-bar')).map((b) => b.style.width)).toEqual(['100%', '0px', '20%']);
+    expect(Array.from(el.querySelectorAll('.pt-funnel-rate')).map(text)).toEqual([
+      '– of the previous stage · – of the first',
+      '– of the previous stage · 20.0% of the first',
+    ]);
+  });
+
+  it('keeps each rate line inside the list item of its stage', () => {
+    const el = funnel('format="int"', stages);
+    const items = Array.from(el.querySelector('.pt-funnel')!.children);
+    expect(items.map((i) => i.getAttribute('role'))).toEqual(['listitem', 'listitem', 'listitem', 'listitem']);
+    expect(items.map((i) => i.querySelector('.pt-funnel-rate') !== null)).toEqual([false, true, true, true]);
+  });
+
   it('never draws amounts in several currencies on one scale', () => {
     const el = funnel('format="money:currency"', source({ stage: 'String', n: 'Float64', currency: 'String' }, [['A', 10, 'EUR'], ['B', 5, 'USD']]));
     expect(el.querySelector('.pt-funnel')).toBeNull();

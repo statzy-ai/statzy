@@ -7,6 +7,8 @@
  */
 
 import type { TeamEvent } from './api/events.js';
+import type { DesignTokens } from './design.js';
+import type { Look } from './template.js';
 
 /** A data source as the frame gets it: its columns and rows, or why it could not be read. */
 export type SourcePayload = { columns: { name: string; type: string }[]; rows: unknown[][]; truncated: boolean } | { error: string };
@@ -42,10 +44,10 @@ export interface RenderMessage {
   assets?: Record<string, string>;
   /** The team's calendar for the days the page shows, for time charts that mark it: to members only, never on a share link. */
   events?: TeamEvent[];
-  /** Format, accent and density of the page. */
-  look?: unknown;
+  /** Format, accent and density of the page (the frame checks it again: it comes over postMessage). */
+  look?: Look;
   /** Tokens of the design system it is drawn with: colors, type, corners, cards and tables. Left out: the platform's look. */
-  design?: unknown;
+  design?: DesignTokens;
   /** Currency of the money formats (ISO 4217). */
   currency?: string;
   /** The data is still on its way: draw the page's blocks with placeholders where the data goes. */

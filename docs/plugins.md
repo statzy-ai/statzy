@@ -178,12 +178,13 @@ A plugin's files go with its components to the teams that enable it. A plugin of
 A gallery is an index of plugins others wrote: each one a zip at an address,
 with its fingerprint (sha256). The platform reads the project's own gallery
 (the `gallery` folder of its repository) unless `PLUGIN_GALLERY` names another
-(an https address or a file) or is `off`.
+(an https address, an http one on this machine to try a gallery of your own, or
+a file) or is `off` (or `none`).
 
 Installation admins see it in **Administration › Plugins**, next to the
 plugins the installation has. **Install** (or `pnpm run cli plugin install
-<name>`, `--upgrade` for a newer version) downloads the zip and checks it
-before anything is written:
+<name>`, `--upgrade` for a newer version; an older one is refused) downloads the
+zip and checks it before anything is written:
 
 - its fingerprint and size are the ones the gallery gives;
 - its files stay inside the plugin's folder and are of the kinds a plugin
@@ -224,7 +225,9 @@ To trust it less:
   so leave them out of it until someone has read that code.
 
 To publish one, `pnpm run cli plugin pack <folder> --index <gallery>/index.json`
-writes its zip beside the index and adds (or replaces) its entry. The same
+writes its zip beside the index (or in the folder `--out` names) and adds (or
+replaces) its entry. Write its version as numbers with dots (`1.4.2`): the
+platform then offers only a newer one as an update. The same
 files always make the same zip. It leaves out `node_modules` and files of other
 kinds, and says which: a plugin from a gallery brings no installed packages, so
 bundle what its server code needs into its own files. An index is JSON:
@@ -247,7 +250,7 @@ From the platform's folder, built (`pnpm build`):
 - `pnpm run cli plugin check <folder> [--pictures <folder>] [--browser <path>]`: reads it as the server will (manifest, where its files are, contract version, code that compiles, tags, kinds of database, schemes and formats no other plugin has, the platform's or one installed in `DATA_DIR/plugins`, themes' colors, templates' bundles and samples, guides' `SKILL.md`), loads its server module and writes a file in each format with the sample data, draws every component's example with the sample data, light and dark, in a headless Chromium, and tries each template on its sample in a throwaway installation (a database in a temporary folder, deleted after) and draws its dashboard there, light and dark; it lists what is wrong and exits with an error when something is. `--pictures` keeps the drawings and the files.
 - `pnpm run cli plugin preview <folder> [--port <n>]`: a page (http://127.0.0.1:4180 by default) that draws each example in the real frame, wide and narrow, light or dark, and draws it again on every save.
 - `pnpm run cli plugin guide`: the contract, as below.
-- `pnpm run cli plugin pack <folder> [--index <index.json>]`: the plugin as a zip for a gallery, and its entry (see the gallery above).
+- `pnpm run cli plugin pack <folder> [--out <folder>] [--index <index.json>]`: the plugin as a zip for a gallery, and its entry (see the gallery above).
 
 None of them needs the platform's database. `check` (for components) and `preview` need a browser: Playwright's Chromium (`npx playwright install chromium`) or `--browser`.
 

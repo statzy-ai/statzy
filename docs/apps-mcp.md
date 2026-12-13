@@ -4,9 +4,9 @@ The assistant can use other applications a team uses, such as a CRM, a ticketing
 
 ## Connecting an application
 
-In **Administration › (team) › Applications**, a team lead clicks **Add an application** and gives:
+In **Settings › (team) › Applications**, a team lead clicks **Add an application** and gives:
 
-- **Name.** Lowercase letters, digits and `_`, at most 24 characters. It goes into the names the assistant sees: `app_<name>__<tool>`.
+- **Name.** Lowercase letters, digits and `_`, starting with a letter, at most 24 characters. It goes into the names the assistant sees: `app_<name>__<tool>` (a tool whose name has characters a model's tool name cannot have, or is too long, gets a name changed to fit, ending with a short code of its own).
 - **Address of the MCP server.** A remote server speaking Streamable HTTP, over `https://`, or `http://` to an address inside your network (a local or private address, or a name that resolves only to those). `http://` to a public address is refused: the key and what the tools return would cross the internet unencrypted. The platform never starts a program on its own machine, so servers that only run as a local process (stdio) cannot be connected.
 - **What it is.** One line the assistant reads, such as "Customers, contracts and their tickets".
 - **Header for the key** and **Value of the header**, when the server needs a key: for example `Authorization` with `Bearer …`, or `X-API-Key` with the key. The value is stored encrypted with the server's key, never shown again, and only sent to the address it was given for: changing the address asks for it again.
@@ -39,9 +39,9 @@ Each tool also has limits: **calls per question** (5 by default) and **calls per
 
 ### When a tool changes
 
-A decision holds for the tool as it was when the lead made it: its name, title, description, what it asks for and its annotations. When the server describes a tool differently, the tool goes off at once and waits for a lead (**Changed: look again**, and the count on the **Applications** tab). The lead reads the new description and saves the decision again (**Approve again**). New tools come in undecided, and tools the server no longer offers go away. A decision is for the tool as the page showed it: if its description changed after the page was loaded, the decision is refused and the page asks to look again.
+A decision holds for the tool as it was when the lead made it: its name, title, description, what it asks for and its annotations. When the server describes a tool differently, the tool goes off at once and waits for a lead (**Changed: look again**, and the count on the **Applications** tab); a blocked tool stays blocked, without waiting. The lead reads the new description and saves the decision again (**Approve again**). New tools come in undecided, and tools the server no longer offers go away. A decision is for the tool as the page showed it: if its description changed after the page was loaded, the decision is refused and the page asks to look again.
 
-The platform notices a change when the assistant opens the application in a turn and when a lead clicks **Read tools again**.
+The platform notices a change when the assistant opens the application in a turn, when a dataset reads one of its tools, when a person confirms an action, when a lead changes the application, and when a lead clicks **Read tools again**.
 
 ## What the assistant does with them
 
@@ -59,7 +59,7 @@ A tool decided as **Action** never runs when the assistant calls it. Instead:
 
 1. The chat shows the call as a card: the application, the tool and every argument exactly as it would be sent, with **Confirm and run** and **Reject**. The assistant is told the call has not run and says what it would do.
 2. **Confirm and run** runs it once, with those arguments and nothing else. The card then says how it went and shows what the application answered; **Reject** drops it. A call waits for an hour; after that it can no longer be confirmed, and the person asks again.
-3. The assistant learns the outcome with the person's next message, marked as the application's data like any answer.
+3. The assistant learns the outcome with the person's next message, marked as the application's data like any answer (its first 4,000 characters).
 
 The rules:
 
@@ -92,9 +92,9 @@ SELECT name, plan, mrr
 - Only a tool a lead enabled as **Read**, in the version enabled: never a sensitive tool (dashboards are seen by others) nor an action. When the server describes the tool differently, the dataset stops with an error until a lead approves it again.
 - The assistant and Claude over MCP can build these datasets: `get_workspace` lists the tools a dataset may read.
 
-**Live.** A dataset that reads an application keeps its results 30 seconds unless a lead chooses another time (**Administration › Datasets**, now also 10 and 30 seconds). A dashboard whose data is kept a minute or less reads it again by itself, every that many seconds (10 at least), while it is on screen: the bar above it says **Live** and when it was read. Many people looking at once share each read, and the same call reaches the application at most once every 10 seconds, whatever asks for it. The limits per question and per day are the assistant's; a dataset's calls are bounded by this instead. They are in the log of calls, marked **Dashboard**.
+**Live.** A dataset that reads an application keeps its results 30 seconds unless a lead chooses another time (**Settings › Datasets**, now also 10 and 30 seconds). A dashboard whose data is kept a minute or less reads it again by itself, every that many seconds (10 at least), while it is on screen: the bar above it says **Live** and when it was read. Many people looking at once share each read, and the same call reaches the application at most once every 10 seconds, whatever asks for it. The limits per question and per day are the assistant's; a dataset's calls are bounded by this instead. They are in the log of calls, marked **Dashboard**.
 
-**History.** A live tool says how things are now, and forgets. To keep a record (a queue's state every 15 minutes, to see the day), schedule an extract of the dataset in **Administration › Scheduled extracts**: each run adds its rows to a table of imported files with its time.
+**History.** A live tool says how things are now, and forgets. To keep a record (a queue's state every 15 minutes, to see the day), schedule an extract of the dataset in **Settings › Scheduled extracts**: each run adds its rows to a table of imported files with its time.
 
 ## What is recorded
 

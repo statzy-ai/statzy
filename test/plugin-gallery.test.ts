@@ -10,7 +10,7 @@ import { setInstallationAdmin } from '../src/access.js';
 import { createApp } from '../src/app.js';
 import { staticRoutes } from '../src/http/static.js';
 import { listAudit } from '../src/audit.js';
-import { applyPendingPlugins, installedOnDisk, installedRecords, installPlugin, packPlugin, readGallery, removePlugin, type Gallery } from '../src/plugin-gallery.js';
+import { applyPendingPlugins, compareVersions, installedOnDisk, installedRecords, installPlugin, packPlugin, readGallery, removePlugin, type Gallery } from '../src/plugin-gallery.js';
 import { PluginRegistry } from '../src/plugins.js';
 import { zipFiles } from '../src/zip.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
@@ -175,6 +175,8 @@ describe('installing from a gallery', () => {
     applyPendingPlugins(installed);
     expect(readFileSync(join(installed, 'dials', 'index.js'), 'utf8')).toContain("'1.1.0'");
     expect(PluginRegistry.load([SHIPPED, installed], () => undefined).get('dials')).toMatchObject({ version: '1.1.0' });
+    // An upgrade never goes back: the gallery's older version is refused.
+    await expect(installPlugin({ gallery: g, name: 'dials', shippedDir: SHIPPED, installedDir: installed, upgrade: true })).rejects.toMatchObject({ code: 'gallery.older' });
 
     // Removed: gone from what the next start loads, while the running server still sends its files.
     removePlugin({ name: 'dials', installedDir: installed });
@@ -369,5 +371,15 @@ describe('a plugin’s files in the browser', () => {
     const picture = await app.request('http://localhost/plugins/dotted/dist/logo.webp');
     expect([picture.status, picture.headers.get('content-type')]).toEqual([200, 'image/webp']);
     expect((await app.request('http://localhost/plugins/dotted/server/index.js')).status).toBe(404);
+  });
+});
+
+describe('versions of a plugin', () => {
+  it('are put in order when written as numbers with dots, and only told apart otherwise', () => {
+    expect(compareVersions('1.10.0', '1.9.3')).toBe(1);
+    expect(compareVersions('v2', '2.0.0')).toBe(0);
+    expect(compareVersions('1.0.0-beta', '1.0.0')).toBe(-1);
+    expect(compareVersions('1.0.0-alpha', '1.0.0-beta')).toBe(-1);
+    expect(compareVersions('nightly', '1.0.0')).toBeNull();
   });
 });

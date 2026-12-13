@@ -10,6 +10,7 @@ import { type SessionLimits } from './account';
 import { type AiUsage } from './chat';
 import { enc, filePath, request, teamPath } from './client';
 import { type OwnComponentSummary, type OwnComponentVersion } from './dashboards';
+import type { Frequency } from './schedules';
 import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './design';
 import { type Delivery } from './schedules';
 import { type PendingPage } from './sharing';
@@ -47,8 +48,7 @@ export interface TeamAdmin {
   organization: { id: string; name: string };
   can_manage_organization: boolean;
   mail: boolean;
-  /** sso: the organization's single sign-on gave this membership and keeps it up to date. */
-  /** two_factor: signs in with a code after the password. */
+  /** sso: the organization's single sign-on gave this membership and keeps it up to date; two_factor: signs in with a code after the password. */
   members: { email: string; name: string; role: Role; active: boolean; sso?: boolean; two_factor?: boolean; areas: string[] }[];
   invitations: Invitation[];
   areas: { id: string; name: string; members: string[]; dashboards: number }[];
@@ -259,7 +259,7 @@ export interface RunsAs {
 /** How a scheduled thing runs and how it last went. */
 interface ScheduledRun {
   id: string;
-  frequency: 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
+  frequency: Frequency;
   weekday: number | null;
   month_day: number | null;
   hour: number;
@@ -864,11 +864,11 @@ export const admin = {
   /** Pages made outside the platform waiting for a lead: their files, at a folder they can be opened from. */
   pendingPages: (team: string) => request<{ pages: PendingPage[] }>('GET', `${teamPath(team)}/pages`),
   allowPendingPage: (team: string, bundle: string) => request<{ allowed: true; sites: string[] }>('POST', `${teamPath(team)}/pages/${enc(bundle)}/allow`, {}),
-  /** Saves the organization's single sign-on, once the server checked that its provider answers. */
   addDomain: (org: string, domain: string) => request<OrgDomain>('POST', `/api/admin/orgs/${enc(org)}/domains`, { domain }),
   verifyDomain: (org: string, domain: string, byHand = false) =>
     request<OrgDomain>('POST', `/api/admin/orgs/${enc(org)}/domains/${enc(domain)}/verify`, byHand ? { by_hand: true } : {}),
   removeDomain: (org: string, domain: string) => request<{ ok: true }>('DELETE', `/api/admin/orgs/${enc(org)}/domains/${enc(domain)}`),
+  /** Saves the organization's single sign-on, once the server checked that its provider answers. */
   saveSso: (org: string, input: SsoInput) => request<SsoSettings>('PUT', `/api/admin/orgs/${enc(org)}/sso`, input),
   removeSso: (org: string) => request<{ ok: true }>('DELETE', `/api/admin/orgs/${enc(org)}/sso`),
   /** A new token for the organization's directory, replacing the one it had: shown once. */

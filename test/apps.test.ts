@@ -5,9 +5,10 @@ import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import type { ModelCall } from '../src/ai/agent.js';
 import { saveAiSettings } from '../src/ai/registry.js';
-import { openAppTools, tableOf } from '../src/apps/toolbox.js';
+import { exposedName, openAppTools, tableOf } from '../src/apps/toolbox.js';
 import { decideAction, sweepStuckActions } from '../src/apps/actions.js';
 import { openApp } from '../src/apps/client.js';
+import { statusOf } from '../src/apps/apps.js';
 import { metrics } from '../src/metrics.js';
 import { sweepRetention } from '../src/retention.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
@@ -273,6 +274,22 @@ describe('what the assistant may use', () => {
 });
 
 describe('a decision about a tool', () => {
+  it('offers two tools whose names differ only in what the model cannot read under names of their own', () => {
+    expect(exposedName('crm', 'find_customer')).toBe('app_crm__find_customer');
+    const dotted = exposedName('crm', 'find.customer');
+    expect(dotted).toMatch(/^app_crm__find_customer_[0-9a-f]{6}$/);
+    expect(exposedName('crm', 'find customer')).not.toBe(dotted);
+    const long = (end: string) => exposedName('crm', `${'x'.repeat(70)}${end}`);
+    expect(long('a')).toHaveLength(64);
+    expect(long('a')).not.toBe(long('b'));
+  });
+
+  it('leaves a blocked tool blocked when the server describes it differently: there is nothing to review again', () => {
+    expect(statusOf({ class: 'blocked', hash: 'new', approved_hash: 'old' })).toBe('blocked');
+    expect(statusOf({ class: 'read', hash: 'new', approved_hash: 'old' })).toBe('changed');
+    expect(statusOf({ class: null, hash: 'new', approved_hash: null })).toBe('unclassified');
+  });
+
   it('is for the version the lead was shown: one the server described differently since is refused', async () => {
     const shown = (await toolsOf()).find((t) => t.name === 'open_tickets')!;
     expect(shown.hash).toMatch(/^[0-9a-f]{16,}$/);

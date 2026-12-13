@@ -4182,6 +4182,7 @@ export const errorsFr: Record<string, string> = {
   'gallery.newer': '« {p1} » nécessite une version plus récente de la plateforme (contrat {p2}).',
   'gallery.shipped': '« {p1} » est fourni avec la plateforme : il ne peut pas être installé par-dessus.',
   'gallery.installed': '« {p1} » est déjà installé ({p2}).',
+  'gallery.older': 'La galerie a « {p1} » {p2}, plus ancienne que la {p3} installée : il n’a pas été installé.',
   'gallery.fingerprint': 'Le plugin « {p1} » téléchargé n’est pas celui que décrit la galerie (son empreinte ne correspond pas) : il n’a pas été installé.',
   'gallery.damaged': 'Le plugin « {p1} » n’est pas un zip lisible.',
   'gallery.no_manifest': 'Le plugin « {p1} » n’a pas de plugin.json à sa racine.',

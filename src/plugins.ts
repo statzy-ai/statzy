@@ -409,16 +409,12 @@ export function pluginClashes(plugin: Pick<ManifestData, 'components' | 'connect
 
 export class PluginRegistry {
   readonly #plugins = new Map<string, Plugin>();
-  readonly #tags = new Map<string, { plugin: Plugin; spec: ComponentSpec }>();
   /** Folders the server skipped when it read them, with why. */
   readonly #skipped: Map<string, string>;
 
   constructor(plugins: Plugin[], skipped: Map<string, string> = new Map()) {
     this.#skipped = skipped;
-    for (const p of plugins) {
-      this.#plugins.set(p.name, p);
-      for (const spec of p.components) this.#tags.set(spec.tag, { plugin: p, spec });
-    }
+    for (const p of plugins) this.#plugins.set(p.name, p);
   }
 
   /**
@@ -479,52 +475,50 @@ export class PluginRegistry {
     skip: (reason: string) => void,
   ): Plugin | null {
     const { tags, kinds, schemes, formats, files } = taken;
-    {
-      const folder = join(dir, name);
-      const manifestFile = join(folder, 'plugin.json');
-      try {
-        // A broken link or an unreadable entry skips that folder, not the start of the server.
-        if (!statSync(folder).isDirectory() || !existsSync(manifestFile)) return null;
-      } catch (err) {
-        skip(err instanceof Error ? err.message : String(err));
-        return null;
-      }
-      let parsed: ManifestData;
-      try {
-        const result = Manifest.safeParse(JSON.parse(readFileSync(manifestFile, 'utf8')));
-        if (!result.success) {
-          skip(z.prettifyError(result.error));
-          return null;
-        }
-        parsed = result.data;
-      } catch (err) {
-        skip(err instanceof Error ? err.message : String(err));
-        return null;
-      }
-      const problems = [...manifestProblems(parsed), ...folderProblems(folder, parsed)];
-      for (const c of parsed.components) if (tags.has(c.tag)) problems.push(`component ${c.tag} already defined by another plugin`);
-      for (const c of parsed.connectors) {
-        if (kinds.has(c.kind)) problems.push(`connector ${c.kind} already defined by another plugin`);
-        for (const scheme of c.schemes) if (schemes.has(scheme)) problems.push(`the scheme ${scheme} is already another plugin's`);
-      }
-      for (const f of parsed.formats) if (formats.has(f.id)) problems.push(`format ${f.id} already defined by another plugin`);
-      for (const f of parsed.files) {
-        if (files.has(f.name)) problems.push(`file ${f.name} already defined by another plugin`);
-        else if (!problems.length && statSync(join(folder, f.path)).size > MAX_DATA_FILE_BYTES) problems.push(`file ${f.name}: ${f.path} is larger than ${MAX_DATA_FILE_BYTES / 1048576} MB`);
-      }
-      if (problems.length) {
-        skip(problems.join('; '));
-        return null;
-      }
-      for (const c of parsed.components) tags.add(c.tag);
-      for (const c of parsed.connectors) {
-        kinds.add(c.kind);
-        for (const scheme of c.schemes) schemes.add(scheme);
-      }
-      for (const f of parsed.formats) formats.add(f.id);
-      for (const f of parsed.files) files.add(f.name);
-      return pluginFrom(parsed, resolve(folder), BUILTIN_PLUGINS.has(parsed.name));
+    const folder = join(dir, name);
+    const manifestFile = join(folder, 'plugin.json');
+    try {
+      // A broken link or an unreadable entry skips that folder, not the start of the server.
+      if (!statSync(folder).isDirectory() || !existsSync(manifestFile)) return null;
+    } catch (err) {
+      skip(err instanceof Error ? err.message : String(err));
+      return null;
     }
+    let parsed: ManifestData;
+    try {
+      const result = Manifest.safeParse(JSON.parse(readFileSync(manifestFile, 'utf8')));
+      if (!result.success) {
+        skip(z.prettifyError(result.error));
+        return null;
+      }
+      parsed = result.data;
+    } catch (err) {
+      skip(err instanceof Error ? err.message : String(err));
+      return null;
+    }
+    const problems = [...manifestProblems(parsed), ...folderProblems(folder, parsed)];
+    for (const c of parsed.components) if (tags.has(c.tag)) problems.push(`component ${c.tag} already defined by another plugin`);
+    for (const c of parsed.connectors) {
+      if (kinds.has(c.kind)) problems.push(`connector ${c.kind} already defined by another plugin`);
+      for (const scheme of c.schemes) if (schemes.has(scheme)) problems.push(`the scheme ${scheme} is already another plugin's`);
+    }
+    for (const f of parsed.formats) if (formats.has(f.id)) problems.push(`format ${f.id} already defined by another plugin`);
+    for (const f of parsed.files) {
+      if (files.has(f.name)) problems.push(`file ${f.name} already defined by another plugin`);
+      else if (!problems.length && statSync(join(folder, f.path)).size > MAX_DATA_FILE_BYTES) problems.push(`file ${f.name}: ${f.path} is larger than ${MAX_DATA_FILE_BYTES / 1048576} MB`);
+    }
+    if (problems.length) {
+      skip(problems.join('; '));
+      return null;
+    }
+    for (const c of parsed.components) tags.add(c.tag);
+    for (const c of parsed.connectors) {
+      kinds.add(c.kind);
+      for (const scheme of c.schemes) schemes.add(scheme);
+    }
+    for (const f of parsed.formats) formats.add(f.id);
+    for (const f of parsed.files) files.add(f.name);
+    return pluginFrom(parsed, resolve(folder), BUILTIN_PLUGINS.has(parsed.name));
   }
 
   list(): Plugin[] {

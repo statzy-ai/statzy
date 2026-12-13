@@ -30,17 +30,17 @@ Then ask Claude for a dashboard. It explores the data, saves datasets and a draf
 
 To call the MCP tools without Claude: `PLATFORM_TOKEN=pt_... pnpm run mcp:try --list`.
 
-Without `DATABASE_URL` an embedded PostgreSQL keeps its files in `./data`. Only one process can open it: stop the server before using `npm run cli`.
+Without `DATABASE_URL` an embedded PostgreSQL keeps its files in `./data`. Only one process can open it: stop the server before using `pnpm run cli`.
 
 ## Tests
 
-`npm test` runs the suite without external services: SQL checks, template language, dashboard validation, the web API with sessions and permissions, administration, invitations and password recovery, and the MCP server end to end with two teams.
+`pnpm test` runs the suite without external services: SQL checks, template language, dashboard validation, the web API with sessions and permissions, administration, invitations and password recovery, and the MCP server end to end with two teams.
 
 Against a test ClickHouse (never production: it creates and drops `pt_*` objects):
 
 ```bash
 docker run -d --name ch-test -p 127.0.0.1:18123:8123 -e CLICKHOUSE_USER=admin -e CLICKHOUSE_PASSWORD=admin -e CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 clickhouse/clickhouse-server:25.8
-CLICKHOUSE_TEST_URL=http://127.0.0.1:18123 CLICKHOUSE_TEST_USER=admin CLICKHOUSE_TEST_PASSWORD=admin npm test
+CLICKHOUSE_TEST_URL=http://127.0.0.1:18123 CLICKHOUSE_TEST_USER=admin CLICKHOUSE_TEST_PASSWORD=admin pnpm test
 ```
 
 The ClickHouse tests also run queries as dashboards write them, and ways out of a team's databases, through the real connector; they pass on ClickHouse 23.8, 24.8, 25.3, 25.8 and the latest release (26.11 when this was written), as CI runs them, `test/clickhouse-explain.test.ts` included.
@@ -66,13 +66,13 @@ docker run -d --name mariadb-test -e MARIADB_ROOT_PASSWORD=test -p 127.0.0.1:533
 TEST_POSTGRES=postgres://postgres:test@127.0.0.1:55432/postgres TEST_MYSQL=mysql://root:test@127.0.0.1:53306/mysql TEST_MARIADB=mysql://root:test@127.0.0.1:53307/mysql pnpm exec vitest run test/connectors-sql.test.ts
 ```
 
-Against the BigQuery emulator, with the data in `test/fixtures` (see [docs/bigquery.md](bigquery.md)): `TEST_BIGQUERY=http://127.0.0.1:9050 npm test`.
+Against the BigQuery emulator, with the data in `test/fixtures` (see [docs/bigquery.md](bigquery.md)): `TEST_BIGQUERY=http://127.0.0.1:9050 pnpm test`.
 
 Against a test SQL Server (it creates and drops the database `pt_shop` and the login `pt_reader`):
 
 ```bash
 docker run -d --name mssql-test -e ACCEPT_EULA=Y -e 'MSSQL_SA_PASSWORD=Test_pass_2026!' -p 127.0.0.1:14330:1433 mcr.microsoft.com/mssql/server:2022-latest
-TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCertificate=true' npm test
+TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCertificate=true' pnpm test
 ```
 
 `pnpm run test:e2e` builds the web app and runs the end-to-end suite in Chromium (Playwright): it starts the platform on a temporary data folder and a free port, with a scripted assistant (no key, no cost), and goes from the admin's one-time link through setup, sample data, filters, publishing, a password share link, a link embedded in a page of another site, a scheduled question with its alert by email, single sign-on with SAML at a test provider, two-step sign-in with a code from an app and with a passkey (a virtual authenticator), selection, touch edits with undo, an assistant turn and the language switch to signing out. Install the browser first with `npx playwright install chromium` (`--with-deps` on Linux); traces of failures go to `dist/e2e-results`.

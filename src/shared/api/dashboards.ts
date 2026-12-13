@@ -3,10 +3,14 @@
  * page read them, and the changes made by touching a page.
  */
 
+import type { SourcePayload } from '../frame-protocol.js';
 import type { Look, Width } from '../template.js';
 
-/** The rows a data source gave a page, or why it gave none. */
-export type SourceData = { columns: { name: string; type: string }[]; rows: unknown[][]; truncated: boolean } | { error: string };
+/** The rows a data source gave a page, or why it gave none: what the frame is sent. */
+export type SourceData = SourcePayload;
+
+/** Which dashboards of the team a list shows. */
+export type DashboardScope = 'mine' | 'team' | 'shared' | 'favourites' | 'archived' | 'all';
 
 /** An image uploaded to a dashboard (GET /api/dashboards/:name/assets): its id is what pt-image's src names. */
 export interface AssetInfo {

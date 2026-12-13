@@ -69,10 +69,11 @@ export function suggestion(annotations: Record<string, unknown> | null): ToolCla
   return null;
 }
 
+/** A blocked tool stays blocked when it changes: it was never in use, so there is nothing to review again. */
 export function statusOf(t: Pick<AppToolRow, 'class' | 'hash' | 'approved_hash'>): ToolStatus {
   if (!t.class) return 'unclassified';
-  if (t.approved_hash !== t.hash) return 'changed';
-  return t.class === 'blocked' ? 'blocked' : 'enabled';
+  if (t.class === 'blocked') return 'blocked';
+  return t.approved_hash !== t.hash ? 'changed' : 'enabled';
 }
 
 /** An application's address: http or https, with no user or password in it (they go in the header). */
@@ -493,11 +494,11 @@ export async function listApps(db: Db, teamId: string) {
   };
 }
 
-/** Tools of the team's applications waiting for a lead: new ones and changed ones. */
+/** Tools of the team's applications waiting for a lead: new ones and changed ones (a blocked one stays blocked). */
 export async function toolsWaiting(db: Db, teamId: string): Promise<number> {
   const rows = await db.query<{ n: number }>(
     `SELECT count(*)::int AS n FROM app_tools t JOIN apps a ON a.id = t.app_id
-      WHERE a.team_id = $1 AND (t.class IS NULL OR t.approved_hash IS DISTINCT FROM t.hash)`,
+      WHERE a.team_id = $1 AND (t.class IS NULL OR (t.class <> 'blocked' AND t.approved_hash IS DISTINCT FROM t.hash))`,
     [teamId],
   );
   return rows[0]?.n ?? 0;

@@ -406,7 +406,7 @@ function connect(settings, password) {
       throw /not ?found/i.test(err.message) ? new Error(`there is no table ${database}.${table} the service account can read. Use list_tables to see them.`) : err;
     });
 
-  /** Every page of a list, up to a bound. */
+  /** Every page of a list, up to a bound (20 pages of 1,000); past it the server's log says the list was cut. */
   async function all(path, field) {
     const out = [];
     let pageToken;
@@ -414,8 +414,9 @@ function connect(settings, password) {
       const res = await api('GET', path, { query: { maxResults: 1000, pageToken } });
       out.push(...(res[field] ?? []));
       pageToken = res.nextPageToken;
-      if (!pageToken) break;
+      if (!pageToken) return out;
     }
+    console.warn(`BigQuery: ${path} lists more than ${out.length} ${field}; only the first ${out.length} are shown.`);
     return out;
   }
 

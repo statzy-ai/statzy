@@ -1,0 +1,14 @@
+{
+  "funnel": {
+    "columns": [
+      { "name": "stage", "type": "String" },
+      { "name": "leads", "type": "UInt64" }
+    ],
+    "rows": [
+      ["Visits", 12400],
+      ["Sign-ups", 3100],
+      ["Trials", 1240],
+      ["Customers", 310]
+    ]
+  }
+}

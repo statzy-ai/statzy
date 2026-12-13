@@ -21,8 +21,10 @@ export class ApiError extends Error {
 export const isApiError = (err: unknown, status: number, code?: string): err is ApiError =>
   err instanceof ApiError && err.status === status && (code === undefined || err.code === code);
 
-/** The message of any error, or the general one when it has none (a proxy's 502 comes without words). */
-/** What went wrong, to show: the error's message (already in the person's language when the server sent a code), or the fallback. */
+/**
+ * What went wrong, to show: the error's message (already in the person's language when the server sent a code), or
+ * the fallback when it has none (a proxy's 502 comes without words).
+ */
 export const errorText = (err: unknown, fallback = t('app.error')): string => (err instanceof Error && err.message.trim() ? err.message : fallback);
 
 /*

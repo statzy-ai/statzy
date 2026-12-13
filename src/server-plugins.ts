@@ -2,7 +2,6 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { UserError } from './errors.js';
 import { guarded, type Driver, type RowSink } from './connectors/kernel.js';
-import { cancelled } from './connectors/pool.js';
 import { setPluginKinds, type PluginConnectorKind } from './connectors/kinds.js';
 import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext, ConnectorFactory, SqlDialect, TableInfo } from './connectors/types.js';
 import { replacePlaceholders } from './sql-guard.js';
@@ -152,7 +151,8 @@ function cleanValue(v: unknown): unknown {
   if (typeof v === 'bigint') return Number.isSafeInteger(Number(v)) ? Number(v) : v.toString();
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString();
   if (v instanceof Uint8Array) return `0x${Buffer.from(v.subarray(0, 64)).toString('hex')}${v.length > 64 ? '…' : ''}`;
-  if (typeof v === 'object') return JSON.stringify(v);
+  // Bigints inside an object are written as their digits.
+  if (typeof v === 'object') return JSON.stringify(v, (_k, x: unknown) => (typeof x === 'bigint' ? x.toString() : x));
   if (typeof v === 'number' && !Number.isFinite(v)) return null;
   return v;
 }
@@ -178,22 +178,15 @@ function pluginError(title: string, err: unknown): UserError {
   return new UserError(`${title}: ${message}`);
 }
 
-/** Waits for a plugin's answer within a time limit; past it, the query is cancelled and refused. */
-async function within<T>(work: (signal: AbortSignal) => Promise<T> | T, limitMs: number, outer: AbortSignal | undefined, late: () => UserError): Promise<T> {
+/** Waits for a plugin's answer within a time limit; past it, the work is told to stop and refused. */
+async function within<T>(work: (signal: AbortSignal) => Promise<T> | T, limitMs: number, late: () => UserError): Promise<T> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
-  let cancel: (() => void) | undefined;
   const stopped = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort();
       reject(late());
     }, limitMs);
-    cancel = () => {
-      controller.abort();
-      reject(cancelled());
-    };
-    if (outer?.aborted) cancel();
-    else outer?.addEventListener('abort', cancel, { once: true });
   });
   const running = Promise.resolve().then(() => work(controller.signal));
   // A plugin that answers after it was given up on is not heard.
@@ -202,7 +195,6 @@ async function within<T>(work: (signal: AbortSignal) => Promise<T> | T, limitMs:
     return await Promise.race([running, stopped]);
   } finally {
     clearTimeout(timer);
-    if (cancel) outer?.removeEventListener('abort', cancel);
   }
 }
 
@@ -382,7 +374,7 @@ export class ServerPlugins {
     const format = this.format(id);
     const code = this.#writers.get(id);
     if (!format || !code) throw new UserError(`There is no format "${id}".`, 'invalid', 'format.unknown', { p1: id });
-    const out = await within(() => code.write(input), WRITE_LIMIT_MS, undefined, () => new UserError(`${format.title}: writing the file took too long.`)).catch((err: unknown) => {
+    const out = await within(() => code.write(input), WRITE_LIMIT_MS, () => new UserError(`${format.title}: writing the file took too long.`)).catch((err: unknown) => {
       throw pluginError(format.title, err);
     });
     if (typeof out === 'string') return new TextEncoder().encode(out);

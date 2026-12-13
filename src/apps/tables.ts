@@ -108,10 +108,12 @@ export async function appTable(
     entry = { at: now, table: fetchTable(services, who, app, call) };
     recent.set(key, entry);
     const mine = entry;
-    // A failure is not kept: the next asking tries again (unless the application is taken as silent).
-    entry.table.catch(() => {
+    const forget = () => {
       if (recent.get(key) === mine) recent.delete(key);
-    });
+    };
+    // A table is let go APP_TABLE_FLOOR_MS after it came, whether or not another read follows; a failure is
+    // not kept: the next asking tries again (unless the application is taken as silent).
+    entry.table.then(() => setTimeout(forget, APP_TABLE_FLOOR_MS).unref(), forget);
   }
   return { name: call.table, ...(await entry.table) };
 }

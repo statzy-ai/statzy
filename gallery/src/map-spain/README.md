@@ -16,7 +16,7 @@ Names are compared without accents or case, and each place also answers to its o
 
 The Canary Islands are drawn south-west of the peninsula, nearer than they are, as maps of Spain usually show them.
 
-Install it from the gallery (an installation admin, in **Administration › Plugins**, or `npm run cli -- plugin install map-spain`) and start the server again. It has nothing to turn on: its maps are there for every team that turned on **Maps** in its settings.
+Install it from the gallery (an installation admin, in **Administration › Plugins**, or `pnpm run cli plugin install map-spain`) and start the server again. It has nothing to turn on: its maps are there for every team that turned on **Maps** in its settings.
 
 ## Where the shapes come from
 

@@ -39,6 +39,7 @@ import { channelEvent } from '../channel-queue.js';
 import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
 import type { ExportSink, Lane } from '../connectors/types.js';
 import { dashboardReadership } from '../readership.js';
+import type { DashboardScope } from '../shared/api/dashboards.js';
 
 /** A detail list's input for a list parameter: its values one per line, none when empty; numbers for float[]. */
 function listInput(value: string, type: string): unknown[] {
@@ -511,7 +512,7 @@ export class Dashboards {
    * shared: dashboards of others that someone gave me access to.
    * archived: archived dashboards I can restore; every other list leaves them out.
    */
-  async list(input: { scope?: 'mine' | 'team' | 'shared' | 'favourites' | 'all' | 'archived'; query?: string; area?: string } = {}) {
+  async list(input: { scope?: DashboardScope; query?: string; area?: string } = {}) {
     const scope = input.scope ?? 'all';
     const where = ['d.team_id = $1', scope === 'archived' ? 'd.archived_at IS NOT NULL' : 'd.archived_at IS NULL'];
     const params: unknown[] = [this.#who.teamId];

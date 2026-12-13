@@ -229,7 +229,7 @@ describe.skipIf(!EMULATOR)('BigQuery connector, on the emulator', () => {
   it('works through the platform: the dialect named to the assistant, the checks, datasets built on others', async () => {
     const ws = new Workspace(world.services, ana);
     const info = await ws.info();
-    expect(info.connections.find((c) => c.name === 'warehouse')).toMatchObject({ kind: 'bigquery', sql_dialect: expect.stringMatching(/^BigQuery \(GoogleSQL\)\. GoogleSQL\. Write tables as dataset\.table/) });
+    expect(info.connections.find((c) => c.name === 'warehouse')).toMatchObject({ kind: 'bigquery', sql_dialect: expect.stringMatching(/^BigQuery \(GoogleSQL\)\. Write tables as dataset\.table/) });
     await expect(ws.runQuery({ connection: 'warehouse', sql: 'SELECT * FROM orders' })).rejects.toThrow(/Write the table orders with its dataset, as sales\.orders/);
     await expect(ws.runQuery({ connection: 'warehouse', sql: 'SELECT * FROM hr.salaries' })).rejects.toThrow(/"hr" is not one of them/);
     await ws.saveDataset({ name: 'web_orders', connection: 'warehouse', sql: "SELECT id, amount FROM sales.orders WHERE channel = 'web' ORDER BY amount DESC" });

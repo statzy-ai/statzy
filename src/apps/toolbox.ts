@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { Principal } from '../auth.js';
 import type { SecretBox } from '../crypto.js';
@@ -61,9 +61,17 @@ interface Offered {
 
 export const NO_APPS: AppTools = { tools: [], catalog: [], has: () => false, call: async () => ({ text: 'No application tools here.', isError: true }), close: async () => undefined };
 
-/** A tool's name as the model may call it: letters, digits, _ and -, at most 64. */
+/**
+ * A tool's name as the model may call it: letters, digits, _ and -, at most 64. A name that had to
+ * change (characters replaced by _, or cut) ends with a short hash of the real one, so two tools
+ * whose names differ only there are both offered instead of the second being left out unseen.
+ */
 export function exposedName(app: string, tool: string): string {
-  return `${APP_PREFIX}${app}__${tool.replace(/[^A-Za-z0-9_-]/g, '_')}`.slice(0, TOOL_NAME_MAX);
+  const plain = `${APP_PREFIX}${app}__${tool}`;
+  const clean = plain.replace(/[^A-Za-z0-9_-]/g, '_');
+  if (clean === plain && clean.length <= TOOL_NAME_MAX) return clean;
+  const tag = createHash('sha256').update(plain).digest('hex').slice(0, 6);
+  return `${clean.slice(0, TOOL_NAME_MAX - tag.length - 1)}_${tag}`;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

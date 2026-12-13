@@ -4182,6 +4182,7 @@ export const errorsEs: Record<string, string> = {
   'gallery.newer': '«{p1}» necesita una versión más nueva de la plataforma (contrato {p2}).',
   'gallery.shipped': '«{p1}» viene con la plataforma: no se puede instalar encima.',
   'gallery.installed': '«{p1}» ya está instalado ({p2}).',
+  'gallery.older': 'La galería tiene «{p1}» {p2}, más antigua que la {p3} instalada: no se instaló.',
   'gallery.fingerprint': 'El plugin «{p1}» descargado no es el que describe la galería (su huella no coincide): no se ha instalado.',
   'gallery.damaged': 'El plugin «{p1}» no es un zip que se pueda leer.',
   'gallery.no_manifest': 'El plugin «{p1}» no tiene plugin.json arriba.',

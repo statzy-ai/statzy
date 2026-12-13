@@ -3,15 +3,8 @@ import type { DashboardData, DesignSystemInfo, DesignTokens, Look } from '../../
 import type { RenderMessage } from '../../../../src/shared/frame-protocol';
 import { currentLanguage } from '../../i18n';
 
-/** What the page sends the frame to draw: the shared render message (src/shared/frame-protocol.ts), with the web app's types for its data and look. */
-export type FramePayload = Omit<RenderMessage, 'type' | 'data' | 'filters' | 'look' | 'design'> & {
-  data: DashboardData['data'];
-  filters: DashboardData['filters'];
-  /** Format, accent and density of the page. */
-  look?: Look;
-  /** Tokens of the design system it is drawn with; left out: the platform's look. */
-  design?: DesignTokens;
-};
+/** What the page sends the frame to draw: the shared render message (src/shared/frame-protocol.ts). */
+export type FramePayload = Omit<RenderMessage, 'type'>;
 
 /** What a page needs to be drawn: a dashboard, or what a share link shows of one. */
 export interface FramePage {

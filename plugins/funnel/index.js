@@ -11,13 +11,15 @@
 
   var STYLE = [
     '.pt-funnel { display: flex; flex-direction: column; gap: 6px; }',
-    '.pt-funnel-row { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) auto; gap: 12px; align-items: center; }',
+    // Each stage is one list item, its rate line included; the row inside lays its parts on the item's grid.
+    '.pt-funnel-item { display: grid; grid-template-columns: minmax(90px, 160px) minmax(0, 1fr) auto; column-gap: 12px; row-gap: 6px; align-items: center; }',
+    '.pt-funnel-row { display: contents; }',
     '.pt-funnel-stage { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
     '.pt-funnel-track { position: relative; height: 26px; display: flex; justify-content: center; }',
     '.pt-funnel-bar { height: 100%; border-radius: 2px; min-width: 2px; }',
     '.pt-funnel-value { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; min-width: 64px; }',
     '.pt-funnel-rate { grid-column: 2 / 4; font-size: 12px; color: var(--muted); text-align: center; margin: -2px 0 2px; }',
-    '@media (max-width: 520px) { .pt-funnel-row { grid-template-columns: minmax(0, 1fr) auto; } .pt-funnel-track { grid-column: 1 / 3; order: 3; } .pt-funnel-rate { grid-column: 1 / 3; } }',
+    '@media (max-width: 520px) { .pt-funnel-item { grid-template-columns: minmax(0, 1fr) auto; } .pt-funnel-track { grid-column: 1 / 3; order: 3; } .pt-funnel-rate { grid-column: 1 / 3; } }',
   ].join('\n');
 
   /*
@@ -82,29 +84,35 @@
         return;
       }
       format = fixed;
-      // A stage below zero is drawn as an empty bar; its rates are not worked out.
-      var values = table.rows.map(function (r) { return ctx.toNumber(r[valueCol]) || 0; });
+      // A stage below zero is drawn as an empty bar; its rates are not worked out. A stage without a value (null)
+      // shows – with no bar, and no rate is worked out from it or to it.
+      var values = table.rows.map(function (r) {
+        var n = ctx.toNumber(r[valueCol]);
+        return typeof n === 'number' && isFinite(n) ? n : null;
+      });
       // The largest stage is the full bar, also below 1 (rates, shares); with nothing above zero, bars are empty.
-      var largest = Math.max.apply(null, values);
+      var largest = Math.max.apply(null, values.filter(function (v) { return v !== null; }).concat([0]));
       var max = largest > 0 ? largest : 1;
-      var first = values[0] || 0;
+      var first = values[0];
       var list = document.createElement('div');
       list.className = 'pt-funnel';
       list.setAttribute('role', 'list');
 
       table.rows.forEach(function (r, i) {
         var value = values[i];
+        var item = document.createElement('div');
+        item.className = 'pt-funnel-item';
+        item.setAttribute('role', 'listitem');
         if (rates && i > 0) {
           var rate = document.createElement('div');
           rate.className = 'pt-funnel-rate';
           var prev = values[i - 1];
-          var share = function (base) { return base > 0 && value >= 0 ? ctx.format(value / base, 'ratio') : '–'; };
+          var share = function (base) { return base !== null && base > 0 && value !== null && value >= 0 ? ctx.format(value / base, 'ratio') : '–'; };
           rate.textContent = text(ctx, 'funnel.rates', { previous: share(prev), first: share(first) });
-          list.appendChild(rate);
+          item.appendChild(rate);
         }
         var row = document.createElement('div');
         row.className = 'pt-funnel-row';
-        row.setAttribute('role', 'listitem');
         var name = document.createElement('div');
         name.className = 'pt-funnel-stage';
         var stageValue = r[stage];
@@ -116,17 +124,19 @@
         track.className = 'pt-funnel-track';
         var bar = document.createElement('div');
         bar.className = 'pt-funnel-bar';
-        bar.style.width = Math.max(0.5, (Math.max(0, value) / max) * 100) + '%';
+        bar.style.width = value === null ? '0' : Math.max(0.5, (Math.max(0, value) / max) * 100) + '%';
+        if (value === null) bar.style.minWidth = '0';
         // One measure: the page's accent, as every chart of a single series.
         bar.style.background = ctx.theme.single || ctx.theme.series[0];
         track.appendChild(bar);
         var label = document.createElement('div');
         label.className = 'pt-funnel-value';
-        label.textContent = ctx.format(value, format, r);
+        label.textContent = value === null ? '–' : ctx.format(value, format, r);
         row.appendChild(name);
         row.appendChild(track);
         row.appendChild(label);
-        list.appendChild(row);
+        item.appendChild(row);
+        list.appendChild(item);
       });
       ctx.el.appendChild(list);
       // The data source was cut off: later stages are missing.

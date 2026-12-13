@@ -264,7 +264,7 @@ describe('Snowflake connector, against its SQL API', () => {
   it('works through the platform: a token, the dialect named to the assistant, the checks', async () => {
     const ws = new Workspace(world.services, ana);
     const info = await ws.info();
-    expect(info.connections.find((c) => c.name === 'snow')).toMatchObject({ kind: 'snowflake', sql_dialect: expect.stringMatching(/^Snowflake\. Snowflake SQL\. Write tables as schema\.table/) });
+    expect(info.connections.find((c) => c.name === 'snow')).toMatchObject({ kind: 'snowflake', sql_dialect: expect.stringMatching(/^Snowflake\. Write tables as schema\.table/) });
     const r = await ws.runQuery({ connection: 'snow', sql: 'SELECT * FROM sales.orders WHERE day >= {from:Date}', params: { from: '2026-11-02' } });
     expect(r.rows).toHaveLength(2);
     expect(api.asked.at(-1)!.auth).toBe('PROGRAMMATIC_ACCESS_TOKEN');

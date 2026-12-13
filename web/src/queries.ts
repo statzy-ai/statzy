@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { activeTeamId, api, chat, type DashboardSummary } from './api';
 import { invalidate, invalidateOn, setQueryData, useQuery, type Query } from './lib/query';
+import type { DashboardScope } from '../../src/shared/api/dashboards';
 
 /**
  * The reads several parts of the app share, each under one key: asked once
@@ -26,7 +27,7 @@ export function useChatStatus() {
   return useQuery(['chatStatus', activeTeamId()], () => chat.status(), { staleMs: 60_000 });
 }
 
-export type DashboardScope = 'mine' | 'team' | 'shared' | 'favourites' | 'archived' | 'all';
+export type { DashboardScope };
 
 /** The dashboards of one scope of the active team; null waits (nothing asks for them yet). */
 export function useDashboards(scope: DashboardScope | null): Query<DashboardSummary[]> {

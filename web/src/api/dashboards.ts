@@ -16,6 +16,7 @@ import { type OutsidePage, type PageSaved } from './sharing';
 import type { Visibility } from '../../../src/shared/api/access';
 import type { Metric } from '../../../src/shared/api/metrics';
 import type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
+import type { RenderMessage } from '../../../src/shared/frame-protocol';
 export type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
 import type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
 import type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
@@ -344,7 +345,7 @@ export interface DrillRows {
 
 export interface DashboardData {
   /** As the server used them: a list keeps only what is among its choices now; a search is its text. */
-  filters: Record<string, { from: string; to: string; preset: string; previous_from: string; previous_to: string } | { from: number | null; to: number | null } | string[] | string | number>;
+  filters: RenderMessage['filters'];
   data: Record<string, SourceData>;
   loaded_at: string;
   /** Seconds after which the page reads its data again by itself (some of it is live); null or absent when none is. */
@@ -441,8 +442,7 @@ export const api = {
   /** The latest draft's texts put in a language by the assistant: those missing, or all. */
   translateDashboard: (name: string, language: Language, opts: { all?: boolean; base_version?: number } = {}) =>
     request<{ version: number; status: string; translated: number; skipped: number }>('POST', `/api/dashboards/${encodeURIComponent(name)}/texts/translate`, { language, ...opts }),
-  /** The threads of comments on a dashboard's blocks, and the people a comment may mention. */
-  /** older: the newest threads are listed, and older ones are left out. */
+  /** The threads of comments on a dashboard's blocks, and the people a comment may mention; older: the newest threads are listed, and older ones are left out. */
   comments: (name: string) =>
     request<{ threads: CommentThread[]; older?: boolean; can_moderate: boolean; people: CommentPerson[] }>('GET', `/api/dashboards/${encodeURIComponent(name)}/comments`),
   startComment: (name: string, block: string, input: CommentInput) =>
@@ -542,8 +542,7 @@ export const api = {
     request<Schedule>('POST', `/api/dashboards/${encodeURIComponent(name)}/subscriptions`, input),
   /** Every delivery the person sends to themselves, of the team's dashboards. */
   myDeliveries: () => request<{ deliveries: (Schedule & { dashboard: string; title: string })[] }>('GET', '/api/me/subscriptions'),
-  /** Sends a delivery now to the person asking only. */
-  /** pdf_failed: the test went without the PDF, which could not be made. */
+  /** Sends a delivery now to the person asking only; pdf_failed: the test went without the PDF, which could not be made. */
   testSchedule: (id: string) => request<{ sent: true; to: string; pdf_failed?: true; holds?: boolean | null }>('POST', `/api/schedules/${encodeURIComponent(id)}/test`),
   /** While an alert is set: the columns of the sources it may read (null: could not be read), and its condition checked now. */
   checkAlert: (name: string, input: { filters: Record<string, string | string[]>; sources: string[]; condition: AlertCondition | null }, signal?: AbortSignal) =>
@@ -557,8 +556,10 @@ export const api = {
       'GET',
       '/api/tokens',
     ),
-  /** A personal token that lasts expiresDays (30, 90 or 365), or until revoked (0): for the assistant (mcp), or for scripts and spreadsheets (api). */
-  /** readOnly: an assistant's token offered only the tools that read. */
+  /**
+   * A personal token that lasts expiresDays (30, 90 or 365), or until revoked (0): for the assistant (mcp), or for
+   * scripts and spreadsheets (api). readOnly: an assistant's token offered only the tools that read.
+   */
   createToken: (name: string, expiresDays: number, scope: 'mcp' | 'api' = 'mcp', readOnly = false) =>
     request<{ token: string; prefix: string; expires_at: string | null; mcp_url: string; api_url?: string }>('POST', '/api/tokens', {
       name,
