@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { KeyRound, ShieldCheck, Smartphone, TriangleAlert } from 'lucide-react';
 import { errorText, security, type Proof, type TwoFactorSetup, type TwoFactorStatus } from '../api';
 import { t } from '../i18n';
-import { ErrorText, formatDate, Icon, Notice, RetryError } from '../ui';
+import { ErrorText, formatDate, Icon, Notice, RetryError, useAction } from '../ui';
 import { MyAppsSection } from './MyApps';
 import { PasswordSection } from './PasswordSection';
 import { MyDeliveries } from './MyDeliveries';
@@ -31,20 +31,11 @@ function ProofConfirm({
   onCancel: () => void;
 }) {
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const action = useAction(passkeyError);
+  const { busy, error } = action;
   const app = status.app_since !== null;
   const passkey = status.passkeys.length > 0 && passkeysSupported();
-  const run = async (proof: () => Promise<Proof>) => {
-    setBusy(true);
-    setError('');
-    try {
-      await onSubmit(await proof());
-    } catch (err) {
-      setError(passkeyError(err));
-      setBusy(false);
-    }
-  };
+  const run = (proof: () => Promise<Proof>) => action.run(async () => onSubmit(await proof()));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => ({ code: code.trim() }));
@@ -77,8 +68,7 @@ function ProofConfirm({
 /** Adding a passkey: its name, what shows it is the person where two-step sign-in is on, then the browser's prompt. */
 function AddPasskey({ status, onAdded, onCancel }: { status: TwoFactorStatus; onAdded: (codes: string[]) => void; onCancel: () => void }) {
   const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, run } = useAction(passkeyError);
   const add = async (proof: Proof) => {
     const created = await createPasskey(await security.passkeyOptions(proof));
     onAdded((await security.addPasskey(created, name.trim())).recovery_codes);
@@ -97,19 +87,12 @@ function AddPasskey({ status, onAdded, onCancel }: { status: TwoFactorStatus; on
       </div>
     );
   }
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await add({});
-    } catch (err) {
-      setError(passkeyError(err));
-      setBusy(false);
-    }
+    void run(() => add({}));
   };
   return (
-    <form className="stack" onSubmit={(e) => void submit(e)}>
+    <form className="stack" onSubmit={submit}>
       {nameField}
       <ErrorText small>{error}</ErrorText>
       <div className="row">

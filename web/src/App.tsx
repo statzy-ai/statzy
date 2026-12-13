@@ -412,21 +412,25 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   if (me === undefined) {
     if (!failed) return <BootLoading label={t('app.loading')} />;
     return (
-      <div className="empty" role="alert">
-        <h2>{t('app.unreachable.title')}</h2>
-        <p className="muted">{t('app.unreachable.body')}</p>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setFailed(false);
-            void load();
-          }}
-        >
-          <Icon icon={RefreshCw} />
-          {t('common.retry')}
-        </button>
-      </div>
+      <EmptyState
+        role="alert"
+        title={t('app.unreachable.title')}
+        actions={
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setFailed(false);
+              void load();
+            }}
+          >
+            <Icon icon={RefreshCw} />
+            {t('common.retry')}
+          </button>
+        }
+      >
+        <p>{t('app.unreachable.body')}</p>
+      </EmptyState>
     );
   }
   // Signed out, or the session ended: the sign-in page at this same address, which opens once signed in.

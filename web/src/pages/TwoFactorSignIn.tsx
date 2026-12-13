@@ -152,21 +152,11 @@ export function TwoFactorEnroll(props: {
 
 /** A button that runs a passkey prompt, with its own error. */
 function PasskeyButton({ label, run, primary }: { label: string; run: () => Promise<void>; primary?: boolean }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const go = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await run();
-    } catch (err) {
-      setError(passkeyError(err));
-      setBusy(false);
-    }
-  };
+  const action = useAction(passkeyError);
+  const { busy, error } = action;
   return (
     <div className="stack-tight">
-      <button type="button" className={`btn ${primary ? 'btn-primary' : ''}`} onClick={() => void go()} disabled={busy}>
+      <button type="button" className={`btn ${primary ? 'btn-primary' : ''}`} onClick={() => void action.run(run)} disabled={busy}>
         <Icon icon={KeyRound} />
         {label}
       </button>
@@ -190,8 +180,7 @@ export function SecondStepCard({
   onRestart: () => void;
 }) {
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, run } = useAction();
   const [codes, setCodes] = useState<string[] | null>(null);
   const start = useCallback(() => account.twoFactorSetup(ticket), [ticket]);
   const confirm = useCallback((c: string) => account.twoFactorConfirm(ticket, c), [ticket]);
@@ -228,21 +217,16 @@ export function SecondStepCard({
     );
   }
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
+    void run(async () => {
       await account.twoFactor(ticket, code.trim());
       await onSignedIn();
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+    });
   };
 
   return (
-    <form className="auth-card" onSubmit={(e) => void submit(e)}>
+    <form className="auth-card" onSubmit={submit}>
       <h1 className="auth-title">{t('tf.code.title')}</h1>
       <p className="auth-lead">{t(passkey ? 'tf.code.leadPasskey' : app ? 'tf.code.lead' : 'tf.code.leadRecovery')}</p>
       {passkey && (

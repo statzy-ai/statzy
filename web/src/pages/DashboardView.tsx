@@ -404,7 +404,13 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   if (dash === null) {
     if (!docError) return <p className="muted page">{t('app.loading')}</p>;
     return (
-      <div className="empty">
+      <EmptyState
+        actions={
+          <Link href="/" className="btn">
+            {t('dash.back')}
+          </Link>
+        }
+      >
         <ErrorText
           action={
             <button type="button" className="btn btn-small" onClick={reloadDoc} disabled={docLoading}>
@@ -414,10 +420,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
         >
           {docError}
         </ErrorText>
-        <Link href="/" className="btn">
-          {t('dash.back')}
-        </Link>
-      </div>
+      </EmptyState>
     );
   }
   if (dash === 'missing') {

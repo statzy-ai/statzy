@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { AiUsage, AnalysisAnswer as Answer, Conversation, RatingSummary } from '../../web/src/api';
+import { briefOf, type AiUsage, type AnalysisAnswer as Answer, type Conversation, type RatingSummary } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { AnalysisAnswer } from '../../web/src/pages/AnalysisAnswer';
 import { AnalysisPage, ChatPanel } from '../../web/src/pages/ChatPanel';
 import { onToast, type Toast } from '../../web/src/toast';
-import { Fail, fakeServer } from './fake-server';
+import { Fail, fakeServer, type Request } from './fake-server';
+
+/** A conversation as the server answers it: whole, or without its transcript when asked (?items=none). */
+const asAsked = (c: Conversation) => (req: Request) => (req.query.get('items') === 'none' ? briefOf(c) : c);
 
 /** Investigations shared with the team: read only, rated by their readers, offered as reference questions. */
 
@@ -96,7 +99,7 @@ describe('AnalysisPage', () => {
       'GET /api/ai/status': () => usage,
       'GET /api/chat': () => ({ conversations: [{ id: 'c1', title: QUESTION, dashboard: null, mode: 'analysis', updated_at: new Date().toISOString() }] }),
       'GET /api/chat/shared': () => ({ investigations: [] }),
-      'GET /api/chat/c1': () => current,
+      'GET /api/chat/c1': (req) => asAsked(current)(req),
       'POST /api/chat/c1/share': () => {
         current = conversation({ shared: true, can_reference: true });
         return { shared: true };
@@ -122,7 +125,7 @@ describe('AnalysisPage', () => {
       'GET /api/ai/status': () => usage,
       'GET /api/chat': () => ({ conversations: [{ id: 'c1', title: QUESTION, dashboard: null, mode: 'analysis', updated_at: new Date().toISOString() }] }),
       'GET /api/chat/shared': () => ({ investigations: [] }),
-      'GET /api/chat/c1': () => conversation(),
+      'GET /api/chat/c1': asAsked(conversation()),
       'POST /api/chat/c1/share': () => new Fail(403, 'A sensitive investigation is not shared.'),
     });
     render(<AnalysisPage conversation="c1" locale="en-US" me="ana@demo.com" />);

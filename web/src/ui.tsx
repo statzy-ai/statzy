@@ -221,23 +221,29 @@ export function Dialog({
   );
 }
 
-/** Runs an action, shows its error, and reports when it is busy. */
-export function useAction() {
+/**
+ * Runs an action, shows its error, and reports when it is busy. `describe` says an error in words (a passkey's
+ * own, a sign-in's wrong password): keep it one function, defined outside the component.
+ */
+export function useAction(describe: (err: unknown) => string = errorText) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const run = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-      return true;
-    } catch (err) {
-      setError(errorText(err));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, []);
+  const run = useCallback(
+    async (action: () => Promise<unknown>): Promise<boolean> => {
+      setBusy(true);
+      setError('');
+      try {
+        await action();
+        return true;
+      } catch (err) {
+        setError(describe(err));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [describe],
+  );
   /** Asks first (confirmAction), and runs only when the person goes ahead; false when they go back or it fails. */
   const confirmRun = useCallback(
     async (message: string, options: { confirm?: string; danger?: boolean }, action: () => Promise<unknown>): Promise<boolean> =>
@@ -666,7 +672,8 @@ export function FilePicker({
 
 /**
  * A page or panel with nothing to show yet: what is missing, why, and the one thing to do about it.
- * The same look everywhere, so an empty place reads as a next step and not as something broken.
+ * The same look everywhere, so an empty place reads as a next step and not as something broken. A page that
+ * could not be shown (the server unreachable, a dashboard that failed) says so the same way, as an alert.
  */
 export function EmptyState({
   title,
@@ -675,6 +682,8 @@ export function EmptyState({
   className,
   icon,
   compact,
+  level,
+  role,
 }: {
   title?: ReactNode;
   children?: ReactNode;
@@ -683,10 +692,13 @@ export function EmptyState({
   icon?: LucideIcon;
   /** Inside a panel or section: no page margins, a smaller title (h3). */
   compact?: boolean;
+  /** The title's heading level, when it is not the default (2, or 3 when compact): 1 where it is all the page says. */
+  level?: 1 | 2 | 3;
+  role?: 'alert' | 'status';
 }) {
-  const Heading = compact ? 'h3' : 'h2';
+  const Heading = level ? (`h${level}` as const) : compact ? 'h3' : 'h2';
   return (
-    <div className={`empty${compact ? ' empty-compact' : ''}${className ? ` ${className}` : ''}`}>
+    <div className={`empty${compact ? ' empty-compact' : ''}${className ? ` ${className}` : ''}`} role={role}>
       {icon && (
         <span className="empty-icon" aria-hidden="true">
           <Icon icon={icon} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useId } from 'react';
-import { chat, errorText, type AiUsage, type Conversation, type SharedInvestigation } from '../../api';
+import { briefOf, chat, errorText, type AiUsage, type ConversationBrief, type SharedInvestigation } from '../../api';
 import { showToast } from '../../toast';
 import { useChatStatus } from '../../queries';
 import { EvidenceBody } from '../AnalysisAnswer';
@@ -48,10 +48,9 @@ export function AnalysisPage({
   // A reference answer being verified, beside the conversation (for leads).
   const [verifying, setVerifying] = useState(false);
   /** The conversation on screen as last read: whose, shared or not, its question. */
-  const [meta, setMeta] = useState<Conversation | null>(null);
+  const [meta, setMeta] = useState<ConversationBrief | null>(null);
   const here = meta && meta.id === current ? meta : null;
-  const firstAsked = here?.items.find((i) => i.kind === 'user');
-  const asked = firstAsked && firstAsked.kind === 'user' ? firstAsked.text : '';
+  const asked = here?.question ?? '';
   /** The investigations shared in the team, reference questions first. */
   const [team, setTeam] = useState<SharedInvestigation[]>([]);
   const loadTeam = useCallback(
@@ -73,7 +72,7 @@ export function AnalysisPage({
     try {
       if (what === 'share') await chat.share(here.id, !here.shared);
       else await chat.reference(here.id, !here.reference);
-      setMeta(await chat.get(here.id));
+      setMeta(await chat.brief(here.id));
       await loadTeam();
     } catch (err) {
       // Refused (a sensitive investigation, not a lead) or not reached: said, not lost.
@@ -146,7 +145,7 @@ export function AnalysisPage({
                 {t('ana.sensitive')}
               </span>
             )}
-            {here && here.mine !== false && here.mode === 'analysis' && here.items.length > 0 && !(here.sensitive && !here.shared) && (
+            {here && here.mine !== false && here.mode === 'analysis' && here.has_items && !(here.sensitive && !here.shared) && (
               <button
                 type="button"
                 className="btn"
@@ -229,7 +228,7 @@ export function AnalysisPage({
                   const id = current ?? (await chat.create(undefined, 'analysis')).id;
                   await chat.cross(id, ids);
                   if (id !== current) navigate(pageChatHref('analysis', id));
-                  else setMeta(await chat.get(id));
+                  else setMeta(await chat.brief(id));
                 }}
               />
             )}
@@ -318,10 +317,10 @@ export function AnalysisPage({
               setCurrent(id);
               void refresh();
               // A turn started or ended: whether it may be shared, and its question, read again.
-              chat.get(id).then(setMeta, () => undefined);
+              chat.brief(id).then(setMeta, () => undefined);
             }}
             references={references}
-            onLoaded={setMeta}
+            onLoaded={(c) => setMeta(briefOf(c))}
           />
         </div>
       </div>
@@ -336,7 +335,7 @@ export function AnalysisPage({
             </button>
           </div>
           <div className="inspector-body">
-            <VerifyAnswer conversation={here.id} onSaved={async () => setMeta(await chat.get(here.id))} />
+            <VerifyAnswer conversation={here.id} onSaved={async () => setMeta(await chat.brief(here.id))} />
           </div>
         </aside>
       )}

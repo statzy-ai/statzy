@@ -67,6 +67,8 @@ describe('the sign-in page', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://idp.example/authorize?x=1'));
     // With one provider, the email is not sent: the provider asks for it.
     expect(server.to('POST /api/auth/sso/start')[0]!.body).toEqual({});
+    // While the page leaves, a second click starts nothing.
+    expect((screen.getByRole('button', { name: t('login.sso', { name: 'Company login' }) }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('asks for the email first where several organizations have one', async () => {

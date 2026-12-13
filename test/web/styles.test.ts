@@ -6,6 +6,37 @@ import { describe, expect, it } from 'vitest';
 
 const css = readFileSync('web/src/styles.css', 'utf8');
 
+/** Each declaration of a stylesheet, with its rule's selector and the at-rules around it. */
+function declarations(text: string): { selector: string; within: string[]; prop: string; value: string }[] {
+  const out: { selector: string; within: string[]; prop: string; value: string }[] = [];
+  const stack: string[] = [];
+  let buffer = '';
+  let quote = '';
+  const flush = () => {
+    const at = buffer.indexOf(':');
+    if (at > 0 && stack.length) out.push({ selector: stack.at(-1)!, within: stack.slice(0, -1), prop: buffer.slice(0, at).trim(), value: buffer.slice(at + 1).trim() });
+    buffer = '';
+  };
+  for (const ch of text.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    // A ; or a brace inside a string (a data: address) is part of the value.
+    if (quote) {
+      if (ch === quote) quote = '';
+      buffer += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      buffer += ch;
+    } else if (ch === '{') {
+      stack.push(buffer.trim());
+      buffer = '';
+    } else if (ch === '}') {
+      flush();
+      stack.pop();
+    } else if (ch === ';') flush();
+    else buffer += ch;
+  }
+  return out;
+}
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [readFileSync(join(dir, e.name), 'utf8')] : []));
 }
@@ -29,6 +60,21 @@ describe('styles', () => {
     // Built at run time: md-h1…md-h6 (GuideDocument), wf-<kind> (Wireframe), lt-<kind> (ListTable), status-<status> (ActionCard), align-<side> (Popover).
     const built = /^(md-h\d|wf-|lt-|status-|align-)/;
     expect([...classes].filter((c) => !drawn.has(c) && !built.test(c))).toEqual([]);
+  });
+
+  it('use the tokens: every font size is a step of the type scale, every color one of the theme', () => {
+    const offScale: string[] = [];
+    const literal: string[] = [];
+    for (const d of declarations(css)) {
+      // Tokens are where values are written; a mask's colors are only its transparency.
+      if (d.prop.startsWith('--') || /mask/.test(d.prop)) continue;
+      if (d.prop === 'font-size' && !/^(var\(--text-[\w-]+\)|inherit|0|[\d.]+(em|%))$/.test(d.value)) offScale.push(`${d.selector} { ${d.prop}: ${d.value} }`);
+      // Printed on white paper whatever the theme; the brand's own mark; a QR code, read on white; previews of another design's colors.
+      const exempt = d.within.some((w) => w.startsWith('@media print')) || /\.(statzy-mark|tf-qr|ds-preview|ds-swatches|look-preview)\b/.test(d.selector);
+      if (!exempt && /#[\da-f]{3,8}\b|\b(rgba?|hsla?)\(/i.test(d.value)) literal.push(`${d.selector} { ${d.prop}: ${d.value} }`);
+    }
+    expect(offScale).toEqual([]);
+    expect(literal).toEqual([]);
   });
 
   it('put a question asked while a dialog is open above the dialog', () => {

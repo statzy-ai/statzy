@@ -71,6 +71,15 @@ export interface Conversation {
   sensitive?: boolean;
 }
 
+/** A conversation without its transcript: its first question, and whether it shows anything (GET …?items=none). */
+export type ConversationBrief = Omit<Conversation, 'items'> & { question: string; has_items: boolean };
+
+/** The same, from a conversation read whole. */
+export function briefOf({ items, ...rest }: Conversation): ConversationBrief {
+  const first = items.find((i) => i.kind === 'user');
+  return { ...rest, question: first && first.kind === 'user' ? first.text : '', has_items: items.length > 0 };
+}
+
 /** An investigation shared in the team. */
 export interface SharedInvestigation {
   id: string;
@@ -200,6 +209,8 @@ export const chat = {
   pin: (id: string, input: { dashboard: string; tab?: string; visual: AnalysisAnswer['visuals'][number] }) =>
     request<{ dashboard: string; version: number; from: number; block: string; dataset: string }>('POST', `/api/chat/${enc(id)}/pin`, input),
   get: (id: string) => request<Conversation>('GET', `/api/chat/${enc(id)}`),
+  /** All but the transcript: for a page that reads it again after each turn. */
+  brief: (id: string) => request<ConversationBrief>('GET', `/api/chat/${enc(id)}?items=none`),
   /** The investigations shared in the team, reference questions first. */
   shared: () => request<{ investigations: SharedInvestigation[] }>('GET', '/api/chat/shared'),
   share: (id: string, shared: boolean) => request<{ shared: boolean }>('POST', `/api/chat/${enc(id)}/share`, { shared }),

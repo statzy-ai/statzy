@@ -4,7 +4,7 @@ import { account, api, errorText, isApiError, type SecondStep } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { en } from '../locales/en';
 import { Link } from '../router';
-import { ErrorText, Icon } from '../ui';
+import { ErrorText, Icon, useAction } from '../ui';
 import { AuthFrame } from './AuthFrame';
 import { SecondStepCard } from './TwoFactorSignIn';
 
@@ -20,16 +20,17 @@ export function here(): string | undefined {
   return path === '/' ? undefined : path;
 }
 
+/**
+ * Only a 401 means the email or the password is wrong; anything else (offline, the server, a wrong PUBLIC_URL that
+ * refuses the request) says what happened, so nobody types their password again for nothing.
+ */
+const signInError = (err: unknown) => (isApiError(err, 401) ? t('login.failed') : errorText(err));
+
 export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const uid = useId();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  // A single sign-on that came back without a session says why, once.
-  const [error, setError] = useState(() => {
-    const code = new URLSearchParams(window.location.search).get('sso');
-    return code ? ssoErrorText(code) : '';
-  });
+  const { busy, error, setError, run } = useAction(signInError);
   const [mail, setMail] = useState<boolean | null>(null);
   const [sso, setSso] = useState<{ label: string } | 'discover' | null>(null);
   /** The password was right: a code or a passkey (or setting one up) comes next, with this ticket. */
@@ -48,34 +49,36 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       },
       () => setMail(false),
     );
-    // The reason stays on screen; the address forgets it, so a reload does not show it again.
-    if (new URLSearchParams(window.location.search).has('sso')) window.history.replaceState(window.history.state, '', window.location.pathname);
-  }, []);
+    // A single sign-on that came back without a session says why, once: the reason stays on screen, and the
+    // address forgets it, so a reload does not show it again.
+    const code = new URLSearchParams(window.location.search).get('sso');
+    if (code !== null) {
+      setError(ssoErrorText(code));
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+    }
+  }, [setError]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
     setWrong(null);
-    try {
-      const r = await api.login(email, password);
-      if ('two_factor' in r) {
-        setSecond(r);
-        setPassword('');
-        return;
+    await run(async () => {
+      try {
+        const r = await api.login(email, password);
+        if ('two_factor' in r) {
+          setSecond(r);
+          setPassword('');
+          return;
+        }
+        await onSignedIn();
+      } catch (err) {
+        if (isApiError(err, 401)) {
+          setWrong('both');
+          // Most often the password was mistyped: the caret goes back to it, with it chosen to type over.
+          requestAnimationFrame(() => passwordField.current?.select());
+        }
+        throw err;
       }
-      await onSignedIn();
-    } catch (err) {
-      // Only a 401 means the email or the password is wrong; anything else (offline, the server, a wrong
-      // PUBLIC_URL that refuses the request) says what happened, so nobody types their password again for nothing.
-      const credentials = isApiError(err, 401);
-      setError(credentials ? t('login.failed') : errorText(err));
-      setWrong(credentials ? 'both' : null);
-      // Most often the password was mistyped: the caret goes back to it, with it chosen to type over.
-      if (credentials) requestAnimationFrame(() => passwordField.current?.select());
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   /** Goes to the organization's identity provider; with several, the one of the email's domain. */
@@ -88,15 +91,13 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       emailField.current?.focus();
       return;
     }
-    setBusy(true);
-    try {
+    await run(async () => {
       // Back to this page after the provider, as after a password: a session that ended on a dashboard opens it again.
       const { url } = await account.ssoStart(sso === 'discover' ? email.trim() : undefined, here());
       window.location.assign(url);
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+      // The page is leaving for the provider: the buttons stay busy until it does, so a second click starts nothing.
+      await new Promise<never>(() => undefined);
+    });
   };
 
   if (second) {

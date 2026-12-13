@@ -209,6 +209,10 @@ describe('many application tools', () => {
     const streamed = (await ask(fresh, 'Hi')).text;
     expect(streamed).not.toContain('event: error');
     expect((await req('GET', `/api/chat/${fresh}`)).json.items.at(-1)).toMatchObject({ kind: 'text', text: 'Hello.' });
+    // Without its transcript: its first question, and that it shows something.
+    const brief = (await req('GET', `/api/chat/${fresh}?items=none`)).json;
+    expect(brief).toMatchObject({ id: fresh, question: 'Hi', has_items: true });
+    expect(brief.items).toBeUndefined();
     expect(sent.length - from).toBe(2);
     const retried = sent.at(-1)!;
     expect(toolsOf(retried).filter((t) => t.name.startsWith('app_'))).toHaveLength(21);

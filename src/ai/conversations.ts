@@ -940,6 +940,29 @@ export class Conversations {
     return out;
   }
 
+  /**
+   * What the page around an analysis shows of it besides the transcript: the first question the person asked (as
+   * the transcript shows it), and whether anything is shown at all. A few rows read, none of them parsed past it.
+   */
+  async brief(id: string): Promise<{ question: string; has_items: boolean }> {
+    const rows = await this.#db.query<{ content: string }>(
+      "SELECT content FROM conversation_messages WHERE conversation_id = $1 AND role = 'user' ORDER BY seq LIMIT 10",
+      [id],
+    );
+    let question = '';
+    for (const r of rows) {
+      const content = JSON.parse(r.content) as string | BetaContentBlockParam[];
+      const blocks = typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content;
+      const said = blocks.find((b): b is Extract<BetaContentBlockParam, { type: 'text' }> => b.type === 'text' && Boolean(b.text.trim()) && !isMessageData(b.text));
+      if (said) {
+        question = said.text;
+        break;
+      }
+    }
+    const shown = await this.#db.query("SELECT 1 FROM conversation_messages WHERE conversation_id = $1 AND role <> 'system' LIMIT 1", [id]);
+    return { question, has_items: shown.length > 0 };
+  }
+
   /** The conversation as the web app shows it. Context messages are not shown. */
   async transcript(id: string): Promise<ChatItem[]> {
     const rows = await this.#db.query<{ role: StoredRole; content: string; turn: number }>(

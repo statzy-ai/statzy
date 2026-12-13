@@ -3,7 +3,7 @@ import { Bell, Play, TriangleAlert } from 'lucide-react';
 import { errorText, investigations, type Investigation, type InvestigationInput, type InvestigationsPage } from '../api';
 import { currentLanguage, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { confirmAction, ErrorText, formatUsd, Icon, LoadFailed, Notice } from '../ui';
+import { ErrorText, formatUsd, Icon, LoadFailed, Notice, useAction } from '../ui';
 import { nextText, scheduleText, weekdayName } from './dashboard/SchedulePanel';
 import { pageChatHref } from './chat/links';
 import { INVESTIGATION_LIMITS, MAX_MONTH_DAY } from '../../../src/shared/limits';
@@ -59,9 +59,8 @@ function LastRun({ item }: { item: Investigation }) {
 
 export function InvestigationsPanel({ me, question }: { me: string; question: string }) {
   const [page, setPage] = useState<InvestigationsPage | null>(null);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run, confirmRun } = useAction();
   const [editing, setEditing] = useState<Investigation | 'new' | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
 
   const load = useCallback(
@@ -70,7 +69,7 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
         (p) => setPage(p),
         (err: unknown) => setError(errorText(err)),
       ),
-    [],
+    [setError],
   );
   useEffect(() => {
     void load();
@@ -89,25 +88,21 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
     );
   }
 
-  const act = async (id: string, work: () => Promise<unknown>, said = '') => {
-    setBusy(id);
-    setError('');
+  /** One item's action: what it said once done, and the list read again. One runs at a time, every button waits. */
+  const done = (said: string) => async () => {
+    setNotice(said);
+    await load();
+  };
+  const act = (work: () => Promise<unknown>, said = '') => {
     setNotice('');
-    try {
-      await work();
-      setNotice(said);
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(null);
-    }
+    return run(() => work().then(done(said)));
   };
 
-  const remove = async (item: Investigation) => {
-    if (!(await confirmAction(t('inv.deleteConfirm', { question: item.question.slice(0, 80) }), { confirm: t('schedule.delete'), danger: true }))) return;
-    await act(item.id, () => investigations.remove(item.id));
-  };
+  const remove = (item: Investigation) =>
+    confirmRun(t('inv.deleteConfirm', { question: item.question.slice(0, 80) }), { confirm: t('schedule.delete'), danger: true }, () => {
+      setNotice('');
+      return investigations.remove(item.id).then(done(''));
+    });
 
   if (editing) {
     return (
@@ -171,19 +166,19 @@ export function InvestigationsPanel({ me, question }: { me: string; question: st
                 <button
                   type="button"
                   className="btn btn-small"
-                  disabled={busy !== null || item.paused || !usable}
-                  onClick={() => void act(item.id, () => investigations.run(item.id), t('inv.running'))}
+                  disabled={busy || item.paused || !usable}
+                  onClick={() => void act(() => investigations.run(item.id), t('inv.running'))}
                 >
                   <Icon icon={Play} />
                   {t('inv.run')}
                 </button>
-                <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => setEditing(item)}>
+                <button type="button" className="btn btn-small" disabled={busy} onClick={() => setEditing(item)}>
                   {t('schedule.edit')}
                 </button>
-                <button type="button" className="btn btn-small" disabled={busy !== null} onClick={() => void act(item.id, () => investigations.update(item.id, { paused: !item.paused }))}>
+                <button type="button" className="btn btn-small" disabled={busy} onClick={() => void act(() => investigations.update(item.id, { paused: !item.paused }))}>
                   {t(item.paused ? 'schedule.resume' : 'schedule.pause')}
                 </button>
-                <button type="button" className="btn btn-small btn-danger" disabled={busy !== null} onClick={() => void remove(item)}>
+                <button type="button" className="btn btn-small btn-danger" disabled={busy} onClick={() => void remove(item)}>
                   {t('schedule.delete')}
                 </button>
               </div>
@@ -234,8 +229,7 @@ function InvestigationForm(props: {
   // Channels the team no longer offers (turned off by the organization, or gone) are taken off, and said.
   const channelsGone = (item?.channels ?? []).filter((c) => !page.channels.some((p) => p.id === c.id));
   const [channels, setChannels] = useState<Set<string>>(() => new Set((item?.channels ?? []).filter((c) => !channelsGone.includes(c)).map((c) => c.id)));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const { busy, error, setError, run } = useAction();
 
   const full = recipients.size >= INVESTIGATION_LIMITS.recipients;
   const toggle = (email: string) => {
@@ -250,10 +244,9 @@ function InvestigationForm(props: {
     if (!question.trim()) return setError(t('inv.form.noQuestion'));
     if (onlyWhen && !when.trim()) return setError(t('inv.form.noWhen'));
     if (!recipients.size && !channels.size) return setError(t('schedule.form.noRecipients'));
-    setBusy(true);
-    setError('');
-    try {
-      await props.onSave({
+    // Saved, the form goes: the list shows it.
+    await run(() =>
+      props.onSave({
         question: question.trim(),
         alert_when: onlyWhen ? when.trim() : null,
         share,
@@ -265,11 +258,8 @@ function InvestigationForm(props: {
         ...(page.channels.length || channels.size || channelsGone.length ? { channels: [...channels] } : {}),
         // The assistant answers, and the emails speak, in the language of the interface.
         language: currentLanguage(),
-      });
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+      }),
+    );
   };
 
   return (

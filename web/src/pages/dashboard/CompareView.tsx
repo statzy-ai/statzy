@@ -3,7 +3,7 @@ import { api, dashboardBase, dataPaths, downloadFile, errorText, type BlockChang
 import { relativeTime, t } from '../../i18n';
 import { Link } from '../../router';
 import { useTabTitle } from '../../tabs';
-import { ErrorText } from '../../ui';
+import { EmptyState, ErrorText } from '../../ui';
 import { exportName } from '../exportPage';
 import { DashboardFrame } from './frame';
 import { dataValues, FilterBar, parameterValues, toParams, updatedText } from './filters';
@@ -83,12 +83,15 @@ export function CompareView(props: {
   if (before.dash === 'missing' || after.dash === 'missing') {
     return (
       <div className="page">
-        <div className="empty">
-          <h1>{t('compare.missing')}</h1>
-          <Link className="btn" href={`/d/${encodeURIComponent(name)}`}>
-            {t('compare.back')}
-          </Link>
-        </div>
+        <EmptyState
+          level={1}
+          title={t('compare.missing')}
+          actions={
+            <Link className="btn" href={`/d/${encodeURIComponent(name)}`}>
+              {t('compare.back')}
+            </Link>
+          }
+        />
       </div>
     );
   }

@@ -429,10 +429,17 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const conv = await conversations.readable(c.req.param('id'));
     // The dashboard it was about, while the person can still see it.
     const slug = conv.dashboard_id ? await new Dashboards(services, ctx.who).nameIfVisible(conv.dashboard_id) : null;
-    const ratings = conv.mode === 'analysis' ? await conversations.ratings(conv.id) : new Map();
-    const items = (await conversations.transcript(conv.id)).map((i) =>
-      i.kind === 'analysis' ? { ...i, rating: ratings.get(i.turn) ?? { up: 0, down: 0, mine: null, notes: [] } } : i,
-    );
+    // The page around an analysis reads it again after each turn for all but its transcript (?items=none): its first
+    // question and whether it shows anything stand in for the items.
+    const brief = c.req.query('items') === 'none';
+    const ratings = conv.mode === 'analysis' && !brief ? await conversations.ratings(conv.id) : new Map();
+    const shown = brief
+      ? await conversations.brief(conv.id)
+      : {
+          items: (await conversations.transcript(conv.id)).map((i) =>
+            i.kind === 'analysis' ? { ...i, rating: ratings.get(i.turn) ?? { up: 0, down: 0, mine: null, notes: [] } } : i,
+          ),
+        };
     return c.json({
       id: conv.id,
       title: conv.title,
@@ -445,7 +452,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       forked_from: conv.mine && conv.forked_from ? await conversations.titleIfMine(conv.forked_from) : null,
       dashboard: slug,
       running: await isTurnRunning(db, conv.id),
-      items,
+      ...shown,
       mine: conv.mine,
       owner: conv.owner_name,
       shared: conv.shared_at !== null,

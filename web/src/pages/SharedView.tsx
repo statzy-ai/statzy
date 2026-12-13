@@ -3,7 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { ApiError, dataPaths, downloadFile, errorText, getJson, isApiError, linkBase, sharing, teamSharing, teamShareBase, type DashboardData, type FilterValues, type SharedDashboard } from '../api';
 import { StatzyMark } from '../brand';
 import { currentLanguage, relativeTime, t } from '../i18n';
-import { chooseDataFormat, ErrorText, Icon, LanguageSelect } from '../ui';
+import { chooseDataFormat, EmptyState, ErrorText, Icon, LanguageSelect } from '../ui';
 import { useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Description } from './dashboard/DashboardHeader';
@@ -340,7 +340,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     return (
       <div className={wrap} ref={root}>
         {header}
-        <div className="empty">
+        <EmptyState>
           <ErrorText
             action={
               <button
@@ -358,17 +358,16 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
           >
             {dash.failed}
           </ErrorText>
-        </div>
+        </EmptyState>
       </div>
     );
   }
   if (dash === 'token') {
     return (
       <div className={wrap} ref={root}>
-        <div className="empty">
-          <h2>{t('embed.token.title')}</h2>
-          <p className="muted">{t(signed ? 'embed.token.expired' : 'embed.token.body')}</p>
-        </div>
+        <EmptyState title={t('embed.token.title')}>
+          <p>{t(signed ? 'embed.token.expired' : 'embed.token.body')}</p>
+        </EmptyState>
       </div>
     );
   }
@@ -376,10 +375,9 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     return (
       <div className={wrap} ref={root}>
         {header}
-        <div className="empty">
-          <h2>{t(fromTeam ? 'teamShare.gone.title' : 'shared.gone.title')}</h2>
-          <p className="muted">{t(fromTeam ? 'teamShare.gone.body' : 'shared.gone.body')}</p>
-        </div>
+        <EmptyState title={t(fromTeam ? 'teamShare.gone.title' : 'shared.gone.title')}>
+          <p>{t(fromTeam ? 'teamShare.gone.body' : 'shared.gone.body')}</p>
+        </EmptyState>
       </div>
     );
   }
