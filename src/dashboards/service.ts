@@ -3,7 +3,7 @@ import { DRILL_ROW_LIMIT, MAX_TEMPLATE_NOTE } from '../shared/limits.js';
 import { log } from '../log.js';
 import type { Role } from '../admin.js';
 import type { Principal } from '../auth.js';
-import type { Db } from '../db.js';
+import { isUniqueViolation, type Db } from '../db.js';
 import { designLogo, resolveDesign, type ResolvedDesign } from '../design-systems.js';
 import { LOGO_ASSET } from '../shared/assets.js';
 import { UserError } from '../errors.js';
@@ -63,10 +63,6 @@ function accessOf(value: unknown): { editPolicy: string; grants: { email: string
   return { editPolicy: r['edit_policy'], grants };
 }
 
-/** PostgreSQL refused a row because one with the same key exists (SQLSTATE 23505). */
-function isUniqueViolation(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
-}
 
 function nameTaken(name: string): UserError {
   return new UserError(`The name "${name}" is already used in this team. Choose another one.`, 'invalid', 'dashboard.name_taken', { p1: name });

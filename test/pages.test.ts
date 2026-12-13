@@ -107,6 +107,8 @@ describe('what a page says about itself', () => {
     const inline = `<html><head><script type="application/json" id="platform">${JSON.stringify({ filters: [] })}</script></head></html>`;
     expect(manifestOf({ entry: 'index.html', files: [file('index.html', inline)] })).toEqual({ filters: [] });
     expect(manifestOf({ entry: 'index.html', files: [file('index.html', '<p>No manifest</p>')] })).toEqual({});
+    // Keys a page does not read are named, so the upload says so instead of dropping them without a word.
+    expect(manifestOf({ entry: 'index.html', files: [file('index.html', ''), file('platform.json', '{"title": "T", "tabs": [], "filter": []}')] })).toEqual({ title: 'T', ignored: ['tabs', 'filter'] });
     expect(() => manifestOf({ entry: 'index.html', files: [file('index.html', ''), file('platform.json', '{nope')] })).toThrow(/not valid JSON/);
     expect(() => manifestOf({ entry: 'index.html', files: [file('index.html', ''), file('platform.json', '{"title": 3}')] })).toThrow(/title/);
     expect(htmlTitle('<title> Leads &amp; sales </title>')).toBe('Leads & sales');

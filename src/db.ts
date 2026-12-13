@@ -18,6 +18,11 @@ export interface Db {
   close(): Promise<void>;
 }
 
+/** PostgreSQL refused a row because one with the same key exists (SQLSTATE 23505): two requests at the same moment. */
+export function isUniqueViolation(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
+}
+
 /** Rows one statement of a sweep deletes at most: the first sweep after a long wait never holds one huge delete. */
 export const DELETE_BATCH = 5_000;
 

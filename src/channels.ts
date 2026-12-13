@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import type { Db } from './db.js';
+import { isUniqueViolation, type Db } from './db.js';
 import { UserError } from './errors.js';
 import type { McpServices } from './mcp.js';
 import type { ChannelNotice } from './channel-queue.js';
@@ -24,6 +24,13 @@ export type { ChannelNotice } from './channel-queue.js';
 export const MAX_CHANNELS = 20;
 const TRIES = 3;
 const TIMEOUT_MS = 10_000;
+
+/** A 429's Retry-After (seconds, or an HTTP date) in milliseconds, at most a minute; null when it says neither. */
+function retryAfterMs(header: string | null): number | null {
+  if (!header) return null;
+  const seconds = /^\d{1,6}$/.test(header.trim()) ? Number(header.trim()) : (Date.parse(header) - Date.now()) / 1000;
+  return Number.isFinite(seconds) ? Math.min(Math.max(seconds, 0), 60) * 1000 : null;
+}
 
 interface Sealed {
   url: string;
@@ -89,11 +96,14 @@ export async function createChannel(services: McpServices, teamId: string, userI
   const key = kind === 'webhook' ? randomBytes(32).toString('base64url') : undefined;
   const sealed: Sealed = { url: url.toString(), ...(key ? { key } : {}) };
   const id = randomUUID();
+  const taken = () => new UserError(`There is a channel "${name}" already.`, 'invalid', 'channel.taken', { p1: name });
   await services.db.transaction(async (tx) => {
+    // Two creates at once count and name the team's channels one after the other.
+    await tx.query('SELECT 1 FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
     const [count] = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM team_channels WHERE team_id = $1', [teamId]);
     if (count!.n >= MAX_CHANNELS) throw new UserError(`A team keeps ${MAX_CHANNELS} channels at most.`, 'invalid', 'channel.too_many', { p1: MAX_CHANNELS });
-    const taken = await tx.query('SELECT 1 FROM team_channels WHERE team_id = $1 AND lower(name) = lower($2)', [teamId, name]);
-    if (taken.length) throw new UserError(`There is a channel "${name}" already.`, 'invalid', 'channel.taken', { p1: name });
+    const same = await tx.query('SELECT 1 FROM team_channels WHERE team_id = $1 AND lower(name) = lower($2)', [teamId, name]);
+    if (same.length) throw taken();
     await tx.query('INSERT INTO team_channels (id, team_id, name, kind, host, secret, created_by, events) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[])', [
       id,
       teamId,
@@ -104,6 +114,8 @@ export async function createChannel(services: McpServices, teamId: string, userI
       userId,
       events,
     ]);
+  }).catch((err: unknown) => {
+    throw isUniqueViolation(err) ? taken() : err;
   });
   return { id, name, kind: kind as ChannelKind, host: url.hostname, events, ...(key ? { signing_key: key } : {}) };
 }
@@ -186,9 +198,11 @@ function slackBody(n: ChannelNotice) {
     blocks: [
       { type: 'header', text: { type: 'plain_text', text: n.title.slice(0, 150) } },
       ...(n.lines.length ? [{ type: 'section', text: text(n.lines.join('\n')) }] : []),
-      ...(n.figures.length
-        ? [{ type: 'section', fields: n.figures.slice(0, 10).map((f) => text(`*${f.label}*\n${f.value}${f.change ? `  (${f.change})` : ''}`)) }]
-        : []),
+      // A section holds ten fields at most: more figures go on in another one.
+      ...Array.from({ length: Math.ceil(n.figures.length / 10) }, (_, i) => ({
+        type: 'section',
+        fields: n.figures.slice(i * 10, i * 10 + 10).map((f) => text(`*${f.label}*\n${f.value}${f.change ? `  (${f.change})` : ''}`)),
+      })),
       { type: 'actions', elements: [{ type: 'button', text: { type: 'plain_text', text: n.open.slice(0, 75) }, url: n.url }] },
       { type: 'context', elements: [text(n.footer)] },
     ],
@@ -268,8 +282,11 @@ export async function postToChannel(services: McpServices, channelId: string, no
   }
   const body = JSON.stringify(row.kind === 'slack' ? slackBody(notice) : row.kind === 'teams' ? teamsBody(notice) : webhookBody(notice));
   let error = '';
+  /** How long a 429 asked to wait (Retry-After), within a minute; otherwise the pause grows with each try. */
+  let asked: number | null = null;
   for (let attempt = 0; attempt < TRIES; attempt++) {
-    if (attempt) await wait((o.pauseMs ?? 1_000) * attempt * attempt);
+    if (attempt) await wait(asked ?? (o.pauseMs ?? 1_000) * attempt * attempt);
+    asked = null;
     try {
       const headers: Record<string, string> = { 'content-type': 'application/json', 'user-agent': 'Statzy' };
       if (row.kind === 'webhook' && sealed.key) headers['x-statzy-signature'] = webhookSignature(sealed.key, Math.floor(Date.now() / 1000), body);
@@ -281,6 +298,12 @@ export async function postToChannel(services: McpServices, channelId: string, no
         return true;
       }
       error = `answered ${res.status}`;
+      // A redirect is not followed (the address could lead anywhere): trying again gets the same answer.
+      if (res.status >= 300 && res.status < 400) {
+        error = `answered ${res.status}: redirects are not followed, so give the address it moved to`;
+        break;
+      }
+      if (res.status === 429) asked = retryAfterMs(res.headers.get('retry-after'));
       // A refusal for what was sent does not change by trying again.
       if (res.status >= 400 && res.status < 500 && res.status !== 429) break;
     } catch (err) {

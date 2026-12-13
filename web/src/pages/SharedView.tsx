@@ -107,7 +107,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   const base = source.kind === 'link' ? linkBase(token) : teamShareBase(source.id);
   const sourceKey = source.kind === 'link' ? `link:${source.token}` : `team:${source.id}`;
 
-  /** The unlock key stopped working (it lasts 12 hours, and not past a restart of the server): the password again. A signed view's token expired: the site's page must be loaded again. */
+  /** The unlock key stopped working (it lasts 12 hours, also past a restart of the server): the password again. A signed view's token expired: the site's page must be loaded again. */
   const locked = (err?: unknown) => {
     // A team share has no password: a 401 there is the person's session, said as such, never a password form.
     if (source.kind === 'team') {

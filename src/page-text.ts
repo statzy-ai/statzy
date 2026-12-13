@@ -1,4 +1,5 @@
 import { Parser } from 'htmlparser2';
+import { MAX_MARKUP_DEPTH } from './markup.js';
 
 /**
  * A web page as the text the assistant reads: a report someone already has
@@ -44,11 +45,11 @@ const TINY_TABLE_CHARS = 80;
 const MIN_PICTURE = 60;
 const MAX_LIST_INDENT = 6;
 /**
- * Tags inside tags, at most. The parser looks through its open tags at each
- * new one, so reading a page nested a million deep would take hours; real
- * pages, emails of tables inside tables among them, stay well under a hundred.
+ * Tags inside tags, at most: the same limit as markup.ts, for the same reason. The parser looks through its open
+ * tags at each new one, so reading a page nested a million deep would take hours; real pages, emails of tables
+ * inside tables among them, stay well under a hundred.
  */
-export const MAX_DEPTH = 300;
+export const MAX_DEPTH = MAX_MARKUP_DEPTH;
 
 /** Elements whose content is never the page's text. */
 const SKIPPED = new Set(['script', 'style', 'template', 'noscript', 'textarea', 'iframe', 'object', 'embed', 'video', 'audio', 'datalist']);

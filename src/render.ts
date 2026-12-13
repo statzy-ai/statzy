@@ -7,6 +7,7 @@ import { BRIDGE_FILE, PAGE_BRIDGE, pageCsp, pageFileType, withBridge } from './p
 import type { PluginRegistry } from './plugins.js';
 import { UserError } from './errors.js';
 import { metrics } from './metrics.js';
+import { FRAME_MAX_FILES } from './shared/limits.js';
 import type { SourceData } from './shared/api/dashboards.js';
 
 /** Every place is taken and the waiting line is full, or the wait ran out. */
@@ -44,7 +45,7 @@ async function closeWithin(context: BrowserContext | null, ms: number): Promise<
 
 /**
  * Dashboards drawn on the server by a headless Chromium: printed as PDF files
- * for scheduled deliveries, and pictured for the assistant, which looks at
+ * to download or for scheduled deliveries, and pictured for the assistant, which looks at
  * a dashboard to see how it really looks. The browser opens the frame the
  * web app draws dashboards in and gets the page and its data, already read
  * as whoever asked.
@@ -357,7 +358,7 @@ function askedFiles(asked: unknown): { scripts: string[]; style: string | null }
     f && typeof f === 'object' && typeof (f as { src?: unknown }).src === 'string' && typeof (f as { v?: unknown }).v === 'string'
       ? `${(f as { src: string }).src}?v=${encodeURIComponent((f as { v: string }).v)}`
       : null;
-  if (!Array.isArray(a.scripts) || a.scripts.length > 50) return null;
+  if (!Array.isArray(a.scripts) || a.scripts.length > FRAME_MAX_FILES) return null;
   const scripts = a.scripts.map(address);
   if (scripts.some((s) => s === null)) return null;
   return { scripts: scripts as string[], style: a.style ? address(a.style) : null };
@@ -587,7 +588,7 @@ export function createPageRenderer(
       locale: input.locale,
     });
     opened(context);
-    context.setDefaultTimeout(RENDER_TIMEOUT);
+    context.setDefaultTimeout(renderTimeout);
     await closeWebSockets(context);
     const files = new Map(input.page.files.map((f) => [f.path, f.content]));
     const folder = '/page/drawn/';
@@ -652,7 +653,7 @@ export function createPageRenderer(
       locale: input.locale,
     });
     opened(context);
-    context.setDefaultTimeout(RENDER_TIMEOUT);
+    context.setDefaultTimeout(renderTimeout);
     await closeWebSockets(context);
     // The team's own components: served here, at the address and with the hash the frame's policy names.
     const own = input.components ? { src: OWN_SRC, code: input.components, sha: createHash('sha256').update(input.components).digest('base64') } : null;

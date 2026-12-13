@@ -182,8 +182,11 @@ function inlineManifest(html: string): string | undefined {
   return undefined;
 }
 
-/** The manifest of a page: platform.json at its top, else the one in its first HTML file, else none. */
-export function manifestOf(page: Pick<ReadPage, 'files' | 'entry'>): PageManifest {
+/**
+ * The manifest of a page: platform.json at its top, else the one in its first HTML file, else none. `ignored` names
+ * the keys it has that a page does not read (tabs, a misspelt filters), so the upload can say so.
+ */
+export function manifestOf(page: Pick<ReadPage, 'files' | 'entry'>): PageManifest & { ignored?: string[] } {
   const file = page.files.find((f) => f.path === MANIFEST_FILE);
   let text: string | undefined = file?.content.toString('utf8');
   let where = MANIFEST_FILE;
@@ -204,7 +207,8 @@ export function manifestOf(page: Pick<ReadPage, 'files' | 'entry'>): PageManifes
     const problems = parsed.error.issues.map((i) => `${i.path.join('.') || 'manifest'}: ${i.message}`).join('; ');
     throw new UserError(`The page's manifest (${where}) has problems: ${problems}.`, 'invalid', 'page.bad_manifest', { p1: where });
   }
-  return parsed.data;
+  const ignored = json && typeof json === 'object' && !Array.isArray(json) ? Object.keys(json).filter((k) => !Object.hasOwn(PageManifestSchema.shape, k)) : [];
+  return ignored.length ? { ...parsed.data, ignored: ignored.slice(0, 20) } : parsed.data;
 }
 
 /** The sites a page names, each as its origin; refused with the ones that are not sites. */

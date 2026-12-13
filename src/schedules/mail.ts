@@ -591,18 +591,39 @@ const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
  * periods and when its data is from, an alert's sentence, its key figures and
  * a link, as its email says them, in the team's language. Never its files.
  */
-export function deliveryNotice(d: Omit<Delivery, 'to' | 'stopUrl' | 'outside'>, l: MailLocale) {
-  const mail = deliveryMail({ ...d, to: '', outside: false, stopUrl: null }, l);
+/** The subject of a delivery's email, which is also its title in a channel. */
+function deliverySubject(d: Pick<Delivery, 'test' | 'alert' | 'title' | 'periods'>, l: MailLocale): string {
   const lang = mailLanguage(l);
   const T = TEXT[lang];
   const alert = d.alert ?? null;
-  const periods = d.periods.map((p) => (d.periods.length > 1 ? `${p.label}: ` : '') + periodText(p, l));
+  return `${d.test ? `[${T.testSubject}] ` : ''}${
+    alert
+      ? `${alert.event === 'firing' || alert.event === 'resolved' ? alertHeading(alert, l) : conditionSentence(alert, l)} · ${d.title}`
+      : `${d.title}${d.periods[0] ? ` · ${presetName(d.periods[0].preset, lang) ?? periodText(d.periods[0], l)}` : ''}`
+  }`;
+}
+
+/** What a delivery says, by name: its periods, its alert's lines (none without one) and its figures, as a channel and a summary read them. */
+export function deliveryFacts(d: Pick<Delivery, 'periods' | 'alert' | 'figures'>, l: MailLocale) {
+  const T = TEXT[mailLanguage(l)];
+  const alert = d.alert ?? null;
   const shown = (f: Figure) => (f.failed ? T.failed : f.mixed ? T.mixed : f.value);
   return {
-    event: d.test ? ('test' as const) : alert ? (alert.event === 'firing' || alert.event === 'resolved' ? (`alert.${alert.event}` as const) : ('alert' as const)) : ('delivery' as const),
-    title: mail.subject,
-    lines: [...periods, `${T.asOf} ${moment(d.loadedAt, l, d.timeZone)}`, ...(alert ? [alertHeading(alert, l), ...alertLines(alert, l)] : []), ...(d.summary ? [`${d.summary} (${T.summaryBy})`] : [])],
+    periods: d.periods.map((p) => (d.periods.length > 1 ? `${p.label}: ` : '') + periodText(p, l)),
+    alert: alert ? [alertHeading(alert, l), ...alertLines(alert, l)] : [],
     figures: d.figures.map((f) => ({ label: f.label, value: shown(f), ...(f.change ? { change: `${changeNumber(f.change, T)} ${f.change.against === 'first' ? T.first : T.previous}` } : {}) })),
+  };
+}
+
+export function deliveryNotice(d: Omit<Delivery, 'to' | 'stopUrl' | 'outside'>, l: MailLocale) {
+  const T = TEXT[mailLanguage(l)];
+  const alert = d.alert ?? null;
+  const facts = deliveryFacts(d, l);
+  return {
+    event: d.test ? ('test' as const) : alert ? (alert.event === 'firing' || alert.event === 'resolved' ? (`alert.${alert.event}` as const) : ('alert' as const)) : ('delivery' as const),
+    title: deliverySubject(d, l),
+    lines: [...facts.periods, `${T.asOf} ${moment(d.loadedAt, l, d.timeZone)}`, ...facts.alert, ...(d.summary ? [`${d.summary} (${T.summaryBy})`] : [])],
+    figures: facts.figures,
     url: d.url,
     open: T.open,
     footer: `${d.scheduledBy} · ${d.team}`,
@@ -644,17 +665,14 @@ export function deliveryMail(d: Delivery, l: MailLocale): MailMessage {
   const T = TEXT[lang];
   const periods = d.periods.map((p) => (d.periods.length > 1 ? `${p.label}: ` : '') + periodText(p, l));
   const alert = d.alert ?? null;
-  const subject = `${d.test ? `[${T.testSubject}] ` : ''}${
-    alert
-      ? `${alert.event === 'firing' || alert.event === 'resolved' ? alertHeading(alert, l) : conditionSentence(alert, l)} · ${d.title}`
-      : `${d.title}${d.periods[0] ? ` · ${presetName(d.periods[0].preset, lang) ?? periodText(d.periods[0], l)}` : ''}`
-  }`;
+  const subject = deliverySubject(d, l);
   const asOf = `${T.asOf} ${moment(d.loadedAt, l, d.timeZone)}`;
   const shown = (f: Figure) => (f.failed ? T.failed : f.mixed ? T.mixed : f.value);
   const changeText = (f: Figure) => (f.change ? `${changeNumber(f.change, T)}${f.change.tone === 'good' ? ' ✓' : f.change.tone === 'bad' ? ' ⚠' : ''} ${f.change.against === 'first' ? T.first : T.previous}` : '');
   const when = describeWhen(d.when, d.timeZone, l);
   const said = alert ? { test: T.alert.test, why: T.alert.why, whyOutside: T.alert.whyOutside, when: lowerFirst(when) } : { test: T.test, why: T.why, whyOutside: T.whyOutside, when };
-  const why = d.test ? said.test : d.outside ? said.whyOutside(d.scheduledBy, d.team, said.when) : said.why(d.scheduledBy, d.team, said.when);
+  // Why the person gets it, as the schedule says, in a test too: the test says it is one once, at the top.
+  const why = d.outside ? said.whyOutside(d.scheduledBy, d.team, said.when) : said.why(d.scheduledBy, d.team, said.when);
   const heading = alert ? alertHeading(alert, l) : '';
   const lines = alert ? alertLines(alert, l) : [];
   const attached = attachedText(d.attachments, lang, d.dataFormat, d.filesLeftOut);
@@ -663,6 +681,7 @@ export function deliveryMail(d: Delivery, l: MailLocale): MailMessage {
   const ex = alert ? (d.explanation ?? null) : null;
 
   const text = [
+    ...(d.test ? [said.test, ''] : []),
     d.title,
     ...periods,
     asOf,

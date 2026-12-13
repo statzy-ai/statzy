@@ -1,3 +1,5 @@
+import { FRAME_MAX_FILES } from '../../src/shared/limits';
+
 /**
  * What a dashboard frame needs to start: the chart library, the frame's own
  * script, the plugins, the frame's stylesheet and the fonts most pages use.
@@ -32,7 +34,7 @@ const STYLE = /^\/static\/frame\/frame\.css$/;
 const DATA_FILE = /^\/plugin-files\/([a-z0-9][a-z0-9_-]*)\/[a-z][a-z0-9-]{1,40}$/;
 const FONT = /^\/(assets|static\/frame)\/[\w-]+\.woff2$/;
 const VERSION = /^[\w-]{1,32}$/;
-const MAX_FILES = 20;
+const MAX_FILES = FRAME_MAX_FILES;
 
 function fetchedFont(address: string): Promise<ArrayBuffer> {
   let hit = bytes.get(address);

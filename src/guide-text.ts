@@ -77,6 +77,18 @@ const UNDERLINE = /^ {0,3}(=+|-{2,})[ \t]*$/;
 /** A line that is not a heading's text when underlined: a list item, quote, table row or heading. */
 const NOT_TEXT = /^\s*(?:[-*+][ \t]|\d+[.)][ \t]|>|\||#)/;
 
+/** Where the text under a heading starts: past its line, and past its underline when it is written over === or ---. */
+export function afterHeading(text: string, h: Pick<Heading, 'start'>): number {
+  const lineEnd = (from: number) => {
+    const n = text.indexOf('\n', from);
+    return n < 0 ? text.length : n + 1;
+  };
+  const next = lineEnd(h.start);
+  const own = text.slice(h.start, next).replace(/\r?\n$/, '');
+  const below = text.slice(next, lineEnd(next)).replace(/\r?\n$/, '');
+  return !atxHeading(own) && UNDERLINE.test(below) ? lineEnd(next) : next;
+}
+
 /**
  * The text's Markdown headings, outside code blocks and the YAML header:
  * # to ######, and a line of text on its own underlined with === or ---.

@@ -22,7 +22,7 @@ Imported files are kept in the `app-data` volume (`/app/data/files`, one DuckDB 
 - By default the port is only published on this machine. To open it, set `BIND_ADDRESS=0.0.0.0` and `PUBLIC_URL` to the address people use, ideally https behind a reverse proxy, and then set `TRUST_PROXY=1`.
 - The command line runs inside the container: `docker compose exec app node dist/cli.js show`.
 - The database lives in the `db-data` volume, the imported files and the plugins from the gallery in `app-data`. Back them up together with `docker compose exec -T app node dist/cli.js backup --out /app/data/backups/<date>` (see [Backups](#backups)), then copy that folder off the machine: the image has `pg_dump` and `pg_restore` for PostgreSQL 17, the version `compose.yaml` runs. For a newer server build it with `--build-arg PG_CLIENT=18`.
-- The image includes Chromium, which prints dashboards as PDF for scheduled deliveries. To build it without (a smaller image), `docker build --build-arg PDF=false`.
+- The image includes Chromium, which prints dashboards as PDF (downloads and scheduled deliveries) and draws them for the assistant to look at. To build it without (a smaller image), `docker build --build-arg PDF=false`.
 
 ## Running it
 

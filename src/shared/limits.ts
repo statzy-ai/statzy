@@ -82,3 +82,6 @@ export const MAX_ASSUMPTIONS = 12;
 
 /** What a template is good for, as its gallery card says it: characters at most. */
 export const MAX_TEMPLATE_NOTE = 300;
+
+/** Scripts (and fonts) a dashboard's frame asks for at most: the web app and the server's renderer refuse more. */
+export const FRAME_MAX_FILES = 20;

@@ -173,6 +173,14 @@ describe('where it may be shown', () => {
     expect(ancestors(frame.headers.get('content-security-policy'))).toBe(`'self' ${SITE}`);
     expect(ancestors((await req('GET', '/frame?plugins=core&embed=sl_xxxxxxxx')).headers.get('content-security-policy'))).toBe("'self'");
     expect(ancestors((await req('GET', '/frame?plugins=core')).headers.get('content-security-policy'))).toBe("'self'");
+    // On the link's own conditions: while its dashboard is archived the link answers "gone", and the frame names no site.
+    await world.db.query("UPDATE dashboards SET archived_at = now() WHERE slug = 'sales'");
+    try {
+      expect(ancestors((await req('GET', `/frame?plugins=core&embed=${embedded.slice(0, 11)}`)).headers.get('content-security-policy'))).toBe("'self'");
+    } finally {
+      await world.db.query("UPDATE dashboards SET archived_at = NULL WHERE slug = 'sales'");
+    }
+    expect(ancestors((await req('GET', `/frame?plugins=core&embed=${embedded.slice(0, 11)}`)).headers.get('content-security-policy'))).toBe(`'self' ${SITE}`);
   });
 
   it('nowhere once the link is revoked', async () => {

@@ -1,7 +1,8 @@
-import type { Db } from './db.js';
+import { isUniqueViolation, type Db } from './db.js';
 import { UserError } from './errors.js';
 import {
   accentPattern,
+  afterHeading,
   byPath,
   cutText,
   fileIndex,
@@ -45,8 +46,8 @@ import { zipFiles } from './zip.js';
  * member's assistant sees their names and descriptions and reads the full
  * text of the one that fits. A guide may come with files (references,
  * examples, SQL), imported with it as a skill folder: the assistant opens
- * only the file, or the section of a file, a question needs. Only the team's
- * leads write them.
+ * only the file, or the section of a file, a question needs. The team's
+ * leads write them, and so do organization and installation admins (canManageTeam).
  */
 
 export interface GuideSummary {
@@ -63,9 +64,10 @@ export interface Guide extends GuideText {
 export const GUIDE_ADMIN_MATCHES = 50;
 
 /**
- * Largest import request: a guide's 4,000,000 characters fit with room, once
- * written as JSON (escaped line breaks and quotes) in UTF-8 (where an
- * accented letter takes two bytes).
+ * Largest import request: a guide's 4,000,000 characters fit, once written as
+ * JSON (escaped line breaks and quotes) in UTF-8, when most of them are ASCII
+ * with some accented letters (two bytes). A guide mostly in a script of two or
+ * three bytes a letter (Cyrillic, Chinese) is refused by this limit first.
  */
 export const MAX_GUIDE_IMPORT_BYTES = 8 * 1024 * 1024;
 /** Most files an import request may list, kept or not. */
@@ -194,6 +196,37 @@ export function checkGuide(g: GuideText): GuideText {
 
 const exists = (name: string) => new UserError(`There is already a guide "${name}".`, 'invalid', 'guide.exists', { p1: name });
 
+/** Holds the team's guides for this transaction: two saves at once count, name and size them one after the other. */
+async function lockTeamGuides(tx: Db, teamId: string): Promise<void> {
+  await tx.query('SELECT 1 FROM teams WHERE id = $1 FOR UPDATE', [teamId]);
+}
+
+/**
+ * A guide's characters with its files (`chars`), and the team's other guides and files with them, held to their
+ * limits. `name`: the guide as it is kept now, whose own text is counted in `chars` and not again.
+ */
+async function checkSizes(tx: Db, teamId: string, name: string, chars: number): Promise<void> {
+  if (chars > GUIDE_LIMITS.guideChars) {
+    throw new UserError(`A guide can have up to ${GUIDE_LIMITS.guideChars} characters with its files; this one has ${chars}.`, 'invalid', 'guide.too_large', {
+      p1: GUIDE_LIMITS.guideChars,
+      p2: chars,
+    });
+  }
+  const others = await tx.query<{ n: number | string }>(
+    `SELECT (SELECT coalesce(sum(length(body)), 0) FROM team_guides WHERE team_id = $1 AND name <> $2)
+          + (SELECT coalesce(sum(length(body)), 0) FROM team_guide_files WHERE team_id = $1 AND guide_name <> $2) AS n`,
+    [teamId, name],
+  );
+  if (Number(others[0]?.n ?? 0) + chars > GUIDE_LIMITS.teamChars) {
+    throw new UserError(
+      `A team's guides can have up to ${GUIDE_LIMITS.teamChars} characters with their files. Remove files or guides it no longer needs.`,
+      'invalid',
+      'guide.team_too_large',
+      { p1: GUIDE_LIMITS.teamChars },
+    );
+  }
+}
+
 async function roomForAnother(tx: Db, teamId: string): Promise<void> {
   const count = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM team_guides WHERE team_id = $1', [teamId]);
   if (Number(count[0]?.n ?? 0) >= GUIDE_LIMITS.perTeam) {
@@ -209,10 +242,12 @@ async function roomForAnother(tx: Db, teamId: string): Promise<void> {
 export async function saveGuide(db: Db, input: { teamId: string; userId: string; guide: GuideText; previous?: string | undefined }) {
   const { name, description, body } = checkGuide(input.guide);
   return db.transaction(async (tx) => {
+    await lockTeamGuides(tx, input.teamId);
     const taken = async () => (await tx.query('SELECT 1 FROM team_guides WHERE team_id = $1 AND name = $2', [input.teamId, name])).length > 0;
     if (input.previous === undefined) {
       if (await taken()) throw exists(name);
       await roomForAnother(tx, input.teamId);
+      await checkSizes(tx, input.teamId, name, body.length);
       await tx.query('INSERT INTO team_guides (team_id, name, description, body, updated_by) VALUES ($1, $2, $3, $4, $5)', [
         input.teamId,
         name,
@@ -223,12 +258,20 @@ export async function saveGuide(db: Db, input: { teamId: string; userId: string;
       return { name, status: 'created' as const };
     }
     if (input.previous !== name && (await taken())) throw exists(name);
+    const [files] = await tx.query<{ n: number | string }>('SELECT coalesce(sum(length(body)), 0) AS n FROM team_guide_files WHERE team_id = $1 AND guide_name = $2', [
+      input.teamId,
+      input.previous,
+    ]);
+    await checkSizes(tx, input.teamId, input.previous, body.length + Number(files?.n ?? 0));
     const changed = await tx.query(
       'UPDATE team_guides SET name = $3, description = $4, body = $5, updated_by = $6, updated_at = now() WHERE team_id = $1 AND name = $2 RETURNING name',
       [input.teamId, input.previous, name, description, body, input.userId],
     );
     if (!changed.length) throw new UserError(`There is no guide "${input.previous}" in this team.`, 'not_found', 'guide.not_found', { p1: input.previous });
     return { name, status: 'updated' as const };
+  }).catch((err: unknown) => {
+    // Another save took the name between the check and this one (the lock holds them apart; this is the backstop).
+    throw isUniqueViolation(err) ? exists(name) : err;
   });
 }
 
@@ -293,6 +336,7 @@ export async function importGuide(
   const characters = [...files.values()].reduce((n, t) => n + t.length, 0);
 
   return db.transaction(async (tx) => {
+    await lockTeamGuides(tx, input.teamId);
     const existing = await tx.query<{ removed_files: string[] }>('SELECT removed_files FROM team_guides WHERE team_id = $1 AND name = $2 FOR UPDATE', [
       input.teamId,
       guide.name,
@@ -310,27 +354,7 @@ export async function importGuide(
       skipped.push({ path: skill.prefix + path, reason: 'removed' });
     }
     if (files.size > GUIDE_LIMITS.files) throw tooManyFiles(files.size);
-    if (guide.body.length + kept > GUIDE_LIMITS.guideChars) {
-      throw new UserError(
-        `A guide can have up to ${GUIDE_LIMITS.guideChars} characters with its files; this folder has ${guide.body.length + kept}.`,
-        'invalid',
-        'guide.too_large',
-        { p1: GUIDE_LIMITS.guideChars, p2: guide.body.length + kept },
-      );
-    }
-    const others = await tx.query<{ n: number | string }>(
-      `SELECT (SELECT coalesce(sum(length(body)), 0) FROM team_guides WHERE team_id = $1 AND name <> $2)
-            + (SELECT coalesce(sum(length(body)), 0) FROM team_guide_files WHERE team_id = $1 AND guide_name <> $2) AS n`,
-      [input.teamId, guide.name],
-    );
-    if (Number(others[0]?.n ?? 0) + guide.body.length + kept > GUIDE_LIMITS.teamChars) {
-      throw new UserError(
-        `A team's guides can have up to ${GUIDE_LIMITS.teamChars} characters with their files. Remove files or guides it no longer needs.`,
-        'invalid',
-        'guide.team_too_large',
-        { p1: GUIDE_LIMITS.teamChars },
-      );
-    }
+    await checkSizes(tx, input.teamId, guide.name, guide.body.length + kept);
     if (found) {
       await tx.query('UPDATE team_guides SET description = $3, body = $4, updated_by = $5, updated_at = now() WHERE team_id = $1 AND name = $2', [
         input.teamId,
@@ -622,7 +646,7 @@ function fileOutline(head: { guide: string; file: string; size: number }, text: 
   }
   // What a file says before its sections: above its first heading, or under its title when it starts with one.
   const first = all[0]!;
-  const intro = text.slice(0, first.start).trim() || (all[1] ? text.slice(text.indexOf('\n', first.start) + 1, all[1].start).trim() : '');
+  const intro = text.slice(0, first.start).trim() || (all[1] ? text.slice(afterHeading(text, first), all[1].start).trim() : '');
   const shown = outline(all);
   return {
     ...head,

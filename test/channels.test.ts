@@ -5,6 +5,8 @@ import type { Hono } from 'hono';
 /** What leaves for a channel: caught here instead of the network (real addresses are https and public). */
 const posted: { url: string; headers: Headers; body: string }[] = [];
 let answer = 200;
+/** Headers of the other end's answer (Retry-After on a 429). */
+let answerHeaders: Record<string, string> = {};
 /** How long the other end takes to answer, and the most posts that were waiting at once. */
 let slow = 0;
 let waiting = 0;
@@ -16,7 +18,7 @@ vi.mock('../src/outbound.js', async (original) => ({
     most = Math.max(most, ++waiting);
     if (slow) await new Promise((resolve) => setTimeout(resolve, slow));
     waiting--;
-    return new Response('', { status: answer });
+    return new Response(null, { status: answer, headers: answerHeaders });
   }),
 }));
 
@@ -64,6 +66,7 @@ afterAll(async () => {
 beforeEach(() => {
   posted.length = 0;
   answer = 200;
+  answerHeaders = {};
 });
 
 let slack = '';
@@ -125,6 +128,23 @@ describe('a team’s channels', () => {
     const ok = await postToChannel(world.services, slack, { event: 'test', title: 't', lines: [], figures: [], url: 'https://x', open: 'Open', footer: 'f', team: 'demo/spain', team_name: 'Spain' }, { pauseMs: 1 });
     expect(ok).toBe(false);
     expect(posted).toHaveLength(3);
+  });
+
+  it('follows no redirect and does not try it again; waits as long as a 429 asks', async () => {
+    const notice = { event: 'test' as const, title: 't', lines: [], figures: [], url: 'https://x', open: 'Open', footer: 'f', team: 'demo/spain', team_name: 'Spain' };
+    answer = 302;
+    expect(await postToChannel(world.services, slack, notice, { pauseMs: 1 })).toBe(false);
+    expect(posted).toHaveLength(1);
+    const [row] = await world.db.query<{ last_error: string }>('SELECT last_error FROM team_channels WHERE id = $1', [slack]);
+    expect(row!.last_error).toMatch(/^answered 302: redirects are not followed/);
+    // Its own pause would be 10 s and then 40: Retry-After's second is what it waits.
+    posted.length = 0;
+    answer = 429;
+    answerHeaders = { 'retry-after': '1' };
+    const started = Date.now();
+    expect(await postToChannel(world.services, slack, notice, { pauseMs: 10_000 })).toBe(false);
+    expect(posted).toHaveLength(3);
+    expect(Date.now() - started).toBeLessThan(8_000);
   });
 });
 
@@ -220,6 +240,13 @@ describe('what a channel gets', () => {
   it('in Slack, a text escaped as its blocks are', async () => {
     expect(await postToChannel(world.services, slack, { ...sample, title: 'Q&A <!channel>' })).toBe(true);
     expect(JSON.parse(posted[0]!.body).text).toBe('Q&amp;A &lt;!channel&gt;');
+  });
+
+  it('in Slack, every figure: ten to a section, as Slack takes them', async () => {
+    const figures = Array.from({ length: 12 }, (_, i) => ({ label: `F${i}`, value: String(i) }));
+    expect(await postToChannel(world.services, slack, { ...sample, figures })).toBe(true);
+    const sections = (JSON.parse(posted[0]!.body).blocks as { type: string; fields?: unknown[] }[]).filter((b) => b.fields);
+    expect(sections.map((b) => b.fields!.length)).toEqual([10, 2]);
   });
 
   it('in Microsoft Teams, an Adaptive Card with the figures as facts and a button', async () => {

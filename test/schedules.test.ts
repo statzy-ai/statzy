@@ -463,6 +463,32 @@ describe('the key figures of an email', () => {
     expect(mail.html).toContain('Ventas &lt;Q4&gt;');
     expect(mail.html).not.toContain('<Q4>');
   });
+
+  it('says once that a test is one, and why the person would get it as the schedule says', () => {
+    const mail = deliveryMail(
+      {
+        to: 'a@b.c',
+        title: 'Sales',
+        team: 'Spain',
+        url: 'http://x/d/v',
+        periods: [],
+        figures: [],
+        loadedAt: new Date('2026-12-01T07:00:00Z'),
+        scheduledBy: 'Ana',
+        when: { frequency: 'daily', weekday: null, month_day: null, hour: 8 },
+        timeZone: 'UTC',
+        failedSources: 0,
+        attachments: [],
+        test: true,
+      },
+      { locale: 'en-US', timeZone: 'UTC' },
+    );
+    const sentence = mail.text.split('\n')[0]!;
+    expect(mail.text.split(sentence)).toHaveLength(2);
+    expect(mail.html!.split(sentence)).toHaveLength(2);
+    expect(mail.text).toContain('because Ana scheduled it in Spain');
+    expect(mail.html).toContain('because Ana scheduled it in Spain');
+  });
 });
 
 describe('the period of an email', () => {

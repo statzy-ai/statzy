@@ -83,5 +83,9 @@ export async function savePage(db: Db, boards: Dashboards, who: Principal, page:
     title,
     page: { bundle: bundle.id, entry: page.entry, files: page.files.length, sites, allowed: bundle.approved },
     skipped: page.skipped,
+    // Keys of the manifest a page does not read are said, not dropped without a word.
+    warnings: manifest.ignored
+      ? [...saved.warnings, `The page's manifest has ${manifest.ignored.map((k) => `"${k.slice(0, 40)}"`).join(', ')}, which a page does not read: it takes title, description, filters, data, drill and sites.`]
+      : saved.warnings,
   };
 }

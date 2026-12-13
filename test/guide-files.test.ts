@@ -7,8 +7,8 @@ import { createTeam, findTeam } from '../src/admin.js';
 import { buildRequest, openToolBox, type ToolBox } from '../src/ai/agent.js';
 import { ANALYSIS_SYSTEM_PROMPT, ANALYSIS_TOOLS } from '../src/ai/analysis.js';
 import { CHAT_SYSTEM_PROMPT, contextMessage } from '../src/ai/prompt.js';
-import { importGuide } from '../src/guides.js';
-import { fileIndex, findSections, headings } from '../src/guide-text.js';
+import { importGuide, saveGuide } from '../src/guides.js';
+import { afterHeading, fileIndex, findSections, headings } from '../src/guide-text.js';
 import { findSkillFile, GUIDE_LIMITS, guideFileProblem } from '../src/shared/skill.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 
@@ -116,6 +116,11 @@ describe('guide files, unit', () => {
       [2, 'Rules', 5, ['Overview']],
     ]);
     expect(all[1]!.size).toBe(rules.length);
+    // What a heading heads starts past its underline; under a # heading, a --- below is a line of its own.
+    const text = ['Overview', '========', 'intro'].join('\n');
+    expect(text.slice(afterHeading(text, headings(text)[0]!))).toBe('intro');
+    const atx = ['# Title', '---', 'after'].join('\n');
+    expect(atx.slice(afterHeading(atx, headings(atx)[0]!))).toBe('---\nafter');
   });
 
   it('reads # headings as markdown does, and a long hostile line at once', () => {
@@ -349,6 +354,11 @@ describe('guide files in the administration, MCP and the assistant', () => {
     });
     // Replacing a guide counts what it will have, not what it had.
     await expect(importGuide(world.db, { teamId: team.id, userId: user, files: folder('two'), replace: true })).resolves.toMatchObject({ status: 'replaced' });
+    // Two creates of one name at once: one is made, the other is told the name is taken.
+    const guide = { name: 'twice', description: 'Made twice at once.', body: '# Twice' };
+    const both = await Promise.allSettled([saveGuide(world.db, { teamId: team.id, userId: user, guide }), saveGuide(world.db, { teamId: team.id, userId: user, guide })]);
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(both.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'guide.exists' } });
   });
 
   it('keeps guide files to the team leads', async () => {

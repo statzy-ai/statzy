@@ -92,6 +92,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/apps/` | The team's other applications over MCP: their servers, the leads' decisions about each tool, and the tools as the assistant sees them (limits, log, data marks) |
 | `src/dashboards/` | Dashboard format, validation, drafts, publishing and data |
 | `src/dashboards/comments.ts`, `comment-mail.ts` | Comments on a dashboard's blocks, their replies and mentions, and the emails about them |
+| `src/shares.ts` | Share links: a published dashboard for someone outside the team, with a password, sites that may embed it and signed views' tokens |
 | `src/dashboards/views.ts`, `team-shares.ts` | Filters saved under a name (one's own, or shared by an editor), and dashboards shared with another team |
 | `src/dashboards/picture.ts`, `print.ts`, `layout.ts` | A picture of a dashboard for the assistant, its PDF, and the shape of a template's page for the gallery |
 | `src/dashboards/touch.ts`, `diff.ts`, `texts.ts`, `translate.ts` | Edits made by hand in the studio, what changed between versions, and a page's texts and their translations |

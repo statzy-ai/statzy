@@ -82,8 +82,9 @@ export interface Config {
   /** Outgoing mail for invitations and password recovery. Without it, people get links to copy. */
   mail?: { smtpUrl: string; from: string };
   /**
-   * The browser that prints dashboards as PDF for scheduled deliveries: a path
-   * to Chrome or Chromium, or Playwright's own Chromium when unset. null: off.
+   * The browser that draws dashboards on the server (PDFs to download or
+   * deliver, and the assistant's pictures of them): a path to Chrome or
+   * Chromium, or Playwright's own Chromium when unset. null: off.
    */
   pdfBrowser: { executablePath?: string; requireSandbox?: boolean } | null;
   /** Installation admin to create on start when there is none (Docker installs). */

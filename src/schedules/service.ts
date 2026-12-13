@@ -32,7 +32,7 @@ import { dashboardScope, listEvents } from '../team-events.js';
 import { listMetrics, type Metric } from '../metric-catalog.js';
 import type { CheckMark } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
-import { conditionSentence, deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
+import { conditionSentence, deliveryFacts, deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
 import { notify } from '../notifications.js';
 import { channelEvent } from '../channel-queue.js';
 import { deliveryDomains, domainOf, isEmail } from './outside.js';
@@ -49,7 +49,7 @@ export type { ScheduleError } from '../shared/api/schedules.js';
  * scheduled it: it stops when they leave the team or can no longer edit the
  * dashboard. Each run is claimed by moving next_run_at in one statement, so
  * with several server processes only one sends it. The email may carry the
- * dashboard as a PDF (printed on the server, see pdf.ts) and its data as CSV.
+ * dashboard as a PDF (printed on the server, see render.ts) and its data as CSV.
  *
  * A delivery with a condition is an alert (alerts.ts): at its time the
  * condition is checked, and the email goes only when what it found calls for
@@ -409,7 +409,7 @@ async function compose(
   if (input.summary) {
     const read = [...(input.channels ? [teamLanguage] : []), ...to.map((r) => languages.get(r.email.toLowerCase()) ?? teamLanguage)];
     for (const language of new Set<Language>(read)) {
-      const facts = deliveryNotice(content, { locale: region.locale, timeZone: region.timeZone, language });
+      const facts = deliveryFacts(content, { locale: region.locale, timeZone: region.timeZone, language });
       summaries.set(
         language,
         await writeSummary(services, {
@@ -417,7 +417,7 @@ async function compose(
           teamId: runAs.teamId,
           userId: runAs.userId,
           language,
-          input: { title: content.title, periods: facts.lines.slice(0, periods.length), figures: facts.figures, ...(input.alert ? { alert: facts.lines.slice(periods.length + 1) } : {}) },
+          input: { title: content.title, periods: facts.periods, figures: facts.figures, ...(input.alert ? { alert: facts.alert } : {}) },
           model: input.summary.model,
         }),
       );
@@ -726,7 +726,12 @@ export class Schedules {
   /** The deliveries the person sends to themselves, of every dashboard of the team: what Security lists to stop. */
   async personal() {
     const rows = await this.#s.db.query<ScheduleRow & { title: string }>(
-      `${SELECT} WHERE s.personal AND s.created_by = $1 AND d.team_id = $2 ORDER BY d.title, s.created_at`.replace('SELECT s.*', 'SELECT s.*, d.title'),
+      `SELECT s.*, d.slug, d.team_id, u.name AS created_by_name, d.title
+         FROM dashboard_schedules s
+         JOIN dashboards d ON d.id = s.dashboard_id
+         JOIN users u ON u.id = s.created_by
+        WHERE s.personal AND s.created_by = $1 AND d.team_id = $2
+        ORDER BY d.title, s.created_at`,
       [this.#who.userId, this.#who.teamId],
     );
     const people = await this.#peopleOf(rows.map((r) => r.id));
@@ -1040,8 +1045,10 @@ export class Schedules {
   }
 }
 
-/** Marks how the last run went; some failures also pause the delivery until someone looks at it. */
-/** Records a run; one that stops the delivery, or a third failure in a row, is told to its author (scheduled.ts). */
+/**
+ * Records how a run went; some failures also pause the delivery until someone looks at it. One that stops the
+ * delivery, or a third failure in a row, is told to its author (scheduled.ts).
+ */
 async function record(services: McpServices, mailer: Mailer, id: string, status: 'sent' | 'failed' | 'checked', error: ScheduleError | null, pause = false) {
   const notice = await recordRun(services.db, 'delivery', id, { status, error, pause });
   if (notice) await sendNotice(services, mailer, { kind: 'delivery', notice, id, error });

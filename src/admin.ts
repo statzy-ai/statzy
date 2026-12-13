@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Db } from './db.js';
+import { isUniqueViolation, type Db } from './db.js';
 import { newToken, type SecretBox } from './crypto.js';
 import { checkHost, reservedHost } from './outbound.js';
 import { UserError } from './errors.js';
@@ -70,9 +70,6 @@ function checkName(name: string, what: string, code: string): string {
   return trimmed;
 }
 
-function isUniqueViolation(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
-}
 
 function checkSlug(slug: string): string {
   if (slug.length > MAX_ID_LENGTH) throw new UserError(`The id is too long (at most ${MAX_ID_LENGTH} characters).`, 'invalid', 'id.too_long', { p1: MAX_ID_LENGTH });

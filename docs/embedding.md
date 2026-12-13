@@ -22,9 +22,10 @@ The panel then shows the code for the site, and a signed link's secret. **Copy t
 **How to write a site.** Each site is its origin: the scheme, the host and the port, with no path.
 - `https://intranet.example.com` allows that host.
 - `https://*.example.com` allows every subdomain.
-- Plain `http` is accepted only for `localhost` and `127.0.0.1`.
+- Plain `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`.
+- Up to 10 sites per link.
 
-The browser enforces the list. The link's page and the dashboard's frame inside it both send a `Content-Security-Policy` whose `frame-ancestors` names only these sites.
+The browser enforces the list. The link's page sends a `Content-Security-Policy` whose `frame-ancestors` names only these sites; the dashboard's frame inside it names them too, with the platform itself (`'self'`), whose page holds it.
 
 **What it keeps from a share link.** In every other way it is a share link:
 - It lasts 7, 30 or 90 days, or until it is revoked.
@@ -119,7 +120,9 @@ A signed view's address ends with `#jwt=` and a token. The site's server signs t
   - A list filter takes a text or a list of texts: `"customer": "acme"` or `"customer": ["acme", "acme-eu"]`.
   - A search filter takes a text.
   - A date range takes a preset (`"period": "last_7_days"`), or `"custom"` together with `"period.from"` and `"period.to"`.
-- `exp`: when it stops working. It is required, and it can be at most a day ahead. Ten minutes is plenty for a page.
+- `exp`: when it stops working. It is required, and it can be at most a day ahead (a minute more is let through, for a clock a little off). Ten minutes is plenty for a page.
+
+**Limits of a token.** A token longer than 8,000 characters, a value longer than 200, or a list of more than 50 values opens nothing. Numbers and `true`/`false` are read as their text.
 
 Node, with [jose](https://github.com/panva/jose):
 

@@ -272,14 +272,20 @@ export async function embedSitesOf(db: Db, token: string): Promise<string[]> {
   }
 }
 
-/** The same by a link's start, for the frame its page draws the dashboard in. */
+/**
+ * The same by a link's start, for the frame its page draws the dashboard in: on the same conditions as opening the
+ * link (openShareLink), so the frame never names sites for a link that answers "gone".
+ */
 export async function embedSitesByPrefix(db: Db, prefix: string): Promise<string[]> {
   if (!/^sl_[A-Za-z0-9_-]{8}$/.test(prefix)) return [];
   const rows = await db.query<{ embed_sites: string[] }>(
     `SELECT l.embed_sites FROM share_links l
+       JOIN dashboards d ON d.id = l.dashboard_id
        JOIN teams t ON t.id = l.team_id
        JOIN organizations o ON o.id = t.organization_id
-      WHERE l.prefix = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()) AND o.share_links`,
+       ${CREATOR_MEMBERSHIP}
+      WHERE l.prefix = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now()) AND o.share_links
+        AND d.published_version IS NOT NULL AND d.archived_at IS NULL AND ${CREATOR_EDITS}`,
     [prefix],
   );
   return [...new Set(rows.flatMap((r) => r.embed_sites))];
