@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Calculator, FormulaError, FUNCTIONS, Pending, SheetCells, type Filled, type Grid } from '../src/formulas.js';
+import { Calculator, FormulaError, FUNCTIONS, Pending, SheetCells, type Filled, type Grid } from '../src/files/formulas.js';
 import { CASES, DATA, MORE } from './formula-cases.js';
 
 /** Formulas worked out for workbooks that hold them without results (src/formulas.ts). */

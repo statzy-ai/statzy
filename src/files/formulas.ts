@@ -2,7 +2,7 @@
  * Spreadsheet formulas, calculated. A workbook written by a program may hold
  * formulas without the results a spreadsheet application stores when it
  * saves; this works them out from the cells of the workbook, for the reader
- * of workbooks (src/xlsx.ts).
+ * of workbooks (src/files/xlsx.ts).
  *
  * It calculates what it is sure of and nothing else: the operators,
  * references to cells and ranges of any sheet of the workbook, and the

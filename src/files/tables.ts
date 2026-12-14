@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { DuckDBConnection } from '@duckdb/node-api';
-import { STAGING_PREFIX, type FileStore } from '../connectors/files.js';
+import { STAGING_PREFIX, type FileStore } from './store.js';
 import { quoteName } from '../connectors/sql-values.js';
 import type { Db } from '../db.js';
 

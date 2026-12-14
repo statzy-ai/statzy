@@ -2,7 +2,7 @@ import { addAreaMember, changeMemberRole, createArea, deleteArea, findTeam, orga
 import { canManageOrganization, createInvitation, listInvitations, renewInvitation, revokeInvitation } from '../../../access.js';
 import { channelsAllowed, createChannel, listChannels, postToChannel, removeChannel, updateChannel } from '../../../channels.js';
 import { channelTestNotice } from '../../../schedules/mail.js';
-import { removeTeamGoogleAccount, setTeamGoogleAccount, teamGoogleAccount } from '../../../google-sheets.js';
+import { removeTeamGoogleAccount, setTeamGoogleAccount, teamGoogleAccount } from '../../../files/google-sheets.js';
 import { removeScheduled, setScheduledPaused, teamScheduled } from '../../../scheduled.js';
 import { setTeamRegion, teamRegionSettings } from '../../../team-settings.js';
 import { teamRegion } from '../../../workspace.js';

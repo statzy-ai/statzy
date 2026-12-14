@@ -7,7 +7,7 @@ import { pluginKinds, setPluginKinds } from '../src/connectors/kinds.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { columnsOnly, compareColumns, runDueSchemaChecks } from '../src/dataset-schema.js';
 import { createExtract } from '../src/extracts.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';

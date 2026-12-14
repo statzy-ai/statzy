@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { isUserError } from './errors.js';
-import { readTable } from './file-reading.js';
+import { isUserError } from '../errors.js';
+import { readTable } from './reading.js';
 
 /*
  * The worker thread that reads one imported file (file-reader.ts starts it): its header and rows, or the error, go

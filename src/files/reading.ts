@@ -1,4 +1,4 @@
-import { UserError } from './errors.js';
+import { UserError } from '../errors.js';
 import { readFirstSheet } from './xlsx.js';
 
 /*

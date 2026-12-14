@@ -7,7 +7,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { clearAreaAccess, setAreaAccess } from '../src/connection-access.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { editDashboardData } from '../src/data-edits.js';
-import { importTable, readTable } from '../src/imports.js';
+import { importTable, readTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';

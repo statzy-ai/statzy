@@ -1,11 +1,11 @@
-import type { Principal } from './auth.js';
-import { Dashboards, type PlatformServices } from './dashboards/service.js';
-import type { ParamDef } from './params.js';
-import { importTable, sampleTables } from './imports.js';
-import { UserError } from './errors.js';
-import type { Language } from './shared/languages.js';
-import { previousRange } from './shared/template.js';
-import { Workspace } from './workspace.js';
+import type { Principal } from '../auth.js';
+import { Dashboards, type PlatformServices } from '../dashboards/service.js';
+import type { ParamDef } from '../params.js';
+import { importTable, sampleTables } from './import.js';
+import { UserError } from '../errors.js';
+import type { Language } from '../shared/languages.js';
+import { previousRange } from '../shared/template.js';
+import { Workspace } from '../workspace.js';
 
 /**
  * Sample data to try the platform without a database of one's own: two

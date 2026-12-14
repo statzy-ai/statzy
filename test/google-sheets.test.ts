@@ -20,8 +20,8 @@ vi.mock('../src/outbound.js', async (original) => ({
 
 const { createApp } = await import('../src/app.js');
 const { authenticate } = await import('../src/auth.js');
-const { sourceAddress } = await import('../src/file-sources.js');
-const { googleToken, serviceKey, sheetCsv, sheetExport, sheetLink } = await import('../src/google-sheets.js');
+const { sourceAddress } = await import('../src/files/sources.js');
+const { googleToken, serviceKey, sheetCsv, sheetExport, sheetLink } = await import('../src/files/google-sheets.js');
 const { Workspace } = await import('../src/workspace.js');
 const { buildWorld, PASSWORD } = await import('./helpers.js');
 const { TestClient } = await import('./support/http.js');

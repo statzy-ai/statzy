@@ -4,8 +4,8 @@ import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { translatePlaceholders } from '../src/connectors/files.js';
 import { checkFileSql } from '../src/sql-guard.js';
-import { readTableApart } from '../src/file-reader.js';
-import { columnKind, columnNames, parseCsv, readTable, sampleTables } from '../src/imports.js';
+import { readTableApart } from '../src/files/reader.js';
+import { columnKind, columnNames, parseCsv, readTable, sampleTables } from '../src/files/import.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, PASSWORD, type World, zip } from './helpers.js';
 

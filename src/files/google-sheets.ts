@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { importPKCS8, SignJWT } from 'jose';
-import type { SecretBox } from './crypto.js';
-import type { Db } from './db.js';
-import { UserError } from './errors.js';
-import { MAX_IMPORT_BYTES } from './file-reading.js';
-import { outboundFetch } from './outbound.js';
-import type { GoogleAccountView } from './shared/api/admin.js';
+import type { SecretBox } from '../crypto.js';
+import type { Db } from '../db.js';
+import { UserError } from '../errors.js';
+import { MAX_IMPORT_BYTES } from './reading.js';
+import { outboundFetch } from '../outbound.js';
+import type { GoogleAccountView } from '../shared/api/admin.js';
 
 /**
  * Google Sheets as a source of imported tables (DATA-7): a scheduled import into the team's files, never a live

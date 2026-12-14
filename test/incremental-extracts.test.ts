@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { authenticate, type Principal } from '../src/auth.js';
 import { createExtract, listExtracts, runExtract, updateExtract, type ExtractServices } from '../src/extracts.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, type World } from './helpers.js';

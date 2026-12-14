@@ -5,7 +5,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { runTurn, streamingModel, unfinishedUsage, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { readUpload } from '../src/files.js';
-import { readSheets } from '../src/xlsx.js';
+import { readSheets } from '../src/files/xlsx.js';
 import { buildWorld, zip, type World } from './helpers.js';
 import { message } from './support/model.js';
 

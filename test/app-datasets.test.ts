@@ -3,7 +3,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { classifyTool, createApp } from '../src/apps/apps.js';
 import { setDatasetCache, teamDatasets } from '../src/catalog.js';
 import { Dashboards } from '../src/dashboards/service.js';
-import { filesConnection, importTable } from '../src/imports.js';
+import { filesConnection, importTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { findAppRefs } from '../src/sql-guard.js';
 import { Workspace } from '../src/workspace.js';

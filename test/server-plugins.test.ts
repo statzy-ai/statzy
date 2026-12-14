@@ -17,7 +17,7 @@ import { PluginRegistry } from '../src/plugins.js';
 import { Schedules } from '../src/schedules/service.js';
 import { bindValues, pluginConnector, ServerPlugins, type PluginConnectorCode } from '../src/server-plugins.js';
 import { Workspace } from '../src/workspace.js';
-import { readFirstSheet } from '../src/xlsx.js';
+import { readFirstSheet } from '../src/files/xlsx.js';
 import { buildWorld, DATASET, fakeFactory, PASSWORD, sampleDashboard, type World } from './helpers.js';
 
 /**

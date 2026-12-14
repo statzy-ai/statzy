@@ -1,14 +1,14 @@
 import { UserError } from './errors.js';
-import { compoundWorkbook, decodeText, isCompoundFile } from './file-reading.js';
+import { compoundWorkbook, decodeText, isCompoundFile } from './files/reading.js';
 import { pageText } from './page-text.js';
-import { readSheets, type Sheet } from './xlsx.js';
+import { readSheets, type Sheet } from './files/xlsx.js';
 
 /**
  * Files a person attaches for the assistant to read, such as a report they
  * already receive and want rebuilt with the team's data. Images and PDFs go
  * to the model as they are; spreadsheets (Excel, CSV) and web pages (HTML)
  * as text. Workbooks are read with the same hardened reader as imported
- * files (src/xlsx.ts); of a web page only its text is kept (src/page-text.ts):
+ * files (src/files/xlsx.ts); of a web page only its text is kept (src/page-text.ts):
  * nothing of it is run, drawn or fetched.
  */
 

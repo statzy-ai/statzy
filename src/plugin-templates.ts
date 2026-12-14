@@ -6,12 +6,12 @@ import { layoutOf } from './dashboards/layout.js';
 import { Dashboards, type PlatformServices } from './dashboards/service.js';
 import type { Db } from './db.js';
 import { isUserError, UserError } from './errors.js';
-import { parseCsv } from './file-reading.js';
+import { parseCsv } from './files/reading.js';
 import { importGuide, type GuideImport } from './guides.js';
-import { filesConnection, importTable, TABLE_NAME } from './imports.js';
+import { filesConnection, importTable, TABLE_NAME } from './files/import.js';
 import { log } from './log.js';
 import { partTexts, pluginTexts, type Plugin, type PluginRegistry, type TemplateSpec } from './plugins.js';
-import { sampleDatasets } from './sample.js';
+import { sampleDatasets } from './files/sample.js';
 import type { PluginGuide, PluginTemplate, TemplateTried } from './shared/api/templates.js';
 import { cleanGuidePath, parseSkillFile, SKILL_FILE } from './shared/skill.js';
 
@@ -33,7 +33,7 @@ import { cleanGuidePath, parseSkillFile, SKILL_FILE } from './shared/skill.js';
 /** Tables a template's sample brings at most, and their bytes together. */
 const MAX_SAMPLE_TABLES = 10;
 const MAX_SAMPLE_BYTES = 5 * 1024 * 1024;
-/** Names of the platform's own sample (src/sample.ts), which a plugin's never takes. */
+/** Names of the platform's own sample (src/files/sample.ts), which a plugin's never takes. */
 const PLATFORM_SAMPLE = new Set(['sample_orders', 'sample_web_traffic', ...sampleDatasets().map((d) => d.name)]);
 
 /** The plugins a team enabled (built-in ones are on for every team). */

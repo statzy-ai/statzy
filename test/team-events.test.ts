@@ -4,7 +4,7 @@ import { addAreaMember, createArea, deleteArea, setMember } from '../src/admin.j
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { dashboardScope, dayOf, spanOf } from '../src/team-events.js';
 import { Workspace } from '../src/workspace.js';

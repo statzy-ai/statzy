@@ -9,7 +9,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
 import { MAX_UPLOAD_BYTES } from './files.js';
-import { MAX_IMPORT_BYTES } from './imports.js';
+import { MAX_IMPORT_BYTES } from './files/import.js';
 import { MAX_GUIDE_IMPORT_BYTES } from './guides.js';
 import { MAX_PAGE_UPLOAD_BYTES } from './pages.js';
 import { MAX_BUNDLE_BYTES, MAX_BUNDLE_UPLOAD_BYTES } from './dashboards/bundle.js';

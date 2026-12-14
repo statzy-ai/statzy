@@ -445,7 +445,7 @@ describe('pinning a table or chart of an answer', () => {
   let conv: ConversationRow;
 
   beforeAll(async () => {
-    const { loadSample } = await import('../src/sample.js');
+    const { loadSample } = await import('../src/files/sample.js');
     await loadSample(world.services, ana);
     conv = await newConversation('analysis');
     await new Conversations(world.db, ana).addEvidence(

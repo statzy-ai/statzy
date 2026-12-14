@@ -4,7 +4,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { datasetRuns } from '../src/catalog.js';
 import { setAreaAccess } from '../src/connection-access.js';
 import { fileConnector } from '../src/connectors/files.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, type World } from './helpers.js';

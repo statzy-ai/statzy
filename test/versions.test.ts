@@ -10,7 +10,7 @@ import type { Db } from '../src/db.js';
 import { diffDashboards } from '../src/dashboards/diff.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import type { DashboardDoc } from '../src/dashboards/validate.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { migrate } from '../src/migrations.js';
 import { createShareLink } from '../src/shares.js';
 import { pinOf, Workspace } from '../src/workspace.js';

@@ -16,7 +16,7 @@ import { startDatasetChecks } from './dataset-checks.js';
 import { startMonthlyChecks } from './eval-monthly.js';
 import { startPush } from './push.js';
 import { startChannelEvents } from './channel-events.js';
-import { startFileRefreshes } from './file-sources.js';
+import { startFileRefreshes } from './files/sources.js';
 import { releaseProcessTurns } from './turns.js';
 import { setOutboundPolicy } from './outbound.js';
 import { startAuditSinks } from './audit-sink.js';

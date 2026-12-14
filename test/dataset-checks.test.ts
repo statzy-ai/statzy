@@ -3,7 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { checkRules, checksQuery, evaluate, runChecks, runDueChecks, setChecks } from '../src/dataset-checks.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, type World } from './helpers.js';
 import { TestClient } from './support/http.js';

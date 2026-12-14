@@ -14,7 +14,7 @@ import { log } from '../src/log.js';
 import { connectionProblem } from '../src/connections.js';
 import { toCsv } from '../src/shared/csv.js';
 import { readUpload } from '../src/files.js';
-import { readTable } from '../src/imports.js';
+import { readTable } from '../src/files/import.js';
 import { sweep } from '../src/housekeeping.js';
 import { Limiter } from '../src/limiter.js';
 import { migrate, SCHEMA_VERSION } from '../src/migrations.js';

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
-import type { FileServices } from '../src/file-sources.js';
+import type { FileServices } from '../src/files/sources.js';
 
 /** The addresses the tests serve: caught here instead of the network (real ones are https and public). */
 const served = new Map<string, () => Response | Promise<Response>>();
@@ -18,7 +18,7 @@ vi.mock('../src/outbound.js', async (original) => ({
 const { createApp } = await import('../src/app.js');
 const { authenticate } = await import('../src/auth.js');
 const { reservedError } = await import('../src/outbound.js');
-const { claimDueRefreshes, fetchSource, fileRefreshJob, importFromAddress, sourceAddress } = await import('../src/file-sources.js');
+const { claimDueRefreshes, fetchSource, fileRefreshJob, importFromAddress, sourceAddress } = await import('../src/files/sources.js');
 const { runDueJobs } = await import('../src/jobs.js');
 const { Workspace } = await import('../src/workspace.js');
 const { buildWorld, PASSWORD } = await import('./helpers.js');

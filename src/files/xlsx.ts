@@ -1,6 +1,6 @@
-import { UserError } from './errors.js';
+import { UserError } from '../errors.js';
 import { Calculator, COLUMNS, errorOf, FormulaError, Pending, ROWS, SheetCells, type Cell, type Filled, type Grid } from './formulas.js';
-import { ZipReader, type ZipErrors } from './zip.js';
+import { ZipReader, type ZipErrors } from '../zip.js';
 
 /**
  * Excel workbooks (.xlsx) as rows of text cells: the first sheet for files

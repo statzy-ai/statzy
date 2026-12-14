@@ -10,11 +10,11 @@ import {
   MAX_IMPORT_ROWS,
   MAX_TABLES_PER_TEAM,
   filesConnectionName,
-} from '../../imports.js';
+} from '../../files/import.js';
 import type { McpServices } from '../../mcp.js';
-import { loadSample } from '../../sample.js';
-import { readTableApart } from '../../file-reader.js';
-import { clearSource, fileSources, hasSource, importFromAddress, refreshSource, updateSource } from '../../file-sources.js';
+import { loadSample } from '../../files/sample.js';
+import { readTableApart } from '../../files/reader.js';
+import { clearSource, fileSources, hasSource, importFromAddress, refreshSource, updateSource } from '../../files/sources.js';
 import { Limiter } from '../../limiter.js';
 import { languageOf } from '../../shared/languages.js';
 import { memberOf, type ApiApp } from '../kit.js';

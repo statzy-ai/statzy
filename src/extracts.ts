@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { log } from './log.js';
 import { principalFor, type Principal } from './auth.js';
-import { asText, duckType, type FileStore } from './connectors/files.js';
+import { asText, duckType } from './connectors/files.js';
+import { type FileStore } from './files/store.js';
 import { countRows, dropTable as dropFileTable, inTransaction, listTable, literal, quote, recountTable, tableColumns, touchFiles, withStaging } from './files/tables.js';
 import type { ColumnInfo } from './connectors/types.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { checkTableUnused } from './catalog.js';
-import { filesConnection, MAX_TABLES_PER_TEAM, TABLE_NAME } from './imports.js';
+import { filesConnection, MAX_TABLES_PER_TEAM, TABLE_NAME } from './files/import.js';
 import { metrics } from './metrics.js';
 import { enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from './jobs.js';
 import { coerceValue, type ParamDef } from './params.js';

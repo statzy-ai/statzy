@@ -127,9 +127,9 @@ describe('sealing again with the new key', () => {
       'audit-sink.ts': 1, // organization_audit_sinks.secret
       'channels.ts': 2, // team_channels.secret (made, changed)
       'connection-access.ts': 1, // connection_access.secret
-      'file-sources.ts': 1, // file_tables.source_url
-      'google-sheets.ts': 1, // team_google_accounts.key
-      'imports.ts': 1, // connections.secret (the files connection)
+      'files/google-sheets.ts': 1, // team_google_accounts.key
+      'files/import.ts': 1, // connections.secret (the files connection)
+      'files/sources.ts': 1, // file_tables.source_url
       'push.ts': 1, // web_push_keys.private_key
       'schedules/stop-keys.ts': 2, // the token of the three tables of STOP_KEYS (made, and sealed from clear at start)
       'shares.ts': 1, // share_links.embed_secret

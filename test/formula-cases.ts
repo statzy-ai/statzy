@@ -1,4 +1,4 @@
-import { FormulaError, type ErrorCode, type Filled } from '../src/formulas.js';
+import { FormulaError, type ErrorCode, type Filled } from '../src/files/formulas.js';
 
 /*
  * Formulas, each with the result a spreadsheet application gives for it, for

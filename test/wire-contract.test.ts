@@ -6,7 +6,7 @@ import type { PlanView, Proposals } from '../src/ai/create.js';
 import type { SignIn } from '../src/apps/accounts.js';
 import type { ActionView } from '../src/apps/calls.js';
 import type { TouchEdit as ServerTouchEdit } from '../src/dashboards/touch.js';
-import type { ImportWarning as ServerImportWarning } from '../src/imports.js';
+import type { ImportWarning as ServerImportWarning } from '../src/files/import.js';
 import type { ParamDef } from '../src/params.js';
 import type { SourceData as FiguresSource } from '../src/schedules/figures.js';
 import type { DataFormat as ServerDataFormat } from '../src/server-plugins.js';

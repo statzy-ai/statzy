@@ -4,7 +4,7 @@ import { Conversations } from '../src/ai/conversations.js';
 import { visualProblems, type Visual } from '../src/ai/analysis.js';
 import { pinVisual, PinSchema } from '../src/ai/pin.js';
 import { Dashboards } from '../src/dashboards/service.js';
-import { importTable } from '../src/imports.js';
+import { importTable } from '../src/files/import.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 

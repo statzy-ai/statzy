@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
-import { Gate } from './connectors/pool.js';
-import { UserError } from './errors.js';
-import type { readTable } from './file-reading.js';
+import { Gate } from '../connectors/pool.js';
+import { UserError } from '../errors.js';
+import type { readTable } from './reading.js';
 
 /*
  * Reading an imported file away from the server's main thread. A CSV of 25 MiB is parsed character by character and
@@ -23,7 +23,7 @@ const fromSources = import.meta.url.endsWith('.ts');
 
 function readInWorker(fileName: string, bytes: Uint8Array): Promise<Read> {
   return new Promise<Read>((resolve, reject) => {
-    const worker = new Worker(new URL(`./file-reader-worker.${fromSources ? 'ts' : 'js'}`, import.meta.url), {
+    const worker = new Worker(new URL(`./reader-worker.${fromSources ? 'ts' : 'js'}`, import.meta.url), {
       workerData: { fileName, bytes },
       ...(fromSources ? { execArgv: ['--import', 'tsx'] } : {}),
     });

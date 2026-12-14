@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import type { Principal } from './auth.js';
-import { checkTableUnused } from './catalog.js';
-import type { Db } from './db.js';
-import { UserError } from './errors.js';
-import { DEC, DEC_COMMA, type FormulaCounts } from './file-reading.js';
-import { FILES_DATABASE, FILES_URL_PREFIX, type FileStore } from './connectors/files.js';
-import { dropTable, inTransaction, listTable, literal, quote, tableColumns, withStaging, type TableColumn } from './files/tables.js';
-import type { ConnectorPool } from './connectors/pool.js';
-import type { ImportedTable } from './shared/api/admin.js';
-export type { ImportedTable } from './shared/api/admin.js';
-export { decodeText, parseCsv, readTable, type FormulaCounts } from './file-reading.js';
+import type { Principal } from '../auth.js';
+import { checkTableUnused } from '../catalog.js';
+import type { Db } from '../db.js';
+import { UserError } from '../errors.js';
+import { DEC, DEC_COMMA, type FormulaCounts } from './reading.js';
+import { FILES_DATABASE, FILES_URL_PREFIX, type FileStore } from './store.js';
+import { dropTable, inTransaction, listTable, literal, quote, tableColumns, withStaging, type TableColumn } from './tables.js';
+import type { ConnectorPool } from '../connectors/pool.js';
+import type { ImportedTable } from '../shared/api/admin.js';
+export type { ImportedTable } from '../shared/api/admin.js';
+export { decodeText, parseCsv, readTable, type FormulaCounts } from './reading.js';
 
 /**
  * Files as data: a CSV, Excel or JSON file becomes a table the team's datasets
@@ -17,7 +17,7 @@ export { decodeText, parseCsv, readTable, type FormulaCounts } from './file-read
  * team's own file store (DuckDB); the platform keeps who imported what and when.
  */
 
-export { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS } from './file-reading.js';
+export { MAX_IMPORT_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS } from './reading.js';
 export const MAX_TABLES_PER_TEAM = 50;
 export const TABLE_NAME = /^[a-z][a-z0-9_]{0,62}$/;
 /** The connection a team's imported files appear under. */

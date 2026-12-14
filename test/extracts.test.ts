@@ -6,7 +6,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { deleteDataset } from '../src/catalog.js';
 import { createExtract, deleteExtract, listExtracts, queueExtractRun, runDueExtracts, runExtract, updateExtract, type ExtractServices } from '../src/extracts.js';
 import { enqueue } from '../src/jobs.js';
-import { importTable, MAX_TABLES_PER_TEAM } from '../src/imports.js';
+import { importTable, MAX_TABLES_PER_TEAM } from '../src/files/import.js';
 import { MemoryResults } from '../src/results.js';
 import { ConnectorPool } from '../src/connectors/pool.js';
 import type { ConnectorFactory } from '../src/connectors/types.js';

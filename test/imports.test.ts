@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authenticate, type Principal } from '../src/auth.js';
-import { FileStore, fileConnector, translatePlaceholders } from '../src/connectors/files.js';
+import { fileConnector, translatePlaceholders } from '../src/connectors/files.js';
+import { FileStore } from '../src/files/store.js';
 import { isUserError } from '../src/errors.js';
-import { columnKind, deleteImport, importTable, listImports, parseCsv, readTable } from '../src/imports.js';
+import { columnKind, deleteImport, importTable, listImports, parseCsv, readTable } from '../src/files/import.js';
 import { PluginRegistry } from '../src/plugins.js';
-import { loadSample, sampleDashboard } from '../src/sample.js';
+import { loadSample, sampleDashboard } from '../src/files/sample.js';
 import { Workspace } from '../src/workspace.js';
-import { excelDate, plainNumber, readFirstSheet } from '../src/xlsx.js';
+import { excelDate, plainNumber, readFirstSheet } from '../src/files/xlsx.js';
 import { buildWorld, type World, zip } from './helpers.js';
 
 /** Files imported as tables: reading CSV, Excel and JSON, the team's file store, sample data and plugins. */

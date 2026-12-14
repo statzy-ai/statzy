@@ -92,7 +92,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/mcp.ts` | MCP tools |
 | `src/workspace.ts` | What a person can do with data in their team |
 | `src/apps/` | The team's other applications over MCP: their servers, the leads' decisions about each tool, and the tools as the assistant sees them (limits, log, data marks) |
-| `src/dashboards/` | Dashboard format, validation, drafts and publishing (`service.ts`), and their data: filters, data sources, downloads and detail lists (`data.ts`) |
+| `src/dashboards/` | Dashboard format, validation and drafts (`service.ts`, the one entry point), who may see, edit, share and publish each (`gate.ts`), publishing and access (`publishing.ts`), and their data: filters, data sources, downloads and detail lists (`data.ts`) |
 | `src/dashboards/comments.ts`, `comment-mail.ts` | Comments on a dashboard's blocks, their replies and mentions, and the emails about them |
 | `src/shares.ts` | Share links: a published dashboard for someone outside the team, with a password, sites that may embed it and signed views' tokens |
 | `src/dashboards/views.ts`, `team-shares.ts` | Filters saved under a name (one's own, or shared by an editor), and dashboards shared with another team |
@@ -101,10 +101,8 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 | `src/ai/` | The assistant: settings and spending, conversations, the agent loop (`agent.ts`) and its instructions, what one turn may spend, the tools it runs and the dashboard changes it records (`turn/`), the creation wizard's plan (`create.ts`), the helpers it hands side questions to (`delegate.ts`) |
 | `src/turns.ts` | Assistant turns running now, seen by every server process: one per conversation, two per person and six per team |
 | `src/files.ts` | Files attached for the assistant: images and PDFs as they are, Excel and CSV as text |
-| `src/imports.ts`, `src/sample.ts` | Files imported as tables: reading CSV, Excel and JSON, column types, the sample data and its dashboard |
-| `src/files/tables.ts` | Writing the team's file tables, for imports, extracts and changes made from a dashboard alike: the staging table, one transaction, listing the table and telling cached results it changed |
+| `src/files/` | Files imported as tables: importing them (`import.ts`), reading CSV, Excel and JSON (`reading.ts`, `xlsx.ts`, `formulas.ts` (`test/formula-cases.ts` has the results Excel gave), in a worker by `reader.ts`), Google Sheets and addresses read again on a schedule (`sources.ts`, `google-sheets.ts`), the sample data and its dashboard (`sample.ts`), and writing the team's file tables for imports, extracts and changes made from a dashboard alike (`tables.ts`: the staging table, one transaction, listing the table and telling cached results it changed) |
 | `src/params.ts`, `src/shared/params.ts` | A dataset's parameters: their types, checking the SQL's `{name:Type}` against them, and turning a given value into one the database binds |
-| `src/xlsx.ts`, `src/formulas.ts` | Reading Excel workbooks, and working out the formulas a workbook holds without results (`test/formula-cases.ts` has the results Excel gave) |
 | `src/guides.ts`, `src/guide-text.ts`, `src/shared/skill.ts` | Team guides for the assistant, their files, reading them a section at a time, and the `SKILL.md` format |
 | `src/audit.ts`, `src/audit-sink.ts` | The audit log, and sending it to an organization's own receiver |
 | `src/readership.ts`, `src/dashboard-opens.ts` | Who reads what, for a team's leads: dashboards opened, datasets no dashboard reads, members who no longer sign in |

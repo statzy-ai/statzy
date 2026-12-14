@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readFirstSheet } from '../src/xlsx.js';
+import { readFirstSheet } from '../src/files/xlsx.js';
 import { ZipReader } from '../src/zip.js';
 
 /** The Excel format, a plugin that ships with the platform: a data source as one sheet, each value as what it is. */

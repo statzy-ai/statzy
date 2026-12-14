@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it } from 'vitest';
-import { FileStore } from '../src/connectors/files.js';
+import { FileStore } from '../src/files/store.js';
 import { countRows, inTransaction, quote, tableColumns, withStaging } from '../src/files/tables.js';
 
 /**

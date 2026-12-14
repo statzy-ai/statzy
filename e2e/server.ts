@@ -5,7 +5,7 @@ import { createApp } from '../src/app.js';
 import { ensureInstallationAdmin } from '../src/bootstrap.js';
 import { loadConfig } from '../src/config.js';
 import { openRuntime } from '../src/runtime.js';
-import { SAMPLE_DASHBOARD } from '../src/sample.js';
+import { SAMPLE_DASHBOARD } from '../src/files/sample.js';
 import type { ModelCall } from '../src/ai/agent.js';
 import { SCRIPTED } from './scripted.js';
 import type { Mailer, MailMessage } from '../src/mail.js';

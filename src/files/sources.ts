@@ -1,22 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { log } from './log.js';
-import { principalFor, type Principal } from './auth.js';
-import type { FileStore } from './connectors/files.js';
-import type { Db } from './db.js';
-import { UserError } from './errors.js';
-import { readTableApart } from './file-reader.js';
-import { MAX_IMPORT_BYTES } from './file-reading.js';
-import { columnNames, importTable, type ImportWarning } from './imports.js';
-import { enqueue, runNextJob, type JobHandler } from './jobs.js';
-import { metrics } from './metrics.js';
-import { notify } from './notifications.js';
-import { channelEvent } from './channel-queue.js';
-import { outboundFetch } from './outbound.js';
-import { FILE_REFRESH_EVERY } from './shared/limits.js';
+import { log } from '../log.js';
+import { principalFor, type Principal } from '../auth.js';
+import type { FileStore } from './store.js';
+import type { Db } from '../db.js';
+import { UserError } from '../errors.js';
+import { readTableApart } from './reader.js';
+import { MAX_IMPORT_BYTES } from './reading.js';
+import { columnNames, importTable, type ImportWarning } from './import.js';
+import { enqueue, runNextJob, type JobHandler } from '../jobs.js';
+import { metrics } from '../metrics.js';
+import { notify } from '../notifications.js';
+import { channelEvent } from '../channel-queue.js';
+import { outboundFetch } from '../outbound.js';
+import { FILE_REFRESH_EVERY } from '../shared/limits.js';
 import { readSheetWithAccount, sheetExport, sheetLink, teamServiceKey } from './google-sheets.js';
-import type { FileSourceView, ImportedTable } from './shared/api/admin.js';
-export type { FileSourceView } from './shared/api/admin.js';
-import type { Services } from './workspace.js';
+import type { FileSourceView, ImportedTable } from '../shared/api/admin.js';
+export type { FileSourceView } from '../shared/api/admin.js';
+import type { Services } from '../workspace.js';
 
 /**
  * Tables imported from an address (FEAT-20): a CSV, JSON or Excel file at an
@@ -33,7 +33,7 @@ import type { Services } from './workspace.js';
  * web app: it shows the host.
  */
 
-export { FILE_REFRESH_EVERY } from './shared/limits.js';
+export { FILE_REFRESH_EVERY } from '../shared/limits.js';
 
 /** How long the address has to answer and send the whole file. */
 export const FETCH_LIMIT_MS = 60_000;
