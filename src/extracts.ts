@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { log } from './log.js';
-import type { DuckDBConnection } from '@duckdb/node-api';
 import { principalFor, type Principal } from './auth.js';
-import { asText, duckType, STAGING_PREFIX, type FileStore } from './connectors/files.js';
+import { asText, duckType, type FileStore } from './connectors/files.js';
+import { countRows, dropTable as dropFileTable, inTransaction, listTable, literal, quote, recountTable, tableColumns, touchFiles, withStaging } from './files/tables.js';
 import type { ColumnInfo } from './connectors/types.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
@@ -316,14 +316,12 @@ export async function updateExtract(
     const cast = e.watermark_type === 'int' ? 'HUGEINT' : e.watermark_type === 'date' ? 'DATE' : 'TIMESTAMP';
     if (store) {
       await store.use(teamId, async (conn) => {
-        if (!(await columnsOf(conn, e.table_name)).some((c) => c.name === e.watermark_column)) return;
+        if (!(await tableColumns(conn, e.table_name)).some((c) => c.name === e.watermark_column)) return;
         await conn.run(`DELETE FROM ${quote(e.table_name)} WHERE TRY_CAST(${quote(e.watermark_column!)} AS ${cast}) >= TRY_CAST(${literal(from)} AS ${cast})`);
       });
-      const counted = await store.use(teamId, async (conn) =>
-        (await columnsOf(conn, e.table_name)).length ? Number((await conn.runAndReadAll(`SELECT count(*) FROM ${quote(e.table_name)}`)).getRowsJson()[0]![0]) : null,
-      );
-      if (counted !== null) await db.query('UPDATE file_tables SET rows = $3 WHERE team_id = $1 AND name = $2', [teamId, e.table_name, counted]);
-      await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [teamId]);
+      const counted = await store.use(teamId, async (conn) => ((await tableColumns(conn, e.table_name)).length ? countRows(conn, e.table_name) : null));
+      if (counted !== null) await recountTable(db, teamId, e.table_name, counted);
+      else await touchFiles(db, teamId);
     }
     await db.query('UPDATE dataset_extracts SET start_from = $2, watermark = NULL, behind = false, next_run_at = now() WHERE id = $1', [e.id, from]);
   }
@@ -345,27 +343,15 @@ export async function deleteExtract(db: Db, store: FileStore, teamId: string, id
   // Its table goes too only when no dataset reads it, as for an imported file.
   if (dropTable) await checkTableUnused(db, teamId, e.table_name);
   await db.query('DELETE FROM dataset_extracts WHERE id = $1', [e.id]);
-  if (dropTable) {
-    await store.use(teamId, (conn) => conn.run(`DROP TABLE IF EXISTS ${quote(e.table_name)}`));
-    await db.query('DELETE FROM file_tables WHERE team_id = $1 AND name = $2', [teamId, e.table_name]);
-    await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [teamId]);
-  }
+  if (dropTable) await dropFileTable(db, store, teamId, e.table_name);
 }
 
-const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
-const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
 /** A moment as the team reads it (its time zone), the way DuckDB takes a timestamp, to the millisecond: each run its own. */
 function localStamp(at: Date, timeZone: string): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(at);
   const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
   return `${p['year']}-${p['month']}-${p['day']} ${p['hour'] === '24' ? '00' : p['hour']}:${p['minute']}:${p['second']}.${String(at.getMilliseconds()).padStart(3, '0')}`;
-}
-
-/** The columns of a table of the team's files, as DuckDB has them. */
-async function columnsOf(conn: DuckDBConnection, table: string): Promise<{ name: string; type: string }[]> {
-  const r = await conn.runAndReadAll("SELECT column_name, data_type FROM duckdb_columns() WHERE schema_name = 'main' AND table_name = $1 ORDER BY column_index", [table]);
-  return (r.getRowsJson() as [string, string][]).map(([name, type]) => ({ name, type }));
 }
 
 /**
@@ -393,36 +379,22 @@ async function writeRows(
       p1: STAMP_COLUMN,
     });
   }
-  return store.use(teamId, async (conn) => {
-    const staging = `${STAGING_PREFIX}${randomUUID().replace(/-/g, '')}`;
-    const types = columns.map((c) => {
-      const t = duckType(c.type);
-      return t.endsWith('[]') ? 'VARCHAR' : t;
-    });
-    await conn.run(`CREATE TABLE ${quote(staging)} (${[...columns.map((c, i) => `${quote(c.name)} ${types[i]}`), `${quote(STAMP_COLUMN)} TIMESTAMP`].join(', ')})`);
-    try {
-      const appender = await conn.createAppender(staging);
-      try {
-        for (const row of rows) {
-          for (let i = 0; i < columns.length; i++) {
-            const v = row[i];
-            if (v === null || v === undefined) appender.appendNull();
-            else appender.appendVarchar(asText(v));
-          }
-          appender.appendVarchar(stamp);
-          appender.endRow();
-        }
-        appender.flushSync();
-      } finally {
-        appender.closeSync();
-      }
-      const existing = await columnsOf(conn, e.table_name);
-      await conn.run('BEGIN TRANSACTION');
-      try {
+  const types = columns.map((c) => {
+    const t = duckType(c.type);
+    return t.endsWith('[]') ? 'VARCHAR' : t;
+  });
+  // Each value as text (DuckDB makes it its column's type), with the time of the run.
+  const cells = function* () {
+    for (const row of rows) yield [...columns.map((_, i) => (row[i] === null || row[i] === undefined ? null : asText(row[i]))), stamp];
+  };
+  return store.use(teamId, (conn) =>
+    withStaging(conn, [...columns.map((c, i) => ({ name: c.name, type: types[i]! })), { name: STAMP_COLUMN, type: 'TIMESTAMP' }], cells(), async (staging) => {
+      const existing = await tableColumns(conn, e.table_name);
+      const counted = await inTransaction(conn, async () => {
         if (e.mode === 'replace' || !existing.length) {
           await conn.run(`CREATE OR REPLACE TABLE ${quote(e.table_name)} AS SELECT * FROM ${quote(staging)}${newest}`);
         } else {
-          const fresh = await columnsOf(conn, staging);
+          const fresh = await tableColumns(conn, staging);
           const same = fresh.length === existing.length && fresh.every((c, i) => c.name === existing[i]!.name && c.type === existing[i]!.type);
           if (!same) {
             throw new UserError(
@@ -439,7 +411,7 @@ async function writeRows(
           await conn.run(`INSERT INTO ${quote(e.table_name)} SELECT * FROM ${quote(staging)}${newest}`);
           if (cutoff) await conn.run(`DELETE FROM ${quote(e.table_name)} WHERE ${quote(STAMP_COLUMN)} < ${literal(cutoff)}::TIMESTAMP`);
         }
-        const counted = Number((await conn.runAndReadAll(`SELECT count(*) FROM ${quote(e.table_name)}`)).getRowsJson()[0]![0]);
+        const counted = await countRows(conn, e.table_name);
         if (counted > MAX_EXTRACT_ROWS) {
           throw new UserError(`"${e.table_name}" would hold more than ${MAX_EXTRACT_ROWS.toLocaleString('en-US')} rows: keep fewer days, or aggregate the dataset.`, 'invalid', 'extract.too_many_rows', {
             p1: e.table_name,
@@ -447,16 +419,11 @@ async function writeRows(
           });
         }
         await conn.run(`COMMENT ON TABLE ${quote(e.table_name)} IS ${literal(`Extract of ${e.dataset}`.slice(0, 200))}`);
-        await conn.run('COMMIT');
-        return { rows: counted, columns: await columnsOf(conn, e.table_name) };
-      } catch (err) {
-        await conn.run('ROLLBACK').catch(() => undefined);
-        throw err;
-      }
-    } finally {
-      await conn.run(`DROP TABLE IF EXISTS ${quote(staging)}`).catch(() => undefined);
-    }
-  });
+        return counted;
+      });
+      return { rows: counted, columns: await tableColumns(conn, e.table_name) };
+    }),
+  );
 }
 
 export type ExtractServices = Services & { files: FileStore };
@@ -502,13 +469,8 @@ export async function runExtract(services: ExtractServices, id: string, teamId: 
     // The table belongs to the connection of imported files, made if the team has none yet.
     await filesConnection(db, services.pool, teamId);
     const written = await writeRows(services.files, teamId, e, result.columns, result.rows, stamp, cutoff);
-    await db.query(
-      `INSERT INTO file_tables (team_id, name, file_name, rows, columns, imported_by, imported_at) VALUES ($1, $2, $3, $4, $5, $6, now())
-       ON CONFLICT (team_id, name) DO UPDATE SET file_name = EXCLUDED.file_name, rows = EXCLUDED.rows, columns = EXCLUDED.columns, imported_by = EXCLUDED.imported_by, imported_at = now()`,
-      [teamId, e.table_name, `${e.dataset} (extract)`, written.rows, JSON.stringify(written.columns), who.userId],
-    );
-    // The connection's tables changed: the next query sees them, not a cached result.
-    await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [teamId]);
+    // Listed with its rows and columns; the connection's tables changed, so the next query sees them, not a cached result.
+    await listTable(db, teamId, e.table_name, { fileName: `${e.dataset} (extract)`, rows: written.rows, columns: written.columns, by: who.userId });
     return finish('ok', null, result.rows.length);
   } catch (err) {
     const failure = signal?.aborted ? tooLong() : err;
@@ -577,12 +539,7 @@ async function runIncremental(services: ExtractServices, ws: Workspace, e: Extra
   // A run with nothing new leaves the table as it is.
   if (page.rows.length) {
     const written = await writeRows(services.files, e.team_id, e, result.columns, page.rows, stamp, null);
-    await db.query(
-      `INSERT INTO file_tables (team_id, name, file_name, rows, columns, imported_by, imported_at) VALUES ($1, $2, $3, $4, $5, $6, now())
-       ON CONFLICT (team_id, name) DO UPDATE SET file_name = EXCLUDED.file_name, rows = EXCLUDED.rows, columns = EXCLUDED.columns, imported_by = EXCLUDED.imported_by, imported_at = now()`,
-      [e.team_id, e.table_name, `${e.dataset} (extract)`, written.rows, JSON.stringify(written.columns), userId],
-    );
-    await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [e.team_id]);
+    await listTable(db, e.team_id, e.table_name, { fileName: `${e.dataset} (extract)`, rows: written.rows, columns: written.columns, by: userId });
   }
   // Behind: the next run comes at the next check, not at its time.
   await db.query('UPDATE dataset_extracts SET watermark = $2, behind = $3, next_run_at = CASE WHEN $3 THEN now() ELSE next_run_at END WHERE id = $1', [

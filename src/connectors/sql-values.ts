@@ -30,9 +30,9 @@ export const missingParam = (name: string) =>
     p1: name,
   });
 
-/** A name quoted for PostgreSQL ("name") or MySQL (`name`). */
-export function quoteName(name: string, dialect: 'postgres' | 'mysql'): string {
-  return dialect === 'postgres' ? `"${name.replace(/"/g, '""')}"` : `\`${name.replace(/`/g, '``')}\``;
+/** A name quoted for PostgreSQL and DuckDB ("name") or MySQL (`name`). */
+export function quoteName(name: string, dialect: 'postgres' | 'duckdb' | 'mysql'): string {
+  return dialect === 'mysql' ? `\`${name.replace(/`/g, '``')}\`` : `"${name.replace(/"/g, '""')}"`;
 }
 
 /**

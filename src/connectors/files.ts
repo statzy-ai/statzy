@@ -6,7 +6,7 @@ import { replacePlaceholders } from '../sql-guard.js';
 import { parseValueType } from '../shared/value-type.js';
 import { guarded, TimeUp, tookTooLong, type Driver } from './kernel.js';
 import { cancelled } from './pool.js';
-import { exactDecimal, exactInteger, missingParam } from './sql-values.js';
+import { exactDecimal, exactInteger, missingParam, quoteName } from './sql-values.js';
 import {
   RESULT_BYTES,
   type ColumnInfo,
@@ -163,7 +163,7 @@ async function dropLeftovers(db: DuckDBInstance): Promise<void> {
       `SELECT table_name FROM duckdb_tables() WHERE schema_name = 'main' AND starts_with(table_name, '${STAGING_PREFIX}')`,
     );
     for (const [name] of left.getRowsJson() as [string][]) {
-      await conn.run(`DROP TABLE IF EXISTS "${name.replace(/"/g, '""')}"`);
+      await conn.run(`DROP TABLE IF EXISTS ${quoteName(name, 'duckdb')}`);
     }
   } finally {
     conn.closeSync();
@@ -344,7 +344,7 @@ export function asText(value: unknown): string {
 
 /** Rows read elsewhere, as a temporary table: each column typed as its source said (lists as text). */
 async function loadTable(conn: DuckDBConnection, table: NonNullable<QueryOptions['tables']>[number]): Promise<void> {
-  const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
+  const quote = (name: string) => quoteName(name, 'duckdb');
   const types = table.columns.map((c) => {
     const t = duckType(c.type);
     return t.endsWith('[]') ? 'VARCHAR' : t;
@@ -442,7 +442,7 @@ function fileDriver(store: FileStore, teamId: string): Driver<FileStatement> {
       },
     },
     // One more row than asked tells the sample it was cut.
-    sampleQuery: (_database, table, rows) => ({ sql: `SELECT * FROM "${table.replace(/"/g, '""')}" LIMIT ${rows + 1}` }),
+    sampleQuery: (_database, table, rows) => ({ sql: `SELECT * FROM ${quoteName(table, 'duckdb')} LIMIT ${rows + 1}` }),
     explain: asUserError,
     async close() {
       // The store keeps each team's database open while it is in use.

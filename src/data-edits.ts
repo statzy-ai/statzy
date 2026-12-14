@@ -3,6 +3,7 @@ import { audit } from './audit.js';
 import { accessOf } from './connection-access.js';
 import { Dashboards, type PlatformServices, type VersionRef } from './dashboards/service.js';
 import { UserError } from './errors.js';
+import { countRows, inTransaction, quote, recountTable, tableColumns } from './files/tables.js';
 
 /**
  * Changing data from a dashboard: a row of a table of the team's imported
@@ -42,7 +43,6 @@ function cells(input: unknown, what: string): Record<string, Cell> {
   return out;
 }
 
-const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
 /**
  * Edits of one table, one after another. Two first edits of the same key at once would each find no row and each add
@@ -98,11 +98,7 @@ export async function editDashboardData(
   if (files) await accessOf(services.db, files, who.userId);
 
   const result = await oneAtATime(`${who.teamId}\u0000${def.table}`, () => store.use(who.teamId, async (conn) => {
-    const described = await conn.runAndReadAll(
-      "SELECT column_name, data_type FROM duckdb_columns() WHERE schema_name = 'main' AND table_name = $1",
-      [def.table],
-    );
-    const types = new Map((described.getRowsJson() as [string, string][]).map(([n, t]) => [n, t]));
+    const types = new Map((await tableColumns(conn, def.table)).map((c) => [c.name, c.type]));
     const missing = [...keyNames, ...changed].filter((c) => !types.has(c));
     if (missing.length) {
       throw new UserError(`The table "${def.table}" has no column ${missing.map((m) => `"${m}"`).join(', ')}.`, 'invalid', 'data_edit.no_column', {
@@ -132,8 +128,7 @@ export async function editDashboardData(
     };
     const where = keyNames.map((k) => `${quote(k)} IS NOT DISTINCT FROM ${param(k, key[k]!)}`).join(' AND ');
     const set = changed.map((c) => `${quote(c)} = ${param(c, values[c]!)}`).join(', ');
-    try {
-      await conn.run('BEGIN TRANSACTION');
+    return inTransaction(conn, async () => {
       const updated = await conn.runAndReadAll(`UPDATE ${quote(def.table)} SET ${set} WHERE ${where} RETURNING 1`, params);
       let inserted = false;
       if (updated.getRowsJson().length === 0) {
@@ -144,18 +139,12 @@ export async function editDashboardData(
         await conn.run(`INSERT INTO ${quote(def.table)} (${columns.map(quote).join(', ')}) VALUES (${row.join(', ')})`, params);
         inserted = true;
       }
-      const counted = await conn.runAndReadAll(`SELECT count(*) FROM ${quote(def.table)}`);
-      await conn.run('COMMIT');
-      return { inserted, rows: Number((counted.getRowsJson()[0] as unknown[])[0]) };
-    } catch (err) {
-      await conn.run('ROLLBACK').catch(() => undefined);
-      throw err;
-    }
+      return { inserted, rows: await countRows(conn, def.table) };
+    });
   }));
 
-  await services.db.query('UPDATE file_tables SET rows = $3 WHERE team_id = $1 AND name = $2', [who.teamId, def.table, result.rows]);
   // The team's files changed: what was kept of their queries is read again.
-  await services.db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [who.teamId]);
+  await recountTable(services.db, who.teamId, def.table, result.rows);
   await audit(services.db, {
     organizationId: who.organizationId,
     teamId: who.teamId,

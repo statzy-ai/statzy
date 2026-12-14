@@ -4,7 +4,8 @@ import { checkTableUnused } from './catalog.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { DEC, DEC_COMMA, type FormulaCounts } from './file-reading.js';
-import { FILES_DATABASE, FILES_URL_PREFIX, STAGING_PREFIX, type FileStore } from './connectors/files.js';
+import { FILES_DATABASE, FILES_URL_PREFIX, type FileStore } from './connectors/files.js';
+import { dropTable, inTransaction, listTable, literal, quote, tableColumns, withStaging, type TableColumn } from './files/tables.js';
 import type { ConnectorPool } from './connectors/pool.js';
 import type { ImportedTable } from './shared/api/admin.js';
 export type { ImportedTable } from './shared/api/admin.js';
@@ -93,8 +94,6 @@ export function columnKind(values: string[], commaDecimals: boolean): ColumnKind
   return 'VARCHAR';
 }
 
-const quote = (name: string) => `"${name.replace(/"/g, '""')}"`;
-const literal = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
 /** The SQL that turns a text column of the staging table into its type. */
 function convert(column: string, kind: ColumnKind): string {
@@ -248,27 +247,15 @@ export async function importTable(
       );
   const names = columnNames(input.header);
   const kinds = names.map((_, i) => columnKind(input.rows.map((r) => r[i] ?? ''), input.commaDecimals));
-  const staging = `${STAGING_PREFIX}${randomUUID().replace(/-/g, '')}`;
-  let columns: { name: string; type: string }[];
+  let columns: TableColumn[];
   const warnings: ImportWarning[] = [];
+  // Each cell as text, an empty one as none: the columns' types are worked out afterwards, in DuckDB.
+  const cells = function* () {
+    for (const row of input.rows) yield names.map((_, i) => (row[i] ?? '') || null);
+  };
   try {
     columns = await store.use(who.teamId, async (conn) => {
-      await conn.run(`CREATE TABLE ${quote(staging)} (${names.map((n) => `${quote(n)} VARCHAR`).join(', ')})`);
-      try {
-        const appender = await conn.createAppender(staging);
-        let written = 0;
-        for (const row of input.rows) {
-          // Up to 200,000 rows: other requests get a turn every few thousand.
-          if (++written % 5_000 === 0) await new Promise((resolve) => setImmediate(resolve));
-          for (let i = 0; i < names.length; i++) {
-            const v = row[i] ?? '';
-            if (v === '') appender.appendNull();
-            else appender.appendVarchar(v);
-          }
-          appender.endRow();
-        }
-        appender.flushSync();
-        appender.closeSync();
+      await withStaging(conn, names.map((name) => ({ name, type: 'VARCHAR' })), cells(), async (staging) => {
         // Values that were in the file but are not of their column's type (2026-02-30 in a column of dates) end up empty: count them.
         const typed = names.map((n, i) => ({ n, kind: kinds[i]! })).filter((c) => c.kind !== 'VARCHAR');
         if (typed.length) {
@@ -297,38 +284,23 @@ export async function importTable(
             });
           });
         }
-        await conn.run('BEGIN TRANSACTION');
-        await conn.run(
-          `CREATE OR REPLACE TABLE ${quote(input.table)} AS SELECT ${names.map((n, i) => `${convert(n, kinds[i]!)} AS ${quote(n)}`).join(', ')} FROM ${quote(staging)}`,
-        );
-        // Cut the name first, then double its quotes: cutting after could leave half of a doubled quote.
-        await conn.run(`COMMENT ON TABLE ${quote(input.table)} IS ${literal(fileName)}`);
-        await conn.run('COMMIT');
-      } catch (err) {
-        await conn.run('ROLLBACK').catch(() => undefined);
-        throw err;
-      } finally {
-        await conn.run(`DROP TABLE IF EXISTS ${quote(staging)}`).catch(() => undefined);
-      }
-      const described = await conn.runAndReadAll(
-        "SELECT column_name, data_type FROM duckdb_columns() WHERE schema_name = 'main' AND table_name = $1 ORDER BY column_index",
-        [input.table],
-      );
-      return (described.getRowsJson() as [string, string][]).map(([name, type]) => ({ name, type }));
+        await inTransaction(conn, async () => {
+          await conn.run(
+            `CREATE OR REPLACE TABLE ${quote(input.table)} AS SELECT ${names.map((n, i) => `${convert(n, kinds[i]!)} AS ${quote(n)}`).join(', ')} FROM ${quote(staging)}`,
+          );
+          // Cut the name first, then double its quotes: cutting after could leave half of a doubled quote.
+          await conn.run(`COMMENT ON TABLE ${quote(input.table)} IS ${literal(fileName)}`);
+        });
+      });
+      return tableColumns(conn, input.table);
     });
   } catch (err) {
     // The table was not made: the row written for it goes too.
     if (placed.length) await db.query('DELETE FROM file_tables WHERE team_id = $1 AND name = $2', [who.teamId, input.table]).catch(() => undefined);
     throw err;
   }
-  await db.query(
-    `INSERT INTO file_tables (team_id, name, file_name, rows, columns, imported_by, imported_at) VALUES ($1, $2, $3, $4, $5, $6, now())
-     ON CONFLICT (team_id, name) DO UPDATE SET file_name = EXCLUDED.file_name, rows = EXCLUDED.rows, columns = EXCLUDED.columns,
-       imported_by = EXCLUDED.imported_by, imported_at = now()`,
-    [who.teamId, input.table, fileName, input.rows.length, JSON.stringify(columns), who.userId],
-  );
-  // The connection's tables changed: the next query sees them.
-  await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [who.teamId]);
+  // Listed with its rows and columns; the connection's tables changed, so the next query sees them.
+  await listTable(db, who.teamId, input.table, { fileName, rows: input.rows.length, columns, by: who.userId });
   const [saved] = (await listImports(db, who.teamId)).filter((t) => t.name === input.table);
   // Cells of a workbook whose formulas had no result in the file: worked out, or left empty. The person is told both.
   return { ...saved!, connection, warnings, formulas_calculated: input.formulas?.calculated ?? 0, formulas_without_result: input.formulas?.uncalculated ?? 0 };
@@ -341,9 +313,7 @@ export async function deleteImport(db: Db, store: FileStore, who: Principal, tab
   if (!rows.length) throw new UserError(`There is no imported table "${table}".`, 'not_found', 'import.not_found', { p1: table });
   // Datasets that read the table would stop working: they go first.
   await checkTableUnused(db, who.teamId, table);
-  await store.use(who.teamId, (conn) => conn.run(`DROP TABLE IF EXISTS ${quote(table)}`));
-  await db.query('DELETE FROM file_tables WHERE team_id = $1 AND name = $2', [who.teamId, table]);
-  await db.query("UPDATE connections SET updated_at = now() WHERE team_id = $1 AND kind = 'files'", [who.teamId]);
+  await dropTable(db, store, who.teamId, table);
 }
 
 // ---------------------------------------------------------------- sample data
