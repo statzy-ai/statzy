@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Link } from './router';
 import { Check, ChevronRight, CircleCheck, Copy, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { errorText, type DataFormat, type Delivery } from './api';
+import { errorText, type DataFormat, type InvitationSent } from './api';
 import { currentLanguage, LANGUAGES, localized, pickLanguage, t, type Language } from './i18n';
 
 /** Small pieces shared by several pages. */
@@ -882,7 +882,7 @@ export function LanguageSelect({ className }: { className?: string }) {
 }
 
 /** The result of an invitation: sent by email, or a link to pass on. */
-export function DeliveryNote({ delivery, onClose }: { delivery: Delivery; onClose: () => void }) {
+export function DeliveryNote({ delivery, onClose }: { delivery: InvitationSent; onClose: () => void }) {
   // A link to pass on is not a warning: it is what the person asked for when there is no email.
   return (
     <Notice tone={delivery.sent ? 'good' : 'info'} onClose={onClose}>

@@ -11,7 +11,7 @@ import { type BlockChanges } from './chat';
 import { enc, request } from './client';
 import { type CommentInput, type CommentList, type CommentThread } from './comments';
 import { type DesignChoices, type DesignSystemInfo } from './design';
-import { type AlertCheck, type AlertCondition, type DashboardSchedules, type Frequency, type PersonalDeliveries, type Schedule, type ScheduleInput } from './schedules';
+import { type AlertCheckResult, type AlertCondition, type DashboardSchedules, type DeliveryTest, type Frequency, type PersonalDeliveries, type PersonalDelivery, type Schedule, type ScheduleInput } from './schedules';
 import { type OutsidePage, type PageSaved } from './sharing';
 import type { Visibility } from '../../../src/shared/api/access';
 import type { Metric } from '../../../src/shared/api/metrics';
@@ -528,12 +528,12 @@ export const api = {
   sendToMe: (name: string, input: { frequency: Frequency; weekday?: number; month_day?: number; hour: number; view?: string; attach_pdf?: boolean }) =>
     request<Schedule>('POST', `/api/dashboards/${encodeURIComponent(name)}/subscriptions`, input),
   /** Every delivery the person sends to themselves, of the team's dashboards. */
-  myDeliveries: () => request<{ deliveries: (Schedule & { dashboard: string; title: string })[] }>('GET', '/api/me/subscriptions'),
+  myDeliveries: () => request<{ deliveries: PersonalDelivery[] }>('GET', '/api/me/subscriptions'),
   /** Sends a delivery now to the person asking only; pdf_failed: the test went without the PDF, which could not be made. */
-  testSchedule: (id: string) => request<{ sent: true; to: string; pdf_failed?: true; holds?: boolean | null }>('POST', `/api/schedules/${encodeURIComponent(id)}/test`),
+  testSchedule: (id: string) => request<DeliveryTest>('POST', `/api/schedules/${encodeURIComponent(id)}/test`),
   /** While an alert is set: the columns of the sources it may read (null: could not be read), and its condition checked now. */
   checkAlert: (name: string, input: { filters: Record<string, string | string[]>; sources: string[]; condition: AlertCondition | null }, signal?: AbortSignal) =>
-    request<{ columns: Record<string, string[] | null>; check: AlertCheck | null }>('POST', `/api/dashboards/${encodeURIComponent(name)}/schedules/check`, input, { signal }),
+    request<AlertCheckResult>('POST', `/api/dashboards/${encodeURIComponent(name)}/schedules/check`, input, { signal }),
   /** The person's tokens in the active team, and the most days a new one may last when the organization limits it. */
   tokens: () =>
     request<{

@@ -73,7 +73,8 @@ interface Row {
   question: string;
   alert_when: string | null;
   language: string;
-  frequency: Frequency;
+  /** Never hourly: an investigation runs once a day at most (checked where one is saved). */
+  frequency: Exclude<Frequency, 'hourly'>;
   weekday: number | null;
   month_day: number | null;
   hour: number;
@@ -88,7 +89,7 @@ interface Row {
 }
 
 const SELECT = 'SELECT s.*, u.name AS created_by_name FROM analysis_schedules s JOIN users u ON u.id = s.created_by';
-const whenOf = (r: Pick<Row, 'frequency' | 'weekday' | 'month_day' | 'hour'>): When => ({ frequency: r.frequency, weekday: r.weekday, month_day: r.month_day, hour: r.hour });
+const whenOf = (r: When): When => ({ frequency: r.frequency, weekday: r.weekday, month_day: r.month_day, hour: r.hour });
 const iso = (v: Date | string | null) => (v === null ? null : new Date(v).toISOString());
 const languageOf = (v: unknown, fallback: string): Language => (typeof v === 'string' && toLanguage(v) === v ? v : platformLanguage(fallback));
 

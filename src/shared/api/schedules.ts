@@ -135,3 +135,178 @@ export type ScheduleError = 'owner_left' | 'no_access' | 'unpublished' | 'no_rec
 
 /** Why a scheduled investigation's last run failed. */
 export type InvestigationError = 'owner_left' | 'no_ai' | 'no_recipients' | 'budget' | 'no_answer' | 'failed' | 'send_failed' | 'channel_failed' | 'channels_off';
+
+/** A condition checked against the data: whether it holds (null: it could not be told), the figures, the threshold as they show it. */
+export interface AlertCheck {
+  values: FigureValue[];
+  holds: boolean | null;
+  difference: { text: string; percent: string | null } | null;
+  limit: string;
+  /** For a change, an unusual value or a watch: what was found for each figure. */
+  findings?: CheckFinding[];
+}
+
+/** A scheduled delivery of a dashboard by email. */
+export interface Schedule {
+  id: string;
+  frequency: Frequency;
+  /** 1 (Monday) to 7 (Sunday), for weekly. */
+  weekday: number | null;
+  /** 1 to 28, for monthly. */
+  month_day: number | null;
+  /** 0 to 23, in the team's time zone. */
+  hour: number;
+  filters: Record<string, string | string[]>;
+  attach_csv: boolean;
+  /** The format its data goes in: csv, or one a plugin adds (xlsx). */
+  data_format?: string;
+  /** The dashboard goes printed as a PDF. */
+  attach_pdf: boolean;
+  paused: boolean;
+  recipients: { email: string; name: string }[];
+  /** The team's channels it is also posted to. */
+  channels: { id: string; name: string; kind: string }[];
+  /** It starts with what changed, in words, written by the assistant from its figures. */
+  summary?: boolean;
+  /** Addresses outside the team; one whose domain the organization no longer approves is skipped. */
+  outside: { email: string; allowed: boolean }[];
+  created_by: string;
+  mine: boolean;
+  can_change: boolean;
+  next_run_at: string | null;
+  last_run_at: string | null;
+  /** checked: an alert was checked and nothing called for an email. */
+  last_status: 'sent' | 'failed' | 'checked' | null;
+  last_error: ScheduleError | null;
+  /** Null for a plain delivery. */
+  condition: AlertCondition | null;
+  /** An alert's state: what its last check found (null: not checked yet), since when, and when it last went out. */
+  alert: { state: 'ok' | 'firing' | null; since: string | null; check: AlertCheck | null; sent_at: string | null; history?: CheckMark[] } | null;
+}
+
+/** A person's own deliveries of a dashboard ("Send it to me") and what making one needs. */
+export interface PersonalDeliveries {
+  mail: boolean;
+  pdf: boolean;
+  published: boolean;
+  time_zone: string;
+  can_create: boolean;
+  deliveries: Schedule[];
+}
+
+/** A dashboard's deliveries and what scheduling one needs. */
+export interface DashboardSchedules {
+  /** Email is set up in this installation. */
+  mail: boolean;
+  /** The server can print the dashboard as a PDF (a browser starts there). */
+  pdf: boolean;
+  published: boolean;
+  time_zone: string;
+  can_create: boolean;
+  /** Members who see the published version: the people a delivery can go to. */
+  audience: { email: string; name: string }[];
+  filters: ({ name: string; label: string; type: 'date_range'; default: string } | { name: string; label: string; type: 'list' | 'search' })[];
+  /** The relative periods a delivery may use. */
+  presets: string[];
+  /** Email domains outside the team a delivery may go to, as the organization approves them; none: members only. */
+  outside_domains: string[];
+  /** The page's key figures, which an alert can watch. */
+  figures: FigureRef[];
+  /** The team's metrics a data source of the page reads, as figures (named by their title). */
+  metrics?: (FigureRef & { metric: string })[];
+  /** Its data sources, for an alert on another figure. */
+  sources: { name: string; label: string }[];
+  schedules: Schedule[];
+  /** The team's channels a delivery may also go to; none where the organization does not allow them. */
+  channels: { id: string; name: string; kind: string }[];
+  /** A delivery can start with a summary: the organization has a model for scheduled work. */
+  summaries?: boolean;
+}
+
+export interface ScheduleInput {
+  frequency: Frequency;
+  weekday?: number | null;
+  month_day?: number | null;
+  hour: number;
+  filters: Record<string, string | string[]>;
+  recipients: string[];
+  attach_csv: boolean;
+  data_format?: string;
+  attach_pdf: boolean;
+  condition: AlertCondition | null;
+  /** The team's channels it is also posted to, by id. */
+  channels?: string[];
+  /** Start with what changed, in words, written by the assistant from the figures. */
+  summary?: boolean;
+}
+
+/** A question the analysis assistant asks again on a schedule, as the person who set it, emailing its answer. */
+export interface Investigation {
+  id: string;
+  question: string;
+  /** When to send it, in the person's words; null: every time. */
+  alert_when: string | null;
+  /** Each answer is shared with the team, so everyone it goes to opens it. */
+  share: boolean;
+  frequency: Exclude<Frequency, 'hourly'>;
+  weekday: number | null;
+  month_day: number | null;
+  hour: number;
+  paused: boolean;
+  recipients: { email: string; name: string }[];
+  /** The team's channels its answer is posted to as well. */
+  channels: { id: string; name: string; kind: string }[];
+  next_run_at: string | null;
+  last_run_at: string | null;
+  /** quiet: it ran, and its condition did not hold, so nothing was sent. */
+  last_status: 'sent' | 'quiet' | 'failed' | null;
+  last_error: InvestigationError | null;
+  /** The last run's answer: a conversation of the person's. */
+  last_conversation: string | null;
+}
+
+/** The person's scheduled investigations, and what setting one needs. */
+export interface InvestigationsPage {
+  mail: boolean;
+  ai: boolean;
+  time_zone: string;
+  /** Members of the team: who the answers can go to. */
+  audience: { email: string; name: string }[];
+  /** The team's channels an answer may be posted to: none for a viewer, or where the organization turned them off. */
+  channels: { id: string; name: string; kind: string }[];
+  /** What one run may spend of the team's assistant budget, at most, in US dollars. */
+  max_usd: number;
+  max_per_person: number;
+  items: Investigation[];
+}
+
+export interface InvestigationInput {
+  question: string;
+  alert_when: string | null;
+  share: boolean;
+  frequency: Exclude<Frequency, 'hourly'>;
+  weekday: number | null;
+  month_day: number | null;
+  hour: number;
+  recipients: string[];
+  /** Ids of the team's channels; left out, they stay as they were. */
+  channels?: string[];
+  language: string;
+}
+
+/** While an alert is being set: the columns each data source may give (null: it could not be read), and the condition checked now. */
+export interface AlertCheckResult {
+  columns: Record<string, string[] | null>;
+  check: AlertCheck | null;
+}
+
+/** A delivery the person sends to themselves, with the dashboard it is of (GET /api/me/subscriptions). */
+export type PersonalDelivery = Schedule & { dashboard: string; title: string };
+
+/** A delivery sent now to the person asking: where it went, whether the PDF could not be made, and an alert's state. */
+export interface DeliveryTest {
+  sent: true;
+  to: string;
+  pdf_failed?: true;
+  holds?: boolean | null;
+}

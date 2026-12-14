@@ -9,6 +9,7 @@ import { chosenLanguages, invitationMail, trySend, type Mailer } from '../../../
 import type { Session } from '../../../sessions.js';
 import { sessionOf, type Ctx } from '../../kit.js';
 import { INVITATIONS_PER_HOUR } from '../../../shared/limits.js';
+import type { InvitationSent } from '../../../shared/api/access.js';
 import { auditing } from './audit.js';
 import { outsideNetworks } from '../../../networks.js';
 
@@ -118,7 +119,7 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
     inv: { token: string; email: string; expiresAt: Date },
     invitedBy: string,
     target: { kind: 'team'; team: TeamRef; role: Role } | { kind: 'organization'; organization: string },
-  ) => {
+  ): Promise<InvitationSent> => {
     const url = inviteUrl(inv.token);
     const organization =
       target.kind === 'organization'

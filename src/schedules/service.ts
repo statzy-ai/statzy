@@ -31,7 +31,7 @@ import { channelsAllowed, listChannels, postToChannel, teamChannelIds, type Chan
 import { alertEvent, checkCondition, conditionSources, figureColumns, figuresIn, pageFigures, parseCondition, type AlertCondition, type Check, type FigureRef } from './alerts.js';
 import { dashboardScope, listEvents } from '../team-events.js';
 import { listMetrics, type Metric } from '../metric-catalog.js';
-import type { CheckMark } from '../shared/api/schedules.js';
+import type { CheckMark, DeliveryTest } from '../shared/api/schedules.js';
 import { figuresOf } from './figures.js';
 import { conditionSentence, deliveryFacts, deliveryMail, deliveryNotice, pdfText, type AlertMail } from './mail.js';
 import { notify } from '../notifications.js';
@@ -91,7 +91,8 @@ interface ScheduleRow {
   weekday: number | null;
   month_day: number | null;
   hour: number;
-  filters: FilterValues;
+  /** As saved (JSON): a value for each filter it fixes, never an empty one. */
+  filters: Record<string, string | string[]>;
   attach_csv: boolean;
   /** The format its data goes in: null for CSV, or a plugin's. */
   data_format: string | null;
@@ -978,7 +979,7 @@ export class Schedules {
   }
 
   /** Sends a delivery now to the person asking only, read with their own permissions: to see how it looks. */
-  async test(id: string) {
+  async test(id: string): Promise<DeliveryTest> {
     const { r } = await this.#find(id);
     if (!this.#mailer) throw new UserError('Email is not set up in this installation (SMTP_URL), so nothing can be sent.', 'invalid', 'schedule.no_mail');
     if (!(await TEST_BRAKE.take(this.#s.db, this.#who.userId))) {

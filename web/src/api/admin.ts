@@ -12,9 +12,8 @@ import { enc, filePath, request, teamPath } from './client';
 import { type OwnComponentSummary, type OwnComponentVersion } from './dashboards';
 import type { Frequency } from './schedules';
 import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './design';
-import { type Delivery } from './schedules';
 import { type PendingPage } from './sharing';
-import type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
+import type { InvitationSent, Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
 import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, ServiceAccount, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
@@ -24,7 +23,7 @@ export type { PluginGuide } from '../../../src/shared/api/templates';
 export type { PluginConnectionKind } from '../../../src/shared/api/session';
 export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, ServiceAccount, ServiceToken, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 export { CHANNEL_EVENTS } from '../../../src/shared/api/admin';
-export type { Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
+export type { InvitationSent, Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
 
 export interface Invitation {
   id: string;
@@ -774,14 +773,14 @@ export const admin = {
     request<{ id: string; name: string; ref: string }>('POST', `/api/admin/orgs/${enc(org)}/teams`, { name, id }),
   renameTeam: (org: string, team: string, change: { name?: string; id?: string }) =>
     request<{ id: string; name: string; ref: string }>('PATCH', `/api/admin/orgs/${enc(org)}/teams/${enc(team)}`, change),
-  inviteAdmin: (org: string, email: string) => request<Delivery>('POST', `/api/admin/orgs/${enc(org)}/invitations`, { email }),
-  renewAdminInvitation: (org: string, id: string) => request<Delivery>('POST', `/api/admin/orgs/${enc(org)}/invitations/${enc(id)}/renew`, {}),
+  inviteAdmin: (org: string, email: string) => request<InvitationSent>('POST', `/api/admin/orgs/${enc(org)}/invitations`, { email }),
+  renewAdminInvitation: (org: string, id: string) => request<InvitationSent>('POST', `/api/admin/orgs/${enc(org)}/invitations/${enc(id)}/renew`, {}),
   withdrawAdminInvitation: (org: string, id: string) => request<{ ok: true }>('DELETE', `/api/admin/orgs/${enc(org)}/invitations/${enc(id)}`),
   removeAdmin: (org: string, email: string) => request<{ ok: true }>('DELETE', `/api/admin/orgs/${enc(org)}/admins/${enc(email)}`),
 
   team: (team: string) => request<TeamAdmin>('GET', teamPath(team)),
-  invite: (team: string, email: string, role: Role) => request<Delivery>('POST', `${teamPath(team)}/invitations`, { email, role }),
-  renewInvitation: (team: string, id: string) => request<Delivery>('POST', `${teamPath(team)}/invitations/${enc(id)}/renew`, {}),
+  invite: (team: string, email: string, role: Role) => request<InvitationSent>('POST', `${teamPath(team)}/invitations`, { email, role }),
+  renewInvitation: (team: string, id: string) => request<InvitationSent>('POST', `${teamPath(team)}/invitations/${enc(id)}/renew`, {}),
   withdrawInvitation: (team: string, id: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/invitations/${enc(id)}`),
   setRole: (team: string, email: string, role: Role) => request<{ ok: true }>('PATCH', `${teamPath(team)}/members/${enc(email)}`, { role }),
   removeMember: (team: string, email: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/members/${enc(email)}`),

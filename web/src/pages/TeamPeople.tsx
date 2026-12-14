@@ -1,6 +1,6 @@
 import { useState, type FormEvent, useId } from 'react';
 import { Search, Trash2, UserPlus, X } from 'lucide-react';
-import { admin, type Delivery, type Invitation, type Me, type Role, type TeamAdmin } from '../api';
+import { admin, type InvitationSent, type Invitation, type Me, type Role, type TeamAdmin } from '../api';
 import { plural, someNames, t, type MessageKey } from '../i18n';
 import { confirmAction, CopyButton, DeliveryNote, ErrorText, formatDate, Icon, InfoTip, ListTable, Notice, SavedMark, SettingRow, SettingsSection, useAction, useSavedMark, WarnTag, type ListColumn } from '../ui';
 import { matches } from '../lib/text';
@@ -108,7 +108,7 @@ async function eachFew<T>(items: readonly T[], work: (item: T) => Promise<unknow
 /** What inviting each address gave: sent, a link to pass on (no email here), or why not. */
 interface InviteResult {
   email: string;
-  delivery?: Delivery;
+  delivery?: InvitationSent;
   error?: string;
 }
 
@@ -130,7 +130,7 @@ export function BulkInvite(props: { team: string; mail: boolean; onDone: () => P
     void action.run(async () => {
       // A few at a time; each shows as it ends, in the order the addresses were written.
       const done = new Map<string, InviteResult>();
-      const deliveries = new Map<string, Delivery>();
+      const deliveries = new Map<string, InvitationSent>();
       await eachFew(
         emails,
         async (email) => deliveries.set(email, await admin.invite(props.team, email, role)),
@@ -232,7 +232,7 @@ export function Members({ team, data, me, reload }: { team: string; data: TeamAd
   const [selected, setSelected] = useState<string[]>([]);
   const [inviting, setInviting] = useState(false);
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null);
-  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [delivery, setDelivery] = useState<InvitationSent | null>(null);
   const action = useAction();
   const saved = useSavedMark();
   const areaName = (id: string) => data.areas.find((a) => a.id === id)?.name ?? id;

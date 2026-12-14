@@ -58,3 +58,11 @@ export interface Retention {
   query_log: number;
   activity: number | null;
 }
+
+/** What inviting someone returns: the link only when no email was sent. */
+export interface InvitationSent {
+  email: string;
+  sent: boolean;
+  url?: string;
+  expires_at: string;
+}

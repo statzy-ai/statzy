@@ -1,63 +1,8 @@
 /** Scheduled questions to the assistant. */
 
 import { enc, request } from './client';
-import { type Frequency } from './schedules';
-import type { InvestigationError } from '../../../src/shared/api/schedules';
-export type { InvestigationError } from '../../../src/shared/api/schedules';
-
-/** A question the analysis assistant asks again on a schedule, as the person who set it, emailing its answer. */
-export interface Investigation {
-  id: string;
-  question: string;
-  /** When to send it, in the person's words; null: every time. */
-  alert_when: string | null;
-  /** Each answer is shared with the team, so everyone it goes to opens it. */
-  share: boolean;
-  frequency: Exclude<Frequency, 'hourly'>;
-  weekday: number | null;
-  month_day: number | null;
-  hour: number;
-  paused: boolean;
-  recipients: { email: string; name: string }[];
-  /** The team's channels its answer is posted to as well. */
-  channels: { id: string; name: string; kind: string }[];
-  next_run_at: string | null;
-  last_run_at: string | null;
-  /** quiet: it ran, and its condition did not hold, so nothing was sent. */
-  last_status: 'sent' | 'quiet' | 'failed' | null;
-  last_error: InvestigationError | null;
-  /** The last run's answer: a conversation of the person's. */
-  last_conversation: string | null;
-}
-
-/** The person's scheduled investigations, and what setting one needs. */
-export interface InvestigationsPage {
-  mail: boolean;
-  ai: boolean;
-  time_zone: string;
-  /** Members of the team: who the answers can go to. */
-  audience: { email: string; name: string }[];
-  /** The team's channels an answer may be posted to: none for a viewer, or where the organization turned them off. */
-  channels: { id: string; name: string; kind: string }[];
-  /** What one run may spend of the team's assistant budget, at most, in US dollars. */
-  max_usd: number;
-  max_per_person: number;
-  items: Investigation[];
-}
-
-export interface InvestigationInput {
-  question: string;
-  alert_when: string | null;
-  share: boolean;
-  frequency: Exclude<Frequency, 'hourly'>;
-  weekday: number | null;
-  month_day: number | null;
-  hour: number;
-  recipients: string[];
-  /** Ids of the team's channels; left out, they stay as they were. */
-  channels?: string[];
-  language: string;
-}
+import type { Investigation, InvestigationInput, InvestigationsPage } from '../../../src/shared/api/schedules';
+export type { Investigation, InvestigationError, InvestigationInput, InvestigationsPage } from '../../../src/shared/api/schedules';
 
 export const investigations = {
   list: () => request<InvestigationsPage>('GET', '/api/investigations'),

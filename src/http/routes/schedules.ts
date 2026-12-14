@@ -4,6 +4,7 @@ import { Schedules } from '../../schedules/service.js';
 import { Investigations } from '../../investigations/service.js';
 import { body, type ApiApp } from '../kit.js';
 import type { RouteContext } from './context.js';
+import type { AlertCheckResult, DashboardSchedules, DeliveryTest, Investigation, InvestigationsPage, PersonalDeliveries, PersonalDelivery, Schedule } from '../../shared/api/schedules.js';
 
 /** What a delivery says in the activity log: when it goes, to how many, with which filters. */
 export const scheduleDetails = (s: {
@@ -72,13 +73,13 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
 
   app.get('/api/dashboards/:name/schedules', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await schedulesOf(ctx.session.principal!).forDashboard(c.req.param('name')));
+    return c.json((await schedulesOf(ctx.session.principal!).forDashboard(c.req.param('name'))) satisfies DashboardSchedules);
   });
 
   /** While an alert is being set: the columns it may read, and its condition checked against the data now. */
   app.post('/api/dashboards/:name/schedules/check', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await schedulesOf(ctx.session.principal!).check(c.req.param('name'), await body(c)));
+    return c.json((await schedulesOf(ctx.session.principal!).check(c.req.param('name'), await body(c))) satisfies AlertCheckResult);
   });
 
   app.post('/api/dashboards/:name/schedules', async (c) => {
@@ -86,13 +87,13 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const created = await schedulesOf(who).create(c.req.param('name'), await body(c));
     await scheduleAudit(who, 'schedule.create', created.dashboard, scheduleDetails(created));
-    return c.json(created, 201);
+    return c.json(created satisfies Schedule, 201);
   });
 
   /** "Send it to me": anyone who sees the published dashboard has it sent to themselves, read as them. */
   app.get('/api/dashboards/:name/subscriptions', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await schedulesOf(ctx.session.principal!).personalFor(c.req.param('name')));
+    return c.json((await schedulesOf(ctx.session.principal!).personalFor(c.req.param('name'))) satisfies PersonalDeliveries);
   });
 
   app.post('/api/dashboards/:name/subscriptions', async (c) => {
@@ -100,13 +101,13 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const created = await schedulesOf(who).createPersonal(c.req.param('name'), await body(c));
     await scheduleAudit(who, 'schedule.create', created.dashboard, { ...scheduleDetails(created), personal: true });
-    return c.json(created, 201);
+    return c.json(created satisfies Schedule, 201);
   });
 
   /** The deliveries the person sends to themselves, of the team's dashboards. */
   app.get('/api/me/subscriptions', async (c) => {
     const ctx = withTeam(c);
-    return c.json({ deliveries: await schedulesOf(ctx.session.principal!).personal() });
+    return c.json({ deliveries: (await schedulesOf(ctx.session.principal!).personal()) satisfies PersonalDelivery[] });
   });
 
   app.put('/api/schedules/:id', async (c) => {
@@ -114,7 +115,7 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const changed = await schedulesOf(who).update(c.req.param('id'), await body(c));
     await scheduleAudit(who, 'schedule.update', changed.dashboard, scheduleDetails(changed));
-    return c.json(changed);
+    return c.json(changed satisfies Schedule);
   });
 
   app.delete('/api/schedules/:id', async (c) => {
@@ -131,7 +132,7 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
 
   app.get('/api/investigations', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await investigationsOf(ctx.session.principal!).list());
+    return c.json((await investigationsOf(ctx.session.principal!).list()) satisfies InvestigationsPage);
   });
 
   app.post('/api/investigations', async (c) => {
@@ -139,7 +140,7 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const created = await investigationsOf(who).create(await body(c));
     await scheduleAudit(who, 'investigation.create', created.question.slice(0, 120), investigationDetails(created));
-    return c.json(created, 201);
+    return c.json(created satisfies Investigation, 201);
   });
 
   app.put('/api/investigations/:id', async (c) => {
@@ -147,7 +148,7 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const changed = await investigationsOf(who).update(c.req.param('id'), await body(c));
     await scheduleAudit(who, 'investigation.update', changed.question.slice(0, 120), investigationDetails(changed));
-    return c.json(changed);
+    return c.json(changed satisfies Investigation);
   });
 
   app.delete('/api/investigations/:id', async (c) => {
@@ -164,12 +165,12 @@ export function scheduleRoutes(app: ApiApp, k: RouteContext) {
     const who = ctx.session.principal!;
     const asked = await investigationsOf(who).runNow(c.req.param('id'));
     await scheduleAudit(who, 'investigation.run', asked.question.slice(0, 120), {});
-    return c.json(asked);
+    return c.json(asked satisfies Investigation);
   });
 
   /** Sends a delivery now, to the person asking only. */
   app.post('/api/schedules/:id/test', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await schedulesOf(ctx.session.principal!).test(c.req.param('id')));
+    return c.json((await schedulesOf(ctx.session.principal!).test(c.req.param('id'))) satisfies DeliveryTest);
   });
 }

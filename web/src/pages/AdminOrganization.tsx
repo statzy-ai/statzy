@@ -1,5 +1,5 @@
 import { useCallback, useState, type FormEvent, useId } from 'react';
-import { admin, RETENTION_CHOICES, SESSION_IDLE_CHOICES, TOKEN_MAX_CHOICES, type Delivery, type Invitation, type OrganizationAdmin, type Retention, type SessionLimits, type AuditFilters } from '../api';
+import { admin, RETENTION_CHOICES, SESSION_IDLE_CHOICES, TOKEN_MAX_CHOICES, type InvitationSent, type Invitation, type OrganizationAdmin, type Retention, type SessionLimits, type AuditFilters } from '../api';
 import { plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
@@ -379,7 +379,7 @@ export function AdminOrganization({ org, me, onChanged }: { org: string; me?: st
   const orgAudit = useCallback((before?: number, filters?: AuditFilters) => admin.organizationAudit(org, before, filters), [org]);
   const orgAuditCsv = useCallback((filters: AuditFilters) => admin.organizationAuditCsv(org, filters), [org]);
   const [email, setEmail] = useState('');
-  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [delivery, setDelivery] = useState<InvitationSent | null>(null);
   const [teamName, setTeamName] = useState('');
   const [editing, setEditing] = useState<{ id: string; name: string; newId: string } | null>(null);
   // One per section: what failed is said beside it, and only there.
