@@ -1,5 +1,6 @@
 import type { Context, Hono } from 'hono';
 import type { McpServices } from '../mcp.js';
+import { ACCENT, esc } from '../mail/layout.js';
 import { describeWhen } from '../schedules/mail.js';
 import { stopDelivery, stopLink } from '../schedules/service.js';
 import { languageOf, type Language } from '../shared/languages.js';
@@ -51,7 +52,6 @@ const TEXT = {
   },
 } satisfies Record<Language, unknown>;
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function page(c: Context, lang: Language, title: string, body: string, status: 200 | 404 = 200) {
   const html = `<!doctype html>
@@ -90,7 +90,7 @@ export function unsubscribeRoutes(app: Hono, services: McpServices) {
       lang,
       T.title(found.title),
       `${paragraph(T.gets(found.email, found.title, when, found.scheduled_by, found.team))}
-<form method="post"><button type="submit" style="padding:10px 16px;border:0;border-radius:6px;background:#047857;color:#ffffff;font-size:14px;font-weight:600;cursor:pointer;">${esc(T.button)}</button></form>`,
+<form method="post"><button type="submit" style="padding:10px 16px;border:0;border-radius:6px;background:${ACCENT};color:#ffffff;font-size:14px;font-weight:600;cursor:pointer;">${esc(T.button)}</button></form>`,
     );
   });
 

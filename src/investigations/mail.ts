@@ -1,6 +1,7 @@
 import type { AnalysisAnswer } from '../ai/analysis.js';
 import type { ChannelNotice } from '../channel-queue.js';
 import { dateLocale, type MailMessage } from '../mail.js';
+import { esc, mailButton, mailFooter, mailShell, stopHeaders } from '../mail/layout.js';
 import { describeWhen } from '../schedules/mail.js';
 import type { When } from '../schedules/when.js';
 import { languageOf, type Language } from '../shared/languages.js';
@@ -95,8 +96,6 @@ const TEXT = {
   },
 } satisfies Record<Language, unknown>;
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 /** The question, short enough for a subject line. */
 export function shortQuestion(question: string, max = 80): string {
   const one = question.replace(/\s+/g, ' ').trim();
@@ -147,46 +146,35 @@ export function investigationMail(m: InvestigationMailInput): MailMessage {
       ? `<p style="margin:16px 0 6px;font-size:13px;font-weight:600;color:#374151;">${esc(title)}</p>
 <ul style="margin:0;padding-left:20px;font-size:14px;line-height:21px;color:#111827;">${items.map((i) => `<li style="margin:0 0 4px;">${esc(i)}</li>`).join('')}</ul>`
       : '';
-  const html = `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(shortQuestion(m.question))}</title></head>
-<body style="margin:0;padding:24px;background:#f3f4f6;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;">
-<tr><td style="padding:24px 24px 8px;">
+  const html = mailShell({
+    lang,
+    title: shortQuestion(m.question),
+    width: 640,
+    rows: [
+      `<tr><td style="padding:24px 24px 8px;">
 <p style="margin:0 0 6px;font-size:12px;color:#6b7280;">${esc(T.subject)}</p>
 <h1 style="margin:0 0 6px;font-size:20px;line-height:27px;">${esc(m.question)}</h1>
 <p style="margin:0;font-size:12px;color:#6b7280;">${esc(asOf)}</p>
-</td></tr>
-${
-  attention && a.alert
-    ? `<tr><td style="padding:12px 24px 0;"><div style="padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;color:#92400e;font-size:15px;font-weight:700;line-height:21px;">⚠ ${esc(a.alert.why)}</div></td></tr>`
-    : ''
-}
-<tr><td style="padding:12px 24px;">
+</td></tr>`,
+      attention && a.alert
+        ? `<tr><td style="padding:12px 24px 0;"><div style="padding:12px 14px;border:1px solid #fcd34d;background:#fffbeb;border-radius:8px;color:#92400e;font-size:15px;font-weight:700;line-height:21px;">⚠ ${esc(a.alert.why)}</div></td></tr>`
+        : '',
+      `<tr><td style="padding:12px 24px;">
 <p style="margin:0;font-size:15px;line-height:23px;">${esc(a.conclusion)}</p>
 ${section(T.findings, findings)}
 ${section(T.unverified, a.unverified)}
 ${a.next_step.trim() ? `<p style="margin:16px 0 0;font-size:14px;line-height:21px;"><strong>${esc(T.next)}:</strong> ${esc(a.next_step)}</p>` : ''}
-</td></tr>
-${
-  m.url
-    ? `<tr><td style="padding:8px 24px 24px;">
-<a href="${esc(m.url)}" style="display:inline-block;padding:10px 16px;background:#047857;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">${esc(T.open)}</a>
+</td></tr>`,
+      m.url
+        ? `<tr><td style="padding:8px 24px 24px;">
+${mailButton(T.open, m.url)}
 <p style="margin:8px 0 0;font-size:12px;color:#6b7280;">${esc(T.openHint)}</p>
 </td></tr>`
-    : ''
-}
-<tr><td style="padding:16px 24px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">${esc(why)}${m.alertWhen ? ` ${esc(T.onlyWhen(m.alertWhen))}` : ''}${
-    m.stopUrl ? ` <a href="${esc(m.stopUrl)}" style="color:#6b7280;">${esc(T.stop)}</a>` : ''
-  }</td></tr>
-</table>
-</body></html>`;
-  return {
-    to: m.to,
-    subject,
-    text,
-    html,
-    ...(m.stopUrl ? { headers: { 'List-Unsubscribe': `<${m.stopUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
-  };
+        : '',
+      mailFooter(`${why}${m.alertWhen ? ` ${T.onlyWhen(m.alertWhen)}` : ''}`, m.stopUrl ? { label: T.stop, url: m.stopUrl } : null),
+    ],
+  });
+  return { to: m.to, subject, text, html, ...stopHeaders(m.stopUrl) };
 }
 
 /** Lines a channel shows of an answer, and how long each may be: a Slack section holds 3,000 characters. */

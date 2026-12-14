@@ -1,5 +1,6 @@
 import { dateLocale, mailLanguage, type MailAttachment, type MailLocale, type MailMessage } from '../mail.js';
 import type { ChannelNotice } from '../channels.js';
+import { ACCENT, esc, mailButton, mailFooter, mailShell, stopHeaders } from '../mail/layout.js';
 import type { Language } from '../shared/languages.js';
 import type { Aggregate, DatePreset, DateRange } from '../shared/template.js';
 import { figuresIn, MIN_HISTORY, type AlertCondition, type Check, type CheckFinding, type FigureRef, type FigureValue, type Operator } from './alerts.js';
@@ -508,9 +509,7 @@ export function pdfText(d: Pick<Delivery, 'title' | 'team' | 'periods' | 'loaded
   return { heading: { title: d.title, lines }, footer: `${d.title} · ${d.team}` };
 }
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-const TONE = { good: '#047857', bad: '#b45309', flat: '#6b7280' } as const;
+const TONE = { good: ACCENT, bad: '#b45309', flat: '#6b7280' } as const;
 
 /** A figure's name: its label on the page, or what it adds up and from where. */
 export function figureName(ref: FigureRef, sources: Record<string, string>, l: MailLocale): string {
@@ -717,45 +716,40 @@ ${f.change ? `<div style="font-size:12px;margin-top:4px;color:${TONE[f.change.to
     while (row.length < columns) row.push(`<td style="width:${width};"></td>`);
     rows.push(`<tr>${row.join('')}</tr>`);
   }
-  const html = `<!doctype html>
-<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(d.title)}</title></head>
-<body style="margin:0;padding:24px;background:#f3f4f6;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111827;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;">
-<tr><td style="padding:24px 24px 8px;">
+  const html = mailShell({
+    lang,
+    title: d.title,
+    width: 640,
+    rows: [
+      `<tr><td style="padding:24px 24px 8px;">
 ${d.test ? `<p style="margin:0 0 12px;padding:8px 12px;background:#ecfdf5;border-radius:6px;font-size:13px;color:#065f46;">${esc(said.test)}</p>` : ''}
 <h1 style="margin:0 0 6px;font-size:22px;line-height:28px;">${esc(d.title)}</h1>
 ${periods.map((p) => `<p style="margin:0;font-size:14px;color:#374151;">${esc(p)}</p>`).join('\n')}
 <p style="margin:4px 0 0;font-size:12px;color:#6b7280;">${esc(asOf)}</p>
-</td></tr>
-${
-  alert
-    ? `<tr><td style="padding:12px 24px 0;">
+</td></tr>`,
+      alert
+        ? `<tr><td style="padding:12px 24px 0;">
 <div style="padding:12px 14px;border:1px solid ${BANNER[alert.event].border};background:${BANNER[alert.event].background};border-radius:8px;color:${BANNER[alert.event].color};">
 <div style="font-size:15px;font-weight:700;line-height:21px;">${esc(heading)}</div>
 ${lines.map((x) => `<div style="font-size:13px;margin-top:4px;">${esc(x)}</div>`).join('\n')}
 </div>
 </td></tr>`
-    : ''
-}
-${
-  ex
-    ? `<tr><td style="padding:12px 24px 0;">
+        : '',
+      ex
+        ? `<tr><td style="padding:12px 24px 0;">
 <div style="font-size:13px;font-weight:700;color:#374151;">${esc(T.explanationTitle)}</div>
 <p style="margin:4px 0 0;font-size:15px;line-height:22px;color:#111827;">${esc(ex.conclusion)}</p>
 ${ex.findings.length ? `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:20px;color:#111827;">${ex.findings.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
-<p style="margin:6px 0 0;font-size:12px;color:#6b7280;">${esc(T.explanationBy(d.scheduledBy))}${ex.url ? ` <a href="${esc(ex.url)}" style="color:#047857;">${esc(T.explanationOpen)}</a>` : ''}</p>
+<p style="margin:6px 0 0;font-size:12px;color:#6b7280;">${esc(T.explanationBy(d.scheduledBy))}${ex.url ? ` <a href="${esc(ex.url)}" style="color:${ACCENT};">${esc(T.explanationOpen)}</a>` : ''}</p>
 </td></tr>`
-    : ''
-}
-${
-  d.summary
-    ? `<tr><td style="padding:12px 24px 0;">
+        : '',
+      d.summary
+        ? `<tr><td style="padding:12px 24px 0;">
 <p style="margin:0;font-size:15px;line-height:22px;color:#111827;">${esc(d.summary)}</p>
 <p style="margin:4px 0 0;font-size:12px;color:#6b7280;">${esc(T.summaryBy)}</p>
 </td></tr>`
-    : ''
-}
-<tr><td style="padding:12px 20px;">
+        : '',
+      `<tr><td style="padding:12px 20px;">
 ${
   d.figures.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="6">${rows.join('\n')}</table>`
@@ -765,26 +759,11 @@ ${
 }
 ${d.failedSources ? `<p style="margin:12px 4px 0;font-size:13px;color:#b45309;">⚠ ${esc(someFailed(d.failedSources))}</p>` : ''}
 ${attached ? `<p style="margin:12px 4px 0;font-size:13px;color:#374151;">${esc(attached)}</p>` : ''}
-</td></tr>
-${
-  d.outside
-    ? ''
-    : `<tr><td style="padding:8px 24px 24px;">
-<a href="${esc(d.url)}" style="display:inline-block;padding:10px 16px;background:#047857;color:#ffffff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;">${esc(T.open)}</a>
-</td></tr>`
-}
-<tr><td style="padding:16px 24px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">${esc(why)}${
-    d.stopUrl ? ` <a href="${esc(d.stopUrl)}" style="color:#6b7280;">${esc(T.stop)}</a>` : ''
-  }</td></tr>
-</table>
-</body></html>`;
-  return {
-    to: d.to,
-    subject,
-    text,
-    html,
-    attachments: d.attachments,
-    // One click in the mail program stops it (RFC 8058): it posts to the same link.
-    ...(d.stopUrl ? { headers: { 'List-Unsubscribe': `<${d.stopUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
-  };
+</td></tr>`,
+      // Outside the team there is nothing to open: the email is all they get.
+      d.outside ? '' : `<tr><td style="padding:8px 24px 24px;">\n${mailButton(T.open, d.url)}\n</td></tr>`,
+      mailFooter(why, d.stopUrl ? { label: T.stop, url: d.stopUrl } : null),
+    ],
+  });
+  return { to: d.to, subject, text, html, attachments: d.attachments, ...stopHeaders(d.stopUrl) };
 }
