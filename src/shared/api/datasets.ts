@@ -1,4 +1,9 @@
-/** Datasets as the API gives them, beyond their query: what the daily check of their columns found. */
+/**
+ * The HTTP API's contract (see access.ts): datasets written and fixed by hand, one in full, a query tried, a
+ * dataset saved, and what the daily checks of their freshness, columns and rows found.
+ */
+
+import type { ParamDeclaration } from '../params.js';
 
 /**
  * ok: the columns it was saved with; changed: some are gone or have another type; failed: it no longer runs;
@@ -58,4 +63,87 @@ export interface DatasetChecks {
   results: CheckResult[];
   /** Why it could not run: the database's words. */
   detail: string | null;
+}
+
+/** One dataset in full, with the dashboards that read it. */
+export interface DatasetDetail {
+  name: string;
+  certified: boolean;
+  certified_by?: string | null;
+  certified_at?: string;
+  description: string;
+  connection: string;
+  parameters: ParamDeclaration[];
+  /** Each output column, with what it means when someone wrote or accepted it. */
+  columns: { name: string; type: string; note?: string }[];
+  /** Notes the assistant suggested that nobody accepted yet, by column. */
+  suggested_notes?: Record<string, string>;
+  /** How fresh its data should be, and what the last check found. */
+  freshness?: Freshness;
+  /** Whether it still gives the columns it was saved with: the daily check's finding, once there is one. */
+  schema?: SchemaCheck;
+  /** What its rows must hold, and what the last check found. */
+  checks?: DatasetChecks;
+  sql: string;
+  built_on?: string[];
+  /** The tables its query reads (without their schema). */
+  tables?: string[];
+  version: number;
+  updated_at: string;
+  used_by: { name: string; title: string }[];
+  /** An editor or a lead: may try and change its query. */
+  can_edit: boolean;
+}
+
+/** How fresh a dataset's data must be (the column that dates its rows, within hours), and the last check's finding. */
+export interface Freshness {
+  column: string;
+  within_hours: number;
+  status: 'ok' | 'late' | 'empty' | 'failed' | 'checking' | null;
+  newest: string | null;
+  rows: number | null;
+  checked_at: string | null;
+  detail: string | null;
+}
+
+/** The first rows of a query tried, and how long it took. */
+export interface QueryPreview {
+  columns: { name: string; type: string }[];
+  rows: unknown[][];
+  row_count: number;
+  truncated: boolean;
+  elapsed_ms: number;
+  note?: string;
+}
+
+/** What saving a dataset did: created or updated, its version, and what to tell the person. */
+export interface SavedDataset {
+  name: string;
+  status: 'created' | 'updated';
+  version: number;
+  certified: boolean;
+  built_on?: string[];
+  note?: string;
+  connection: string;
+  columns: { name: string; type: string }[];
+  preview_rows: unknown[][];
+}
+
+/** How fresh a dataset's data must be, as set (null: not checked), with the first check's finding. */
+export interface FreshnessSet {
+  name: string;
+  freshness: Freshness | null;
+}
+
+/** What a dataset's rows must hold, as set (null: no rules), with the first check's finding. */
+export interface ChecksSet {
+  name: string;
+  checks: DatasetChecks | null;
+}
+
+/** What a dataset's columns mean: the notes kept, and the assistant's suggestions nobody accepted or dismissed yet. */
+export interface ColumnNotes {
+  name: string;
+  column_notes: Record<string, string>;
+  suggested_notes: Record<string, string>;
 }

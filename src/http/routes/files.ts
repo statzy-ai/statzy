@@ -18,6 +18,7 @@ import { clearSource, fileSources, hasSource, importFromAddress, refreshSource, 
 import { Limiter } from '../../limiter.js';
 import { languageOf } from '../../shared/languages.js';
 import { memberOf, type ApiApp } from '../kit.js';
+import type { FilesState, FileSourceView, ImportedFromAddress, ImportResult, SampleLoaded, SourceRefreshed } from '../../shared/api/admin.js';
 
 /** Files read from an address (an import, or Refresh now) one person may ask for in ten minutes: each can be 25 MB. */
 const FETCHES = new Limiter('file-fetch', 20, 10 * 60_000);
@@ -44,7 +45,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
       tables: (await listImports(db, ctx.who.teamId)).map((t) => ({ ...t, source: sources.get(t.name) ?? null })),
       can_import: ctx.who.role !== 'viewer',
       limits: { bytes: MAX_IMPORT_BYTES, rows: MAX_IMPORT_ROWS, columns: MAX_IMPORT_COLUMNS, tables: MAX_TABLES_PER_TEAM },
-    });
+    } satisfies FilesState);
   });
 
   const tooMany = { error: 'Too many files read from addresses in a few minutes. Try again in a while.', code: 'file_source.too_many' };
@@ -74,7 +75,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
       target: saved.name,
       details: { file: saved.file_name, host: saved.source.host, every_minutes: saved.source.every_minutes, rows: saved.rows, columns: saved.columns.length },
     });
-    return c.json(saved);
+    return c.json(saved satisfies ImportedFromAddress);
   });
 
   /** Reads a table's address again now. */
@@ -88,7 +89,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
     await audit(db, { organizationId: who.organizationId, teamId: who.teamId, actorId: who.userId, action: 'file.refresh', target: table, details: { ok: !r.error, rows: r.imported?.rows ?? null } });
     // The error itself, in the person's language; the source keeps it too.
     if (r.error) throw r.error;
-    return c.json({ source: r.source, imported: r.imported });
+    return c.json({ source: r.source, imported: r.imported } satisfies SourceRefreshed);
   });
 
   /** How often a table is read from its address, and whether it is paused: { every_minutes?, paused? }. */
@@ -98,7 +99,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
     const body = (await c.req.json().catch(() => ({}))) as { every_minutes?: unknown; paused?: unknown };
     const source = await updateSource(db, who.teamId, table, body);
     await audit(db, { organizationId: who.organizationId, teamId: who.teamId, actorId: who.userId, action: 'file.source', target: table, details: { every_minutes: source.every_minutes, paused: source.paused } });
-    return c.json(source);
+    return c.json(source satisfies FileSourceView);
   });
 
   /** Stops reading a table from its address; the table stays as it is. */
@@ -136,7 +137,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
       target: saved.name,
       details: { file: fileName, rows: saved.rows, columns: saved.columns.length },
     });
-    return c.json(saved);
+    return c.json(saved satisfies ImportResult);
   });
 
   /** Sample data, its datasets and a dashboard on them: to try the platform without a database. */
@@ -147,7 +148,7 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
     const body = (await c.req.json().catch(() => ({}))) as { language?: unknown };
     const result = await loadSample(services, ctx.who, new Date(), languageOf(typeof body.language === 'string' ? body.language : null));
     await audit(db, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId, actorId: ctx.who.userId, action: 'file.sample', target: result.dashboard });
-    return c.json(result);
+    return c.json(result satisfies SampleLoaded);
   });
 
   app.delete('/api/files/:table', async (c) => {

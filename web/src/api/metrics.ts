@@ -1,16 +1,8 @@
 /** The team's catalog of metrics: named figures said once on a dataset, certified by leads. */
 
 import { enc, request } from './client';
-import type { Metric, MetricInput, MetricPreview } from '../../../src/shared/api/metrics';
-export { METRIC_AGGREGATES, type Metric, type MetricAggregate, type MetricInput, type MetricPreview, type MetricStatus } from '../../../src/shared/api/metrics';
-
-export interface MetricCatalog {
-  metrics: Metric[];
-  can_edit: boolean;
-  can_certify: boolean;
-  /** The team's datasets a metric may be said on, certified first, with their columns. */
-  datasets: { name: string; certified: boolean; columns: { name: string; type: string }[] }[];
-}
+import type { Metric, MetricCatalog, MetricInput, MetricPreview } from '../../../src/shared/api/metrics';
+export { METRIC_AGGREGATES, type Metric, type MetricAggregate, type MetricCatalog, type MetricInput, type MetricPreview, type MetricStatus } from '../../../src/shared/api/metrics';
 
 export const metricsApi = {
   list: () => request<MetricCatalog>('GET', '/api/metrics'),

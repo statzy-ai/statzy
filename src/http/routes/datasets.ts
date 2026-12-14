@@ -8,6 +8,7 @@ import type { Principal } from '../../auth.js';
 import { body, memberOf, type ApiApp, type Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
 import type { TeamData } from '../../shared/api/dashboards.js';
+import type { ChecksSet, ColumnNotes, DatasetChecks, DatasetDetail, Freshness, FreshnessSet, QueryPreview, SavedDataset, SchemaCheck } from '../../shared/api/datasets.js';
 
 /** Rows a query tried in the web app shows at most: enough to judge it, not a download. */
 export const PREVIEW_ROWS = 200;
@@ -91,7 +92,7 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
     const { who } = memberOf(c);
     const name = c.req.param('name');
     const detail = await new Workspace(services, who).datasetDetail(name);
-    return c.json({ ...detail, used_by: await datasetUsage(db, who.teamId, name), can_edit: who.role !== 'viewer' });
+    return c.json({ ...detail, used_by: await datasetUsage(db, who.teamId, name), can_edit: who.role !== 'viewer' } satisfies DatasetDetail);
   });
 
   /**
@@ -101,39 +102,39 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
   app.put('/api/datasets/:name/notes', async (c) => {
     const who = editor(c);
     const input = parsed(NotesSchema, await body(c));
-    return c.json(await new Workspace(services, who).noteColumns(c.req.param('name'), { notes: input.notes, ...(input.dismiss ? { dismiss: input.dismiss } : {}) }));
+    return c.json((await new Workspace(services, who).noteColumns(c.req.param('name'), { notes: input.notes, ...(input.dismiss ? { dismiss: input.dismiss } : {}) })) satisfies ColumnNotes);
   });
 
   /** How fresh its data must be: the column that dates its rows and within how many hours; null stops checking. */
   app.put('/api/datasets/:name/freshness', async (c) => {
     const who = editor(c);
     const input = parsed(FreshnessSchema, await body(c));
-    return c.json(await new Workspace(services, who).setFreshness(c.req.param('name'), input.freshness, c.req.raw.signal));
+    return c.json((await new Workspace(services, who).setFreshness(c.req.param('name'), input.freshness, c.req.raw.signal)) satisfies FreshnessSet);
   });
 
   /** Checks it now, as the hourly check does. */
   app.post('/api/datasets/:name/freshness/check', async (c) => {
     const who = editor(c);
-    return c.json({ freshness: await new Workspace(services, who).checkFreshness(c.req.param('name'), c.req.raw.signal) });
+    return c.json({ freshness: (await new Workspace(services, who).checkFreshness(c.req.param('name'), c.req.raw.signal)) satisfies Freshness });
   });
 
   /** What its rows must hold: up to ten rules, checked at once and then daily; null (or none) takes them away. */
   app.put('/api/datasets/:name/checks', async (c) => {
     const who = editor(c);
     const input = parsed(ChecksSchema, await body(c));
-    return c.json(await setChecks(services.db, new Workspace(services, who), c.req.param('name'), input.checks, c.req.raw.signal));
+    return c.json((await setChecks(services.db, new Workspace(services, who), c.req.param('name'), input.checks, c.req.raw.signal)) satisfies ChecksSet);
   });
 
   /** Checks its rules now, as the daily check does; a connection that charges for every query is read too. */
   app.post('/api/datasets/:name/checks/run', async (c) => {
     const who = editor(c);
-    return c.json({ checks: await runChecks(services.db, new Workspace(services, who), c.req.param('name'), c.req.raw.signal, { asked: true }) });
+    return c.json({ checks: (await runChecks(services.db, new Workspace(services, who), c.req.param('name'), c.req.raw.signal, { asked: true })) satisfies DatasetChecks });
   });
 
   /** Checks its columns now, as the daily check does: the ones it gives against the ones saved with it. */
   app.post('/api/datasets/:name/schema/check', async (c) => {
     const who = editor(c);
-    return c.json({ schema: await new Workspace(services, who).checkSchema(c.req.param('name'), c.req.raw.signal, { asked: true }) });
+    return c.json({ schema: (await new Workspace(services, who).checkSchema(c.req.param('name'), c.req.raw.signal, { asked: true })) satisfies SchemaCheck });
   });
 
   /** Tries a query as the assistant's run_query does: its first rows, how long it took, or the error as it came. */
@@ -145,7 +146,7 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
       c.req.raw.signal,
       'web',
     );
-    return c.json(out);
+    return c.json(out satisfies QueryPreview);
   });
 
   /**
@@ -168,6 +169,6 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
       c.req.raw.signal,
       'web',
     );
-    return c.json(saved);
+    return c.json(saved satisfies SavedDataset);
   });
 }

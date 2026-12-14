@@ -139,3 +139,32 @@ export interface MyAppAccount {
   sign_in: Exclude<AppSignIn, 'team'>;
   connected_at: string | null;
 }
+
+/** What an import gives back: the table, and what the reading of the file had to say. */
+export type ImportResult = ImportedTable & { connection: string; warnings?: ImportWarning[]; formulas_calculated?: number; formulas_without_result?: number };
+
+export interface FilesState {
+  available: boolean;
+  connection: string | null;
+  tables: ImportedTable[];
+  can_import: boolean;
+  limits: { bytes: number; rows: number; columns: number; tables: number };
+}
+
+/** A table imported from an https address, with how it is read again. */
+export type ImportedFromAddress = ImportResult & { source: FileSourceView };
+
+/** A table's address read again now: how it is read, and what the import gave (null: the file had not changed). */
+export interface SourceRefreshed {
+  source: FileSourceView | null;
+  imported: ImportResult | null;
+}
+
+/** The sample data loaded: its tables, their datasets and the dashboard on them (created: none of it was there yet). */
+export interface SampleLoaded {
+  connection: string;
+  tables: string[];
+  datasets: string[];
+  dashboard: string;
+  created: boolean;
+}

@@ -1093,7 +1093,7 @@ export class Workspace {
     }
     return {
       name: input.name,
-      status: saved.created ? 'created' : 'updated',
+      status: saved.created ? ('created' as const) : ('updated' as const),
       version: saved.version,
       certified: saved.certified,
       ...(bases.length ? { built_on: bases } : {}),

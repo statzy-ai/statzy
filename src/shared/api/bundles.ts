@@ -72,3 +72,10 @@ export interface BundleImported {
   /** The page's files, when the bundle has a page: allowed when a lead had allowed the same files already. */
   page: { allowed: boolean } | null;
 }
+
+/** A bundle as the server takes it: its zip in base64, the name it goes under and the connections chosen. */
+export interface BundleInput {
+  zip: string;
+  name?: string;
+  connections?: Record<string, string>;
+}

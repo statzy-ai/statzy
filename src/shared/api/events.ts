@@ -31,3 +31,19 @@ export interface CalendarEvent extends TeamEvent {
   created_by: string | null;
   area: EventArea | null;
 }
+
+/** An event as the form writes it: area, the slug of one of the person's areas, or null for the whole team. */
+export interface EventInput {
+  day: string;
+  end_day: string | null;
+  label: string;
+  kind: EventKind;
+  area: string | null;
+}
+
+/** The events that touch a span of days, whether the person may change them, and the areas they may note one for. */
+export interface CalendarPage {
+  events: CalendarEvent[];
+  can_edit: boolean;
+  areas: EventArea[];
+}

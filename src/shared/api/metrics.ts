@@ -62,3 +62,11 @@ export interface MetricPreview {
   /** The dataset gave more rows than were read: the value covers those read. */
   truncated: boolean;
 }
+
+export interface MetricCatalog {
+  metrics: Metric[];
+  can_edit: boolean;
+  can_certify: boolean;
+  /** The team's datasets a metric may be said on, certified first, with their columns. */
+  datasets: { name: string; certified: boolean; columns: { name: string; type: string }[] }[];
+}

@@ -4,6 +4,7 @@ import { UserError } from '../../errors.js';
 import { Limiter } from '../../limiter.js';
 import type { McpServices } from '../../mcp.js';
 import { body, memberOf, type ApiApp } from '../kit.js';
+import type { BundleImported, BundlePlan } from '../../shared/api/bundles.js';
 
 /** Imports one person may run in ten minutes: each saves datasets, and each dataset saved runs once on its database. */
 const IMPORTS = new Limiter('bundle-import', 20, 10 * 60_000);
@@ -46,7 +47,7 @@ export function bundleRoutes(app: ApiApp, services: McpServices) {
   app.post('/api/bundles/plan', async (c) => {
     const { who } = memberOf(c);
     const b = await body(c);
-    return c.json((await planImport(services, who, bundleOf(b), optionsOf(b))).plan);
+    return c.json((await planImport(services, who, bundleOf(b), optionsOf(b))).plan satisfies BundlePlan);
   });
 
   app.post('/api/bundles/import', async (c) => {
@@ -56,6 +57,6 @@ export function bundleRoutes(app: ApiApp, services: McpServices) {
       return c.json({ error: 'Too many imports in a few minutes. Try again in a while.', code: 'bundle.too_many', params: {} }, 429, { 'retry-after': String(wait) });
     }
     const b = await body(c);
-    return c.json(await importBundle(services, who, bundleOf(b), optionsOf(b), c.req.raw.signal));
+    return c.json((await importBundle(services, who, bundleOf(b), optionsOf(b), c.req.raw.signal)) satisfies BundleImported);
   });
 }

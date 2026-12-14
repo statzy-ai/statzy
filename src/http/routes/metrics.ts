@@ -4,6 +4,7 @@ import type { McpServices } from '../../mcp.js';
 import { certifyMetric, deleteMetric, listMetrics, previewMetric, saveMetric } from '../../metric-catalog.js';
 import { datasetShapes } from '../../catalog.js';
 import { body, memberOf, type ApiApp } from '../kit.js';
+import type { Metric, MetricCatalog, MetricPreview } from '../../shared/api/metrics.js';
 
 /** Previews one person may ask for in ten minutes: each runs a dataset on its database. */
 const PREVIEWS = new Limiter('metric-preview', 30, 10 * 60_000);
@@ -24,7 +25,7 @@ export function metricRoutes(app: ApiApp, services: McpServices) {
       can_edit: who.role !== 'viewer',
       can_certify: who.role === 'lead',
       datasets: datasets.map((d) => ({ name: d.name, certified: d.certified, columns: d.columns })),
-    });
+    } satisfies MetricCatalog);
   });
 
   app.post('/api/metrics', async (c) => {
@@ -38,7 +39,7 @@ export function metricRoutes(app: ApiApp, services: McpServices) {
       target: metric.name,
       details: { title: metric.title, dataset: metric.dataset, column: metric.column, aggregate: metric.aggregate, where: metric.where, status: metric.status },
     });
-    return c.json({ metric });
+    return c.json({ metric: metric satisfies Metric });
   });
 
   /** Its value now, with its dataset's defaults: nothing is saved. */
@@ -46,7 +47,7 @@ export function metricRoutes(app: ApiApp, services: McpServices) {
     const { who } = memberOf(c);
     const wait = await PREVIEWS.wait(db, who.userId);
     if (wait !== null) return c.json({ error: 'Too many previews in a few minutes. Try again in a while.', code: 'metric.too_many_previews', params: {} }, 429, { 'retry-after': String(wait) });
-    return c.json({ preview: await previewMetric(services, who, await body(c), c.req.raw.signal) });
+    return c.json({ preview: (await previewMetric(services, who, await body(c), c.req.raw.signal)) satisfies MetricPreview });
   });
 
   app.post('/api/metrics/:name/certify', async (c) => {
@@ -61,7 +62,7 @@ export function metricRoutes(app: ApiApp, services: McpServices) {
       target: metric.name,
       details: { title: metric.title },
     });
-    return c.json({ metric });
+    return c.json({ metric: metric satisfies Metric });
   });
 
   app.delete('/api/metrics/:name', async (c) => {
