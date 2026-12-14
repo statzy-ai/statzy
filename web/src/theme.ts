@@ -4,7 +4,7 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 const KEY = 'theme';
 const DARK = '(prefers-color-scheme: dark)';
 /** The frame's colour (--frame in styles.css), for the phone's browser bar. */
-const THEME_COLORS = { light: '#f6f7f9', dark: '#101216' };
+export const THEME_COLORS = { light: '#f6f7f9', dark: '#101216' };
 
 function readChoice(): ThemeChoice {
   try {
