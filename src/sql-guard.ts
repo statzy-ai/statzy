@@ -94,12 +94,15 @@ export function namesOfPattern(pattern: string): string[] | null {
 function checkMergeDatabases(first: { name: string } | { pattern: string }, databases: readonly string[]): void {
   const names = 'name' in first ? [first.name] : namesOfPattern(first.pattern);
   if (!names) {
+    const example = `^(${databases.slice(0, 2).join('|') || 'db_a|db_b'})$`;
     throw refuse(
-      `merge() reads the databases its pattern matches, so the pattern must list them: REGEXP('^(${databases.slice(0, 2).join('|') || 'db_a|db_b'})$'), or one database by name. Wildcards are not allowed: they could reach databases this team cannot read.`,
+      `merge() reads the databases its pattern matches, so the pattern must list them: REGEXP('${example}'), or one database by name. Wildcards are not allowed: they could reach databases this team cannot read.`,
+      'query.merge_pattern',
+      { p1: example },
     );
   }
   for (const db of names) {
-    if (SYSTEM_DATABASES.has(db.toLowerCase())) throw refuse(`Reading ${db} is not allowed. Use the list_tables and describe_table tools to explore the schema.`);
+    if (SYSTEM_DATABASES.has(db.toLowerCase())) throw refuse(`Reading ${db} is not allowed. Use the list_tables and describe_table tools to explore the schema.`, 'query.system_read', { p1: db });
     if (!databases.includes(db)) throw notTeamDatabase(db, databases);
   }
 }
@@ -162,14 +165,15 @@ interface Token {
   type?: string;
 }
 
-const refuse = (message: string) => new UserError(message);
+/** A query the guard will not pass: the English message for the assistant, and its code and values (p1, p2…) for the web app, which says it in the person's language. */
+const refuse = (message: string, code: string, params?: Record<string, string | number>) => new UserError(message, 'invalid', code, params);
 
 /**
  * ClickHouse before its new analyzer (before 24.3, or with it turned off) reads IN a.b as the table b of a database
  * a, even when a names a table of the query; the new one wants a set there, not a column. Refused, then.
  */
 const inAliasRefusal = (name: string) =>
-  refuse(`IN ${name} is not allowed: older ClickHouse servers read it as a table of another database, not as a column. Write IN (SELECT …) for a set of values, or has(${name}, x) for an array.`);
+  refuse(`IN ${name} is not allowed: older ClickHouse servers read it as a table of another database, not as a column. Write IN (SELECT …) for a set of values, or has(${name}, x) for an array.`, 'query.in_name', { p1: name });
 const WORD_START = /[A-Za-z_]/;
 const WORD_CHAR = /[A-Za-z0-9_$]/;
 const DUCK_WORD_START = /[\p{L}_]/u;
@@ -263,7 +267,7 @@ function mysqlNumberEnd(sql: string, i: number): number {
   let k = j + 1;
   if (sql[k] === '+' || sql[k] === '-') k += 1;
   // MySQL refuses 1.5e with no digits after it; reading it some other way here could hide a keyword.
-  if (!/[0-9]/.test(sql[k] ?? '')) throw refuse(`The number ${sql.slice(i, k + 1)} has no digits after its exponent (e).`);
+  if (!/[0-9]/.test(sql[k] ?? '')) throw refuse(`The number ${sql.slice(i, k + 1)} has no digits after its exponent (e).`, 'query.bad_number', { p1: sql.slice(i, k + 1) });
   while (/[0-9]/.test(sql[k] ?? '')) k += 1;
   return k;
 }
@@ -390,21 +394,21 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
   while (i < n) {
     const c = sql[i]!;
     const d = sql[i + 1];
-    if (c === '\0') throw refuse('The SQL contains a NUL character. Remove it and send the query again.');
+    if (c === '\0') throw refuse('The SQL contains a NUL character. Remove it and send the query again.', 'query.nul');
     if (my ? MYSQL_SPACE.test(c) : /\s/.test(c)) {
       i += 1;
       continue;
     }
     // MySQL reads -- as a comment only before an ASCII space or control character; "--1" is minus minus one.
     if (my && c === '-' && d === '-' && i + 2 < n && !/[\u0000-\u0020]/.test(sql[i + 2]!)) {
-      throw refuse('Write a space after -- to start a comment, or use /* … */.');
+      throw refuse('Write a space after -- to start a comment, or use /* … */.', 'query.dash_comment');
     }
     if ((c === '-' && d === '-') || ((ch || my || bq) && c === '#') || ((ch || sf) && c === '/' && d === '/')) {
       let j = sql.indexOf('\n', i);
       if (j < 0) j = n;
       const cr = sql.slice(i, j).indexOf('\r');
       if (cr >= 0 && i + cr < j - 1) {
-        throw refuse('A comment in the SQL contains a carriage return (\\r) that does not end the line. Use \\n or \\r\\n line breaks.');
+        throw refuse('A comment in the SQL contains a carriage return (\\r) that does not end the line. Use \\n or \\r\\n line breaks.', 'query.comment_return');
       }
       i = j;
       continue;
@@ -412,12 +416,12 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
     if (c === '/' && d === '*') {
       // MySQL runs what is inside /*! … */ (and /*M! … */ on MariaDB): it is code, not a comment.
       if (my && (sql[i + 2] === '!' || (sql[i + 2] === 'M' && sql[i + 3] === '!'))) {
-        throw refuse('Comments that MySQL runs as code (/*! … */) are not allowed. Write the SQL itself.');
+        throw refuse('Comments that MySQL runs as code (/*! … */) are not allowed. Write the SQL itself.', 'query.code_comment');
       }
       if (my || bq || sf) {
         // MySQL's and BigQuery's comments do not nest: the first */ ends them.
         const close = sql.indexOf('*/', i + 2);
-        if (close < 0) throw refuse('A /* comment in the SQL is not closed with */.');
+        if (close < 0) throw refuse('A /* comment in the SQL is not closed with */.', 'query.open_comment');
         i = close + 2;
         continue;
       }
@@ -432,12 +436,12 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
           j += 2;
         } else j += 1;
       }
-      if (depth > 0) throw refuse('A /* comment in the SQL is not closed with */.');
+      if (depth > 0) throw refuse('A /* comment in the SQL is not closed with */.', 'query.open_comment');
       i = j;
       continue;
     }
     if (ts && c === '#') {
-      throw refuse('Temporary tables (#name) are not available: a query is one statement that reads the tables of the team\'s schemas.');
+      throw refuse('Temporary tables (#name) are not available: a query is one statement that reads the tables of the team\'s schemas.', 'query.temp_table');
     }
     if (ts && c === '@') {
       // @@VERSION, @@SPID: the server's own values. A variable could only hold what another statement put there.
@@ -447,7 +451,7 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
         push('word', k);
         continue;
       }
-      throw refuse('Variables (@name) are not available: put values in parameters, written {name:Type}.');
+      throw refuse('Variables (@name) are not available: put values in parameters, written {name:Type}.', 'query.variable');
     }
     if (ts && c === '[') {
       // [name], with ]] for a ] inside it.
@@ -457,13 +461,13 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
         if (sql[j + 1] === ']') j += 1;
         else break;
       }
-      if (j >= n) throw refuse('A name in the SQL is not closed: a ] is missing.');
+      if (j >= n) throw refuse('A name in the SQL is not closed: a ] is missing.', 'query.open_name', { p1: ']' });
       push('ident', j + 1, sql.slice(i + 1, j).replace(/]]/g, ']'));
       continue;
     }
     if (sf && c === '@') {
       // @stage, @~, @%table: files in a stage, outside the team's tables.
-      throw refuse('Stages (@name) are not read: a query reads the tables of the team\'s schemas.');
+      throw refuse('Stages (@name) are not read: a query reads the tables of the team\'s schemas.', 'query.stage');
     }
     if (bq && c === '@') {
       // @@project_id, @@dataset_id: the session's own values. Parameters are the platform's, written {name:Type}.
@@ -473,7 +477,7 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
         push('word', k);
         continue;
       }
-      throw refuse('Write values as parameters, {name:Type}: @name is not available.');
+      throw refuse('Write values as parameters, {name:Type}: @name is not available.', 'query.variable');
     }
     if (bq && (c === "'" || c === '"')) {
       // r'…' keeps backslashes; '''…''' may hold quotes and lines. A doubled quote is not an escape here: 'a''b' is two strings.
@@ -482,7 +486,7 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
       const close = sql.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
       let j = i + close.length;
       while (j < n && !sql.startsWith(close, j)) j += !raw && sql[j] === '\\' ? 2 : 1;
-      if (j >= n) throw refuse(`A string in the SQL is not closed: ${close} is missing.`);
+      if (j >= n) throw refuse(`A string in the SQL is not closed: ${close} is missing.`, 'query.open_string', { p1: close });
       push('string', j + close.length, sql.slice(i + close.length, j));
       continue;
     }
@@ -490,12 +494,12 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
       // `dataset.table` is a path: its parts are read as names joined by dots, as BigQuery reads them.
       let j = i + 1;
       while (j < n && sql[j] !== '`') j += sql[j] === '\\' ? 2 : 1;
-      if (j >= n) throw refuse('A name in the SQL is not closed: a ` is missing.');
+      if (j >= n) throw refuse('A name in the SQL is not closed: a ` is missing.', 'query.open_name', { p1: '`' });
       const inner = sql.slice(i + 1, j);
-      if (/[\u0000-\u001f\\]/.test(inner)) throw refuse(`The quoted name ${inner.slice(0, 60)} contains a backslash or a control character. Write names without them.`);
+      if (/[\u0000-\u001f\\]/.test(inner)) throw refuse(`The quoted name ${inner.slice(0, 60)} contains a backslash or a control character. Write names without them.`, 'query.bad_name', { p1: inner.slice(0, 60) });
       const end = j + 1;
       const parts = inner.split('.');
-      if (parts.some((x) => !x)) throw refuse(`The quoted name \`${inner.slice(0, 60)}\` has an empty part.`);
+      if (parts.some((x) => !x)) throw refuse(`The quoted name \`${inner.slice(0, 60)}\` has an empty part.`, 'query.empty_name_part', { p1: inner.slice(0, 60) });
       parts.forEach((value, k) => {
         if (k) tokens.push({ kind: 'symbol', text: '.', value: '.', start: i, end });
         tokens.push({ kind: 'ident', text: sql.slice(i, end), value, start: i, end });
@@ -508,24 +512,24 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
       const prev = tokens.at(-1);
       const escapes = ch || my || sf || (!ts && prev?.end === i && prev.kind === 'word' && prev.value.toUpperCase() === 'E');
       const j = quotedEnd(sql, i, c, escapes);
-      if (j < 0) throw refuse(`A string in the SQL is not closed: a quote (${c}) is missing.`);
+      if (j < 0) throw refuse(`A string in the SQL is not closed: a quote (${c}) is missing.`, 'query.open_string', { p1: c });
       push('string', j, unquote(sql.slice(i, j), c, escapes));
       continue;
     }
     if (my && c === '`') {
       // MySQL's quoted names take no backslash escapes; a doubled ` is one.
       const j = quotedEnd(sql, i, c, false);
-      if (j < 0) throw refuse('A name in the SQL is not closed: a ` is missing.');
+      if (j < 0) throw refuse('A name in the SQL is not closed: a ` is missing.', 'query.open_name', { p1: '`' });
       push('ident', j, unquote(sql.slice(i, j), c, false));
       continue;
     }
     if (c === '"' || (ch && c === '`')) {
       const j = quotedEnd(sql, i, c, ch);
-      if (j < 0) throw refuse(`A name in the SQL is not closed: a ${c} is missing.`);
+      if (j < 0) throw refuse(`A name in the SQL is not closed: a ${c} is missing.`, 'query.open_name', { p1: c });
       const raw = sql.slice(i, j);
       // ClickHouse turns \x into other characters, and a line break in a name could pass for a new line of its parsed query.
       if (ch && /[\u0000-\u001f\\]/.test(raw)) {
-        throw refuse(`The quoted name ${raw.slice(0, 60)} contains a backslash or a control character. Write names without them.`);
+        throw refuse(`The quoted name ${raw.slice(0, 60)} contains a backslash or a control character. Write names without them.`, 'query.bad_name', { p1: raw.slice(0, 60) });
       }
       push('ident', j, unquote(raw, c, false));
       continue;
@@ -533,9 +537,9 @@ function lex(sql: string, dialect: SqlDialect): Token[] {
     if (ch && (c === '‘' || c === '“')) {
       const close = c === '‘' ? '’' : '”';
       const j = sql.indexOf(close, i + 1);
-      if (j < 0) throw refuse(`A ${c}…${close} quote in the SQL is not closed. Use plain quotes: '…' for text, \`…\` for names.`);
+      if (j < 0) throw refuse(`A ${c}…${close} quote in the SQL is not closed. Use plain quotes: '…' for text, \`…\` for names.`, 'query.open_quote', { p1: c, p2: close });
       const inner = sql.slice(i + 1, j);
-      if (c === '“' && /[\u0000-\u001f]/.test(inner)) throw refuse('A quoted name in the SQL contains a control character. Write names without them.');
+      if (c === '“' && /[\u0000-\u001f]/.test(inner)) throw refuse('A quoted name in the SQL contains a control character. Write names without them.', 'query.control_name');
       push(c === '‘' ? 'string' : 'ident', j + 1, inner);
       continue;
     }
@@ -698,6 +702,8 @@ function collapseParams(sql: string, tokens: Token[]): Token[] {
     if (!isValueType(p.type)) {
       throw refuse(
         `The parameter {${p.name}:${p.type}} has the type ${p.type}. Parameters can only carry values (String, Int64, Float64, Decimal, Date, DateTime, Bool, UUID, or these in Nullable(…) or Array(…)), never the name of a table, column or database. Write names in the SQL itself.`,
+        'query.param_type',
+        { p1: p.name, p2: p.type },
       );
     }
     out.push(...tokens.slice(next, p.from));
@@ -873,7 +879,7 @@ function databaseList(databases: readonly string[]): string {
 }
 
 function notTeamDatabase(db: string, databases: readonly string[]): UserError {
-  return refuse(`This team can only read the databases ${databaseList(databases)}. "${db}" is not one of them.`);
+  return refuse(`This team can only read the databases ${databaseList(databases)}. "${db}" is not one of them.`, 'query.other_database', { p1: databaseList(databases), p2: db });
 }
 
 /** A table named database.table: the database must be one of the team's, or a system table that only makes rows. */
@@ -881,7 +887,7 @@ function checkTable(db: string, table: string, databases: readonly string[], rul
   const lower = db.toLowerCase();
   if (rules.systemDatabases.has(lower)) {
     if (lower === 'system' && rules.systemTables.has(table)) return;
-    throw refuse(`Reading ${db}.${table} is not allowed. Use the list_tables and describe_table tools to explore the schema.`);
+    throw refuse(`Reading ${db}.${table} is not allowed. Use the list_tables and describe_table tools to explore the schema.`, 'query.system_read', { p1: `${db}.${table}` });
   }
   if (!databases.includes(db)) throw notTeamDatabase(db, databases);
 }
@@ -896,15 +902,15 @@ function splitQualified(text: string): string[] | null {
 /** Leading "(" and a trailing ";" are fine; any other ";" starts a second statement. */
 function prepare(sql: string, dialect: SqlDialect): { text: string; tokens: Token[] } {
   let text = sql.trim();
-  if (!text) throw refuse('The SQL is empty.');
+  if (!text) throw refuse('The SQL is empty.', 'query.empty');
   let tokens = lex(text, dialect);
   const last = tokens.at(-1);
   if (isSymbol(last, ';')) {
     text = (text.slice(0, last!.start) + text.slice(last!.end)).trim();
     tokens = lex(text, dialect);
   }
-  if (!tokens.length) throw refuse('The SQL is empty: it only has comments.');
-  if (tokens.some((t) => isSymbol(t, ';'))) throw refuse('Send one statement at a time: remove the ";" between statements.');
+  if (!tokens.length) throw refuse('The SQL is empty: it only has comments.', 'query.only_comments');
+  if (tokens.some((t) => isSymbol(t, ';'))) throw refuse('Send one statement at a time: remove the ";" between statements.', 'query.one_statement');
   return { text, tokens };
 }
 
@@ -1232,10 +1238,10 @@ class ClickHouseCheck {
 
   #mustBeTeamDatabase(t: Token | undefined): void {
     if (!t) return;
-    if (t.kind === 'param') throw refuse('A database cannot come from a parameter. Write its name in the SQL.');
+    if (t.kind === 'param') throw refuse('A database cannot come from a parameter. Write its name in the SQL.', 'query.database_param');
     if (!isName(t)) return;
     const db = t.value;
-    if (this.#r.systemDatabases.has(db.toLowerCase())) throw refuse(`Reading ${db} is not allowed. Use the list_tables and describe_table tools to explore the schema.`);
+    if (this.#r.systemDatabases.has(db.toLowerCase())) throw refuse(`Reading ${db} is not allowed. Use the list_tables and describe_table tools to explore the schema.`, 'query.system_read', { p1: db });
     if (!this.#databases.includes(db)) throw notTeamDatabase(db, this.#databases);
   }
 
@@ -1247,7 +1253,7 @@ class ClickHouseCheck {
     const first = t[s];
     const word = upper(first);
     if (!this.#r.start.has(word)) {
-      throw refuse(`Only read queries are allowed (${this.#r.startList}). This one starts with "${first?.text.slice(0, 20) ?? ''}".`);
+      throw refuse(`Only read queries are allowed (${this.#r.startList}). This one starts with "${first?.text.slice(0, 20) ?? ''}".`, 'query.read_only', { p1: this.#r.startList, p2: first?.text.slice(0, 20) ?? '' });
     }
     if (this.#r.clickhouse) this.#statementAt(s);
     if (this.#r.qualify) {
@@ -1346,7 +1352,7 @@ class ClickHouseCheck {
           this.#statementAt(k);
           return;
         }
-        throw refuse('EXPLAIN only explains read queries (SELECT, WITH, SHOW, DESCRIBE).');
+        throw refuse('EXPLAIN only explains read queries (SELECT, WITH, SHOW, DESCRIBE).', 'query.explain_read');
       }
     }
   }
@@ -1375,15 +1381,15 @@ class ClickHouseCheck {
       if (isWord(t[j], 'TABLE', 'VIEW', 'DICTIONARY')) j += 1;
       // SHOW CREATE USER (ROLE, QUOTA…) with no name shows the current one's: it is not a table (a table named so is quoted).
       else if (!(isName(t[j]) && (t[j + 1] === undefined || isSymbol(t[j + 1], '.'))) || (isWord(t[j], ...ACCESS_ENTITY_WORDS) && !isSymbol(t[j + 1], '.'))) {
-        throw refuse('Only SHOW CREATE TABLE, VIEW or DICTIONARY is allowed.');
+        throw refuse('Only SHOW CREATE TABLE, VIEW or DICTIONARY is allowed.', 'query.show_create');
       }
       this.#tablePositions.add(j);
       return;
     }
     if (what === 'DATABASES') {
-      throw refuse(`SHOW DATABASES is not allowed: this team reads the databases ${databaseList(this.#databases)}. Use list_tables to see their tables.`);
+      throw refuse(`SHOW DATABASES is not allowed: this team reads the databases ${databaseList(this.#databases)}. Use list_tables to see their tables.`, 'query.show_databases', { p1: databaseList(this.#databases) });
     }
-    throw refuse('Only SHOW TABLES, SHOW COLUMNS and SHOW CREATE TABLE are allowed. To explore the data use list_tables and describe_table.');
+    throw refuse('Only SHOW TABLES, SHOW COLUMNS and SHOW CREATE TABLE are allowed. To explore the data use list_tables and describe_table.', 'query.show_other');
   }
 
   /**
@@ -1406,8 +1412,8 @@ class ClickHouseCheck {
       this.#tableParens.add(j);
       return j;
     }
-    if (tok.kind === 'param') throw refuse('A table cannot come from a parameter. Write its name in the SQL.');
-    if (tok.kind === 'string') throw refuse(`Name a table, not a string: ${tok.text.slice(0, 60)} cannot be read as a table.`);
+    if (tok.kind === 'param') throw refuse('A table cannot come from a parameter. Write its name in the SQL.', 'query.table_param');
+    if (tok.kind === 'string') throw refuse(`Name a table, not a string: ${tok.text.slice(0, 60)} cannot be read as a table.`, 'query.table_string', { p1: tok.text.slice(0, 60) });
     if (!isName(tok)) return j;
     if (tok.kind === 'word' && ['SELECT', 'WITH'].includes(upper(tok))) return j;
     if (isSymbol(t[j + 1], '(')) {
@@ -1423,12 +1429,14 @@ class ClickHouseCheck {
         let k = j + 2;
         while (isName(t[k]) && isSymbol(t[k + 1], '.')) k += 2;
         if (!isName(t[k]) || !isSymbol(t[k + 1], '(')) {
-          throw refuse("TABLE(…) takes a table function's call, such as TABLE(FLATTEN(…)): a table named in a string or a variable is not read.");
+          throw refuse("TABLE(…) takes a table function's call, such as TABLE(FLATTEN(…)): a table named in a string or a variable is not read.", 'query.table_call');
         }
       }
       if (!this.#r.tableFunctions.has(fn)) {
         throw refuse(
           `The table function ${tok.value}() is not allowed: queries may only read the databases of this connection. Table functions that only make rows are allowed: ${this.#r.tableFunctionList}.`,
+          'query.table_function_list',
+          { p1: tok.value, p2: this.#r.tableFunctionList },
         );
       }
       this.#tableParens.add(j + 1);
@@ -1438,34 +1446,36 @@ class ClickHouseCheck {
     let k = j + 1;
     while (isSymbol(t[k], '.')) {
       const part = t[k + 1];
-      if (part?.kind === 'param') throw refuse('A table cannot come from a parameter. Write its name in the SQL.');
+      if (part?.kind === 'param') throw refuse('A table cannot come from a parameter. Write its name in the SQL.', 'query.table_param');
       if (!isName(part)) break;
       parts.push(part.value);
       k += 2;
     }
-    if (isSymbol(t[k], '(')) throw refuse(`${parts.join('.')}(…) cannot be read as a table: table functions are written without a database.`);
+    if (isSymbol(t[k], '(')) throw refuse(`${parts.join('.')}(…) cannot be read as a table: table functions are written without a database.`, 'query.function_database', { p1: parts.join('.') });
     // FROM my-project.other.t: no query subtracts from a table, and WITH my … would otherwise let "my" pass alone.
     if (this.#r.dashedPaths && isSymbol(t[k], '-')) {
-      throw refuse(`${parts.join('.')}-… is a table name with a dash: BigQuery reads it as one path, another project's too. Write it in backticks, as \`dataset.table-name\`.`);
+      throw refuse(`${parts.join('.')}-… is a table name with a dash: BigQuery reads it as one path, another project's too. Write it in backticks, as \`dataset.table-name\`.`, 'query.dashed_table', { p1: parts.join('.') });
     }
     if (parts.length > 2) {
-      throw refuse(
-        this.#r.qualify
-          ? `${parts.join('.')} is not a table of this connection: write tables as ${this.#r.qualify.container}.table, ${this.#r.qualify.elsewhere}.`
-          : `${parts.join('.')} is not a table name: write tables as table or database.table.`,
-      );
+      const path = parts.join('.');
+      throw this.#r.qualify
+        ? refuse(`${path} is not a table of this connection: write tables as ${this.#r.qualify.container}.table, ${this.#r.qualify.elsewhere}.`, 'query.table_path_container', {
+            p1: path,
+            p2: this.#r.qualify.container,
+          })
+        : refuse(`${path} is not a table name: write tables as table or database.table.`, 'query.table_path', { p1: path });
     }
     if (parts.length === 2) checkTable(parts[0]!, parts[1]!, this.#databases, this.#r);
     // SQL Server looks for a table without a schema in the user's default schema, which may not be the team's; BigQuery has no default.
     if (parts.length === 1 && this.#r.qualify && !this.#isCte(parts[0]!, j)) {
       const { container } = this.#r.qualify;
       const first = this.#databases[0] ?? (container === 'schema' ? 'dbo' : container);
-      throw refuse(`Write the table ${parts[0]} with its ${container}, as ${first}.${parts[0]}: this team reads the ${container}s ${databaseList(this.#databases)}.`);
+      throw refuse(`Write the table ${parts[0]} with its ${container}, as ${first}.${parts[0]}: this team reads the ${container}s ${databaseList(this.#databases)}.`, 'query.table_container', { p1: parts[0]!, p2: first, p3: databaseList(this.#databases) });
     }
     // PostgreSQL finds its catalog's views (pg_user, pg_stat_activity…) without a schema.
     const prefix = this.#r.catalogPrefix;
     if (parts.length === 1 && prefix && parts[0]!.toLowerCase().startsWith(prefix)) {
-      throw refuse(`Reading ${parts[0]} is not allowed: it belongs to the database's catalog. Use the list_tables and describe_table tools to explore the schema.`);
+      throw refuse(`Reading ${parts[0]} is not allowed: it belongs to the database's catalog. Use the list_tables and describe_table tools to explore the schema.`, 'query.catalog_read', { p1: parts[0]! });
     }
     frame?.aliases.add(parts.at(-1)!);
     this.#alias(k, frame);
@@ -1550,13 +1560,13 @@ class ClickHouseCheck {
           case 'SETTINGS':
             // The clause is SETTINGS name = value; a column named settings is not followed by "name =".
             if (this.#r.clickhouse && isName(t[i + 1]) && (isSymbol(t[i + 2], '=') || isSymbol(t[i + 2], '=='))) {
-              throw refuse('The SETTINGS clause is not allowed: limits and settings belong to the connection. Remove it and try again.');
+              throw refuse('The SETTINGS clause is not allowed: limits and settings belong to the connection. Remove it and try again.', 'query.settings');
             }
             break;
           case 'INTO':
-            if (isWord(t[i + 1], 'OUTFILE')) throw refuse('INTO OUTFILE is not allowed: results are returned to you, not written to files.');
+            if (isWord(t[i + 1], 'OUTFILE')) throw refuse('INTO OUTFILE is not allowed: results are returned to you, not written to files.', 'query.into_outfile');
             // SELECT … INTO makes a table (PostgreSQL) or writes to variables and files (MySQL).
-            if (!this.#r.clickhouse) throw refuse('SELECT … INTO is not allowed: results are returned to you, never stored.');
+            if (!this.#r.clickhouse) throw refuse('SELECT … INTO is not allowed: results are returned to you, never stored.', 'query.select_into');
             break;
           case 'IN': {
             // The right side of IN is a list, a subquery or a table: "IN db.t" and "IN (db.t)" read a table.
@@ -1572,7 +1582,7 @@ class ClickHouseCheck {
             }
             // "IN f(…)" reads a table function's rows, as FROM f(…) does: the same ones are allowed.
             if (this.#r.clickhouse && isName(t[k]) && isSymbol(t[k + 1], '(') && refusedAfterIn(t[k]!.value.toLowerCase())) {
-              throw refuse(`The table function ${t[k]!.value}() is not allowed: queries may only read the databases of this connection. Table functions that only make rows are allowed: ${this.#r.tableFunctionList}.`);
+              throw refuse(`The table function ${t[k]!.value}() is not allowed: queries may only read the databases of this connection. Table functions that only make rows are allowed: ${this.#r.tableFunctionList}.`, 'query.table_function_list', { p1: t[k]!.value, p2: this.#r.tableFunctionList });
             }
             break;
           }
@@ -1590,7 +1600,7 @@ class ClickHouseCheck {
           if (!isSymbol(prev, '.')) this.#functionCall(i);
           // schema.function(…): a function that reaches outside is refused whatever schema names it (pg_catalog.query_to_xml).
           else if (this.#r.externalFn.test(tok.value.toLowerCase())) {
-            throw refuse(`The function ${tok.value}() is not allowed: queries may only read the databases of this connection.`);
+            throw refuse(`The function ${tok.value}() is not allowed: queries may only read the databases of this connection.`, 'query.function', { p1: tok.value });
           }
         }
         // database.schema.function(…) runs in another database (another project in BigQuery); column.method(…) chains are not told apart from it.
@@ -1601,14 +1611,14 @@ class ClickHouseCheck {
           if (isSymbol(t[k + 1], '(')) {
             const name = t.slice(i, k + 1).map((x) => x.text).join('');
             const container = this.#r.qualify?.container ?? 'schema';
-            throw refuse(`${name}(…) is not allowed: call functions as ${container}.function(), with one of this team's ${container}s.`);
+            throw refuse(`${name}(…) is not allowed: call functions as ${container}.function(), with one of this team's ${container}s.`, 'query.function_container', { p1: name, p2: container });
           }
         }
         // schema.function(…): a function of another schema could read what the team cannot.
         const schemas = this.#r.functionSchemas;
         if (schemas && !isSymbol(prev, '.') && isSymbol(t[i + 1], '.') && isName(t[i + 2]) && isSymbol(t[i + 3], '(')) {
           if (!schemas.has(tok.value.toLowerCase()) && !this.#databases.includes(tok.value)) {
-            throw refuse(`The function ${tok.value}.${t[i + 2]!.value}() is not allowed: only functions of this team's ${this.#databases.length === 1 ? 'schema' : 'schemas'} and built-in functions can be called.`);
+            throw refuse(`The function ${tok.value}.${t[i + 2]!.value}() is not allowed: only functions of this team's ${this.#databases.length === 1 ? 'schema' : 'schemas'} and built-in functions can be called.`, 'query.function_schema', { p1: `${tok.value}.${t[i + 2]!.value}` });
           }
         }
       }
@@ -1646,7 +1656,7 @@ class ClickHouseCheck {
     // A merge() read as a table, whose databases #merge checked.
     if (this.#merges.has(i)) return;
     if (this.#r.externalFn.test(lower)) {
-      throw refuse(`The function ${fn}() is not allowed: queries may only read the databases of this connection.`);
+      throw refuse(`The function ${fn}() is not allowed: queries may only read the databases of this connection.`, 'query.function', { p1: fn });
     }
     if (!this.#r.namedObjectFn?.test(lower)) return;
     // The first argument: everything up to the first comma or the closing parenthesis.
@@ -1666,7 +1676,7 @@ class ClickHouseCheck {
     else if (arg.length === 1 && isName(arg[0])) parts = [arg[0]!.value];
     else if (arg.length === 3 && isName(arg[0]) && isSymbol(arg[1], '.') && isName(arg[2])) parts = [arg[0]!.value, arg[2]!.value];
     if (!parts) {
-      throw refuse(`${fn}() must name its ${lower.startsWith('dict') ? 'dictionary' : 'table'} directly, as 'name' or 'database.name', not with an expression or a parameter.`);
+      throw refuse(`${fn}() must name its ${lower.startsWith('dict') ? 'dictionary' : 'table'} directly, as 'name' or 'database.name', not with an expression or a parameter.`, 'query.direct_name', { p1: fn });
     }
     if (parts.length === 2) checkTable(parts[0]!, parts[1]!, this.#databases, this.#r);
   }
@@ -1693,7 +1703,7 @@ export function checkFileSql(sql: string): string {
   while (isSymbol(tokens[s], '(')) s += 1;
   const first = upper(tokens[s]);
   if (!['SELECT', 'WITH', 'FROM'].includes(first)) {
-    throw refuse(`Only read queries are allowed on imported files (SELECT, WITH or FROM). This one starts with "${tokens[s]?.text.slice(0, 20) ?? ''}".`);
+    throw refuse(`Only read queries are allowed on imported files (SELECT, WITH or FROM). This one starts with "${tokens[s]?.text.slice(0, 20) ?? ''}".`, 'query.files_start', { p1: tokens[s]?.text.slice(0, 20) ?? '' });
   }
   return text;
 }
@@ -1822,13 +1832,13 @@ function onlyReads(tokens: Token[]): void {
     // OPTION (MERGE JOIN) is a T-SQL join hint: a MERGE statement is never followed by JOIN or UNION.
     const hint = isWord(tokens[i + 1], 'MERGE') && isWord(tokens[i + 2], 'JOIN', 'UNION');
     if (isSymbol(t, '(') && !hint && isWord(tokens[i + 1], 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'TRUNCATE', 'CALL', 'DO', 'COPY')) {
-      throw refuse(`Only read queries are allowed: ${upper(tokens[i + 1])} cannot run inside a query.`);
+      throw refuse(`Only read queries are allowed: ${upper(tokens[i + 1])} cannot run inside a query.`, 'query.inner_statement', { p1: upper(tokens[i + 1]) });
     }
     if (isWord(t, 'FOR') && (isWord(tokens[i + 1], 'UPDATE', 'SHARE') || (isWord(tokens[i + 1], 'NO', 'KEY') && isWord(tokens[i + 2], 'KEY', 'UPDATE', 'SHARE')))) {
-      throw refuse('Reads that lock rows (FOR UPDATE, FOR SHARE) are not allowed.');
+      throw refuse('Reads that lock rows (FOR UPDATE, FOR SHARE) are not allowed.', 'query.locking_read', { p1: 'FOR UPDATE, FOR SHARE' });
     }
     if (isWord(t, 'LOCK') && isWord(tokens[i + 1], 'IN') && isWord(tokens[i + 2], 'SHARE')) {
-      throw refuse('Reads that lock rows (LOCK IN SHARE MODE) are not allowed.');
+      throw refuse('Reads that lock rows (LOCK IN SHARE MODE) are not allowed.', 'query.locking_read', { p1: 'LOCK IN SHARE MODE' });
     }
   }
 }
@@ -1858,7 +1868,7 @@ export function checkMysqlSql(sql: string, databases: readonly string[]): string
   const collapsed = collapseParams(text, tokens);
   // MySQL reads ODBC escapes: { OJ a LEFT JOIN b ON … } is a table, {fn …} a call, {d '…'} a date.
   if (collapsed.some((t) => isSymbol(t, '{') || isSymbol(t, '}'))) {
-    throw refuse('Braces are only for parameters, written {name:Type}: ODBC escapes ({oj …}, {fn …}, {d …}) are not allowed.');
+    throw refuse('Braces are only for parameters, written {name:Type}: ODBC escapes ({oj …}, {fn …}, {d …}) are not allowed.', 'query.odbc_escape');
   }
   new ClickHouseCheck(collapsed, databases, MYSQL_RULES).run();
   onlyReads(collapsed);
@@ -1889,12 +1899,12 @@ function tsqlOnlyReads(tokens: Token[]): void {
     const prev = tokens[i - 1];
     const next = tokens[i + 1];
     if (isSymbol(t, '{') || isSymbol(t, '}')) {
-      throw refuse('Braces are only for parameters, written {name:Type}: ODBC escapes ({fn …}, {oj …}) are not allowed.');
+      throw refuse('Braces are only for parameters, written {name:Type}: ODBC escapes ({fn …}, {oj …}) are not allowed.', 'query.odbc_escape');
     }
-    if (isSymbol(t, '.') && isSymbol(next, '.')) throw refuse('Write tables as schema.table: names with ".." (another database\'s default schema) are not allowed.');
+    if (isSymbol(t, '.') && isSymbol(next, '.')) throw refuse('Write tables as schema.table: names with ".." (another database\'s default schema) are not allowed.', 'query.double_dot');
     // geography::Point(…) is a type's method; FROM ::fn_…() is an old way to call the server's own functions.
     if (isSymbol(t, '::') && !(isName(prev) && TSQL_TYPES_WITH_METHODS.has(prev.value.toLowerCase()))) {
-      throw refuse('"::" only follows a type\'s name, as in geography::Point(…), geometry:: or hierarchyid::.');
+      throw refuse('"::" only follows a type\'s name, as in geography::Point(…), geometry:: or hierarchyid::.', 'query.double_colon');
     }
     if (t.kind !== 'word') continue;
     const w = t.value.toUpperCase();
@@ -1902,12 +1912,12 @@ function tsqlOnlyReads(tokens: Token[]): void {
     // join hints: a MERGE statement is never followed by JOIN or UNION, both reserved.
     const allowed = (w === 'FETCH' && isWord(prev, 'ROW', 'ROWS')) || (w === 'USE' && isWord(next, 'HINT')) || (w === 'MERGE' && isWord(next, 'JOIN', 'UNION'));
     if (!allowed && (TSQL_STATEMENTS.has(w) || w === 'FETCH' || w === 'USE')) {
-      throw refuse(`Only one read query is allowed: ${w} starts another statement. A column named ${w.toLowerCase()} is written [${w.toLowerCase()}].`);
+      throw refuse(`Only one read query is allowed: ${w} starts another statement. A column named ${w.toLowerCase()} is written [${w.toLowerCase()}].`, 'query.statement_word', { p1: w, p2: w.toLowerCase() });
     }
-    if ((w === 'ENABLE' || w === 'DISABLE') && isWord(next, 'TRIGGER')) throw refuse(`Only one read query is allowed: ${w} TRIGGER starts another statement.`);
-    if ((w === 'END' || w === 'MOVE' || w === 'GET') && isWord(next, 'CONVERSATION')) throw refuse(`Only one read query is allowed: ${w} CONVERSATION starts another statement.`);
-    if (w === 'NEXT' && isWord(next, 'VALUE') && isWord(tokens[i + 2], 'FOR')) throw refuse('NEXT VALUE FOR is not allowed: it moves a sequence on.');
-    if (TSQL_LOCKS.has(w)) throw refuse(`The table hint ${w} is not allowed: it locks rows or tables while the query runs. NOLOCK and READUNCOMMITTED are allowed.`);
+    if ((w === 'ENABLE' || w === 'DISABLE') && isWord(next, 'TRIGGER')) throw refuse(`Only one read query is allowed: ${w} TRIGGER starts another statement.`, 'query.another_statement', { p1: `${w} TRIGGER` });
+    if ((w === 'END' || w === 'MOVE' || w === 'GET') && isWord(next, 'CONVERSATION')) throw refuse(`Only one read query is allowed: ${w} CONVERSATION starts another statement.`, 'query.another_statement', { p1: `${w} CONVERSATION` });
+    if (w === 'NEXT' && isWord(next, 'VALUE') && isWord(tokens[i + 2], 'FOR')) throw refuse('NEXT VALUE FOR is not allowed: it moves a sequence on.', 'query.next_value');
+    if (TSQL_LOCKS.has(w)) throw refuse(`The table hint ${w} is not allowed: it locks rows or tables while the query runs. NOLOCK and READUNCOMMITTED are allowed.`, 'query.table_hint', { p1: w });
   }
 }
 
@@ -1923,7 +1933,7 @@ export function checkTsqlSql(sql: string, schemas: readonly string[]): string {
   // What kind of statement it is comes first: "DELETE FROM t" is not a read, before it is another statement.
   const first = collapsed.find((t) => !isSymbol(t, '('));
   if (!TSQL_RULES.start.has(upper(first))) {
-    throw refuse(`Only read queries are allowed (${TSQL_RULES.startList}). This one starts with "${first?.text.slice(0, 20) ?? ''}".`);
+    throw refuse(`Only read queries are allowed (${TSQL_RULES.startList}). This one starts with "${first?.text.slice(0, 20) ?? ''}".`, 'query.read_only', { p1: TSQL_RULES.startList, p2: first?.text.slice(0, 20) ?? '' });
   }
   tsqlOnlyReads(collapsed);
   new ClickHouseCheck(collapsed, schemas, TSQL_RULES).run();
@@ -2032,14 +2042,14 @@ export function checkPostgresPlan(plan: unknown, schemas: readonly string[]): vo
     const relation = typeof n['Relation Name'] === 'string' ? n['Relation Name'] : undefined;
     const fn = typeof n['Function Name'] === 'string' ? n['Function Name'] : undefined;
     if (relation) {
-      if (!schema) throw refuse(`The plan reads ${relation} without saying its schema: the query cannot be checked.`);
+      if (!schema) throw refuse(`The plan reads ${relation} without saying its schema: the query cannot be checked.`, 'query.plan_no_schema', { p1: relation });
       if (POSTGRES_RULES.systemDatabases.has(schema.toLowerCase())) {
-        throw refuse(`Reading ${schema}.${relation} is not allowed. Use the list_tables and describe_table tools to explore the schema.`);
+        throw refuse(`Reading ${schema}.${relation} is not allowed. Use the list_tables and describe_table tools to explore the schema.`, 'query.system_read', { p1: `${schema}.${relation}` });
       }
       if (!schemas.includes(schema)) throw notTeamDatabase(schema, schemas);
     }
     if (fn && schema && schema !== 'pg_catalog' && !schemas.includes(schema)) {
-      throw refuse(`The function ${schema}.${fn}() is not allowed: only functions of this team's schemas and built-in functions can be read as tables.`);
+      throw refuse(`The function ${schema}.${fn}() is not allowed: only functions of this team's schemas and built-in functions can be read as tables.`, 'query.function_table', { p1: `${schema}.${fn}` });
     }
     for (const value of Object.values(n)) if (value && typeof value === 'object') visit(value);
   };
@@ -2065,7 +2075,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
     children: Node[];
     parent?: Node;
   }
-  const unreadable = () => refuse('The query could not be checked: ClickHouse read it in a way the platform does not expect. Simplify it and try again.');
+  const unreadable = () => refuse('The query could not be checked: ClickHouse read it in a way the platform does not expect. Simplify it and try again.', 'query.unchecked');
   const roots: Node[] = [];
   const stack: { depth: number; node: Node }[] = [];
   for (const line of lines) {
@@ -2114,7 +2124,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
   // DATABASES, CLUSTERS, MERGES and DICTIONARIES all as ShowTables, and SHOW COLUMNS and INDEXES with
   // no name at all (26.9, read on a server). The database a ShowTables names (FROM) is its first child.
   const statement = (n: Node) => {
-    if (!READ_STATEMENTS.has(n.type)) throw refuse('Only read queries are allowed (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN).');
+    if (!READ_STATEMENTS.has(n.type)) throw refuse('Only read queries are allowed (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN).', 'query.only_reads', { p1: 'SELECT, WITH, SHOW, DESCRIBE, EXPLAIN' });
     if (n.type === 'ShowTables') {
       const from = n.children[0];
       if (from?.type === 'Identifier' && !databases.includes(from.detail)) throw notTeamDatabase(from.detail, databases);
@@ -2125,7 +2135,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
     // SHOW CREATE and EXISTS print their names as "Query database table", each after a space: the database
     // is empty when not written (the connection's own, the team's first), the table empty for a database.
     const m = /^ ([^ ]*) ([^ ]*)$/.exec(` ${n.detail}`);
-    if (!m) throw refuse('A database or table name with a space in it cannot be checked. Use names without spaces.');
+    if (!m) throw refuse('A database or table name with a space in it cannot be checked. Use names without spaces.', 'query.name_space');
     const [, db, table] = m as unknown as [string, string, string];
     if (named[1] === 'Database') {
       if (!databases.includes(db)) throw notTeamDatabase(db, databases);
@@ -2146,7 +2156,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
   const qualified = (name: string): string[] => {
     const parts = name.split('.');
     if (parts.length > 2 || parts.some((p) => !p)) {
-      throw refuse(`The name ${name} has more than one dot, so the platform cannot tell its database from its table. Use names without dots.`);
+      throw refuse(`The name ${name} has more than one dot, so the platform cannot tell its database from its table. Use names without dots.`, 'query.name_dots', { p1: name });
     }
     return parts;
   };
@@ -2181,7 +2191,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
       case 'Set':
         // EXPLAIN's own options are a Set directly under it; anywhere else it is a SETTINGS clause.
         if (!(n.parent === root && root.type === 'Explain')) {
-          throw refuse('The SETTINGS clause is not allowed: limits and settings belong to the connection. Remove it and try again.');
+          throw refuse('The SETTINGS clause is not allowed: limits and settings belong to the connection. Remove it and try again.', 'query.settings');
         }
         break;
       case 'TableIdentifier': {
@@ -2206,24 +2216,24 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
             }
           }
           if (!TABLE_FUNCTIONS.has(c.detail.toLowerCase())) {
-            throw refuse(`The table function ${c.detail}() is not allowed: queries may only read the databases of this connection.`);
+            throw refuse(`The table function ${c.detail}() is not allowed: queries may only read the databases of this connection.`, 'query.table_function', { p1: c.detail });
           }
         }
         break;
       case 'Function': {
         const fn = n.detail.toLowerCase();
-        if (EXTERNAL_FN.test(fn) && !merges.has(n)) throw refuse(`The function ${n.detail}() is not allowed: queries may only read the databases of this connection.`);
+        if (EXTERNAL_FN.test(fn) && !merges.has(n)) throw refuse(`The function ${n.detail}() is not allowed: queries may only read the databases of this connection.`, 'query.function', { p1: n.detail });
         const args = n.children.find((c) => c.type === 'ExpressionList')?.children ?? [];
         if (NAMED_OBJECT_FN.test(fn)) {
           const first = args[0];
           const name = first?.type === 'Identifier' ? first.detail : literal(first);
           const parts = name === undefined ? null : splitQualified(name);
-          if (!parts) throw refuse(`${n.detail}() must name its dictionary or table directly, as 'name' or 'database.name'.`);
+          if (!parts) throw refuse(`${n.detail}() must name its dictionary or table directly, as 'name' or 'database.name'.`, 'query.direct_name', { p1: n.detail });
           if (parts.length === 2) checkTable(parts[0]!, parts[1]!, databases);
         }
         // "IN f(…)" reads a table function's rows: only those that make rows are allowed, as in FROM.
         if (/^(global)?(not)?(null)?in$/.test(fn) && args[1]?.type === 'Function' && refusedAfterIn(args[1].detail.toLowerCase())) {
-          throw refuse(`The table function ${args[1].detail}() is not allowed: queries may only read the databases of this connection.`);
+          throw refuse(`The table function ${args[1].detail}() is not allowed: queries may only read the databases of this connection.`, 'query.table_function', { p1: args[1].detail });
         }
         // "IN x.y" reads the table y of the database x; when x names a table of the query in scope, older servers still do.
         if (/^(global)?(not)?(null)?in$/.test(fn) && args[1]?.type === 'Identifier' && args[1].detail.includes('.')) {

@@ -120,14 +120,25 @@ interface Thrown {
   where: string;
 }
 
+/** Helpers that throw a UserError from (message, code, values): the SQL guard's refusals. */
+const THROWERS = new Set(['refuse']);
+
+/** The code and values of a `new UserError(message, kind, code, values)` or of a thrower's call. */
+function codeAndValues(node: ts.Node): readonly (ts.Expression | undefined)[] | null {
+  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'UserError') return (node.arguments ?? []).slice(2);
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && THROWERS.has(node.expression.text)) return node.arguments.slice(1);
+  return null;
+}
+
 /** Every UserError the server throws with its code written there, and the names of the values it sends with it. */
 function thrown(): Thrown[] {
   const out: Thrown[] = [];
   for (const file of sources('src')) {
     const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node) => {
-      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'UserError') {
-        const [, , code, values] = node.arguments ?? [];
+      const args = codeAndValues(node);
+      if (args) {
+        const [code, values] = args;
         if (code && ts.isStringLiteralLike(code)) {
           const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
           const names = !values
@@ -154,7 +165,9 @@ const CATALOGS = [
 ] as const;
 
 describe('error codes', () => {
+  const sites = thrown();
   const codes = serverCodes();
+  for (const site of sites) if (!codes.has(site.code)) codes.set(site.code, site.where);
 
   it('come with every mistake the data editor can show', () => {
     expect(SHOWN_IN_THE_EDITOR.flatMap((file) => userErrors(file).filter((e) => e.args.length < 3).map((e) => `${file}:${e.line}`))).toEqual([]);
@@ -190,8 +203,6 @@ describe('error codes', () => {
       expect(stale, language).toEqual([]);
     }
   });
-
-  const sites = thrown();
 
   it('are read where the server throws them', () => {
     expect(sites.length).toBeGreaterThan(600);
