@@ -34,7 +34,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.check'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await checkConnection(services, team, changeOf(await body(c)), { signal: c.req.raw.signal }));
+      return c.json((await checkConnection(services, team, changeOf(await body(c)), { signal: c.req.raw.signal })) satisfies { databases: string[] });
     }),
   );
 
@@ -45,7 +45,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const change = changeOf(await body(c));
       const { extra } = await createCheckedConnection(services, team, { ...change, name: change.name ?? '', url: change.url ?? '' });
-      return c.json({ ok: true, extra });
+      return c.json({ ok: true, extra } satisfies { ok: true; extra: string[] });
     }),
   );
 
@@ -55,7 +55,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const { extra } = await updateCheckedConnection(services, team, c.req.param('name') ?? '', changeOf(await body(c)));
-      return c.json({ ok: true, extra });
+      return c.json({ ok: true, extra } satisfies { ok: true; extra: string[] });
     }),
   );
 
@@ -65,7 +65,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const { missing, extra } = await testConnection(services, team, c.req.param('name') ?? '');
-      return c.json({ ok: true, missing, extra });
+      return c.json({ ok: true, missing, extra } satisfies { ok: true; missing: string[]; extra: string[] });
     }),
   );
 

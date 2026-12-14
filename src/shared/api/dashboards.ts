@@ -455,3 +455,18 @@ export interface DataEdited {
   inserted: boolean;
   rows: number;
 }
+
+/** A dashboard the person opened lately in this team: at is when. */
+export interface RecentDashboard {
+  name: string;
+  title: string;
+  at: string;
+}
+
+/** A private copy of a dashboard, made for the caller: from is the dashboard it was copied from. */
+export interface DashboardCopy {
+  name: string;
+  title: string;
+  version: number;
+  from: string;
+}

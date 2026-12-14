@@ -4,7 +4,7 @@ import { enc, getJson, request } from './client';
 import { type DashboardData } from './dashboards';
 import type { TeamShareMode } from '../../../src/shared/api/access';
 export type { TeamShareMode } from '../../../src/shared/api/access';
-import type { CreatedLink, DashboardTeams, ReceivedShare, SharedDashboard, ShareLink } from '../../../src/shared/api/share-links';
+import type { CreatedLink, DashboardLinks, DashboardTeams, ReceivedShare, SharedDashboard } from '../../../src/shared/api/share-links';
 export type { CreatedLink, DashboardTeams, ReceivedShare, SharedDashboard, SharedDoc, ShareLink } from '../../../src/shared/api/share-links';
 export type { OutsidePage, PageSaved, PendingPage } from '../../../src/shared/api/dashboards';
 
@@ -12,7 +12,7 @@ export type { OutsidePage, PageSaved, PendingPage } from '../../../src/shared/ap
 const inLanguage = (lang: string | null | undefined) => (lang ? `?lang=${enc(lang)}` : '');
 
 export const sharing = {
-  links: (name: string) => request<{ enabled: boolean; links: ShareLink[]; url_base: string; embed_base: string }>('GET', `/api/dashboards/${enc(name)}/links`),
+  links: (name: string) => request<DashboardLinks>('GET', `/api/dashboards/${enc(name)}/links`),
   create: (name: string, input: { expires_days: number; password?: string; label?: string; embed?: { sites: string[]; signed: boolean; clicks?: boolean } }) =>
     request<CreatedLink>('POST', `/api/dashboards/${enc(name)}/links`, input),
   revoke: (name: string, prefix: string) => request<{ ok: true }>('DELETE', `/api/dashboards/${enc(name)}/links/${enc(prefix)}`),

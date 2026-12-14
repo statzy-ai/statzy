@@ -1,4 +1,4 @@
-import type { LayoutBlock } from './dashboards.js';
+import type { LayoutBlock, SharedTemplate, TeamTemplate } from './dashboards.js';
 import type { BundleImported } from './bundles.js';
 import type { PluginTexts } from './session.js';
 
@@ -39,4 +39,11 @@ export interface PluginGuide {
   description: string;
   /** The team already has a guide of that name. */
   added: boolean;
+}
+
+/** The template gallery: the team's templates, those other teams share with it and those plugins offer. */
+export interface TemplateGallery {
+  team: TeamTemplate[];
+  shared: SharedTemplate[];
+  plugins: PluginTemplate[];
 }

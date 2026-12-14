@@ -14,6 +14,7 @@ import type {
   Dashboard,
   DashboardAccess,
   DashboardComparison,
+  DashboardCopy,
   DashboardData,
   DashboardSummary,
   DashboardTexts,
@@ -22,10 +23,9 @@ import type {
   DraftPresence,
   PageSaved,
   Published,
-  SharedTemplate,
+  RecentDashboard,
   SourceInfo,
   TeamData,
-  TeamTemplate,
   TextsSaved,
   TextsTranslated,
   TouchEdit,
@@ -71,7 +71,7 @@ export type {
 /** What the person clicked in the drawn dashboard, as the frame reports it. */
 export type { FrameSelection } from '../../../src/shared/frame-protocol';
 import type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
-import type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
+import type { TemplateGallery, TemplateTried } from '../../../src/shared/api/templates';
 export type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
 export type { Visibility } from '../../../src/shared/api/access';
 import type { DashboardVisits } from '../../../src/shared/api/readership';
@@ -83,7 +83,7 @@ export function audienceLabel(d: { visibility: Visibility; area: { name: string 
   return t(d.visibility === 'team' ? 'home.card.team' : 'home.card.private');
 }
 
-export type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
+export type { PluginTemplate, TemplateGallery, TemplateTried } from '../../../src/shared/api/templates';
 
 /**
  * Where a dashboard is read from: in the app, through a share link, or shared with another team. Its data, its files
@@ -133,7 +133,7 @@ export const api = {
   dashboards: (scope: string, query: string) =>
     request<{ dashboards: DashboardSummary[] }>('GET', `/api/dashboards?scope=${encodeURIComponent(scope)}&q=${encodeURIComponent(query)}`),
   /** The dashboards the person opened last in the active team, kept with their account. */
-  recentDashboards: () => request<{ dashboards: { name: string; title: string; at: string }[] }>('GET', '/api/recent-dashboards'),
+  recentDashboards: () => request<{ dashboards: RecentDashboard[] }>('GET', '/api/recent-dashboards'),
   /** The images uploaded to a dashboard, for its editors. */
   assets: (name: string) => request<{ assets: AssetInfo[] }>('GET', `/api/dashboards/${enc(name)}/assets`),
   /** Uploads an image for a dashboard's pages to show; the same image again is the one it has. */
@@ -221,12 +221,12 @@ export const api = {
   allowPage: (name: string, bundle: string) => request<{ allowed: true; sites: string[] }>('POST', `/api/dashboards/${encodeURIComponent(name)}/page/allow`, { bundle }),
   /** A private copy for the caller; the name is chosen by the platform unless given. */
   duplicate: (name: string, copyLabel: string) =>
-    request<{ name: string; title: string; version: number }>('POST', `/api/dashboards/${encodeURIComponent(name)}/duplicate`, { copy_label: copyLabel }),
+    request<DashboardCopy>('POST', `/api/dashboards/${encodeURIComponent(name)}/duplicate`, { copy_label: copyLabel }),
   moveDashboard: (name: string, area: string | null) => request<{ name: string }>('PUT', `/api/dashboards/${encodeURIComponent(name)}/area`, { area }),
   archive: (name: string) => request<{ name: string }>('POST', `/api/dashboards/${encodeURIComponent(name)}/archive`, {}),
   restore: (name: string) => request<{ name: string }>('POST', `/api/dashboards/${encodeURIComponent(name)}/restore`, {}),
   /** The template gallery: the team's templates, those other teams share with it and those plugins offer. */
-  templates: () => request<{ team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] }>('GET', '/api/templates'),
+  templates: () => request<TemplateGallery>('GET', '/api/templates'),
   /** A plugin's template tried on its sample data: its tables, datasets and a draft of its dashboard, to open. */
   tryTemplate: (plugin: string, id: string) => request<TemplateTried>('POST', `/api/templates/plugins/${encodeURIComponent(plugin)}/${encodeURIComponent(id)}/try`, {}),
   /** Offers a published dashboard as a template of the team, with what it is good for; null stops offering it. */

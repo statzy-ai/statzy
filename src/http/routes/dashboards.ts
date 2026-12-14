@@ -25,21 +25,21 @@ import type {
   Dashboard,
   DashboardAccess,
   DashboardComparison,
+  DashboardCopy,
   DashboardSummary,
   DashboardTexts,
   DashboardVersions,
   DraftPresence,
   PageSaved,
   Published,
-  SharedTemplate,
+  RecentDashboard,
   SourceInfo,
-  TeamTemplate,
   TextsSaved,
   TextsTranslated,
 } from '../../shared/api/dashboards.js';
 import type { DesignChoices } from '../../shared/api/design.js';
 import type { DashboardVisits } from '../../shared/api/readership.js';
-import type { PluginTemplate, TemplateTried } from '../../shared/api/templates.js';
+import type { TemplateGallery, TemplateTried } from '../../shared/api/templates.js';
 
 /** A page's files as an upload sends them: each with its path and its bytes in base64, or one zip in base64. */
 function uploadedPage(b: Record<string, unknown>): { files?: PageFile[]; zip?: Buffer } {
@@ -116,7 +116,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     }));
     // And those plugins offer (template packs), for every team but those that need a plugin the team has not enabled.
     const plugins = offeredTemplates(services.plugins, await enabledPlugins(db, ctx.session.principal!.teamId));
-    return c.json({ team: await ctx.dashboards.templates(), shared, plugins } satisfies { team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] });
+    return c.json({ team: await ctx.dashboards.templates(), shared, plugins } satisfies TemplateGallery);
   });
 
   /** A plugin's template tried on its sample data: the sample's tables, its datasets and its dashboard, as a draft. */
@@ -130,7 +130,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     '/api/dashboards/:name/duplicate',
     'post',
     'dashboard.duplicate',
-    (ctx, name, b) => ctx.dashboards.duplicate(name, { name: str(b, 'name')?.trim() || undefined, copyLabel: str(b, 'copy_label') ?? 'copy' }),
+    async (ctx, name, b) => (await ctx.dashboards.duplicate(name, { name: str(b, 'name')?.trim() || undefined, copyLabel: str(b, 'copy_label') ?? 'copy' })) satisfies DashboardCopy,
     (r) => ({ from: r['from'] }),
   );
 
@@ -157,7 +157,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
   /** The dashboards the person opened last in this team, kept with their account: they follow them to every browser. */
   app.get('/api/recent-dashboards', async (c) => {
     const ctx = withTeam(c);
-    return c.json({ dashboards: await ctx.dashboards.recent() });
+    return c.json({ dashboards: await ctx.dashboards.recent() } satisfies { dashboards: RecentDashboard[] });
   });
 
   /** Kept among the person's favourites, or no longer. */

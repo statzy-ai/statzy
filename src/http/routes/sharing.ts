@@ -11,7 +11,7 @@ import { countShareUse, createShareLink, embedFilters, fixedFilters, isUnlocked,
 import { script, type RouteContext } from './context.js';
 import { toLanguage } from '../../shared/languages.js';
 import type { DashboardData } from '../../shared/api/dashboards.js';
-import type { CreatedLink, DashboardTeams, ReceivedShare, SharedDashboard, ShareLink } from '../../shared/api/share-links.js';
+import type { CreatedLink, DashboardLinks, DashboardTeams, ReceivedShare, SharedDashboard } from '../../shared/api/share-links.js';
 import type { Language } from '../../shared/languages.js';
 
 /**
@@ -38,7 +38,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       links: await listShareLinks(db, d.id),
       url_base: `${options.publicUrl}/s/`,
       embed_base: `${options.publicUrl}/embed/`,
-    } satisfies { enabled: boolean; links: ShareLink[]; url_base: string; embed_base: string });
+    } satisfies DashboardLinks);
   });
 
   /** A new link; its full address is only in this answer. */

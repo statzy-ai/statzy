@@ -106,3 +106,11 @@ export interface DashboardTeams {
   /** working: false while it may not be shared (made private, unpublished, or whoever shared it can no longer share it). */
   shares: { team: string; team_name: string; mode: TeamShareMode; shared_by: string; shared_at: string; working: boolean }[];
 }
+
+/** A dashboard's links, for those who can edit it: whether its organization allows them, and where their addresses start. */
+export interface DashboardLinks {
+  enabled: boolean;
+  links: ShareLink[];
+  url_base: string;
+  embed_base: string;
+}
