@@ -81,11 +81,16 @@ describe('checking a plugin', () => {
     expect(taken.lines).toContain(`✗ The component ${tag} is the plugin "other"'s.`);
   });
 
-  it('draws every example with the sample data, light and dark, and says what failed', async (ctx) => {
+  it('draws every example with the sample data, light and dark and at a phone’s width, and says what failed', async (ctx) => {
     if (!browser) ctx.skip();
     const good = await checkPlugin({ dir: join(dir, 'acme-charts'), pluginsDir: PLUGINS });
     expect(good).toMatchObject({ ok: true });
-    expect(good.lines.filter((l) => l.startsWith('✓'))).toEqual([expect.stringMatching(/pt-acme-charts-meter \(light\): drawn/), expect.stringMatching(/pt-acme-charts-meter \(dark\): drawn/)]);
+    expect(good.lines.filter((l) => l.startsWith('✓'))).toEqual([
+      expect.stringMatching(/pt-acme-charts-meter \(light\): drawn/),
+      expect.stringMatching(/pt-acme-charts-meter \(dark\): drawn/),
+      // At a phone's width too, where a component has least room.
+      expect.stringMatching(/pt-acme-charts-meter \(phone\): drawn, \d{3}×/),
+    ]);
     // The example names a column the sample data does not have: the component says so, and the check fails.
     newPlugin({ name: 'broken', dir });
     const file = join(dir, 'broken', 'plugin.json');
@@ -108,7 +113,10 @@ describe('the contract', () => {
 
 describe('previewing a plugin', () => {
   it('serves a page that draws its examples in the real frame, with the plugin’s own script', async () => {
-    const preview = previewPlugin({ dir: join(dir, 'acme-charts'), pluginsDir: PLUGINS, port: 41_871 });
+    // A free port, so tests of two checkouts at once never meet.
+    const preview = await previewPlugin({ dir: join(dir, 'acme-charts'), pluginsDir: PLUGINS, port: 0 });
+    expect(preview.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(preview.url).not.toBe('http://127.0.0.1:0');
     try {
       const page = await (await fetch(`${preview.url}/`)).text();
       expect(page).toContain('Plugin preview');

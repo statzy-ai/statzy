@@ -240,8 +240,14 @@ export async function checkPlugin(o: {
       return { ok: false, lines: [...lines, '✗ No browser to draw the examples with: install one with npx playwright install chromium, or name it with --browser.'] };
     }
     if (o.pictures) mkdirSync(o.pictures, { recursive: true });
+    // Each example light and dark at a desktop's width, and light at a phone's, where a component has least room.
+    const draws = [
+      { theme: 'light', device: 'desktop', name: 'light' },
+      { theme: 'dark', device: 'desktop', name: 'dark' },
+      { theme: 'light', device: 'phone', name: 'phone' },
+    ] as const;
     for (const c of plugin.components) {
-      for (const theme of ['light', 'dark'] as const) {
+      for (const { theme, device, name: label } of draws) {
         try {
           const shot = await renderer.screenshot({
             html: `<section data-block="Example">${c.example}</section>`,
@@ -251,21 +257,21 @@ export async function checkPlugin(o: {
             locale: 'en-US',
             currency: 'USD',
             theme,
-            device: 'desktop',
+            device,
             block: 'Example',
           });
           const { errors, overflow, empty } = shot.problems;
           for (const e of errors) {
             ok = false;
-            lines.push(`✗ ${c.tag} (${theme}): ${e.message}`);
+            lines.push(`✗ ${c.tag} (${label}): ${e.message}`);
           }
-          if (overflow.length) lines.push(`! ${c.tag} (${theme}): wider than its block`);
-          if (empty.length && Object.keys(read.sample).length) lines.push(`! ${c.tag} (${theme}): drawn with no data`);
-          if (!errors.length) lines.push(`✓ ${c.tag} (${theme}): drawn, ${shot.width}×${shot.height} px`);
-          if (o.pictures) writeFileSync(join(o.pictures, `${c.tag}-${theme}.jpg`), shot.images[0]!);
+          if (overflow.length) lines.push(`! ${c.tag} (${label}): wider than its block`);
+          if (empty.length && Object.keys(read.sample).length) lines.push(`! ${c.tag} (${label}): drawn with no data`);
+          if (!errors.length) lines.push(`✓ ${c.tag} (${label}): drawn, ${shot.width}×${shot.height} px`);
+          if (o.pictures) writeFileSync(join(o.pictures, `${c.tag}-${label}.jpg`), shot.images[0]!);
         } catch (err) {
           ok = false;
-          lines.push(`✗ ${c.tag} (${theme}): ${err instanceof Error ? err.message.split('\n')[0] : err}`);
+          lines.push(`✗ ${c.tag} (${label}): ${err instanceof Error ? err.message.split('\n')[0] : err}`);
         }
       }
     }
@@ -365,7 +371,7 @@ const PREVIEW_PAGE = `<!doctype html>
 </html>`;
 
 /** Serves the preview page on this machine; changes to the plugin's files reload it. */
-export function previewPlugin(o: { dir: string; pluginsDir: string; port: number }): { url: string; close: () => void } {
+export async function previewPlugin(o: { dir: string; pluginsDir: string; port: number }): Promise<{ url: string; close: () => void }> {
   const folder = resolve(o.dir);
   const stamp = () =>
     ['plugin.json', SAMPLE_FILE, ...(readPlugin(folder).plugin?.entry ? [readPlugin(folder).plugin!.entry!] : [])]
@@ -390,6 +396,11 @@ export function previewPlugin(o: { dir: string; pluginsDir: string; port: number
   });
   // The frame's files, with the plugin read from its folder on every request.
   staticRoutes(app, registryWith(first.plugin, o.pluginsDir).registry);
-  const server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: o.port });
-  return { url: `http://127.0.0.1:${o.port}`, close: () => server.close() };
+  // Port 0 takes a free one: the address says which.
+  let server: ReturnType<typeof serve> | undefined;
+  const port = await new Promise<number>((resolve, reject) => {
+    server = serve({ fetch: app.fetch, hostname: '127.0.0.1', port: o.port }, (info) => resolve(info.port));
+    server.once('error', reject);
+  });
+  return { url: `http://127.0.0.1:${port}`, close: () => server?.close() };
 }

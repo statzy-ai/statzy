@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { addOrganizationAdmin, createInvitation } from '../src/access.js';
 import { createApp } from '../src/app.js';
@@ -40,6 +40,18 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await world?.db.close();
+});
+
+// A code is worked out here and checked by the server on the same clock. Each test starts 5 seconds into the
+// current 30-second step (only Date is faked, and it keeps running), so the two never fall on either side of a
+// step's end, however busy the machine is.
+beforeEach(() => {
+  const now = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+  vi.setSystemTime(Math.floor(now / 30_000) * 30_000 + 5_000);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('codes', () => {

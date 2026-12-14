@@ -852,8 +852,9 @@ async function kit(action: string, target: string | undefined, flags: Flags) {
     return;
   }
   const port = Number(flags.port ?? 4180);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new UserError('--port is a port number, such as 4180.');
-  const preview = previewPlugin({ dir: target, pluginsDir, port });
+  // 0 takes a free port: the line below says which.
+  if (!Number.isInteger(port) || port < 0 || port > 65_535) throw new UserError('--port is a port number, such as 4180 (0 for a free one).');
+  const preview = await previewPlugin({ dir: target, pluginsDir, port });
   console.log(`Preview on ${preview.url} (Ctrl+C to stop). Each save draws the components again.`);
   await new Promise<void>((resolve) => process.once('SIGINT', () => {
     preview.close();

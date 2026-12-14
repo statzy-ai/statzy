@@ -1543,8 +1543,13 @@ test('two-step sign-in is turned on in Security, and the next sign-in asks for a
   await page.getByRole('button', { name: 'Set up the app' }).click();
   // What an authenticator app would compute from the key the page shows.
   const key = ((await page.locator('.tf-secret').textContent()) ?? '').replace(/\s+/g, '');
-  const appCode = (ahead = 0) => codeAt(fromBase32(key), stepOf(Date.now()) + ahead);
-  await page.getByRole('textbox', { name: 'Code from your app' }).fill(appCode());
+  /** A code of the app, worked out at least 5 seconds before its step ends, so the server reads it in the same step. */
+  const appCode = async (ahead = 0) => {
+    const left = 30_000 - (Date.now() % 30_000);
+    if (left < 5_000) await page.waitForTimeout(left + 100);
+    return codeAt(fromBase32(key), stepOf(Date.now()) + ahead);
+  };
+  await page.getByRole('textbox', { name: 'Code from your app' }).fill(await appCode());
   await page.getByRole('button', { name: 'Turn on' }).click();
   await expect(page.getByText(/Keep these recovery codes somewhere safe/)).toBeVisible();
   adminRecovery = await page.locator('.tf-codes code').allTextContents();
@@ -1559,7 +1564,7 @@ test('two-step sign-in is turned on in Security, and the next sign-in asks for a
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Two-step sign-in' })).toBeVisible();
   // The code that turned it on does not work twice: the next one does.
-  await page.getByRole('textbox', { name: 'Code from your app, or a recovery code' }).fill(appCode(1));
+  await page.getByRole('textbox', { name: 'Code from your app, or a recovery code' }).fill(await appCode(1));
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.locator('button.person')).toBeVisible();
 });
