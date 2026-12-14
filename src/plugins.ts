@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
-import { PLATFORM_CONTRACT } from './shared/contract.js';
+import { CONTRACT_TEXT, contractOf, newerContractProblem, newerThanPlatform, PLATFORM_CONTRACT, type ContractVersion } from './shared/contract.js';
 import { SQL_DIALECTS } from './shared/sql-dialects.js';
 import { ATTRIBUTE_SYNTAXES } from './shared/attribute-syntax.js';
 import { DESIGN_SLUG, readTokens, type DesignTokens } from './shared/design.js';
@@ -213,8 +213,8 @@ const Manifest = z
     entry: z.string().regex(/^[\w./-]+\.js$/).optional(),
     /** The server module with its connectors and formats: an ES module. */
     server: z.string().regex(/^[\w./-]+\.m?js$/).optional(),
-    /** The contract version it was written for (PLATFORM_CONTRACT); 1 when left out. */
-    platform: z.number().int().min(1).optional(),
+    /** The contract version it was written for (PLATFORM_CONTRACT): 3, or "3.1" with a minor; 1 when left out. */
+    platform: z.union([z.number().int().min(1), z.string().regex(CONTRACT_TEXT, 'Write the contract as a whole number (3) or as major.minor in quotes ("3.1")')]).optional(),
     components: z.array(ComponentSpecSchema).default([]),
     themes: z.array(ThemeSpecSchema).max(20).default([]),
     connectors: z.array(ConnectorSpecSchema).max(10).default([]),
@@ -294,18 +294,20 @@ export function componentProblems(c: ComponentSpec): string[] {
 /** What is wrong with a manifest beyond its shape; empty when the plugin can load. */
 export function manifestProblems(plugin: ManifestData): string[] {
   const problems = plugin.components.flatMap(componentProblems);
+  // The schema took a whole number or major.minor.
+  const contract: ContractVersion = contractOf(plugin.platform) ?? { major: 1, minor: 0 };
   if (!plugin.components.length && !plugin.themes.length && !plugin.connectors.length && !plugin.formats.length && !plugin.templates.length && !plugin.guides.length && !plugin.files.length) {
     problems.push('it adds nothing: give it components, themes, connectors, formats, templates, guides or files');
   }
-  if ((plugin.files.length || plugin.components.some((c) => Object.values(c.attributes).some((a) => a.files))) && (plugin.platform ?? 1) < 3) {
+  if ((plugin.files.length || plugin.components.some((c) => Object.values(c.attributes).some((a) => a.files))) && contract.major < 3) {
     problems.push('data files came with version 3 of the platform\'s contract: say "platform": 3');
   }
   for (const f of plugin.files) if (f.kind === 'map' && !f.license) problems.push(`file ${f.name}: a map says where its shapes come from and under what terms, in "license"`);
   // A server that does not know templates and guides must say to update, not that the manifest is wrong.
-  if ((plugin.templates.length || plugin.guides.length) && (plugin.platform ?? 1) < 2) {
+  if ((plugin.templates.length || plugin.guides.length) && contract.major < 2) {
     problems.push('templates and guides came with version 2 of the platform\'s contract: say "platform": 2');
   }
-  if (plugin.components.some((c) => Object.values(c.attributes).some((a) => a.text)) && (plugin.platform ?? 1) < 2) {
+  if (plugin.components.some((c) => Object.values(c.attributes).some((a) => a.text)) && contract.major < 2) {
     problems.push('attributes that are "text" came with version 2 of the platform\'s contract: say "platform": 2');
   }
   if (plugin.components.length && !plugin.entry) problems.push('its components need an "entry": the script that draws them');
@@ -329,9 +331,7 @@ export function manifestProblems(plugin: ManifestData): string[] {
   // Two components with one tag: the server would keep one spec and the frame the other's drawing.
   for (const tag of twice(plugin.components.map((c) => c.tag))) problems.push(`component ${tag} is there twice`);
   for (const scheme of twice(plugin.connectors.flatMap((c) => c.schemes))) problems.push(`the scheme ${scheme} is in two of its connectors`);
-  if ((plugin.platform ?? 1) > PLATFORM_CONTRACT) {
-    problems.push(`it was written for version ${plugin.platform} of the platform's contract, and this server knows up to ${PLATFORM_CONTRACT}: update the platform`);
-  }
+  if (newerThanPlatform(contract)) problems.push(newerContractProblem(contract));
   // Tags of the team's own components (pt-x-…) are theirs alone.
   for (const c of plugin.components) if (c.tag.startsWith('pt-x-')) problems.push(`${c.tag}: tags starting with pt-x- are for teams' own components`);
   // A translation names parts the plugin has.
@@ -352,6 +352,9 @@ export function manifestProblems(plugin: ManifestData): string[] {
 
 /** A manifest read as the registry reads it: its shape checked, then manifestProblems. */
 export function parseManifest(value: unknown): { manifest: ManifestData } | { problems: string[] } {
+  // A plugin for a newer contract may carry fields this server's schema does not know: that is what it is told.
+  const declared = typeof value === 'object' && value !== null ? contractOf((value as Record<string, unknown>)['platform']) : null;
+  if (declared && newerThanPlatform(declared)) return { problems: [newerContractProblem(declared)] };
   const result = Manifest.safeParse(value);
   if (!result.success) return { problems: [z.prettifyError(result.error)] };
   const problems = manifestProblems(result.data);

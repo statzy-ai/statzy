@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { UserError } from './errors.js';
 import { log } from './log.js';
 import { outboundFetch } from './outbound.js';
-import { folderProblems, parseManifest, PLATFORM_CONTRACT, pluginClashes, PluginRegistry } from './plugins.js';
+import { folderProblems, parseManifest, pluginClashes, PluginRegistry } from './plugins.js';
+import { CONTRACT_TEXT, contractLabel, contractOf, newerThanPlatform, PLATFORM_CONTRACT_LABEL } from './shared/contract.js';
 import { ZipReader, zipFiles } from './zip.js';
 
 /**
@@ -36,7 +37,8 @@ const EntrySchema = z
     author: z.string().min(1).max(120).optional(),
     homepage: z.string().url().max(500).optional(),
     license: z.string().min(1).max(60).optional(),
-    platform: z.number().int().min(1),
+    /** The contract it was written for: 3, or "3.1" with a minor. */
+    platform: z.union([z.number().int().min(1), z.string().regex(CONTRACT_TEXT)]),
     adds: z.array(z.enum(PLUGIN_ADDS)).min(1),
     /** It has code that runs in the server (connectors, formats). */
     server: z.boolean(),
@@ -277,10 +279,11 @@ export async function installPlugin(o: {
 }): Promise<{ name: string; version: string; replaced: string | null; server: boolean }> {
   const entry = o.gallery.plugins.find((p) => p.name === o.name);
   if (!entry) throw new UserError(`The gallery has no plugin "${o.name}".`, 'not_found', 'gallery.no_plugin', { p1: o.name });
-  if (entry.platform > PLATFORM_CONTRACT) {
-    throw new UserError(`"${entry.name}" ${entry.version} needs a newer platform (contract ${entry.platform}; this one knows up to ${PLATFORM_CONTRACT}).`, 'invalid', 'gallery.newer', {
+  const contract = contractOf(entry.platform) ?? { major: 1, minor: 0 };
+  if (newerThanPlatform(contract)) {
+    throw new UserError(`"${entry.name}" ${entry.version} needs a newer platform (contract ${contractLabel(contract)}; this one knows up to ${PLATFORM_CONTRACT_LABEL}).`, 'invalid', 'gallery.newer', {
       p1: entry.name,
-      p2: entry.platform,
+      p2: contractLabel(contract),
     });
   }
   if (existsSync(join(o.shippedDir, entry.name))) {

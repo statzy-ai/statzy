@@ -20,7 +20,7 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
 
 - `plugin.json`: the manifest. Its fields:
   - `name` (the folder's), `version`, `title`, `description`;
-  - `platform`: the contract version it was written for (1 when left out; 2 for a plugin with templates or guides; 3 for one with data files);
+  - `platform`: the contract version it was written for: a whole number (1 when left out; 2 for a plugin with templates or guides; 3 for one with data files), or major and minor in quotes (`"3.1"`) for one that uses something a minor version added (the table below);
   - any of `components`, `themes`, `connectors`, `formats`, `templates`, `guides` and `files`, at least one;
   - `entry`: the browser script that draws the components;
   - `server`: the server module with the connectors and formats;
@@ -42,12 +42,22 @@ A folder in the plugins folder (`PLUGINS_DIR`, `plugins` by default), named as t
 
     Each part is optional, and a translation may only name connectors, themes, formats, templates and files the plugin has. The interface shows them in its language, and the English text where a plugin gives none.
 
-  A plugin written for a newer contract than the server knows is not loaded, and the log says why. So is one that reuses a component tag, connector kind, address scheme, format or data file name of a plugin loaded before it, or of the platform.
+  A plugin written for a newer contract than the server knows, major or minor, is not loaded, and the log says why (the version is read before the other fields, so the log names it rather than a field the server does not know yet). So is one that reuses a component tag, connector kind, address scheme, format or data file name of a plugin loaded before it, or of the platform.
 - the entry file: plain JavaScript run inside the dashboard's isolated frame.
 - the server module: an ES module, in a folder of its own (`server/`): the platform never sends that folder to browsers. A server module beside `plugin.json` is refused, since the files it imports from there would be sent to them.
 - `sample-data.json` (for the kit): data sources by name, `{ "columns": [{ "name", "type" }], "rows": [[…]] }`, to draw the examples and try the formats with. Up to 40 sources of up to 200 rows; give every source an example names. The core plugin's (`plugins/core/sample-data.json`) is a working one.
 
 The built-in `core` plugin is enabled for every team; team leads enable the others' components in their team's settings. Themes, connectors and formats are there for every team. Tags starting with `pt-x-` are for teams' own components: plugins cannot use them.
+
+### Contract versions
+
+| Version | What it added |
+|---|---|
+| 1 | Components, themes, connectors and download formats |
+| 2 | Templates and guides; attributes marked `text` |
+| 3 | Data files (`files`, read with `ctx.file(name)`); `render` may return a promise |
+
+The minor number rises with each addition older plugins do not need, such as a manifest field or a member of the render context; the major, when something older plugins relied on changes. In the frame, `window.platform.version` and `window.platform.minor` say which contract a page is drawn under, so a component can use an addition where it is there and do without it elsewhere. A plugin that needs an addition says so, `"platform": "3.1"`, and an older server or gallery install says to update the platform instead of refusing what it does not know.
 
 ## Themes
 

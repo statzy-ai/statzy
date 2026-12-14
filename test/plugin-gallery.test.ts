@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { Hono } from 'hono';
 import { setInstallationAdmin } from '../src/access.js';
 import { createApp } from '../src/app.js';
+import { PLATFORM_CONTRACT, PLATFORM_CONTRACT_MINOR } from '../src/shared/contract.js';
 import { staticRoutes } from '../src/http/static.js';
 import { listAudit } from '../src/audit.js';
 import { applyPendingPlugins, compareVersions, installedOnDisk, installedRecords, installPlugin, packPlugin, readGallery, removePlugin, type Gallery } from '../src/plugin-gallery.js';
@@ -202,12 +203,15 @@ describe('installing from a gallery', () => {
     const liar = writePlugin(src, 'liar');
     const clashing = writePlugin(src, 'clashing', '1.0.0', {}, 'pt-kpi');
     const future = writePlugin(src, 'future');
+    const nextMinor = writePlugin(src, 'next-minor');
     const g = await readGallery(
       gallery([
         { folder: tampered, zip: zipFiles([{ path: 'tampered/plugin.json', text: '{}' }]) },
         { folder: liar, change: (e) => (e['server'] = true) },
         { folder: clashing },
         { folder: future, change: (e) => (e['platform'] = 99) },
+        // A newer minor of this contract: refused too, named as major.minor.
+        { folder: nextMinor, change: (e) => (e['platform'] = `${PLATFORM_CONTRACT}.${PLATFORM_CONTRACT_MINOR + 1}`) },
       ]),
     );
     const install = (name: string) => installPlugin({ gallery: g, name, shippedDir: SHIPPED, installedDir: installed });
@@ -215,6 +219,7 @@ describe('installing from a gallery', () => {
     await expect(install('liar')).rejects.toMatchObject({ code: 'gallery.mismatch', message: expect.stringMatching(/it has no server code/) });
     await expect(install('clashing')).rejects.toMatchObject({ code: 'gallery.clash', message: expect.stringMatching(/pt-kpi is the plugin "core"'s/) });
     await expect(install('future')).rejects.toMatchObject({ code: 'gallery.newer' });
+    await expect(install('next-minor')).rejects.toMatchObject({ code: 'gallery.newer', params: { p2: `${PLATFORM_CONTRACT}.${PLATFORM_CONTRACT_MINOR + 1}` } });
     await expect(install('nowhere')).rejects.toMatchObject({ code: 'gallery.no_plugin' });
     // Nothing was left behind.
     expect(installedOnDisk(installed)).toEqual([]);

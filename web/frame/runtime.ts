@@ -37,7 +37,7 @@ import {
   type Look,
   kindOfType,
 } from '../../src/shared/template.js';
-import { PLATFORM_CONTRACT } from '../../src/shared/contract.js';
+import { PLATFORM_CONTRACT, PLATFORM_CONTRACT_MINOR } from '../../src/shared/contract.js';
 import { cleanDesign, DEFAULT_PALETTE, designVariables, MAX_PALETTE, themeColors, type DesignTokens } from '../../src/shared/design.js';
 import { countUp, finishCounting, present, type Presenter } from './present.js';
 import type { ColumnKind, ComponentContext, ComponentImpl, ComponentSize, DownloadView, SelectionPoint, Table, Theme } from '../../src/shared/component-context.js';
@@ -63,7 +63,7 @@ export function sizeOf(width: number): ComponentSize {
 
 declare global {
   interface Window {
-    platform: { version: number; defineComponent(tag: string, impl: ComponentImpl): void };
+    platform: { version: number; minor: number; defineComponent(tag: string, impl: ComponentImpl): void };
     echarts?: unknown;
   }
 }
@@ -186,8 +186,9 @@ function makeExternal(el: HTMLElement, url: URL) {
 
 const registry = new Map<string, ComponentImpl>();
 window.platform = {
-  // The contract components are written for (src/shared/contract.ts).
+  // The contract components are written for (src/shared/contract.ts): a component can test for an addition by its minor.
   version: PLATFORM_CONTRACT,
+  minor: PLATFORM_CONTRACT_MINOR,
   // A plugin that registers wrongly is told so in the console, rather than its component silently missing.
   defineComponent(tag, impl) {
     if (typeof tag !== 'string' || !/^pt-[a-z][a-z0-9-]*$/.test(tag)) {

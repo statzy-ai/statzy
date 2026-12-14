@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import { sizeOf, type ComponentContext } from '../../../web/frame/runtime';
+import { PLATFORM_CONTRACT, PLATFORM_CONTRACT_MINOR } from '../../../src/shared/contract';
 import { click, draw, key, listen, page, send, sent, source, text } from './harness';
 
 /*
@@ -611,6 +612,10 @@ describe('components', () => {
       { type: 'drill', name: 'plain', inputs: {} },
     ]);
     expect(sent('download')).toEqual([{ type: 'download', source: 'totals' }]);
+  });
+
+  it('are told the contract they are drawn under, its minor too, to test for an addition', () => {
+    expect([window.platform.version, window.platform.minor]).toEqual([PLATFORM_CONTRACT, PLATFORM_CONTRACT_MINOR]);
   });
 
   it('refuse to register a component under a wrong name, without render, or twice', () => {

@@ -1,4 +1,5 @@
-import { ATTRIBUTE_TYPES, PLATFORM_CONTRACT } from './plugins.js';
+import { ATTRIBUTE_TYPES } from './plugins.js';
+import { PLATFORM_CONTRACT_LABEL } from './shared/contract.js';
 
 /**
  * How to write a component, for whoever writes one: the assistant proposing a
@@ -6,7 +7,7 @@ import { ATTRIBUTE_TYPES, PLATFORM_CONTRACT } from './plugins.js';
  * plugin kit (the README of `plugin new`). The same contract for both.
  */
 export function componentGuide(): string {
-  return `# Writing a component (platform contract ${PLATFORM_CONTRACT})
+  return `# Writing a component (platform contract ${PLATFORM_CONTRACT_LABEL})
 
 A component is a manifest (what it is, its attributes, an example) and code that draws it. It runs inside the dashboard's isolated frame: it gets its attributes and its data, and nothing else. No network (fetch, images by address and scripts are blocked), no cookies, no access to the page around the frame.
 

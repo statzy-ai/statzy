@@ -3,7 +3,7 @@ import type { ComponentImpl } from '../../src/shared/component-context';
 
 declare global {
   interface Window {
-    platform?: { version: number; defineComponent(tag: string, impl: ComponentImpl): void };
+    platform?: { version: number; minor?: number; defineComponent(tag: string, impl: ComponentImpl): void };
     echarts?: unknown;
   }
 }

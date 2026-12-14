@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { componentGuide } from '../src/plugin-contract.js';
 import { checkPlugin, newPlugin, previewPlugin } from '../src/plugin-kit.js';
 import { parseManifest, PLATFORM_CONTRACT, PluginRegistry } from '../src/plugins.js';
+import { contractLabel, contractOf, newerThanPlatform, PLATFORM_CONTRACT_LABEL, PLATFORM_CONTRACT_MINOR } from '../src/shared/contract.js';
 import { createPageRenderer } from '../src/render.js';
 
 /** The plugin kit: a plugin to start from, a check that draws its examples, and a preview of them. */
@@ -43,6 +44,31 @@ describe('a new plugin', () => {
       problems: [expect.stringMatching(/pt-x- are for teams' own components/)],
     });
     expect('problems' in parseManifest({ name: 'x' })).toBe(true);
+  });
+
+  it('names the contract as a whole number or major.minor, and refuses a newer minor before reading fields it may not know', () => {
+    const manifest = JSON.parse(readFileSync(join(dir, 'acme-charts', 'plugin.json'), 'utf8'));
+    expect('manifest' in parseManifest({ ...manifest, platform: `${PLATFORM_CONTRACT}.${PLATFORM_CONTRACT_MINOR}` })).toBe(true);
+    const next = `${PLATFORM_CONTRACT}.${PLATFORM_CONTRACT_MINOR + 1}`;
+    // A field this server does not know yet: the plugin is told to update the platform, not that the field is wrong.
+    expect(parseManifest({ ...manifest, platform: next, arrives_later: true })).toEqual({
+      problems: [`it was written for version ${next} of the platform's contract, and this server knows up to ${PLATFORM_CONTRACT_LABEL}: update the platform`],
+    });
+    // 3.10 as a number would be 3.1: a minor is written in quotes.
+    expect(parseManifest({ ...manifest, platform: 3.5 })).toEqual({ problems: [expect.stringMatching(/platform/)] });
+    expect(parseManifest({ ...manifest, platform: 'three' })).toEqual({ problems: [expect.stringMatching(/major\.minor in quotes/)] });
+  });
+
+  it('reads and compares contract versions', () => {
+    expect(contractOf(undefined)).toEqual({ major: 1, minor: 0 });
+    expect(contractOf(3)).toEqual({ major: 3, minor: 0 });
+    expect(contractOf('3.10')).toEqual({ major: 3, minor: 10 });
+    expect([contractOf(3.5), contractOf('3.'), contractOf('03'), contractOf(0)]).toEqual([null, null, null, null]);
+    expect(contractLabel({ major: 3, minor: 0 })).toBe('3');
+    expect(contractLabel({ major: 3, minor: 2 })).toBe('3.2');
+    expect(newerThanPlatform({ major: PLATFORM_CONTRACT, minor: PLATFORM_CONTRACT_MINOR })).toBe(false);
+    expect(newerThanPlatform({ major: PLATFORM_CONTRACT, minor: PLATFORM_CONTRACT_MINOR + 1 })).toBe(true);
+    expect(newerThanPlatform({ major: PLATFORM_CONTRACT - 1, minor: 99 })).toBe(false);
   });
 });
 
