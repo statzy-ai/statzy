@@ -182,7 +182,7 @@ describe('a member a lead takes out of the team', () => {
     const hers = crypto.randomUUID();
     await world.db.query(ask, [his, pablo.teamId, ids['pablo@demo.com'], 'Why did sales drop?']);
     await world.db.query(ask, [hers, pablo.teamId, ids['ana@demo.com'], 'What moved this week?']);
-    await world.db.query("INSERT INTO analysis_schedule_recipients (schedule_id, user_id, token) VALUES ($1, $2, 'tok-pablo')", [hers, ids['pablo@demo.com']]);
+    await world.db.query("INSERT INTO analysis_schedule_recipients (schedule_id, user_id, token, token_hash) VALUES ($1, $2, 'tok-pablo', 'hash-pablo')", [hers, ids['pablo@demo.com']]);
 
     // Ana's bell starts empty here: what earlier tests told her is not this.
     await world.db.query('DELETE FROM notifications WHERE user_id = $1', [ids['ana@demo.com']]);

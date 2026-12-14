@@ -407,16 +407,17 @@ describe('over HTTP', () => {
       "SELECT r.token FROM analysis_schedule_recipients r JOIN users u ON u.id = r.user_id WHERE r.schedule_id = $1 AND u.email = 'luis@demo.com'",
       [item!.id],
     )) as [{ token: string }];
-    const asked = await req('GET', `/unsubscribe/${token}`);
+    const key = world.services.pool.box.open(token);
+    const asked = await req('GET', `/unsubscribe/${key}`);
     expect(asked.status).toBe(200);
     expect(asked.text).toContain('Stop receiving “How did returns go last week, and why?”?');
     expect(asked.text).toContain('luis@demo.com gets');
-    const done = await req('POST', `/unsubscribe/${token}`);
+    const done = await req('POST', `/unsubscribe/${key}`);
     expect(done.text).toContain('luis@demo.com will not get');
     expect((await of('ana').list()).items[0]!.recipients.map((r) => r.email)).toEqual(['ana@demo.com']);
     const logged = await world.db.query<{ action: string; target: string }>("SELECT action, target FROM audit_log WHERE action = 'investigation.unsubscribe'");
     expect(logged).toEqual([{ action: 'investigation.unsubscribe', target: 'How did returns go last week, and why?' }]);
-    expect((await req('GET', `/unsubscribe/${token}`)).status).toBe(404);
+    expect((await req('GET', `/unsubscribe/${key}`)).status).toBe(404);
   });
 });
 

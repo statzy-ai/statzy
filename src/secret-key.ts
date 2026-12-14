@@ -1,5 +1,6 @@
 import type { SecretBox } from './crypto.js';
 import type { Db } from './db.js';
+import { STOP_KEYS } from './schedules/stop-keys.js';
 
 /**
  * Replacing the installation's key (SECRET_KEY). Start the platform with the
@@ -38,6 +39,7 @@ export const SEALED: readonly { table: string; column: string; key: string[] }[]
   { table: 'file_tables', column: 'source_url', key: ['team_id', 'name'] },
   { table: 'web_push_keys', column: 'private_key', key: ['id'] },
   { table: 'team_google_accounts', column: 'key', key: ['team_id'] },
+  ...STOP_KEYS.map(({ table, key }) => ({ table, column: 'token', key: [...key] })),
 ];
 
 export interface ResealReport {

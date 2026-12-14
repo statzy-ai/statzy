@@ -131,6 +131,7 @@ describe('sealing again with the new key', () => {
       'google-sheets.ts': 1, // team_google_accounts.key
       'imports.ts': 1, // connections.secret (the files connection)
       'push.ts': 1, // web_push_keys.private_key
+      'schedules/stop-keys.ts': 2, // the token of the three tables of STOP_KEYS (made, and sealed from clear at start)
       'shares.ts': 1, // share_links.embed_secret
       'sso.ts': 1, // organization_sso.client_secret
       'two-factor.ts': 2, // users.totp_secret, sign_in_tickets.pending_secret

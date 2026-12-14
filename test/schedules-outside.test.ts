@@ -8,6 +8,8 @@ import { Dashboards } from '../src/dashboards/service.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
 import { deliveryMail } from '../src/schedules/mail.js';
 import { runDueSchedules, Schedules } from '../src/schedules/service.js';
+import { sealStopKeys, stopKeyOf } from '../src/schedules/stop-keys.js';
+import { hashToken } from '../src/crypto.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
 
@@ -36,7 +38,8 @@ const keys = async (id: string) =>
          UNION ALL SELECT email, token FROM dashboard_schedule_guests WHERE schedule_id = $1`,
         [id],
       )
-    ).map((k) => [k.email, k.token]),
+      // Kept sealed: what the link carries is opened with the installation's key.
+    ).map((k) => [k.email, stopKeyOf(world.services.pool.box, k.token)]),
   );
 
 const req = async (method: string, path: string, body: unknown, cookie: string, headers: Record<string, string> = {}) => {
@@ -198,6 +201,31 @@ describe('the link to stop it', () => {
     expect((await req('POST', `/unsubscribe/${key}`, undefined, '')).status).toBe(404);
     expect((await req('GET', `/unsubscribe/${key}`, undefined, '')).text).toContain('This link no longer works');
     expect((await req('GET', '/unsubscribe/x', undefined, '')).status).toBe(404);
+  });
+
+  it('keeps each key sealed and found by its hash; a key made before, still in clear, works and is sealed when the platform starts', async () => {
+    const [kept] = await world.db.query<{ token: string; token_hash: string }>(
+      "SELECT r.token, r.token_hash FROM dashboard_schedule_recipients r JOIN users u ON u.id = r.user_id WHERE r.schedule_id = $1 AND u.email = 'ana@demo.com'",
+      [id],
+    );
+    expect(kept!.token).toMatch(/^v1:/);
+    const key = world.services.pool.box.open(kept!.token);
+    expect(kept!.token_hash).toBe(hashToken(key));
+    // As migration 122 left a key made before it: in clear, with the hash PostgreSQL computed.
+    const old = 'a'.repeat(32);
+    await world.db.query(
+      "UPDATE dashboard_schedule_recipients SET token = $1, token_hash = encode(sha256(convert_to($1, 'UTF8')), 'hex') WHERE token_hash = $2",
+      [old, kept!.token_hash],
+    );
+    expect((await req('GET', `/unsubscribe/${old}`, undefined, '')).status).toBe(200);
+    expect((await keys(id))['ana@demo.com']).toBe(old);
+    expect(await sealStopKeys(world.db, world.services.pool.box)).toBe(1);
+    expect(await sealStopKeys(world.db, world.services.pool.box)).toBe(0);
+    const [sealed] = await world.db.query<{ token: string }>('SELECT token FROM dashboard_schedule_recipients WHERE token_hash = $1', [hashToken(old)]);
+    expect(sealed!.token).toMatch(/^v1:/);
+    // The link already sent still works, and the next email carries the same one.
+    expect((await keys(id))['ana@demo.com']).toBe(old);
+    expect((await req('GET', `/unsubscribe/${old}`, undefined, '')).status).toBe(200);
   });
 
   it('works with one click from the mail program, for members too', async () => {

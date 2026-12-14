@@ -14,6 +14,7 @@ import { ServerPlugins } from './server-plugins.js';
 import { SharedResults, type ResultCache } from './results.js';
 import { DatabaseRelay, type AgentRelay } from './agents/relay.js';
 import { log } from './log.js';
+import { sealStopKeys } from './schedules/stop-keys.js';
 
 /**
  * Where a process keeps two things several processes on one database must
@@ -122,6 +123,8 @@ export async function openRuntime(config: Config, options: { sharing?: Sharing }
     throw err;
   }
   const box = new SecretBox(config.secretKey, config.previousSecretKeys);
+  // The links to stop a delivery made before their keys were sealed (migration 122) are sealed now.
+  await sealStopKeys(db, box).catch((err: unknown) => log.error('runtime', 'Could not seal the keys of the links to stop deliveries', err));
   const files = new FileStore(join(config.dataDir, 'files'));
   const sharing = options.sharing ?? defaultSharing(db);
   const { results, slots, relay } = sharedState(db, sharing, box);

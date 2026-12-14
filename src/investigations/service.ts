@@ -1,4 +1,6 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import type { SecretBox } from '../crypto.js';
+import { newStopKey, stopKeyOf } from '../schedules/stop-keys.js';
 import { log } from '../log.js';
 import { INVESTIGATION_LIMITS } from '../shared/limits.js';
 import { principalFor, type Principal } from '../auth.js';
@@ -88,7 +90,6 @@ interface Row {
 const SELECT = 'SELECT s.*, u.name AS created_by_name FROM analysis_schedules s JOIN users u ON u.id = s.created_by';
 const whenOf = (r: Pick<Row, 'frequency' | 'weekday' | 'month_day' | 'hour'>): When => ({ frequency: r.frequency, weekday: r.weekday, month_day: r.month_day, hour: r.hour });
 const iso = (v: Date | string | null) => (v === null ? null : new Date(v).toISOString());
-const stopKey = () => randomBytes(24).toString('base64url');
 const languageOf = (v: unknown, fallback: string): Language => (typeof v === 'string' && toLanguage(v) === v ? v : platformLanguage(fallback));
 
 /** The input of an investigation from a request: every field optional when changing one. */
@@ -131,10 +132,14 @@ function parseSchedule(input: InvestigationInput): When {
   return parseWhen(input);
 }
 
-async function saveRecipients(tx: Db, id: string, users: string[]) {
+async function saveRecipients(tx: Db, box: SecretBox, id: string, users: string[]) {
   await tx.query('DELETE FROM analysis_schedule_recipients WHERE schedule_id = $1 AND NOT (user_id = ANY($2::uuid[]))', [id, users]);
   for (const user of users) {
-    await tx.query('INSERT INTO analysis_schedule_recipients (schedule_id, user_id, token) VALUES ($1, $2, $3) ON CONFLICT (schedule_id, user_id) DO NOTHING', [id, user, stopKey()]);
+    const key = newStopKey(box);
+    await tx.query(
+      'INSERT INTO analysis_schedule_recipients (schedule_id, user_id, token, token_hash) VALUES ($1, $2, $3, $4) ON CONFLICT (schedule_id, user_id) DO NOTHING',
+      [id, user, key.sealed, key.hash],
+    );
   }
 }
 
@@ -328,7 +333,7 @@ export class Investigations {
           input.share === true,
         ],
       );
-      await saveRecipients(tx, id, recipients);
+      await saveRecipients(tx, this.#s.pool.box, id, recipients);
       await saveChannels(tx, id, channels);
     });
     return this.#get(id);
@@ -362,7 +367,7 @@ export class Investigations {
         // Started again, as the team's administration does it: failures count from zero, and a later stop is told again.
         [id, question, alertWhen, when.frequency, when.weekday, when.month_day, when.hour, paused, next, input.language !== undefined ? languageOf(input.language, r.language) : r.language, share, r.paused && !paused],
       );
-      if (recipients) await saveRecipients(tx, id, recipients);
+      if (recipients) await saveRecipients(tx, this.#s.pool.box, id, recipients);
       if (channels) await saveChannels(tx, id, channels);
     });
     return this.#get(id);
@@ -537,7 +542,7 @@ async function runOne(services: McpServices, mailer: Mailer, ai: InvestigationAi
       when: whenOf(r),
       timeZone: region.timeZone,
       ranAt,
-      stopUrl: `${base}/unsubscribe/${p.token}`,
+      stopUrl: `${base}/unsubscribe/${stopKeyOf(services.pool.box, p.token)}`,
       language: languages.get(p.email.toLowerCase()) ?? r.language,
       locale: region.locale,
     }),
@@ -668,9 +673,9 @@ export function startInvestigations(services: McpServices, mailer: Mailer, ai: I
 
 /**
  * The link to stop receiving an investigation's answers: which one, for whom,
- * in the team's language. Null when the token is not one of these.
+ * in the team's language, from the hash of its key. Null when the key is not one of these.
  */
-export async function investigationStopLink(services: McpServices, token: string) {
+export async function investigationStopLink(services: McpServices, hash: string) {
   const rows = await services.db.query<{
     schedule_id: string;
     email: string;
@@ -691,8 +696,8 @@ export async function investigationStopLink(services: McpServices, token: string
        JOIN analysis_schedules s ON s.id = r.schedule_id
        JOIN teams t ON t.id = s.team_id
        JOIN users c ON c.id = s.created_by
-      WHERE r.token = $1`,
-    [token],
+      WHERE r.token_hash = $1`,
+    [hash],
   );
   const r = rows[0];
   if (!r) return null;

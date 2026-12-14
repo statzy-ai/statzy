@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { hashToken, type SecretBox } from '../crypto.js';
 import { log } from '../log.js';
 import { audit } from '../audit.js';
 import { principalFor, type Principal } from '../auth.js';
@@ -37,6 +38,7 @@ import { notify } from '../notifications.js';
 import { channelEvent } from '../channel-queue.js';
 import { deliveryDomains, domainOf, isEmail } from './outside.js';
 import { nextRun, parseWhen, type Frequency, type When } from './when.js';
+import { looksLikeStopKey, newStopKey, stopKeyOf } from './stop-keys.js';
 import type { ScheduleError } from '../shared/api/schedules.js';
 export type { ScheduleError } from '../shared/api/schedules.js';
 
@@ -117,9 +119,6 @@ const SELECT = `SELECT s.*, d.slug, d.team_id, u.name AS created_by_name
 const whenOf = (r: ScheduleRow): When => ({ frequency: r.frequency, weekday: r.weekday, month_day: r.month_day, hour: r.hour });
 const iso = (v: Date | string | null) => (v === null ? null : new Date(v).toISOString());
 
-/** The key of a person's link to stop receiving a delivery. */
-const stopKey = () => randomBytes(24).toString('base64url');
-
 /** Who a delivery goes to: members of the team (by user) and addresses outside it. */
 interface Recipients {
   members: string[];
@@ -139,14 +138,24 @@ interface Addressee {
  * Saves who a delivery goes to. People who stay keep their link to stop it;
  * those who go lose it.
  */
-async function saveRecipients(tx: Db, id: string, people: Recipients) {
+async function saveRecipients(tx: Db, box: SecretBox, id: string, people: Recipients) {
   await tx.query('DELETE FROM dashboard_schedule_recipients WHERE schedule_id = $1 AND NOT (user_id = ANY($2::uuid[]))', [id, people.members]);
   for (const user of people.members) {
-    await tx.query('INSERT INTO dashboard_schedule_recipients (schedule_id, user_id, token) VALUES ($1, $2, $3) ON CONFLICT (schedule_id, user_id) DO NOTHING', [id, user, stopKey()]);
+    const key = newStopKey(box);
+    await tx.query(
+      'INSERT INTO dashboard_schedule_recipients (schedule_id, user_id, token, token_hash) VALUES ($1, $2, $3, $4) ON CONFLICT (schedule_id, user_id) DO NOTHING',
+      [id, user, key.sealed, key.hash],
+    );
   }
   await tx.query('DELETE FROM dashboard_schedule_guests WHERE schedule_id = $1 AND NOT (email = ANY($2::text[]))', [id, people.outside]);
   for (const email of people.outside) {
-    await tx.query('INSERT INTO dashboard_schedule_guests (schedule_id, email, token) VALUES ($1, $2, $3) ON CONFLICT (schedule_id, email) DO NOTHING', [id, email, stopKey()]);
+    const key = newStopKey(box);
+    await tx.query('INSERT INTO dashboard_schedule_guests (schedule_id, email, token, token_hash) VALUES ($1, $2, $3, $4) ON CONFLICT (schedule_id, email) DO NOTHING', [
+      id,
+      email,
+      key.sealed,
+      key.hash,
+    ]);
   }
 }
 
@@ -780,7 +789,7 @@ export class Schedules {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, false, $9, $10, true)`,
         [id, d.id, this.#who.userId, when.frequency, when.weekday, when.month_day, when.hour, JSON.stringify(filters), attachPdf, nextRun(when, region.timeZone, new Date())],
       );
-      await saveRecipients(tx, id, { members: [this.#who.userId], outside: [] });
+      await saveRecipients(tx, this.#s.pool.box, id, { members: [this.#who.userId], outside: [] });
     });
     return this.#one(id);
   }
@@ -828,7 +837,7 @@ export class Schedules {
           input.summary === true,
         ],
       );
-      await saveRecipients(tx, id, recipients);
+      await saveRecipients(tx, this.#s.pool.box, id, recipients);
       for (const channel of channels) await tx.query('INSERT INTO dashboard_schedule_channels (schedule_id, channel_id) VALUES ($1, $2)', [id, channel]);
     });
     return this.#one(id);
@@ -942,7 +951,7 @@ export class Schedules {
           r.paused && !paused,
         ],
       );
-      if (recipients) await saveRecipients(tx, id, recipients);
+      if (recipients) await saveRecipients(tx, this.#s.pool.box, id, recipients);
       if (channels) {
         await tx.query('DELETE FROM dashboard_schedule_channels WHERE schedule_id = $1', [id]);
         for (const channel of channels) await tx.query('INSERT INTO dashboard_schedule_channels (schedule_id, channel_id) VALUES ($1, $2)', [id, channel]);
@@ -1192,7 +1201,7 @@ async function deliverOne(
     const chosen = new Map(
       (await services.db.query<{ user_id: string; token: string }>('SELECT user_id, token FROM dashboard_schedule_recipients WHERE schedule_id = $1', [r.id])).map((x) => [
         x.user_id,
-        x.token,
+        stopKeyOf(services.pool.box, x.token),
       ]),
     );
     const domains = await deliveryDomains(services.db, r.team_id);
@@ -1219,7 +1228,7 @@ async function deliverOne(
       ...members,
       ...guests
         .filter((g) => domains.includes(domainOf(g.email)) && (!joined.has(g.email) || sees.has(g.email)) && !already.has(g.email))
-        .map((g) => ({ email: g.email, stop: g.token, outside: true })),
+        .map((g) => ({ email: g.email, stop: stopKeyOf(services.pool.box, g.token), outside: true })),
     ];
     const linked = (await services.db.query<{ channel_id: string }>('SELECT channel_id FROM dashboard_schedule_channels WHERE schedule_id = $1', [r.id])).map((c) => c.channel_id);
     // Checked at every run, as outside addresses are: an organization that turns channels off stops what was set up before.
@@ -1413,7 +1422,8 @@ export async function runDueSchedules(
 
 /** What the link to stop a delivery shows: which delivery, for whom, in the team's language. Null for a link that no longer works. */
 export async function stopLink(services: McpServices, token: string) {
-  if (!/^[\w-]{20,64}$/.test(token)) return null;
+  if (!looksLikeStopKey(token)) return null;
+  const hash = hashToken(token);
   const rows = await services.db.query<{
     schedule_id: string;
     email: string;
@@ -1431,19 +1441,19 @@ export async function stopLink(services: McpServices, token: string) {
   }>(
     `SELECT s.id AS schedule_id, p.email, p.outside, d.title, d.slug, t.id AS team_id, t.name AS team, t.organization_id, u.name AS scheduled_by,
             s.frequency, s.weekday, s.month_day, s.hour
-       FROM (SELECT r.schedule_id, m.email, false AS outside FROM dashboard_schedule_recipients r JOIN users m ON m.id = r.user_id WHERE r.token = $1
+       FROM (SELECT r.schedule_id, m.email, false AS outside FROM dashboard_schedule_recipients r JOIN users m ON m.id = r.user_id WHERE r.token_hash = $1
              UNION ALL
-             SELECT g.schedule_id, g.email, true AS outside FROM dashboard_schedule_guests g WHERE g.token = $1) p
+             SELECT g.schedule_id, g.email, true AS outside FROM dashboard_schedule_guests g WHERE g.token_hash = $1) p
        JOIN dashboard_schedules s ON s.id = p.schedule_id
        JOIN dashboards d ON d.id = s.dashboard_id
        JOIN teams t ON t.id = d.team_id
        JOIN users u ON u.id = s.created_by`,
-    [token],
+    [hash],
   );
   const r = rows[0];
   if (!r) {
     // A scheduled investigation's answers come with the same kind of link.
-    const found = await investigationStopLink(services, token);
+    const found = await investigationStopLink(services, hash);
     return found ? { ...found, kind: 'investigation' as const, outside: false, slug: '', region: await teamRegion(services, found.team_id) } : null;
   }
   const region = await teamRegion(services, r.team_id);
@@ -1455,12 +1465,13 @@ export async function stopDelivery(services: McpServices, token: string, link?: 
   // The page that asked already looked the token up: its row is passed along rather than read again.
   const found = link ?? (await stopLink(services, token));
   if (!found) return false;
+  const hash = hashToken(token);
   const gone =
     found.kind === 'investigation'
-      ? await services.db.query('DELETE FROM analysis_schedule_recipients WHERE token = $1 RETURNING user_id', [token])
+      ? await services.db.query('DELETE FROM analysis_schedule_recipients WHERE token_hash = $1 RETURNING user_id', [hash])
       : found.outside
-        ? await services.db.query('DELETE FROM dashboard_schedule_guests WHERE token = $1 RETURNING email', [token])
-        : await services.db.query('DELETE FROM dashboard_schedule_recipients WHERE token = $1 RETURNING user_id', [token]);
+        ? await services.db.query('DELETE FROM dashboard_schedule_guests WHERE token_hash = $1 RETURNING email', [hash])
+        : await services.db.query('DELETE FROM dashboard_schedule_recipients WHERE token_hash = $1 RETURNING user_id', [hash]);
   if (!gone.length) return false;
   // Remembered, so nobody else adds them back to it.
   if (found.kind === 'delivery') {
