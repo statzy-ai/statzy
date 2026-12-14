@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useId } from 'react';
 import { FORMATS } from '../../../../src/shared/template';
+import { useComponents } from '../../queries';
 import { api, errorText, type AssetInfo, type ComponentAttribute, type ComponentSpec, type DashboardData, type TouchEdit } from '../../api';
 import { ASSET_TYPES, MAX_ASSET_BYTES } from '../../../../src/shared/assets';
 import { ErrorText, useAction } from '../../ui';
@@ -54,21 +55,10 @@ export function changedAttributes(before: Record<string, string>, values: Record
 
 /** The components the team's dashboards can use, loaded once while the studio is open; asked again when it opens again after failing. */
 export function useComponentSpecs(active: boolean): { specs: ComponentSpec[] | null; failed: boolean } {
-  const [specs, setSpecs] = useState<ComponentSpec[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!active || specs) return;
-    let live = true;
-    setFailed(false);
-    api.components().then(
-      (r) => live && setSpecs(r.components),
-      () => live && setFailed(true),
-    );
-    return () => {
-      live = false;
-    };
-  }, [active, specs]);
-  return { specs, failed };
+  // Kept by the shared cache: once for the studio, the selection card and the library alike.
+  const components = useComponents(active);
+  // A failure is forgotten while they are asked again (the studio opened again).
+  return { specs: components.data ?? null, failed: !components.data && Boolean(components.error) && !components.asking };
 }
 
 /** Where the controls find their choices: the page's sources and detail lists, and the columns loaded. */

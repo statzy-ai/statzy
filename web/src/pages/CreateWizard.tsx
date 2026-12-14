@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, useId } from 'react';
-import { useChatStatus, useDashboards } from '../queries';
+import { useChatStatus, useDashboards, useTemplates } from '../queries';
 import {
   api,
   audienceLabel,
@@ -17,7 +17,6 @@ import {
   type PluginTemplate,
   type Proposal,
   type SharedTemplate,
-  type TeamTemplate,
   type WizardChoices,
 } from '../api';
 import { STARTER_FORMATS, STARTER_LAYOUTS, Wireframe } from './Wireframe';
@@ -220,8 +219,9 @@ export function CreateWizard({
   const startTemplate = useRef(restored ? null : (template ?? null));
   /** The team's dashboard to start from, likewise. */
   const startFrom = useRef(restored ? null : (from ?? null));
-  /** The template gallery: the team's templates, those other teams share and those plugins offer. */
-  const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] } | null>(null);
+  /** The template gallery: the team's templates, those other teams share and those plugins offer. Without it, the templates other teams share are still offered, without their pictures. */
+  const templates = useTemplates(true);
+  const gallery = templates.error && !templates.data ? null : (templates.data ?? null);
   /** A plugin's template tried on its sample data: its draft opens once made. */
   const trying = useAction();
   const [triedWhich, setTriedWhich] = useState<string | null>(null);
@@ -315,8 +315,6 @@ export function CreateWizard({
       },
       (err: Error) => setError(err.message),
     );
-    // Without the gallery, the templates other teams share are still offered, without their pictures.
-    api.templates().then(setGallery, () => setGallery(null));
     // Leaving the wizard stops what it was doing.
     return () => stopTurn();
   }, [stopTurn]);

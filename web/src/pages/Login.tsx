@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, useId } from 'react';
 import { KeyRound } from 'lucide-react';
 import { account, api, errorText, isApiError, type SecondStep } from '../api';
+import { installationOptions } from '../queries';
 import { t, type MessageKey } from '../i18n';
 import { en } from '../locales/en';
 import { Link } from '../router';
@@ -42,7 +43,7 @@ export function Login({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const emailField = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    account.options().then(
+    installationOptions().then(
       (o) => {
         setMail(o.mail);
         setSso(o.sso ?? null);

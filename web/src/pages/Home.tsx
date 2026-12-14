@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, useId } from 'react';
 import { AppWindow, ArrowRight, Eye, LayoutDashboard, LayoutGrid, LayoutList, LayoutTemplate, Plus, Search, Sparkles, X } from 'lucide-react';
 import { invalidate } from '../lib/query';
-import { useChatStatus, useDashboards } from '../queries';
-import { api, audienceLabel, errorText, teamSharing, type DashboardSummary, type Me, type ReceivedShare, type SharedTemplate, type TeamTemplate } from '../api';
+import { useChatStatus, useDashboards, useTemplates } from '../queries';
+import { audienceLabel, teamSharing, type DashboardSummary, type Me, type ReceivedShare, type SharedTemplate, type TeamTemplate } from '../api';
 import { plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { areaColor, areasOf } from '../shell';
@@ -126,10 +126,10 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   /** A dashboard exported as files, picked to import. */
   const [importing, setImporting] = useState<File | null>(null);
   const [received, setReceived] = useState<ReceivedShare[]>([]);
-  /** The template gallery, read when its tab is open. */
-  const [gallery, setGallery] = useState<{ team: TeamTemplate[]; shared: SharedTemplate[] } | null>(null);
-  /** Why the template gallery could not be read: said on its tab only, until it is read. */
-  const [error, setError] = useState('');
+  /** The template gallery, read when its tab is open; why it could not be read is said on its tab only, until it is read. */
+  const templates = useTemplates(scope === 'templates');
+  const gallery = templates.data ?? null;
+  const error = templates.data ? '' : templates.error;
   const [view, setView] = useState<View>(() => {
     try {
       return localStorage.getItem(VIEW_KEY) === 'gallery' ? 'gallery' : 'list';
@@ -169,7 +169,10 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   const listError = mine.error || ofTeam.error || shared.error || archived.error;
   const returns = useTabReturns();
   useEffect(() => {
-    if (returns) invalidate(['dashboards']);
+    if (returns) {
+      invalidate(['dashboards']);
+      invalidate(['templates']);
+    }
   }, [returns]);
   useEffect(() => {
     let live = true;
@@ -182,22 +185,6 @@ export function Home({ team }: { team: Me['teams'][number] }) {
     };
   }, [team.id, returns]);
 
-  useEffect(() => {
-    if (scope !== 'templates') return;
-    let live = true;
-    setError('');
-    api.templates().then(
-      (g) => {
-        if (!live) return;
-        setGallery(g);
-        setError('');
-      },
-      (e: unknown) => live && setError(errorText(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [scope, team.id, returns]);
 
   const changeView = (v: View) => {
     setView(v);

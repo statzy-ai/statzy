@@ -165,6 +165,8 @@ export interface Query<T> {
   loading: boolean;
   /** Reading again with something on screen. */
   refreshing: boolean;
+  /** A request on its way, with or without something on screen: an error kept from before may be about to go. */
+  asking: boolean;
   reload: () => Promise<void>;
 }
 
@@ -217,6 +219,7 @@ export function useQuery<T>(key: QueryKey | null, fn: (signal: AbortSignal) => P
     error: e?.error ?? '',
     loading: Boolean(k) && e?.data === undefined && !e?.error,
     refreshing: Boolean(e?.running) && e?.data !== undefined,
+    asking: Boolean(e?.running),
     reload,
   };
 }

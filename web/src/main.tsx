@@ -6,7 +6,8 @@ import './styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, preloadPage, type FirstMe } from './App';
-import { account, api } from './api';
+import { api } from './api';
+import { startOptions } from './queries';
 import { BootLoading } from './brand';
 import { askedLanguage, chooseLanguage, loadLanguage, setLanguage } from './i18n';
 import { sizeSelects } from './selectWidth';
@@ -70,5 +71,5 @@ async function start(installationLocale: string | null, accountLanguage: string 
 // and a page asked for a language (?lang=) does not ask for them.
 const options = askedLanguage()
   ? Promise.resolve(null)
-  : Promise.race([account.options().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
+  : Promise.race([startOptions().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
 void Promise.all([options, firstMe]).then(([o, first]) => start(o?.language ?? null, 'me' in first ? (first.me.user.language ?? null) : null));

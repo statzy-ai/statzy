@@ -3,7 +3,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { request } from '../../web/src/api/client';
 import { clearQueries, invalidate, invalidateOn, setQueryData, useQuery } from '../../web/src/lib/query';
 // The app's rules: which changes make which lists old.
-import '../../web/src/queries';
+import { installationOptions, startOptions, useComponents, useTemplates } from '../../web/src/queries';
+import { account, api } from '../../web/src/api';
 
 /** One read of the server per key, shared by whoever shows it, read again when invalidated. */
 
@@ -125,5 +126,62 @@ describe('the query cache', () => {
     clearQueries();
     render(<Shows name="a" fn={async () => 'back'} />);
     await waitFor(() => expect(screen.getByTestId('a').textContent).toBe('back'));
+  });
+});
+
+describe('the reads several pages share', () => {
+  const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+
+  it('asks for the template gallery once for the library and the wizard, and again when a plugin is turned on for the team', async () => {
+    const templates = vi.spyOn(api, 'templates').mockResolvedValue({ team: [], shared: [], plugins: [] });
+    function Gallery({ name }: { name: string }) {
+      const q = useTemplates(true);
+      return <p data-testid={name}>{q.data ? 'ready' : 'waiting'}</p>;
+    }
+    render(
+      <>
+        <Gallery name="library" />
+        <Gallery name="wizard" />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByTestId('wizard').textContent).toBe('ready'));
+    expect(templates).toHaveBeenCalledTimes(1);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok({ ok: true }));
+    await act(() => request('PUT', '/api/admin/teams/acme/sales/plugins/funnel'));
+    await waitFor(() => expect(templates).toHaveBeenCalledTimes(2));
+    // Making a dashboard a template changes the gallery too.
+    await act(() => request('PUT', '/api/dashboards/weekly/template', {}));
+    await waitFor(() => expect(templates).toHaveBeenCalledTimes(3));
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the components for every part of the studio, and reads them again when a team’s own one is approved', async () => {
+    const components = vi.spyOn(api, 'components').mockResolvedValue({ components: [] });
+    function Specs({ name }: { name: string }) {
+      const q = useComponents(true);
+      return <p data-testid={name}>{q.data ? 'ready' : 'waiting'}</p>;
+    }
+    render(
+      <>
+        <Specs name="controls" />
+        <Specs name="card" />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByTestId('card').textContent).toBe('ready'));
+    expect(components).toHaveBeenCalledTimes(1);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok({ tag: 'pt-x-a', versions: [] }));
+    await act(() => request('POST', '/api/admin/teams/acme/sales/components/pt-x-a/2/review', { decision: 'approve' }));
+    await waitFor(() => expect(components).toHaveBeenCalledTimes(2));
+    vi.restoreAllMocks();
+  });
+
+  it('gives the sign-in page the options the start asked for, once, and asks afresh after that', async () => {
+    const options = vi.spyOn(account, 'options').mockResolvedValue({ mail: true, locale: 'en-US', sso: null });
+    const started = startOptions();
+    expect(installationOptions()).toBe(started);
+    expect(options).toHaveBeenCalledTimes(1);
+    await installationOptions();
+    expect(options).toHaveBeenCalledTimes(2);
+    vi.restoreAllMocks();
   });
 });

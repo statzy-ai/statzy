@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode, useId } from 'react';
 import { account, api, errorText, isApiError, type InvitationView, type SecondStep } from '../api';
+import { installationOptions } from '../queries';
 import { t, type MessageKey } from '../i18n';
 import { Link, navigate } from '../router';
 import { KeyRound } from 'lucide-react';
@@ -365,7 +366,7 @@ function SignInToAccept({
   // An account the organization's provider made has no password, and an organization may take only its provider:
   // its button is here too, and the provider sends the person back to this page to accept.
   useEffect(() => {
-    account.options().then(
+    installationOptions().then(
       (o) => {
         setSso(Boolean(o.sso));
         setMail(o.mail);
