@@ -18,6 +18,7 @@ pnpm dev:web    # the web app with hot reload, in a second terminal
 
 - `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves the tests out). Tests that need a local ClickHouse are skipped when there is none. `pnpm run hooks` makes `git push` run `check:fast` first.
 - `pnpm run test:e2e` passes when the change touches the web app or the frame.
+- `pnpm run check:plugins` passes when the change touches the core plugin's components (`web/core`), the frame or a plugin of `plugins/` or `gallery/src/`: it checks each as `plugin check` does, drawing the components with the real ECharts in a browser, light, dark and at a phone's width (about half a minute).
 - A change to the platform's own database is a new file in `src/migrations/`, named with the next free number and what it creates or changes (`0119-what-it-does.ts`). Released migrations are never edited: the server warns when one was, and refuses two files with the same number.
 - A migration that moves or fills in data (a backfill, rows copied to a new table) has a test of the upgrade itself, with rows written as an older version wrote them: open a database stopped before it (`openDb({ dataDir: 'memory', migrations: all.filter((m) => m.version < N) })`), insert those rows, run `migrate(db, all)`, and check what they became (`test/ai-registry.test.ts` does it for 0061).
 - New behaviour has tests: server tests in `test/`, web app, frame and plugin tests in `test/web/`.

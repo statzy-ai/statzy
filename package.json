@@ -23,6 +23,7 @@
     "lint": "eslint src web test e2e scripts plugins gallery/src brand playwright.config.ts vitest.config.ts vite.config.ts vite.frame.config.ts vite.core.config.ts eslint.config.js",
     "check:fast": "pnpm run typecheck && pnpm run lint",
     "check": "pnpm run check:fast && pnpm test",
+    "check:plugins": "tsx scripts/check-plugins.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "pnpm run build:web && playwright test",
