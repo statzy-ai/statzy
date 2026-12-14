@@ -5,7 +5,7 @@ import type { Look } from '../../../src/shared/template';
 
 import type { Language } from '../i18n';
 import { t } from '../i18n';
-import { type Me, type MyAppAccount, type SecondStep } from './account';
+import { type CreatedToken, type Me, type MyAppAccount, type PersonalTokens, type SecondStep } from './account';
 import { type Role } from './admin';
 import { type BlockChanges } from './chat';
 import { enc, request } from './client';
@@ -535,20 +535,13 @@ export const api = {
   checkAlert: (name: string, input: { filters: Record<string, string | string[]>; sources: string[]; condition: AlertCondition | null }, signal?: AbortSignal) =>
     request<AlertCheckResult>('POST', `/api/dashboards/${encodeURIComponent(name)}/schedules/check`, input, { signal }),
   /** The person's tokens in the active team, and the most days a new one may last when the organization limits it. */
-  tokens: () =>
-    request<{
-      max_days: number | null;
-      tokens: { prefix: string; name: string; created_at: string; last_used_at: string | null; expires_at: string | null; scope?: 'mcp' | 'api'; read_only?: boolean }[];
-    }>(
-      'GET',
-      '/api/tokens',
-    ),
+  tokens: () => request<PersonalTokens>('GET', '/api/tokens'),
   /**
    * A personal token that lasts expiresDays (30, 90 or 365), or until revoked (0): for the assistant (mcp), or for
    * scripts and spreadsheets (api). readOnly: an assistant's token offered only the tools that read.
    */
   createToken: (name: string, expiresDays: number, scope: 'mcp' | 'api' = 'mcp', readOnly = false) =>
-    request<{ token: string; prefix: string; expires_at: string | null; mcp_url: string; api_url?: string }>('POST', '/api/tokens', {
+    request<CreatedToken>('POST', '/api/tokens', {
       name,
       expires_days: expiresDays,
       scope,

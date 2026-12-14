@@ -6,6 +6,7 @@ import { UserError } from '../errors.js';
 import { outboundFetch } from '../outbound.js';
 import { endpointOf, type AppRow } from './apps.js';
 import { AccountNeeded, AppError, appFailure, type AppEndpoint } from './client.js';
+import type { MyAppAccount } from '../shared/api/admin.js';
 
 /**
  * Each person's own account in an application (MCP-10). A team lead chooses
@@ -181,8 +182,8 @@ export async function disconnect(db: Db, appId: string, userId: string): Promise
 }
 
 /** The team's applications that use each person's account, and whether this person connected theirs. */
-export async function accountsOf(db: Db, teamId: string, userId: string) {
-  const rows = await db.query<{ name: string; description: string; sign_in: SignIn; connected_at: Date | string | null }>(
+export async function accountsOf(db: Db, teamId: string, userId: string): Promise<MyAppAccount[]> {
+  const rows = await db.query<{ name: string; description: string; sign_in: Exclude<SignIn, 'team'>; connected_at: Date | string | null }>(
     `SELECT a.name, a.description, a.sign_in, c.connected_at
        FROM apps a LEFT JOIN app_accounts c ON c.app_id = a.id AND c.user_id = $2
       WHERE a.team_id = $1 AND a.sign_in <> 'team' ORDER BY a.name`,

@@ -3,13 +3,14 @@ import type { ChatEvent as ServerChatEvent } from '../src/ai/agent.js';
 import type { AnalysisAnswer as ServerAnswer, Visual } from '../src/ai/analysis.js';
 import type { ChatItem as ServerChatItem, Evidence as ServerEvidence } from '../src/ai/conversations.js';
 import type { PlanView, Proposals } from '../src/ai/create.js';
+import type { SignIn } from '../src/apps/accounts.js';
 import type { ActionView } from '../src/apps/calls.js';
 import type { TouchEdit as ServerTouchEdit } from '../src/dashboards/touch.js';
 import type { ImportWarning as ServerImportWarning } from '../src/imports.js';
 import type { ParamDef } from '../src/params.js';
 import type { SourceData as FiguresSource } from '../src/schedules/figures.js';
 import type { DataFormat as ServerDataFormat } from '../src/server-plugins.js';
-import type { ImportWarning } from '../src/shared/api/admin.js';
+import type { AppSignIn, ImportWarning } from '../src/shared/api/admin.js';
 import type { AnalysisAnswer, AnalysisVisual, AppAction, ChatEvent, ChatItem, Evidence, Plan, Proposal } from '../src/shared/api/chat.js';
 import type { SourceData, TouchEdit } from '../src/shared/api/dashboards.js';
 import type { DataFormat } from '../src/shared/api/session.js';
@@ -41,6 +42,8 @@ describe('the wire contract', () => {
     expectTypeOf<ServerTouchEdit>().toExtend<TouchEdit>();
     // A dataset's parameter: the server's schema and the dataset editor's declaration are one shape.
     expectTypeOf<ParamDef>().toEqualTypeOf<ParamDeclaration>();
+    // How a team application is signed in to: the server's list and the settings form's choices.
+    expectTypeOf<SignIn>().toEqualTypeOf<AppSignIn>();
   });
 
   it('what a page is given is what the server works its figures out from', () => {

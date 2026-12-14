@@ -16,6 +16,8 @@ import { body, sessionOf, setSessionCookie, str, type ApiApp, type Ctx } from '.
 import { pluginKinds } from '../../connectors/kinds.js';
 import type { RouteContext } from './context.js';
 import type { GettingStartedStatus, Me } from '../../shared/api/session.js';
+import type { CreatedToken, OpenSession, PasskeyAdded, PersonalTokens, RecoveryCodes, TwoFactorSetup, TwoFactorStatus } from '../../shared/api/access.js';
+import type { MyAppAccount } from '../../shared/api/admin.js';
 
 /** The person: first setup, getting started, their profile, language, applications, two-step sign-in, sessions, password, active team and personal tokens. */
 export function accountRoutes(app: ApiApp, k: RouteContext) {
@@ -155,7 +157,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   app.get('/api/me/apps', async (c) => {
     const ctx = withTeam(c);
     const p = ctx.session.principal!;
-    return c.json({ apps: await accountsOf(db, p.teamId, p.userId) });
+    return c.json({ apps: (await accountsOf(db, p.teamId, p.userId)) satisfies MyAppAccount[] });
   });
 
   /** Starts signing in to an application as oneself: where to send the browser. */
@@ -220,7 +222,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
 
   app.get('/api/me/two-factor', async (c) => {
     const s = sessionOf(c);
-    return c.json(await twoFactorStatus(db, s.userId));
+    return c.json((await twoFactorStatus(db, s.userId)) satisfies TwoFactorStatus);
   });
 
   /** Closes the person's other sessions: two-step sign-in just came on, so every browser signs in with it from now on. */
@@ -240,7 +242,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   app.post('/api/me/two-factor/setup', async (c) => {
     const s = sessionOf(c);
     const b = await body(c);
-    return c.json(await confirmed(c, s, () => startSetup(db, services.pool.box, s.userId, s.email, confirmOf(c, b))));
+    return c.json((await confirmed(c, s, () => startSetup(db, services.pool.box, s.userId, s.email, confirmOf(c, b)))) satisfies TwoFactorSetup);
   });
 
   /** Turns the app on with a code. As the first way of two-step sign-in, the person's other sessions close. */
@@ -249,7 +251,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     const done = await confirmSetup(db, services.pool.box, s.userId, codeOf(await body(c)));
     if (done.recovery_codes.length) await endOtherSessions(c, s.userId);
     await twoFactorAudit(s, 'two_factor.on');
-    return c.json(done);
+    return c.json(done satisfies RecoveryCodes);
   });
 
   app.post('/api/me/two-factor/recovery', async (c) => {
@@ -257,7 +259,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     const b = await body(c);
     const done = await confirmed(c, s, () => newRecovery(db, services.pool.box, s.userId, confirmOf(c, b)));
     await twoFactorAudit(s, 'two_factor.recovery');
-    return c.json(done);
+    return c.json(done satisfies RecoveryCodes);
   });
 
   /** Removes the authenticator app. */
@@ -291,7 +293,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     const done = await addPasskey(db, services.pool.box, passkeySite(c), s.userId, b['credential'], b['name']);
     if (done.recovery_codes.length) await endOtherSessions(c, s.userId);
     await twoFactorAudit(s, 'two_factor.passkey_added');
-    return c.json(done);
+    return c.json(done satisfies PasskeyAdded);
   });
 
   app.post('/api/me/passkeys/:id/remove', async (c) => {
@@ -307,7 +309,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   /** Where the person is signed in: each session's browser, address, start and last use, this one marked. */
   app.get('/api/me/sessions', async (c) => {
     const s = sessionOf(c);
-    return c.json({ sessions: await openSessions(db, s.userId, s.sessionId) });
+    return c.json({ sessions: (await openSessions(db, s.userId, s.sessionId)) satisfies OpenSession[] });
   });
 
   /** Ends one of them, or every other one ('others'): a browser left signed in, or one the person does not know. */
@@ -365,7 +367,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
         scope: t.scope,
         read_only: t.read_only,
       })),
-    });
+    } satisfies PersonalTokens);
   });
 
   app.post('/api/tokens', async (c) => {
@@ -388,7 +390,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
       target: t.prefix,
       details: { expires_at: t.expires_at, scope, ...(readOnly ? { read_only: true } : {}) },
     });
-    return c.json({ token: t.token, prefix: t.prefix, expires_at: t.expires_at, scope, read_only: readOnly, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` });
+    return c.json({ token: t.token, prefix: t.prefix, expires_at: t.expires_at, scope, read_only: readOnly, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` } satisfies CreatedToken);
   });
 
   app.delete('/api/tokens/:prefix', async (c) => {

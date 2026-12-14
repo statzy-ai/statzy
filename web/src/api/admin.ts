@@ -14,16 +14,16 @@ import type { Frequency } from './schedules';
 import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './design';
 import { type PendingPage } from './sharing';
 import type { InvitationSent, Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
-import type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, ServiceAccount, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+import type { AiProvider, AppSignIn, AuditSinkStatus, ChannelEvent, ChannelKind, GoogleAccountView, ServiceAccount, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 import type { PluginConnectionKind } from '../../../src/shared/api/session';
 import type { Readership } from '../../../src/shared/api/readership';
 import type { PluginGuide } from '../../../src/shared/api/templates';
 export type { DashboardReadership, Readership } from '../../../src/shared/api/readership';
 export type { PluginGuide } from '../../../src/shared/api/templates';
 export type { PluginConnectionKind } from '../../../src/shared/api/session';
-export type { AiProvider, AuditSinkStatus, ChannelEvent, ChannelKind, ServiceAccount, ServiceToken, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
+export type { AiProvider, AppSignIn, AuditSinkStatus, ChannelEvent, ChannelKind, ServiceAccount, ServiceToken, TeamChannel, ExtractMode } from '../../../src/shared/api/admin';
 export { CHANNEL_EVENTS } from '../../../src/shared/api/admin';
-export type { InvitationSent, Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
+export type { InvitationSent, InvitationView, Role, SsoProtocol, SsoRule, ServiceProvider, Retention } from '../../../src/shared/api/access';
 
 export interface Invitation {
   id: string;
@@ -146,8 +146,6 @@ export interface TeamApp {
   created_by: string | null;
   tools: AppTool[];
 }
-
-export type AppSignIn = 'team' | 'person' | 'person_or_team';
 
 export interface AppCall {
   at: string;
@@ -664,21 +662,6 @@ export interface InstallationPerson {
   deactivated?: boolean;
   teams: string[];
   admin_of: string[];
-}
-
-export interface InvitationView {
-  email: string;
-  kind: 'team' | 'organization';
-  role: Role | null;
-  team: string | null;
-  organization: string;
-  invited_by: string | null;
-  expires_at: string;
-  status: 'open' | 'expired' | 'used';
-  account_exists: boolean;
-  /** Its organization signs in this email's domain with single sign-on only: a new account gets no password. */
-  sso_required: boolean;
-  signed_in_as: string | null;
 }
 
 export interface DatabaseAgent {

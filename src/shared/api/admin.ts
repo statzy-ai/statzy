@@ -129,3 +129,13 @@ export interface AuditSinkStatus {
   /** Entries the receiver has not taken yet. */
   waiting: number;
 }
+
+export type AppSignIn = 'team' | 'person' | 'person_or_team';
+
+/** A team application that uses each person's account, and whether this person connected theirs. */
+export interface MyAppAccount {
+  name: string;
+  description: string;
+  sign_in: Exclude<AppSignIn, 'team'>;
+  connected_at: string | null;
+}

@@ -66,3 +66,112 @@ export interface InvitationSent {
   url?: string;
   expires_at: string;
 }
+
+/** The ways of taking the second step besides a recovery code. */
+export type SecondStepMethod = 'app' | 'passkey';
+
+/** A right password with something still to come: a code or a passkey, or setting up two-step sign-in first. */
+export interface SecondStep {
+  two_factor: 'code' | 'enroll';
+  ticket: string;
+  methods: SecondStepMethod[];
+}
+
+/** What setting up two-step sign-in shows: the secret, as text and as a QR code (SVG) to scan. */
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
+  qr_svg: string;
+}
+
+/** What shows it is the person: a code (from the app, or a recovery code), or a passkey the browser used. */
+export interface Proof {
+  code?: string;
+  passkey?: unknown;
+}
+
+export interface Passkey {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface TwoFactorStatus {
+  /** On: the person has the authenticator app or a passkey. */
+  enabled: boolean;
+  /** Since when the app is set up; null when it is not. */
+  app_since: string | null;
+  passkeys: Passkey[];
+  /** An organization of the person's requires it: it cannot be turned off. */
+  required: boolean;
+  /** Recovery codes not used yet. */
+  recovery_left: number;
+}
+
+export interface InvitationView {
+  email: string;
+  kind: 'team' | 'organization';
+  role: Role | null;
+  team: string | null;
+  organization: string;
+  invited_by: string | null;
+  expires_at: string;
+  status: 'open' | 'expired' | 'used';
+  account_exists: boolean;
+  /** Its organization signs in this email's domain with single sign-on only: a new account gets no password. */
+  sso_required: boolean;
+  signed_in_as: string | null;
+}
+
+/**
+ * Public (GET /api/auth/options): whether the installation sends email, its single sign-on (a button with the
+ * provider's name, 'discover' for an email first to find the provider, or none), its locale, and the interface
+ * language it sets for people who have not chosen one (null: LOCALE is not set, their browser's language decides).
+ */
+export interface AuthOptions {
+  mail: boolean;
+  locale: string;
+  language?: string | null;
+  sso?: { label: string } | 'discover' | null;
+}
+
+/** New recovery codes, shown once. */
+export interface RecoveryCodes {
+  recovery_codes: string[];
+}
+
+/** A passkey just kept, with recovery codes when it is the first way of two-step sign-in. */
+export interface PasskeyAdded extends RecoveryCodes {
+  passkey: Passkey;
+}
+
+/** A personal token as its owner sees it: the token itself is shown once, when it is made. */
+export interface PersonalToken {
+  prefix: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  /** For the assistant (mcp), or for scripts and spreadsheets (api). */
+  scope: 'mcp' | 'api';
+  /** An assistant's token offered only the tools that read. */
+  read_only: boolean;
+}
+
+/** The person's tokens in the active team, and the most days a new one may last when the organization limits it. */
+export interface PersonalTokens {
+  max_days: number | null;
+  tokens: PersonalToken[];
+}
+
+/** A token just made: the token, this once, and the addresses it is used at. */
+export interface CreatedToken {
+  token: string;
+  prefix: string;
+  expires_at: string | null;
+  scope: 'mcp' | 'api';
+  read_only: boolean;
+  mcp_url: string;
+  api_url: string;
+}

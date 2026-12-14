@@ -17,6 +17,7 @@ import {
   ticketPasskeyOptions,
 } from '../../two-factor.js';
 import { addressKey, Limiter } from '../../limiter.js';
+import type { AuthOptions, InvitationView, RecoveryCodes, SecondStep, TwoFactorSetup } from '../../shared/api/access.js';
 import {
   backPath,
   finishSaml,
@@ -63,7 +64,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     const result = email && password ? await signIn(db, email, password, addressOf(c), onlySso, wrong, c.req.header('user-agent')) : null;
     if (!result) return c.json({ error: 'Wrong email or password.', code: 'auth.failed', params: {} }, 401);
     // The password was right; a code or a passkey (or setting one up) comes next, with this ticket.
-    if ('twoFactor' in result) return c.json({ two_factor: result.twoFactor, ticket: result.ticket, methods: result.methods });
+    if ('twoFactor' in result) return c.json({ two_factor: result.twoFactor, ticket: result.ticket, methods: result.methods } satisfies SecondStep);
     setSessionCookie(c, result, secure);
     await signedIn(c, result.userId, 'password');
     return c.json({ ok: true });
@@ -104,11 +105,11 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     const done = await finishEnrollmentWithPasskey(db, services.pool.box, passkeySite(c), ticketOf(b), b['credential'], b['name']);
     setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
     await signedIn(c, done.userId, 'passkey_setup');
-    return c.json({ recovery_codes: done.recovery_codes });
+    return c.json({ recovery_codes: done.recovery_codes } satisfies RecoveryCodes);
   });
 
   app.post('/api/auth/two-factor/setup', async (c) => {
-    return c.json(await enrollTicket(db, services.pool.box, ticketOf(await body(c))));
+    return c.json((await enrollTicket(db, services.pool.box, ticketOf(await body(c)))) satisfies TwoFactorSetup);
   });
 
   /** The first code turns it on and finishes the sign-in; the recovery codes come in this answer only. */
@@ -117,7 +118,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     const done = await finishEnrollment(db, services.pool.box, ticketOf(b), codeOf(b));
     setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
     await signedIn(c, done.userId, 'two_factor_setup');
-    return c.json({ recovery_codes: done.recovery_codes });
+    return c.json({ recovery_codes: done.recovery_codes } satisfies RecoveryCodes);
   });
 
   /**
@@ -125,7 +126,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
    * locale, and the interface language for people who have not chosen one when LOCALE sets it (null: the browser's).
    */
   app.get('/api/auth/options', async (c) => {
-    return c.json({ mail: Boolean(options.mailer), locale: options.locale, language: options.localeChosen ? options.locale : null, sso: await ssoOption(db) });
+    return c.json({ mail: Boolean(options.mailer), locale: options.locale, language: options.localeChosen ? options.locale : null, sso: await ssoOption(db) } satisfies AuthOptions);
   });
 
   /**
@@ -296,7 +297,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
       account_exists: inv.accountExists,
       sso_required: inv.ssoRequired,
       signed_in_as: s?.email ?? null,
-    });
+    } satisfies InvitationView);
   });
 
   app.post('/api/invitations/:token/accept', async (c) => {
@@ -311,7 +312,7 @@ export function authRoutes(app: ApiApp, k: RouteContext) {
     if (done.sso) return c.json({ ok: true, sso: true });
     // Joining an organization that requires two-step sign-in: setting it up comes before the first session.
     const second = await startSecondStep(db, done.userId);
-    if (second) return c.json(second);
+    if (second) return c.json(second satisfies SecondStep);
     setSessionCookie(c, await openSession(db, done.userId, from(c)), secure);
     await signedIn(c, done.userId, 'invitation');
     return c.json({ ok: true });
