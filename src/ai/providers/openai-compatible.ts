@@ -8,6 +8,7 @@ import type {
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ModelCall, StreamHandlers } from '../agent.js';
+import { providerDataOf, type ProviderDataBlock, type ReasoningField } from '../provider-data.js';
 import { outboundFetch } from '../../outbound.js';
 import { SERVER_KINDS, type ServerKind } from '../../shared/ai.js';
 
@@ -62,7 +63,14 @@ export function estimateInputTokens(body: string): number {
 export type ChatMessage =
   | { role: 'system'; content: string }
   | { role: 'user'; content: string | ChatContentPart[] }
-  | { role: 'assistant'; content: string | null; tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[] }
+  | {
+      role: 'assistant';
+      content: string | null;
+      tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
+      /** The model's reasoning before these calls, sent back to the model that wrote it (one of the two names). */
+      reasoning_content?: string;
+      reasoning?: string;
+    }
   | { role: 'tool'; tool_call_id: string; content: string };
 
 export interface ChatRequest {
@@ -107,13 +115,20 @@ function toolResultText(block: Extract<BetaContentBlockParam, { type: 'tool_resu
  * The request as a chat completion. The person's turns keep their text and
  * images; tool results become tool messages right after the call that asked
  * for them; Claude's reasoning blocks and server-side tools are left out.
+ * This model's own reasoning goes back with the calls it led to in the turn
+ * being answered (after the person's last message), under the field the
+ * server used: servers that check it need it there, and earlier turns'
+ * reasoning is what servers drop anyway.
  */
 export function toChatRequest(params: BetaMessageStreamParams, target: Pick<OpenAiTarget, 'server' | 'maxOutputTokens'> = {}): ChatRequest {
   const kind = SERVER_KINDS[target.server ?? 'standard'];
   const messages: ChatMessage[] = [];
   const system = typeof params.system === 'string' ? params.system : textOf(params.system as { type: string; text?: string }[] | undefined);
   if (system) messages.push({ role: 'system', content: system });
-  for (const m of params.messages as (BetaMessageParam | { role: 'system'; content: string | { type: string; text?: string }[] })[]) {
+  const all = params.messages as (BetaMessageParam | { role: 'system'; content: string | { type: string; text?: string }[] })[];
+  // The person's last message: one of theirs, not the tool results the loop sends back as a user message.
+  const asked = all.findLastIndex((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type !== 'tool_result')));
+  for (const [index, m] of all.entries()) {
     if (m.role === 'system') {
       // The platform's context between a person's message and an answer: a system message, or, for a
       // server that takes one only first, a user message that says what it is.
@@ -124,14 +139,18 @@ export function toChatRequest(params: BetaMessageStreamParams, target: Pick<Open
     const blocks: BetaContentBlockParam[] = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : (m.content as BetaContentBlockParam[]);
     if (m.role === 'assistant') {
       let text = '';
+      let thought: ProviderDataBlock['data'] | null = null;
       const calls: { id: string; type: 'function'; function: { name: string; arguments: string } }[] = [];
       for (const b of blocks) {
-        if (b.type === 'text') text += b.text;
+        const kept = providerDataOf(b);
+        if (kept) {
+          if (index > asked && kept.model === params.model) thought = kept.data;
+        } else if (b.type === 'text') text += b.text;
         else if (b.type === 'tool_use') calls.push({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } });
         // A summary of earlier turns (Claude's compaction) carries on as words the model can read.
         else if ((b as { type: string }).type === 'compaction') text += textOf([{ type: 'text', text: String((b as { content?: unknown }).content ?? '') }]);
       }
-      messages.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      messages.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}), ...(thought ? { [thought.field]: thought.text } : {}) });
       continue;
     }
     for (const b of blocks) if (b.type === 'tool_result') messages.push({ role: 'tool', tool_call_id: b.tool_use_id, content: toolResultText(b) });
@@ -292,6 +311,7 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
 
     let text = '';
     let reasoning = '';
+    let reasoningField: ReasoningField = 'reasoning_content';
     const calls = new Map<number, { id: string; name: string; args: string; announced: boolean }>();
     let finish: string | null = null;
     let usage: BetaUsage | null = null;
@@ -312,7 +332,10 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
           const d = choice.delta ?? {};
           const thought = d.reasoning_content ?? d.reasoning;
           if (thought) {
-            if (!reasoning) on.onBlock('progress', {});
+            if (!reasoning) {
+              on.onBlock('progress', {});
+              reasoningField = d.reasoning_content ? 'reasoning_content' : 'reasoning';
+            }
             reasoning += thought;
             streamed += thought.length;
             on.onThinking(thought);
@@ -356,6 +379,11 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
       on.onUsage?.(usage);
     }
     const content: BetaContentBlock[] = [];
+    // The reasoning is kept with the answer, for this model only: shown again after a reload, and sent back with its calls.
+    if (reasoning.trim()) {
+      const kept: ProviderDataBlock = { type: 'provider_data', provider: 'openai', model: params.model, data: { field: reasoningField, text: reasoning } };
+      content.push(kept as unknown as BetaContentBlock);
+    }
     if (text) content.push({ type: 'text', text, citations: null } as BetaContentBlock);
     for (const call of [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c)) {
       let input: unknown;

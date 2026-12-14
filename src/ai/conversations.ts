@@ -12,6 +12,7 @@ import { planView, PlanSchema, ProposalsSchema, savedDatasets, SUBMIT_PLAN, SUBM
 import { conversationFilesFull, MAX_CONVERSATION_FILE_CHARS, SENT_CHARS_SQL, sentChars, type FileKind, type ReadFile } from '../files.js';
 import type { DashboardDoc } from '../dashboards/validate.js';
 import { isMessageData, MENTIONS_HEADER, SELECTION_HEADER } from './prompt.js';
+import { providerDataOf } from './provider-data.js';
 import { DELEGATE, helperEvidence } from './delegate.js';
 import { FRESH_SINCE, isTurnRunning } from '../turns.js';
 import { actionsOf } from '../apps/actions.js';
@@ -1045,6 +1046,8 @@ export class Conversations {
         }
         if (b.type === 'text' && b.text.trim()) items.push({ kind: 'text', turn: r.turn, text: b.text });
         else if (b.type === 'thinking' && b.thinking.trim()) items.push({ kind: 'progress', turn: r.turn, text: b.thinking });
+        // Another provider's model's reasoning, kept for it: shown as its progress, as it was while it streamed.
+        else if (providerDataOf(b)?.data.text.trim()) items.push({ kind: 'progress', turn: r.turn, text: providerDataOf(b)!.data.text });
         else if (b.type === 'tool_use' && b.name === SUBMIT_ANALYSIS) {
           // Like plans: only an answer of the right shape, and it goes again if the platform sent it back with an error.
           const answer = AnalysisAnswerSchema.safeParse(b.input);

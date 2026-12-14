@@ -12,7 +12,7 @@ import { z } from 'zod';
 import type { ModelCall, ToolOutput } from './agent.js';
 import { evidenceFrom, evidenceLine, type EvidenceData } from './analysis.js';
 import type { TurnBudget } from './profiles.js';
-import { ANALYSIS_TOOLS, EVIDENCE_TOOLS } from './tool-policy.js';
+import { ANALYSIS_TOOLS, EVIDENCE_TOOLS, teamData } from './tool-policy.js';
 
 /**
  * Helpers for side questions (delegation). When the organization turns it on,
@@ -234,14 +234,15 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
     const results: BetaToolResultBlockParam[] = [];
     for (const [i, use] of uses.entries()) {
       const out = outs[i]!;
-      let resultText = out.text;
+      let lead = '';
       const data = !out.isError && EVIDENCE_TOOLS.has(use.name) ? evidenceFrom(out.text) : null;
       if (data) {
         const id = await run.keep(use.name, use.input, data);
         evidence.push(id);
-        resultText = `${evidenceLine(id)}\n${resultText}`;
+        lead = `${evidenceLine(id)}\n`;
       }
-      results.push({ type: 'tool_result', tool_use_id: use.id, content: run.clip(use.name, resultText), ...(out.isError ? { is_error: true } : {}) });
+      const resultText = `${lead}${teamData(use.name, run.clip(use.name, out.text), out.isError)}`;
+      results.push({ type: 'tool_result', tool_use_id: use.id, content: resultText, ...(out.isError ? { is_error: true } : {}) });
     }
     messages = [...messages, { role: 'assistant', content }, { role: 'user', content: results }];
   }

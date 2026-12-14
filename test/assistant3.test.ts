@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
-import { refusesContextManagement, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import { featureKey, refusesContextManagement, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { buildWorld, type World } from './helpers.js';
 
@@ -34,6 +34,15 @@ describe('when the API refuses the context-management options', () => {
     expect(refusesContextManagement(refusal('Unexpected value(s) `compact-2026-01-12` for the `anthropic-beta` header.'))).toBe(true);
     expect(refusesContextManagement(refusal('prompt is too long: 1048577 tokens > 1000000 maximum'))).toBe(false);
     expect(refusesContextManagement(new Error('context_management'))).toBe(false);
+    // Another beta header, or words that only look alike, leave the options on.
+    expect(refusesContextManagement(refusal('Unexpected value(s) `server-side-fallback-2026-07-01` for the `anthropic-beta` header.'))).toBe(false);
+    expect(refusesContextManagement(refusal('messages.3.content: edits are not allowed in a compact form'))).toBe(false);
+  });
+
+  it('remembers a refusal for one organization’s model only', () => {
+    expect(featureKey('org-a', 'claude-opus-5-5', 'row-1')).toBe('row-1');
+    expect(featureKey('org-a', 'claude-opus-5-5', undefined)).not.toBe(featureKey('org-b', 'claude-opus-5-5', undefined));
+    expect(featureKey('org-a', 'claude-opus-5-5', undefined)).not.toBe(featureKey('org-a', 'claude-sonnet-5-5', undefined));
   });
 
   it('asks again without them, keeps answering, and stops sending them', async () => {
@@ -57,8 +66,8 @@ describe('when the API refuses the context-management options', () => {
     };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const conversations = new Conversations(world.db, ana);
-    const say = async (text: string) => {
-      const conv = await conversations.create({ model: 'claude-opus-5-5', dashboardId: null });
+    const say = async (text: string, name = 'claude-opus-5-5') => {
+      const conv = await conversations.create({ model: name, dashboardId: null });
       const events: ChatEvent[] = [];
       await runTurn({ services: world.services, who: ana, conversations, model, retryDelay: () => 0 }, { conversation: conv, text }, (e) => events.push(e), new AbortController().signal);
       return events;
@@ -71,9 +80,12 @@ describe('when the API refuses the context-management options', () => {
     expect(seen[1]!.betas ?? []).not.toContain('context-management-2025-06-27');
     expect(warn).toHaveBeenCalledTimes(1);
 
-    // Later answers go without them from the start.
+    // Later answers of this model go without them from the start.
     await say('Hi again');
     expect(seen.map((p) => Boolean(p.context_management))).toEqual([true, false, false]);
+    // Another model was not refused: it is still sent them (and refused once, as the first was).
+    await say('Hi there', 'claude-sonnet-5-5');
+    expect(seen.map((p) => Boolean(p.context_management))).toEqual([true, false, false, true, false]);
     warn.mockRestore();
   });
 });

@@ -22,7 +22,7 @@ import { Conversations, titleFrom, type ConversationRow } from './conversations.
 import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
 import { profileFor } from './profiles.js';
-import { cutAdviceFor, DASHBOARD_TOOLS, KEEP_RESULTS_OF, LOCAL_EDITS, RUN_ALONE } from './tool-policy.js';
+import { cutAdviceFor, DASHBOARD_TOOLS, KEEP_RESULTS_OF, LOCAL_EDITS, RUN_ALONE, teamData } from './tool-policy.js';
 import { DELEGATE, DELEGATE_TOOL, explore, EXPLORE_SYSTEM_PROMPT, exploreTools, helperBudget, helperResult, MAX_DELEGATIONS_PER_TURN, parseDelegate } from './delegate.js';
 import {
   AnalysisAnswerSchema,
@@ -363,28 +363,36 @@ export interface TurnInput {
 const CACHE = { type: 'ephemeral', ttl: '1h' } as const;
 
 /**
- * Whether this process asks the API to clear old tool results and summarize
- * long conversations. These are beta options: if the API ever refuses them,
- * the call is made again without them and the process stops sending them,
- * so the assistant keeps working (long conversations then grow as before).
+ * The models whose API refused the options to clear old tool results and
+ * summarize long conversations. These are beta options: when the API refuses
+ * them, the call is made again without them and that model goes without them
+ * from then on, in this process, so the assistant keeps working (its long
+ * conversations then grow as before). One organization's model, by its row
+ * (featureKey): another organization, or another model, keeps them.
  */
-let contextManagementOn = true;
-
-/** True when an API error is a refusal of the context-management options themselves. */
-export function refusesContextManagement(err: unknown): boolean {
-  return (
-    err instanceof Anthropic.BadRequestError &&
-    /context[_-]management|compact|clear_tool_uses|edits|anthropic-beta/i.test(err.message)
-  );
-}
+const withoutContextManagement = new Set<string>();
 
 /**
- * Whether this process defers the applications' tools behind the API's tool
- * search (MCP-8). If the API ever refuses it, the call is made again with
- * every tool loaded and the process stops deferring, so the assistant keeps
- * working (with all the tools in each call, as before).
+ * The models whose API refused the tool search the applications' tools are
+ * deferred behind (MCP-8): their calls load every tool from then on.
  */
-let toolSearchOn = true;
+const withoutToolSearch = new Set<string>();
+
+/** Whose refusal a beta option's switch remembers: the organization's model row, or the organization and the model's name. */
+export function featureKey(organizationId: string, model: string, modelId: string | undefined): string {
+  return modelId ?? `${organizationId}:${model}`;
+}
+
+/** What a refusal of the context-management options names: the request's field, its two edits, or their beta headers. */
+const CONTEXT_MANAGEMENT_NAMES = ['context_management', 'clear_tool_uses_20250919', 'compact_20260112', BETAS.contextEditing, BETAS.compaction];
+
+/**
+ * True when an API error is a refusal of the context-management options themselves: it names one of them. A refusal
+ * of another beta header (progress notes, the fallback) or of anything else leaves them on.
+ */
+export function refusesContextManagement(err: unknown): boolean {
+  return err instanceof Anthropic.BadRequestError && CONTEXT_MANAGEMENT_NAMES.some((name) => err.message.includes(name));
+}
 
 /** True when an API error is a refusal of the tool search or of deferred tools. */
 export function refusesToolSearch(err: unknown): boolean {
@@ -636,6 +644,8 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   record.model = model;
   /** What the model can do: the loop asks this, not which provider it is. */
   const capabilities = capabilitiesOf(provider);
+  /** Whose refusals of beta options this turn learns from and follows: this organization's model. */
+  const features = featureKey(who.organizationId, model, modelId);
 
   const limitReached = async (): Promise<boolean> => {
     const usage = await teamUsage(services.db, { teamId: who.teamId, timeZone: services.timeZone });
@@ -706,7 +716,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     }
   }
   // Many application tools are searched for, not all sent (MCP-8); the platform's own stay loaded.
-  let appPlan = toolSearchOn ? appToolsFor(apps, { capabilities, history }) : { tools: apps.tools, note: null };
+  let appPlan = withoutToolSearch.has(features) ? { tools: apps.tools, note: null } : appToolsFor(apps, { capabilities, history });
   /** Side questions go to helpers when the organization turned that on and this kind of conversation may (delegate.ts). */
   const helper = profile.delegates ? deps.helper : undefined;
   const helperTools = helper ? exploreTools(box.tools) : [];
@@ -811,7 +821,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       const callStarted = Date.now();
       try {
         message = await deps.model(
-          buildRequest(model, tools, fitToTools(messages, tools), systemPrompt, { contextManagement: contextManagementOn }),
+          buildRequest(model, tools, fitToTools(messages, tools), systemPrompt, { contextManagement: !withoutContextManagement.has(features) }),
           {
             onBlock: (kind, block) => {
               if (kind === 'tool') emit({ type: 'tool', id: block.id ?? '', name: block.name ?? '' });
@@ -860,18 +870,26 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           emit({ type: 'notice', code: 'stopped', message: 'Stopped.' });
           break;
         }
-        // The API refused the context-management options: the same call again without them, from now on.
+        // The API refused the context-management options: the same call again without them, from now on for this model.
         // Only Anthropic's API is sent these options: another provider's refusal says nothing about them.
-        if (capabilities.contextEditing && contextManagementOn && refusesContextManagement(err)) {
-          contextManagementOn = false;
-          log.warn('ai', 'The API refused the context-management options; long conversations are no longer trimmed by it', { error: errorText(err) });
+        if (capabilities.contextEditing && !withoutContextManagement.has(features) && refusesContextManagement(err)) {
+          withoutContextManagement.add(features);
+          log.warn('ai', 'The API refused the context-management options; this model’s long conversations are no longer trimmed by it', {
+            organization: who.organizationId,
+            model,
+            error: errorText(err),
+          });
           step -= 1;
           continue;
         }
-        // The API refused the tool search: the same call again with every tool loaded, from now on.
+        // The API refused the tool search: the same call again with every tool loaded, from now on for this model.
         if (capabilities.toolSearch && appPlan.note && refusesToolSearch(err)) {
-          toolSearchOn = false;
-          log.warn('ai', 'The API refused the tool search; the applications’ tools are sent whole from now on', { error: errorText(err) });
+          withoutToolSearch.add(features);
+          log.warn('ai', 'The API refused the tool search; the applications’ tools are sent whole to this model from now on', {
+            organization: who.organizationId,
+            model,
+            error: errorText(err),
+          });
           appPlan = { tools: apps.tools, note: null };
           tools = toolsWith(appPlan.tools);
           systemPrompt = basePrompt;
@@ -1087,12 +1105,9 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         out = { ...out, text: `${out.text}\n[${out.images.length - pictures.length} of the pictures could not be kept with this conversation: ${why} Tell the person to start a new conversation to look at the dashboard again.]` };
       }
     }
-    // A query result becomes evidence the answer can cite.
+    // A query result becomes evidence the answer can cite: its number is the platform's line, above the data.
     const data = profile.evidence && !out.isError ? (out.evidence ?? (EVIDENCE_TOOLS.has(use.name) ? evidenceFrom(out.text) : null)) : null;
-    if (data) {
-      evidence = await conversations.addEvidence(conv.id, turn, use.name, use.input, data);
-      out = { text: `${evidenceLine(evidence)}\n${out.text}`, isError: false };
-    }
+    if (data) evidence = await conversations.addEvidence(conv.id, turn, use.name, use.input, data);
     emit({
       type: 'tool_done',
       id: use.id,
@@ -1112,7 +1127,8 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         stepSaves.set(saved.name, { from: before && before.to === saved.version - 1 ? before.from : saved.version - 1, to: saved.version });
       }
     }
-    const text = clip(use.name, out.text);
+    // What came from the team's databases goes between data marks; cut first, so the end mark is always there.
+    const text = `${evidence ? `${evidenceLine(evidence)}\n` : ''}${teamData(use.name, clip(use.name, out.text), out.isError)}`;
     // Stored with references to the pictures; the model gets the pictures themselves (Conversations.withFiles).
     const content = pictures.length ? ([{ type: 'text', text }, ...pictures.map((id): FileRef => ({ type: 'platform_file', id }))] as unknown as BetaToolResultBlockParam['content']) : text;
     return { type: 'tool_result' as const, tool_use_id: use.id, content, ...(out.isError ? { is_error: true } : {}) };
@@ -1168,7 +1184,10 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       budget: limit,
       context: input.context ?? conv.last_context ?? null,
       model: helper.model,
-      request: (tools, msgs) => buildRequest(helper.modelName, tools, msgs, EXPLORE_SYSTEM_PROMPT, { contextManagement: contextManagementOn }),
+      request: (tools, msgs) =>
+        buildRequest(helper.modelName, tools, msgs, EXPLORE_SYSTEM_PROMPT, {
+          contextManagement: !withoutContextManagement.has(featureKey(who.organizationId, helper.modelName, helper.modelId)),
+        }),
       replay: replayable,
       tools: helperTools,
       call: (name, args) => box.call(name, args, signal),

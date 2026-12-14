@@ -10,6 +10,7 @@ import { authenticate } from '../src/auth.js';
 import { Workspace } from '../src/workspace.js';
 import { checkOpenAiKey, estimateInputTokens, openAiCompatibleModel, PICTURE_TOKENS, toChatRequest } from '../src/ai/providers/openai-compatible.js';
 import { aiCredentials, readAiSettings, saveAiSettings } from '../src/ai/registry.js';
+import { withoutProviderData, type ProviderDataBlock } from '../src/ai/provider-data.js';
 import { buildWorld, DATASET, PASSWORD, type World } from './helpers.js';
 
 /**
@@ -171,6 +172,52 @@ describe('the streamed answer as a message', () => {
     expect(requests.at(-1)).toMatchObject({ model: 'test-model', stream: true });
   });
 
+  it('keeps the reasoning with the answer, for this model only, under the field the server named it with', async () => {
+    handlers.push((_b, _req, res) =>
+      stream(res, [
+        { choices: [{ index: 0, delta: { reasoning: 'The person wants ' } }] },
+        { choices: [{ index: 0, delta: { reasoning: 'the datasets.' } }] },
+        ...toolChunks('call_r', 'list_datasets', '{}'),
+      ]),
+    );
+    const thoughts: string[] = [];
+    const call = openAiCompatibleModel({ baseUrl: base, apiKey: 'sk-test' });
+    const message = await call(params(), { onBlock: () => {}, onText: () => {}, onThinking: (d) => thoughts.push(d) }, new AbortController().signal);
+    expect(thoughts.join('')).toBe('The person wants the datasets.');
+    expect(message.content[0]).toEqual({ type: 'provider_data', provider: 'openai', model: 'test-model', data: { field: 'reasoning', text: 'The person wants the datasets.' } });
+    expect(message.content.slice(1).map((b) => b.type)).toEqual(['text', 'tool_use']);
+  });
+
+  it('sends a model its own reasoning back with the calls of the turn it answers, and nothing else of it', () => {
+    const kept = (text: string, model = 'test-model', field: ProviderDataBlock['data']['field'] = 'reasoning_content'): ProviderDataBlock => ({
+      type: 'provider_data',
+      provider: 'openai',
+      model,
+      data: { field, text },
+    });
+    const request = toChatRequest(
+      params({
+        messages: [
+          { role: 'user', content: 'First question' },
+          { role: 'assistant', content: [kept('An earlier turn.') as never, { type: 'text', text: 'First answer.' }] },
+          { role: 'user', content: 'Second question' },
+          { role: 'assistant', content: [kept('Look at the datasets.') as never, { type: 'tool_use', id: 'call_1', name: 'list_datasets', input: {} }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_1', content: 'sales' }] },
+          { role: 'assistant', content: [kept('Written by another model.', 'other-model') as never, { type: 'tool_use', id: 'call_2', name: 'list_datasets', input: {} }] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'call_2', content: 'sales' }] },
+        ],
+      }),
+    );
+    const answers = request.messages.filter((m) => m.role === 'assistant');
+    expect(answers.map((m) => m.reasoning_content ?? null)).toEqual([null, 'Look at the datasets.', null]);
+    expect(answers.every((m) => m.reasoning === undefined)).toBe(true);
+    // Claude's API is never sent it.
+    const stripped = withoutProviderData(params({ messages: [{ role: 'assistant', content: [kept('x') as never, { type: 'text', text: 'Hi' }] }] }).messages);
+    expect(stripped).toEqual([{ role: 'assistant', content: [{ type: 'text', text: 'Hi' }] }]);
+    const plain = params().messages;
+    expect(withoutProviderData(plain)).toBe(plain);
+  });
+
   it('keeps the id a tool call was announced with when the server sends its id after the name', async () => {
     handlers.push((_b, _req, res) =>
       stream(res, [
@@ -311,5 +358,28 @@ describe('an organization on another provider', () => {
     // 900 + 2000 input tokens at $1 and 20 + 100 output tokens at $2 per million.
     const cost = await world.db.query<{ usd: number }>('SELECT sum(cost_usd) AS usd FROM ai_usage');
     expect(Number(cost[0]!.usd)).toBeCloseTo((2900 * 1 + 120 * 2) / 1_000_000, 9);
+  });
+
+  it('shows the model’s reasoning again after a reload, and sends it back with the call it led to', async () => {
+    const conv = await req('POST', '/api/chat', { mode: 'analysis' });
+    const id = (conv.json as { id: string }).id;
+    handlers.push((_body, _req, res) =>
+      stream(res, [{ choices: [{ index: 0, delta: { reasoning_content: 'First the list of datasets.' } }] }, ...toolChunks('call_9', 'list_datasets', '{}')]),
+    );
+    handlers.push((body, _req, res) => {
+      const asked = (body['messages'] as { role: string; tool_calls?: unknown[]; reasoning_content?: string }[]).find((m) => m.role === 'assistant' && m.tool_calls);
+      expect(asked?.reasoning_content).toBe('First the list of datasets.');
+      stream(res, [
+        { choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: 'call_10', function: { name: 'submit_analysis', arguments: JSON.stringify({ conclusion: 'One dataset: sales_by_campaign.', findings: [], ruled_out: [], unverified: [], next_step: '', visuals: [] }) } }] } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+        { choices: [], usage: { prompt_tokens: 2000, completion_tokens: 100 } },
+      ]);
+    });
+    const r = await req('POST', `/api/chat/${id}/messages`, { text: 'Which datasets are there?' });
+    expect(r.text).not.toContain('"type":"error"');
+    expect(handlers).toEqual([]);
+    const read = await req('GET', `/api/chat/${id}`);
+    const items = (read.json as { items: { kind: string; text?: string }[] }).items;
+    expect(items.filter((i) => i.kind === 'progress').map((i) => i.text)).toEqual(['First the list of datasets.']);
   });
 });

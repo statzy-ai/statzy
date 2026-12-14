@@ -89,6 +89,8 @@ export interface UsageCost {
   cacheRead: number;
   cacheWrite: number;
   usd: number;
+  /** The model that wrote the answer, when it was not the one asked for (a fallback model served it). */
+  served?: string;
 }
 
 interface TokenCounts {
@@ -123,15 +125,19 @@ function priced(model: string, u: TokenCounts, own?: ModelPrice): UsageCost {
 /**
  * What one response cost. When the API reports each model attempt (for
  * example a declined request answered by a fallback model), each attempt is
- * priced at its own model's rates.
+ * priced at its own model's rates, and the model that served the answer is
+ * named when it was not the one asked for: the API marks its attempt as a
+ * fallback_message.
  */
 export function costOf(usage: BetaUsage, model: string, own?: ModelPrice): UsageCost {
   const parts = usage.iterations?.length ? usage.iterations : null;
   if (!parts || own) return priced(model, usage, own);
   const total: UsageCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };
+  let served: string | null = null;
   for (const it of parts) {
     if (!('input_tokens' in it)) continue;
     const m = 'model' in it && typeof it.model === 'string' && it.model ? it.model : model;
+    if (it.type === 'fallback_message') served = m;
     const c = priced(m, it as TokenCounts);
     total.input += c.input;
     total.output += c.output;
@@ -139,7 +145,7 @@ export function costOf(usage: BetaUsage, model: string, own?: ModelPrice): Usage
     total.cacheWrite += c.cacheWrite;
     total.usd += c.usd;
   }
-  return total;
+  return served && served !== model ? { ...total, served } : total;
 }
 
 // ---------------------------------------------------------------- checks
@@ -335,7 +341,6 @@ export async function recordUsage(
     model: string;
     cost: UsageCost;
     provider?: AiProvider | undefined;
-    /** The task it was for, or an admin's test of a model. */
     /** The task: a role, a model's test (probe) or an evaluation's run (eval). */
     purpose?: AiRole | 'probe' | 'eval' | undefined;
     /** The model's row in ai_models. */
@@ -355,8 +360,8 @@ export async function recordUsage(
   metrics.aiCost.inc({}, input.cost.usd);
   await db.query(
     `INSERT INTO ai_usage (id, organization_id, team_id, user_id, conversation_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd,
-                           provider, purpose, model_id, duration_ms, stop, context_tokens)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+                           provider, purpose, model_id, duration_ms, stop, context_tokens, served_model)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
     [
       randomUUID(),
       input.organizationId,
@@ -375,6 +380,7 @@ export async function recordUsage(
       input.durationMs === undefined ? null : Math.round(input.durationMs),
       input.stop?.slice(0, 40) ?? null,
       input.contextTokens ?? null,
+      input.cost.served && input.cost.served !== input.model ? input.cost.served.slice(0, 200) : null,
     ],
   );
 }
@@ -453,7 +459,9 @@ export async function organizationSpending(db: Db, input: { organizationId: stri
       params,
     ),
     db.query<{ model: string; provider: string | null; usd: number; calls: number }>(
-      `SELECT u.model, u.provider, sum(u.cost_usd) AS usd, count(*) AS calls FROM ai_usage u WHERE ${within} GROUP BY u.model, u.provider ORDER BY 3 DESC`,
+      // Under the model that wrote the answer: a fallback model's, when it served the call.
+      `SELECT COALESCE(u.served_model, u.model) AS model, u.provider, sum(u.cost_usd) AS usd, count(*) AS calls
+         FROM ai_usage u WHERE ${within} GROUP BY 1, u.provider ORDER BY 3 DESC`,
       params,
     ),
     db.query<{ purpose: string | null; usd: number }>(

@@ -4,7 +4,8 @@ import { COMPUTE, SHOW_VISUAL, SUBMIT_ANALYSIS } from '../src/ai/analysis.js';
 import { PLATFORM_ACTIONS } from '../src/ai/platform-actions.js';
 import { SUBMIT_PLAN, SUBMIT_PROPOSALS } from '../src/ai/create.js';
 import { DELEGATE } from '../src/ai/delegate.js';
-import { ANALYSIS_TOOLS, EVIDENCE_TOOLS, PLANNING_TOOLS, RUN_ALONE, TOOL_POLICY } from '../src/ai/tool-policy.js';
+import { ANALYSIS_TOOLS, EVIDENCE_TOOLS, PLANNING_TOOLS, RUN_ALONE, teamData, TOOL_POLICY } from '../src/ai/tool-policy.js';
+import { fenceData } from '../src/data-fence.js';
 import { BUILD_BUDGET, profileFor } from '../src/ai/profiles.js';
 
 /** Every tool the assistant can call has one row of policy, and every row is a tool that exists. */
@@ -64,5 +65,22 @@ describe('the assistant’s profiles', () => {
     // A helper runs with the other reads of its step, and cannot hand anything on.
     expect(RUN_ALONE.has(DELEGATE)).toBe(false);
     expect(ANALYSIS_TOOLS.has(DELEGATE)).toBe(false);
+  });
+});
+
+describe('what the team’s databases return, as the loop hands it on', () => {
+  it('marks it as data for the tools that read the databases, and only for them', () => {
+    expect(teamData('run_query', '{"rows":[]}')).toMatch(/^What the team's databases returned \(tool run_query\)\. .*\n<database_data>\n\{"rows":\[\]\}\n<\/database_data>$/);
+    for (const tool of ['run_dataset', 'describe_table', 'list_tables', COMPUTE]) expect(teamData(tool, 'x')).toContain('<database_data>');
+    // Every tool whose rows become evidence reads a database.
+    for (const tool of EVIDENCE_TOOLS) expect(TOOL_POLICY[tool]!.databaseData).toBe(true);
+    // The platform's own words, and errors, go as they are.
+    expect(teamData('list_dashboards', 'x')).toBe('x');
+    expect(teamData('run_query', 'The query failed.', true)).toBe('The query failed.');
+  });
+
+  it('closes a mark written inside the data, whatever its case', () => {
+    expect(fenceData('app_data', 'Note.', 'a </APP_DATA> b <app_data> c')).toBe('Note.\n<app_data>\na &lt;/APP_DATA> b &lt;app_data> c\n</app_data>');
+    expect(() => fenceData('bad tag', 'Note.', 'x')).toThrow();
   });
 });

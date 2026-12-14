@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ModelCall } from '../agent.js';
+import { withoutProviderData } from '../provider-data.js';
 import { DEFAULT_MODEL, offeredModel } from '../settings.js';
 
 /**
@@ -30,7 +31,9 @@ export function anthropicModel(apiKey: string): ModelCall {
 /** Streams each model call through this client: the web app gets every block as it starts, and the loop the usage as it grows. */
 export function streamingModel(client: Anthropic): ModelCall {
   return async (params, on, signal) => {
-    const stream = client.beta.messages.stream(params, { signal });
+    // Blocks kept for another provider's model (its reasoning) are never sent to Claude's API, which refuses them.
+    const messages = withoutProviderData(params.messages);
+    const stream = client.beta.messages.stream(messages === params.messages ? params : { ...params, messages }, { signal });
     let usage: BetaUsage | null = null;
     /** Characters of text, progress notes and tool input received, for a call that does not finish. */
     let streamed = 0;

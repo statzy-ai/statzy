@@ -8,7 +8,7 @@ import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { Workspace } from '../src/workspace.js';
 import { BUILD_BUDGET, BUILD_BUDGET_NOTE, type ModelCall } from '../src/ai/agent.js';
-import { costOf } from '../src/ai/settings.js';
+import { costOf, organizationSpending, recordUsage } from '../src/ai/settings.js';
 import { CREATE_SYSTEM_PROMPT } from '../src/ai/create.js';
 import { CHAT_SYSTEM_PROMPT, MENTIONS_HEADER, selectionData } from '../src/ai/prompt.js';
 import { deleteGuide, saveGuide } from '../src/guides.js';
@@ -860,6 +860,38 @@ describe('spending', () => {
       'claude-opus-5-5',
     );
     expect(cost.usd).toBeCloseTo(4 + 5, 6);
+    // The fallback wrote the answer: the call is counted under it.
+    expect(cost.served).toBe('claude-opus-5');
+  });
+
+  it('counts a call under the model that served it in the spending by model', async () => {
+    const who = (await authenticate(world.db, world.tokens.anaSpain))!;
+    const usage = (served: boolean) =>
+      ({
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+        iterations: [
+          { type: 'message', model: 'claude-opus-5-5', input_tokens: 1_000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+          ...(served ? [{ type: 'fallback_message', model: 'claude-opus-5', input_tokens: 1_000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] : []),
+        ],
+      }) as unknown as Parameters<typeof costOf>[0];
+    expect(costOf(usage(false), 'claude-opus-5-5').served).toBeUndefined();
+    const before = await world.db.query<{ id: string }>('SELECT id FROM ai_usage');
+    for (const served of [true, false]) {
+      await recordUsage(world.db, { organizationId: who.organizationId, teamId: who.teamId, userId: who.userId, conversationId: null, model: 'claude-opus-5-5', cost: costOf(usage(served), 'claude-opus-5-5'), purpose: 'probe' });
+    }
+    const rows = await world.db.query<{ model: string; served_model: string | null }>(
+      'SELECT model, served_model FROM ai_usage WHERE NOT (id = ANY($1::uuid[])) ORDER BY served_model NULLS LAST',
+      [before.map((r) => r.id)],
+    );
+    expect(rows).toEqual([
+      { model: 'claude-opus-5-5', served_model: 'claude-opus-5' },
+      { model: 'claude-opus-5-5', served_model: null },
+    ]);
+    const spending = await organizationSpending(world.db, { organizationId: who.organizationId, timeZone: 'UTC' });
+    expect(spending.models.map((m) => m.model)).toContain('claude-opus-5');
   });
 });
 
