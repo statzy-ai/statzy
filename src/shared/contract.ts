@@ -12,9 +12,11 @@
  * 2: a manifest may add templates (dashboards with sample data) and guides.
  * 3: a manifest may add data files (files), which components read with
  *    ctx.file(name) when they draw; render may then return a promise.
+ * 3.1: a component may say the figures it writes itself (figures), so that a
+ *    page saying them again beside it is warned.
  */
 export const PLATFORM_CONTRACT = 3;
-export const PLATFORM_CONTRACT_MINOR = 0;
+export const PLATFORM_CONTRACT_MINOR = 1;
 
 export interface ContractVersion {
   major: number;

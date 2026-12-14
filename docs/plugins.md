@@ -56,6 +56,7 @@ The built-in `core` plugin is enabled for every team; team leads enable the othe
 | 1 | Components, themes, connectors and download formats |
 | 2 | Templates and guides; attributes marked `text` |
 | 3 | Data files (`files`, read with `ctx.file(name)`); `render` may return a promise |
+| 3.1 | The figures a component writes itself (`figures`), so a page that says them again beside it is warned |
 
 The minor number rises with each addition older plugins do not need, such as a manifest field or a member of the render context; the major, when something older plugins relied on changes. In the frame, `window.platform.version` and `window.platform.minor` say which contract a page is drawn under, so a component can use an addition where it is there and do without it elsewhere. A plugin that needs an addition says so, `"platform": "3.1"`, and an older server or gallery install says to update the platform instead of refusing what it does not know.
 
@@ -291,6 +292,7 @@ A component is a manifest (what it is, its attributes, an example) and code that
   - class, style, data-if and data-if-off (a data-if switched off) are every component's, and so is where (a condition on the rows of its "data") for one that reads data: do not declare them.
 - example: one element using the component, as a page would write it: <pt-x-cohort-grid data="cohorts" row="month" value="retention"></pt-x-cohort-grid>.
 - kind: what it mostly shows, for a template's picture in the gallery: "figures" (key figures), "table" (rows: a table, a list, a feed) or "chart" (anything else, and when left out).
+- figures (contract 3.1: say "platform": "3.1"): the figures it writes itself, so that a page saying them again beside it is warned when saved. { "writes": what they are in a few words, "per_row": true when they are one per row of its data, which a table of the same data source would list again } for a component such as a ranking; { "card": true } for a card of one figure, the usual way a page says one again.
 
 ### The code
 

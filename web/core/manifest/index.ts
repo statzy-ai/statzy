@@ -44,7 +44,7 @@ export const manifest: PluginManifest = {
   title: 'Core components',
   description: 'Key figures and trends, lists of metrics, bar, line and combined charts with target lines, forecasts and scenarios, progress toward goals as bars or rings, pace toward a target, tables with bars, split bars and status lights, pivot tables with subtotals, hierarchical breakdowns, treemaps, flows between stages, scatter charts, histograms with percentiles and limits, heat maps, calendars, months of events, timelines and Gantt charts, profile cards, rankings and podiums, parts of a whole, before-and-after comparisons, changes either side of zero, bridges between totals, event lists, status by day, cohort tables, spread by group, boards by stage, A/B tests and images. Built in and available to every team.',
   entry: 'index.js',
-  platform: 2,
+  platform: '3.1',
   components: [kpi, barChart, lineChart, table, tree, comboChart, sparkline, progress, pivot, treemap, sankey, scatter, histogram, heatmap, calendar, timeline, profile, leaderboard, breakdown, dumbbell, waterfall, feed, status, cohort, boxplot, pace, board, metricList, diverging, abtest, month, image],
   translations: {
     es: {

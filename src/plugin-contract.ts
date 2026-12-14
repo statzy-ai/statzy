@@ -26,6 +26,7 @@ A component is a manifest (what it is, its attributes, an example) and code that
   - class, style and data-if are every component's: do not declare them.
 - example: one element using the component, as a page would write it: <pt-x-cohort-grid data="cohorts" row="month" value="retention"></pt-x-cohort-grid>.
 - kind: what it mostly shows, for a template's picture in the gallery: "figures" (key figures), "table" (rows: a table, a list, a feed) or "chart" (anything else, and when left out).
+- figures (contract 3.1: say "platform": "3.1"): the figures it writes itself, so that a page saying them again beside it is warned when saved. { "writes": what they are in a few words, "per_row": true when they are one per row of its data, which a table of the same data source would list again } for a component such as a ranking; { "card": true } for a card of one figure, the usual way a page says one again.
 
 ## The code
 

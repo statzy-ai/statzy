@@ -4,6 +4,7 @@ import type { ComponentManifest } from './types.js';
 export const leaderboard: ComponentManifest = {
   tag: 'pt-leaderboard',
   kind: 'table',
+  figures: { writes: "each row's place, value, change and share", per_row: true },
   title: 'Ranking',
   description: 'A ranked list: who or what comes first, each with its place, its value and a bar against the first of the list (top products, agents by sales, slowest pages). With compare, each row shows its change since the previous period, or with rank-change how many places it moved. One row per item, already added up. shape="podium" puts the first three on a podium. Each row writes its place, value, change and share: no table of the same numbers is needed beside it.',
   attributes: {

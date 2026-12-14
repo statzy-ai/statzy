@@ -72,6 +72,19 @@ export const ComponentSpecSchema = z
     example: z.string().min(1).max(2000),
     /** What it mostly shows (COMPONENT_KINDS); a chart when left out. */
     kind: z.enum(COMPONENT_KINDS).optional(),
+    /**
+     * The figures it writes itself, so that a page is warned when it says them again beside it (contract 3.1):
+     * writes, what they are in a few words; per_row, one per row of its data, which a table of the same data
+     * source beside it would list again; card, a card of one figure, the usual way a page says one again.
+     */
+    figures: z
+      .object({
+        writes: z.string().min(1).max(200).optional(),
+        per_row: z.boolean().optional(),
+        card: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ComponentSpec = z.infer<typeof ComponentSpecSchema>;
@@ -332,6 +345,12 @@ export function manifestProblems(plugin: ManifestData): string[] {
   for (const tag of twice(plugin.components.map((c) => c.tag))) problems.push(`component ${tag} is there twice`);
   for (const scheme of twice(plugin.connectors.flatMap((c) => c.schemes))) problems.push(`the scheme ${scheme} is in two of its connectors`);
   if (newerThanPlatform(contract)) problems.push(newerContractProblem(contract));
+  if (plugin.components.some((c) => c.figures) && (contract.major < 3 || (contract.major === 3 && contract.minor < 1))) {
+    problems.push('the figures a component writes came with version 3.1 of the platform\'s contract: say "platform": "3.1"');
+  }
+  for (const c of plugin.components) {
+    if (c.figures?.per_row && !c.figures.writes) problems.push(`${c.tag}: figures.per_row says its figures are one per row; say what they are in figures.writes`);
+  }
   // Tags of the team's own components (pt-x-…) are theirs alone.
   for (const c of plugin.components) if (c.tag.startsWith('pt-x-')) problems.push(`${c.tag}: tags starting with pt-x- are for teams' own components`);
   // A translation names parts the plugin has.

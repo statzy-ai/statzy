@@ -59,6 +59,15 @@ describe('a new plugin', () => {
     expect(parseManifest({ ...manifest, platform: 'three' })).toEqual({ problems: [expect.stringMatching(/major\.minor in quotes/)] });
   });
 
+  it('takes the figures a component writes from contract 3.1', () => {
+    const manifest = JSON.parse(readFileSync(join(dir, 'acme-charts', 'plugin.json'), 'utf8'));
+    const withFigures = (platform: number | string, figures: object) => ({ ...manifest, platform, components: [{ ...manifest.components[0], figures }] });
+    expect('manifest' in parseManifest(withFigures('3.1', { writes: "each team's score", per_row: true }))).toBe(true);
+    expect(parseManifest(withFigures(3, { card: true }))).toEqual({ problems: ['the figures a component writes came with version 3.1 of the platform\'s contract: say "platform": "3.1"'] });
+    expect(parseManifest(withFigures('3.1', { per_row: true }))).toEqual({ problems: [expect.stringMatching(/say what they are in figures.writes/)] });
+    expect('problems' in parseManifest(withFigures('3.1', { writes: 'x', lots: true }))).toBe(true);
+  });
+
   it('reads and compares contract versions', () => {
     expect(contractOf(undefined)).toEqual({ major: 1, minor: 0 });
     expect(contractOf(3)).toEqual({ major: 3, minor: 0 });

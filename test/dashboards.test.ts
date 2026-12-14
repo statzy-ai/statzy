@@ -173,6 +173,29 @@ describe('validateDashboard', () => {
     expect(warningsOf(`<section data-block="A">${kpi('Sales')}<pt-bar-chart data="sales" x="campaign" y="sales"></pt-bar-chart></section>`)).toEqual([]);
   });
 
+  it('reads which components write their own figures from their manifests, a plugin’s too', () => {
+    const rank = (figures?: { writes?: string; per_row?: boolean; card?: boolean }) => ({
+      tag: 'pt-acme-rank',
+      title: 'Rank',
+      description: 'Teams by score.',
+      attributes: { data: { type: 'data' as const, description: 'One row per team.', required: true } },
+      example: '<pt-acme-rank data="sales"></pt-acme-rank>',
+      ...(figures ? { figures } : {}),
+    });
+    const html = '<section data-block="Figures"><pt-kpi label="Sales" data="sales" value="sales"></pt-kpi></section><section data-block="Rank"><pt-acme-rank data="sales"></pt-acme-rank><pt-table data="sales"></pt-table></section>';
+    const warningsWith = (spec: ReturnType<typeof rank>) => {
+      const base = ctx();
+      return validateDashboard({ ...sampleDashboard(), html }, { ...base, components: new Map([...base.components, [spec.tag, spec]]) }).warnings;
+    };
+    expect(warningsWith(rank({ writes: "each team's score", per_row: true }))).toEqual([
+      expect.stringContaining(`sit next to <pt-acme-rank> (block "Rank"), which already writes each team's score.`),
+      expect.stringContaining(`lists the same data source as <pt-acme-rank> (block "Rank")`),
+    ]);
+    // Figures that are not one per row: the cards warn, the table does not.
+    expect(warningsWith(rank({ writes: 'the total' }))).toEqual([expect.stringContaining('which already writes the total.')]);
+    expect(warningsWith(rank())).toEqual([]);
+  });
+
   it('requires blocks at the top level', () => {
     expect(errorsOf('<p>Hello</p>')[0]).toMatch(/Top-level <p>/);
     expect(errorsOf('Loose text')[0]).toMatch(/Text outside a block/);

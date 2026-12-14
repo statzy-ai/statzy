@@ -4,6 +4,7 @@ import type { ComponentManifest } from './types.js';
 export const sparkline: ComponentManifest = {
   tag: 'pt-sparkline',
   kind: 'figures',
+  figures: { card: true },
   title: 'Figure with trend',
   description: 'A key figure with its trend: the number (the last value by default, or a sum, average…), a small line of every value in the order of x, and the change from the first point to the last. Put several inside an element with class="kpis" to make a row of figures, next to pt-kpi.',
   attributes: {

@@ -26,6 +26,8 @@ export interface ComponentManifest {
   description: string;
   attributes: Record<string, AttributeManifest>;
   example: string;
+  /** The figures it writes itself, so a page saying them again beside it is warned (contract 3.1). */
+  figures?: { writes?: string; per_row?: boolean; card?: boolean };
 }
 
 export interface PluginManifest {
@@ -34,8 +36,8 @@ export interface PluginManifest {
   title: string;
   description: string;
   entry: string;
-  /** The version of the platform's contract it is written for. */
-  platform: number;
+  /** The version of the platform's contract it is written for: 3, or "3.1" with a minor. */
+  platform: number | string;
   components: ComponentManifest[];
   translations: Record<string, { title: string; description: string }>;
 }

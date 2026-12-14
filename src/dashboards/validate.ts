@@ -950,30 +950,21 @@ interface Placed {
   data: string | undefined;
 }
 
-/** Components that write their own figures, and what they write: a page should not say those twice. */
-const WRITES_ITS_OWN: Record<string, string> = {
-  'pt-pace': 'the total so far, the projection, the target and what is needed a day',
-  'pt-abtest': "each variant's rate, its change on the control, the interval, the p value and what they mean",
-  'pt-diverging': 'the net change and the biggest gain and drop',
-  'pt-breakdown': "the total and each part's value and share",
-  'pt-leaderboard': "each row's place, value, change and share",
-};
-/** Cards of single figures, the usual way a page says a figure again. */
-const CARDS = new Set(['pt-kpi', 'pt-sparkline']);
-
 /**
  * Figures a page may say twice: cards in the same block as a component that writes its own figures, or in
  * the block just before or after it reading the same data source; and a table of the same data source beside
- * a breakdown, ranking or list of changes. Warnings, not errors: a card next to such a component may say
- * something it does not. Cards of another source in the next block are another part of the page.
+ * one whose figures are one per row (a breakdown, a ranking, a list of changes). Each component says which
+ * it is in its manifest (figures). Warnings, not errors: a card next to such a component may say something it
+ * does not. Cards of another source in the next block are another part of the page.
  */
-export function repeatedFigures(placed: Placed[]): string[] {
+export function repeatedFigures(placed: Placed[], components: Map<string, ComponentSpec>): string[] {
   const out: string[] = [];
+  const figures = (tag: string) => components.get(tag)?.figures;
   for (const own of placed) {
-    const writes = Object.hasOwn(WRITES_ITS_OWN, own.tag) ? WRITES_ITS_OWN[own.tag] : undefined;
+    const writes = figures(own.tag)?.writes;
     if (!writes) continue;
     const near = placed.filter((p) => p !== own && p.tab === own.tab && Math.abs(p.index - own.index) <= 1);
-    const cards = near.filter((p) => CARDS.has(p.tag) && (p.index === own.index || (p.data !== undefined && p.data === own.data)));
+    const cards = near.filter((p) => figures(p.tag)?.card && (p.index === own.index || (p.data !== undefined && p.data === own.data)));
     if (cards.length) {
       const names = cards.map((p) => `"${q(p.label ?? p.tag)}"`).join(', ');
       const blocks = [...new Set(cards.map((p) => `"${q(p.block)}"`))].join(', ');
@@ -981,7 +972,7 @@ export function repeatedFigures(placed: Placed[]): string[] {
         `The cards ${names} (block ${blocks}) sit next to <${own.tag}> (block "${q(own.block)}"), which already writes ${writes}. Remove the cards that repeat it, so the page says each figure once and never two ways of working one out; keep those that say something it does not.`,
       );
     }
-    const tables = own.tag === 'pt-pace' || own.tag === 'pt-abtest' ? [] : near.filter((p) => p.tag === 'pt-table' && p.data !== undefined && p.data === own.data);
+    const tables = figures(own.tag)?.per_row ? near.filter((p) => p.tag === 'pt-table' && p.data !== undefined && p.data === own.data) : [];
     for (const table of tables) {
       out.push(
         `<pt-table data="${q(table.data!)}"> (block "${q(table.block)}") lists the same data source as <${own.tag}> (block "${q(own.block)}"), which already writes ${writes}. Remove the table, or keep it only for columns the other does not show.`,
@@ -1142,7 +1133,7 @@ export function validateDashboard(input: unknown, ctx: ValidationContext): Valid
   for (const tab of c.tabs) {
     if (!c.tabsWithBlocks.has(tab)) c.warnings.push(`Tab "${tab}" has no blocks.`);
   }
-  c.warnings.push(...repeatedFigures(c.placed));
+  c.warnings.push(...repeatedFigures(c.placed, c.ctx.components));
 
   return { ok: c.errors.length === 0, errors: c.report(), warnings: c.warnings, blocks: c.blocks, doc };
 }

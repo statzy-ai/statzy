@@ -4,6 +4,7 @@ import type { ComponentManifest } from './types.js';
 export const pace: ComponentManifest = {
   tag: 'pt-pace',
   kind: 'figures',
+  figures: { writes: 'the total so far, the projection, the target and what is needed a day' },
   title: 'Pace toward a target',
   description: 'Whether a period is on track for its target: the running total so far, where it ends at the pace of the days gone (dashed), an even pace to the target (dotted) and the target as a line; above it, the total so far, the projection and the target, and a sentence on when it reaches the target or how short it falls, and how much a day it needs. With better="down" it is a limit to stay under, such as a budget. One row per day (several rows of a day add up); the period is the month (or quarter, year) of the latest day, or from start to end. It writes the total so far, the projection, the target and what is needed a day: no key figures for them are needed beside it.',
   attributes: {

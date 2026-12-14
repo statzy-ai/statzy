@@ -4,6 +4,7 @@ import type { ComponentManifest } from './types.js';
 export const abtest: ComponentManifest = {
   tag: 'pt-abtest',
   kind: 'figures',
+  figures: { writes: "each variant's rate, its change on the control, the interval, the p value and what they mean" },
   title: 'A/B test',
   description: "Whether a variant does better than the control, or the difference may be chance: each variant's rate (or mean), its change against the control with its confidence interval drawn against zero, and a sentence per variant on what it means. Counts (visitors and conversions) or means (visitors, mean and its standard deviation, such as revenue per visitor). One row per variant; rows of the same variant add up when they are counts (by day). It writes each variant's counts, rate, change, interval and p value, and what they mean: no key figures or sentences for them are needed beside it.",
   attributes: {

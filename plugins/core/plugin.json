@@ -4,11 +4,14 @@
   "title": "Core components",
   "description": "Key figures and trends, lists of metrics, bar, line and combined charts with target lines, forecasts and scenarios, progress toward goals as bars or rings, pace toward a target, tables with bars, split bars and status lights, pivot tables with subtotals, hierarchical breakdowns, treemaps, flows between stages, scatter charts, histograms with percentiles and limits, heat maps, calendars, months of events, timelines and Gantt charts, profile cards, rankings and podiums, parts of a whole, before-and-after comparisons, changes either side of zero, bridges between totals, event lists, status by day, cohort tables, spread by group, boards by stage, A/B tests and images. Built in and available to every team.",
   "entry": "index.js",
-  "platform": 2,
+  "platform": "3.1",
   "components": [
     {
       "tag": "pt-kpi",
       "kind": "figures",
+      "figures": {
+        "card": true
+      },
       "title": "Key figure",
       "description": "One large number with a label and an optional note, from a data source. Put several inside an element with class=\"kpis\" to make a row of figures.",
       "attributes": {
@@ -637,6 +640,9 @@
     {
       "tag": "pt-sparkline",
       "kind": "figures",
+      "figures": {
+        "card": true
+      },
       "title": "Figure with trend",
       "description": "A key figure with its trend: the number (the last value by default, or a sum, average…), a small line of every value in the order of x, and the change from the first point to the last. Put several inside an element with class=\"kpis\" to make a row of figures, next to pt-kpi.",
       "attributes": {
@@ -1423,6 +1429,10 @@
     {
       "tag": "pt-leaderboard",
       "kind": "table",
+      "figures": {
+        "writes": "each row's place, value, change and share",
+        "per_row": true
+      },
       "title": "Ranking",
       "description": "A ranked list: who or what comes first, each with its place, its value and a bar against the first of the list (top products, agents by sales, slowest pages). With compare, each row shows its change since the previous period, or with rank-change how many places it moved. One row per item, already added up. shape=\"podium\" puts the first three on a podium. Each row writes its place, value, change and share: no table of the same numbers is needed beside it.",
       "attributes": {
@@ -1555,6 +1565,10 @@
     {
       "tag": "pt-breakdown",
       "kind": "chart",
+      "figures": {
+        "writes": "the total and each part's value and share",
+        "per_row": true
+      },
       "title": "Parts of a whole",
       "description": "How a total splits into a few parts: the total, one bar split in segments (or a ring, or a grid of a hundred squares) and each part with its value and its share. For up to eight parts (the smallest go together into \"Other\"). For many parts, or parts inside parts, use pt-treemap; to compare the mix of several groups, a pt-bar-chart with percent. It lists each part's value and share: no table of the same numbers is needed beside it.",
       "attributes": {
@@ -2016,6 +2030,9 @@
     {
       "tag": "pt-pace",
       "kind": "figures",
+      "figures": {
+        "writes": "the total so far, the projection, the target and what is needed a day"
+      },
       "title": "Pace toward a target",
       "description": "Whether a period is on track for its target: the running total so far, where it ends at the pace of the days gone (dashed), an even pace to the target (dotted) and the target as a line; above it, the total so far, the projection and the target, and a sentence on when it reaches the target or how short it falls, and how much a day it needs. With better=\"down\" it is a limit to stay under, such as a budget. One row per day (several rows of a day add up); the period is the month (or quarter, year) of the latest day, or from start to end. It writes the total so far, the projection, the target and what is needed a day: no key figures for them are needed beside it.",
       "attributes": {
@@ -2291,6 +2308,10 @@
     {
       "tag": "pt-diverging",
       "kind": "chart",
+      "figures": {
+        "writes": "the net change and the biggest gain and drop",
+        "per_row": true
+      },
       "title": "Changes either side of zero",
       "description": "What moved a figure, and which way: one bar per item from a middle line, to the right for a rise and to the left for a fall, from the largest gain to the largest drop, with the net change and a sentence naming the biggest gain and the biggest drop (change in sales by region, what drove a metric, positive and negative mentions). One row per item with a signed value. It writes the net change and names the biggest gain and drop: no key figures for them are needed beside it.",
       "attributes": {
@@ -2361,6 +2382,9 @@
     {
       "tag": "pt-abtest",
       "kind": "figures",
+      "figures": {
+        "writes": "each variant's rate, its change on the control, the interval, the p value and what they mean"
+      },
       "title": "A/B test",
       "description": "Whether a variant does better than the control, or the difference may be chance: each variant's rate (or mean), its change against the control with its confidence interval drawn against zero, and a sentence per variant on what it means. Counts (visitors and conversions) or means (visitors, mean and its standard deviation, such as revenue per visitor). One row per variant; rows of the same variant add up when they are counts (by day). It writes each variant's counts, rate, change, interval and p value, and what they mean: no key figures or sentences for them are needed beside it.",
       "attributes": {
