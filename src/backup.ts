@@ -233,7 +233,7 @@ export async function restore(config: Config, from: string, options: { force?: b
     cpSync(src, to, { recursive: true });
   }
   // Brought to this version's schema.
-  const db = await openDb(config.databaseUrl ? { url: config.databaseUrl } : { dataDir: config.dataDir });
+  const db = await openDb(config.databaseUrl ? { url: config.databaseUrl, poolSize: config.databasePoolSize, statementTimeoutMs: config.databaseStatementTimeoutMs } : { dataDir: config.dataDir });
   await db.close();
   return manifest;
 }

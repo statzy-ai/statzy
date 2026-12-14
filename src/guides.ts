@@ -1,4 +1,4 @@
-import { isUniqueViolation, type Db } from './db.js';
+import { count, isUniqueViolation, type Db } from './db.js';
 import { UserError } from './errors.js';
 import {
   accentPattern,
@@ -212,12 +212,13 @@ async function checkSizes(tx: Db, teamId: string, name: string, chars: number): 
       p2: chars,
     });
   }
-  const others = await tx.query<{ n: number | string }>(
+  const others = await count(
+    tx,
     `SELECT (SELECT coalesce(sum(length(body)), 0) FROM team_guides WHERE team_id = $1 AND name <> $2)
           + (SELECT coalesce(sum(length(body)), 0) FROM team_guide_files WHERE team_id = $1 AND guide_name <> $2) AS n`,
     [teamId, name],
   );
-  if (Number(others[0]?.n ?? 0) + chars > GUIDE_LIMITS.teamChars) {
+  if (others + chars > GUIDE_LIMITS.teamChars) {
     throw new UserError(
       `A team's guides can have up to ${GUIDE_LIMITS.teamChars} characters with their files. Remove files or guides it no longer needs.`,
       'invalid',
@@ -228,8 +229,7 @@ async function checkSizes(tx: Db, teamId: string, name: string, chars: number): 
 }
 
 async function roomForAnother(tx: Db, teamId: string): Promise<void> {
-  const count = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM team_guides WHERE team_id = $1', [teamId]);
-  if (Number(count[0]?.n ?? 0) >= GUIDE_LIMITS.perTeam) {
+  if ((await count(tx, 'SELECT count(*) FROM team_guides WHERE team_id = $1', [teamId])) >= GUIDE_LIMITS.perTeam) {
     throw new UserError(`A team can have up to ${GUIDE_LIMITS.perTeam} guides.`, 'invalid', 'guide.too_many', { p1: GUIDE_LIMITS.perTeam });
   }
 }

@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { log } from './log.js';
+import { metrics } from './metrics.js';
 import { join } from 'node:path';
 import { migrate, type LoadedMigration } from './migrations.js';
 import type { PGliteInterface } from '@electric-sql/pglite';
@@ -21,6 +22,51 @@ export interface Db {
 /** PostgreSQL refused a row because one with the same key exists (SQLSTATE 23505): two requests at the same moment. */
 export function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === '23505';
+}
+
+/** The one row a statement returns: an error when it returns none, for a row the code knows is there. */
+export async function one<T>(db: Db, sql: string, params?: unknown[]): Promise<T> {
+  const [row] = await db.query<T>(sql, params);
+  if (row === undefined) throw new Error(`A statement returned no row: ${statementStart(sql)}`);
+  return row;
+}
+
+/** The first row a statement returns, or undefined when it returns none. */
+export async function maybeOne<T>(db: Db, sql: string, params?: unknown[]): Promise<T | undefined> {
+  return (await db.query<T>(sql, params))[0];
+}
+
+/** A number a statement counts: the first column of its first row, as a number (0 without a row or a value). */
+export async function count(db: Db, sql: string, params?: unknown[]): Promise<number> {
+  const [row] = await db.query<Record<string, unknown>>(sql, params);
+  const value = row ? Object.values(row)[0] : undefined;
+  return value === null || value === undefined ? 0 : Number(value);
+}
+
+/** A statement of the platform's own slower than this is logged: its start, never its values. */
+export const SLOW_STATEMENT_MS = 500;
+
+/** The start of a statement, on one line, for the log: the values travel apart, as parameters, and are never written. */
+function statementStart(sql: string): string {
+  return sql.replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+/** What a statement does, from a short fixed list, for the metrics. */
+function statementKind(sql: string): string {
+  const word = /^\s*(\w+)/.exec(sql)?.[1]?.toLowerCase() ?? '';
+  return ['select', 'insert', 'update', 'delete', 'with'].includes(word) ? word : 'other';
+}
+
+/** Runs a statement of the platform's own and times it: counted in the metrics, and logged when slow. */
+async function timed<T>(sql: string, run: () => Promise<T>): Promise<T> {
+  const started = performance.now();
+  try {
+    return await run();
+  } finally {
+    const ms = performance.now() - started;
+    metrics.dbSeconds.observe({ statement: statementKind(sql) }, ms / 1000);
+    if (ms >= SLOW_STATEMENT_MS) log.warn('db', 'A statement of the platform took long', { ms: Math.round(ms), statement: statementStart(sql) });
+  }
 }
 
 /** Rows one statement of a sweep deletes at most: the first sweep after a long wait never holds one huge delete. */
@@ -49,10 +95,14 @@ export interface DbOptions {
   migrations?: LoadedMigration[];
   /** false opens the database as it is, without migrating it: a restore looks at it before it writes. */
   migrate?: boolean;
+  /** PostgreSQL only: connections kept at most (DATABASE_POOL_SIZE), 10 by default. */
+  poolSize?: number;
+  /** PostgreSQL only: how long a statement may run, in milliseconds (DATABASE_STATEMENT_TIMEOUT); left out, no limit. */
+  statementTimeoutMs?: number | null;
 }
 
 export async function openDb(options: DbOptions): Promise<Db> {
-  const db = options.url ? await openPg(options.url) : await openPglite(options.dataDir ?? 'memory');
+  const db = options.url ? await openPg(options.url, options) : await openPglite(options.dataDir ?? 'memory');
   if (options.migrate === false) return db;
   try {
     await migrate(db, options.migrations);
@@ -63,10 +113,15 @@ export async function openDb(options: DbOptions): Promise<Db> {
   return db;
 }
 
-async function openPg(url: string): Promise<Db> {
+async function openPg(url: string, options: Pick<DbOptions, 'poolSize' | 'statementTimeoutMs'> = {}): Promise<Db> {
   const { default: pg } = await import('pg');
   // A request waits at most this long for a free connection instead of forever.
-  const pool = new pg.Pool({ connectionString: url, max: 10, connectionTimeoutMillis: 10_000 });
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: options.poolSize ?? 10,
+    connectionTimeoutMillis: 10_000,
+    ...(options.statementTimeoutMs ? { statement_timeout: options.statementTimeoutMs } : {}),
+  });
   // A connection that breaks while idle (the database restarted, a firewall dropped it)
   // is reported here and replaced; without a listener the process would exit.
   pool.on('error', (err) => log.error('db', 'A pooled connection was lost', err));
@@ -74,10 +129,10 @@ async function openPg(url: string): Promise<Db> {
   const wrap = (client: Client, inTx: boolean): Db => ({
     kind: 'postgres',
     async query<T>(sql: string, params?: unknown[]) {
-      return (await client.query(sql, params)).rows as T[];
+      return (await timed(sql, () => client.query(sql, params))).rows as T[];
     },
     async exec(sql: string) {
-      await client.query(sql);
+      await timed(sql, () => client.query(sql));
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
       if (inTx) throw new Error('Nested transactions are not supported');
@@ -134,10 +189,10 @@ export function pgliteDb(pg: PGliteInterface): Db {
   const wrap = (runner: Runner, inTx: boolean): Db => ({
     kind: 'pglite',
     async query<T>(sql: string, params?: unknown[]) {
-      return (await runner.query(sql, params)).rows as T[];
+      return (await timed(sql, () => runner.query(sql, params))).rows as T[];
     },
     async exec(sql: string) {
-      await runner.exec(sql);
+      await timed(sql, () => runner.exec(sql));
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
       if (inTx) throw new Error('Nested transactions are not supported');

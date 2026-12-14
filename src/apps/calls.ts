@@ -3,7 +3,7 @@ import { log } from '../log.js';
 import { redact } from '../audit.js';
 import { Silence } from '../connectors/pool.js';
 import { fenceData } from '../data-fence.js';
-import type { Db } from '../db.js';
+import { count, type Db } from '../db.js';
 import { metrics } from '../metrics.js';
 import type { ActionStatus } from '../shared/api/chat.js';
 export type { ActionStatus } from '../shared/api/chat.js';
@@ -101,12 +101,12 @@ export async function logCall(
  * for the assistant's limit a day: the calls of datasets (live tiles) are bounded apart.
  */
 export async function callsToday(db: Db, appId: string, tool: string): Promise<number> {
-  const rows = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app_calls
+  return count(
+    db,
+    `SELECT count(*) FROM app_calls
       WHERE app_id = $1 AND tool = $2 AND created_at > now() - interval '1 day' AND outcome <> 'refused' AND source IN ('assistant', 'action')`,
     [appId, tool],
   );
-  return rows[0]?.n ?? 0;
 }
 
 // ------------------------------------------------------------------ actions

@@ -117,7 +117,7 @@ export async function openRuntime(config: Config, options: { sharing?: Sharing }
   const unlock = config.databaseUrl ? () => undefined : lockEmbedded(config.dataDir);
   let db: Db;
   try {
-    db = await openDb(config.databaseUrl ? { url: config.databaseUrl } : { dataDir: config.dataDir });
+    db = await openDb(config.databaseUrl ? { url: config.databaseUrl, poolSize: config.databasePoolSize, statementTimeoutMs: config.databaseStatementTimeoutMs } : { dataDir: config.dataDir });
   } catch (err) {
     unlock();
     throw err;

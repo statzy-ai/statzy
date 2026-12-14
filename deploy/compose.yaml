@@ -72,6 +72,8 @@ services:
       PDF_BROWSER: ${PDF_BROWSER:-/usr/bin/chromium}
       PDF_BROWSER_SANDBOX: ${PDF_BROWSER_SANDBOX:-}
       SQLITE_DIR: ${SQLITE_DIR:-}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-}
+      DATABASE_STATEMENT_TIMEOUT: ${DATABASE_STATEMENT_TIMEOUT:-}
     volumes:
       # Files the teams import as tables (one DuckDB file per team).
       - app-data:/app/data

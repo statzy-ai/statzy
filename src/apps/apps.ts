@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { SecretBox } from '../crypto.js';
-import type { Db } from '../db.js';
+import { count, type Db } from '../db.js';
 import { UserError } from '../errors.js';
 import { checkAddress, insideNetwork, reservedHost } from '../outbound.js';
 import { AppError, openApp, type AppEndpoint, type ListedTool } from './client.js';
@@ -501,10 +501,10 @@ export async function listApps(db: Db, teamId: string) {
 
 /** Tools of the team's applications waiting for a lead: new ones and changed ones (a blocked one stays blocked). */
 export async function toolsWaiting(db: Db, teamId: string): Promise<number> {
-  const rows = await db.query<{ n: number }>(
-    `SELECT count(*)::int AS n FROM app_tools t JOIN apps a ON a.id = t.app_id
+  return count(
+    db,
+    `SELECT count(*) FROM app_tools t JOIN apps a ON a.id = t.app_id
       WHERE a.team_id = $1 AND (t.class IS NULL OR (t.class <> 'blocked' AND t.approved_hash IS DISTINCT FROM t.hash))`,
     [teamId],
   );
-  return rows[0]?.n ?? 0;
 }

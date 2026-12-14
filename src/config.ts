@@ -11,6 +11,10 @@ const Env = z.object({
   PORT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(65535).default(4000)),
   ALLOWED_HOSTS: z.string().optional(),
   DATABASE_URL: z.string().optional(),
+  /** Connections to PostgreSQL each server process keeps at most (10 by default). */
+  DATABASE_POOL_SIZE: z.string().optional(),
+  /** Seconds a statement of the platform's own may run on PostgreSQL before it is stopped; unset, no limit. */
+  DATABASE_STATEMENT_TIMEOUT: z.string().optional(),
   DATA_DIR: z.string().default('./data'),
   SECRET_KEY: z.string().optional(),
   SECRET_KEY_PREVIOUS: z.string().optional(),
@@ -51,6 +55,10 @@ export interface Config {
   port: number;
   allowedHosts?: string[];
   databaseUrl?: string;
+  /** Connections to PostgreSQL this process keeps at most (DATABASE_POOL_SIZE). */
+  databasePoolSize: number;
+  /** How long a statement of the platform's own may run on PostgreSQL, in milliseconds (DATABASE_STATEMENT_TIMEOUT); null: no limit. */
+  databaseStatementTimeoutMs: number | null;
   dataDir: string;
   secretKey: Buffer;
   /** Keys SECRET_KEY replaces (SECRET_KEY_PREVIOUS): they still open what they sealed until it is sealed again. */
@@ -176,6 +184,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pdfBrowser: pdfBrowserOf(e.PDF_BROWSER, e.PDF_BROWSER_SANDBOX),
     outboundPrivateNetworks: onOff(e.OUTBOUND_PRIVATE_NETWORKS, 'OUTBOUND_PRIVATE_NETWORKS', true),
     background: onOff(e.BACKGROUND, 'BACKGROUND', true),
+    databasePoolSize: wholeNumber(e.DATABASE_POOL_SIZE, 'DATABASE_POOL_SIZE', { min: 1, max: 200, fallback: DEFAULT_POOL_SIZE }),
+    databaseStatementTimeoutMs: statementTimeoutOf(e.DATABASE_STATEMENT_TIMEOUT),
   };
   // Host names the server answers to: compared without port and case.
   const hostName = (h: string) => h.trim().toLowerCase().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
@@ -259,6 +269,24 @@ export function serverPluginsOf(value: string | undefined): string[] {
   const wrong = names.filter((n) => !/^[a-z][a-z0-9-]{1,40}$/.test(n));
   if (wrong.length) throw new Error(`Invalid configuration: SERVER_PLUGINS names plugins by their folder (lowercase, e.g. excel,sqlite); "${wrong.join('", "')}" is not one.`);
   return [...new Set(names)];
+}
+
+/** Connections to PostgreSQL a server process keeps when DATABASE_POOL_SIZE is unset. */
+export const DEFAULT_POOL_SIZE = 10;
+
+/** A setting that is a whole number within bounds; unset or empty, the default. */
+function wholeNumber(value: string | undefined, name: string, o: { min: number; max: number; fallback: number }): number {
+  const v = value?.trim() ?? '';
+  if (v === '') return o.fallback;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < o.min || n > o.max) throw new Error(`Invalid configuration: ${name} must be a whole number from ${o.min} to ${o.max}; "${value}" is not.`);
+  return n;
+}
+
+/** DATABASE_STATEMENT_TIMEOUT: seconds (at least 1, at most a day); unset, empty or 0, no limit. */
+function statementTimeoutOf(value: string | undefined): number | null {
+  const seconds = wholeNumber(value, 'DATABASE_STATEMENT_TIMEOUT', { min: 0, max: 86_400, fallback: 0 });
+  return seconds ? seconds * 1000 : null;
 }
 
 /** A setting that is on or off; unset or empty, the default. Anything else is refused rather than guessed. */
