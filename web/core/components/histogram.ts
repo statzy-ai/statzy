@@ -1,5 +1,5 @@
 import { define, fail } from '../define';
-import { baseOption, chartText, dataView, startChart } from '../shared/chart';
+import { baseOption, chartText, dataView, itemsOnHover, startChart } from '../shared/chart';
 import { addTitle, empty, esc, make, said, truncatedNote } from '../shared/dom';
 import { fixFormat, mixedCurrencies } from '../shared/format';
 import { niceStep, quantile } from '../shared/rows';
@@ -14,9 +14,14 @@ define('pt-histogram', {
     let format = ctx.attr('format');
     addTitle(ctx);
     const values = [];
+    /** The row of each value, to say which range is under the pointer. */
+    const rowOf = [];
     table.rows.forEach(function (r) {
       const v = ctx.toNumber(r[col]);
-      if (v !== null) values.push(v);
+      if (v !== null) {
+        values.push(v);
+        rowOf.push(r);
+      }
     });
     if (!values.length) return empty(ctx);
     // Amounts in several currencies have no common scale to count them on.
@@ -36,9 +41,11 @@ define('pt-histogram', {
     const start = max > min ? Math.floor(min / width) * width : min;
     const count = max > min ? Math.max(1, Math.ceil((max - start) / width + 1e-9)) : 1;
     const counts = new Array(count).fill(0);
-    values.forEach(function (v) {
+    const firsts = new Array(count).fill(null);
+    values.forEach(function (v, k) {
       const i = max > min ? Math.min(count - 1, Math.floor((v - start) / width + 1e-9)) : 0;
       counts[i]++;
+      if (!firsts[i]) firsts[i] = rowOf[k];
     });
     const edges = counts.map(function (_, i) { return [start + i * width, start + (i + 1) * width]; });
     const labels = edges.map(function (e) { return max > min ? ctx.t('histogram.range', { from: ctx.format(e[0], format), to: ctx.format(e[1], format) }) : ctx.format(min, format); });
@@ -133,6 +140,11 @@ define('pt-histogram', {
       return esc(labels[p.dataIndex]) + '<br>' + esc(ctx.t('histogram.rows', { n: ctx.format(p.value, 'int') })) + ' · ' + esc(ctx.format(p.value / values.length, 'ratio'));
     };
     chart.setOption(option);
+    // The range under the pointer, with a row in it, so a person can select it and ask about it (not the marks' lines).
+    itemsOnHover(ctx, chart, function (p) {
+      const row = p.componentType === 'series' && p.seriesIndex === 0 ? firsts[p.dataIndex] : null;
+      return row ? { label: labels[p.dataIndex], column: col, row: row } : null;
+    });
     let top = 0;
     counts.forEach(function (n, i) { if (n > counts[top]) top = i; });
     const title = ctx.attr('title');

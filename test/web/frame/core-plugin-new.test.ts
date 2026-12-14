@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { draw, listen, page, send, source, text } from './harness';
+import { click, draw, listen, page, send, sent, source, text } from './harness';
 
 /*
  * The core plugin's components for distributions, flows, time and people
@@ -168,6 +168,63 @@ describe('pt-treemap', () => {
   });
 });
 
+describe('the point under the pointer of a treemap, a sankey and a histogram', () => {
+  /** Hovers an item as ECharts would, then clicks while selecting: what the selection says. */
+  const select = (event: Record<string, unknown>) => {
+    lastChart().fire('mouseover', event);
+    send({ type: 'select-mode', on: true });
+    click(lastChart().dom);
+    const said = sent('select').at(-1)!['selection'];
+    send({ type: 'select-mode', on: false });
+    lastChart().fire('globalout');
+    return said;
+  };
+
+  it('is a box of a treemap with a row of its group; "Other" is none', () => {
+    const products = source({ category: 'String', product: 'String', revenue: 'Int32' }, [
+      ['Home', 'Lamp', 40],
+      ['Home', 'Chair', 60],
+      ['Toys', 'Ball', 30],
+    ]);
+    show('<pt-treemap data="products" parent="category" group="product" value="revenue" data-pt-node="5"></pt-treemap>', { products });
+    const home = lastChart().option.series[0].data[0];
+    const chair = home.children[0];
+    expect(select({ name: 'Chair', data: chair, treePathInfo: [{ name: '' }, { name: 'Home' }, { name: 'Chair' }] })).toMatchObject({
+      node: 5,
+      point: { label: 'Home · Chair', column: 'revenue', row: { category: 'Home', product: 'Chair', revenue: 60 } },
+    });
+    expect(select({ name: 'Home', data: home, treePathInfo: [{ name: '' }, { name: 'Home' }] })).toMatchObject({ point: { label: 'Home', row: { category: 'Home', product: 'Lamp' } } });
+    const many = source({ k: 'String', v: 'Int32' }, Array.from({ length: 6 }, (_, i) => [`k${i}`, 60 - i * 10]));
+    show('<pt-treemap data="many" group="k" value="v" limit="4" data-pt-node="6"></pt-treemap>', { many });
+    const other = lastChart().option.series[0].data[3];
+    expect(other.name).toBe('Other');
+    expect(select({ name: 'Other', data: other })).not.toHaveProperty('point');
+  });
+
+  it('is a stage or a flow of a sankey, with a row of it', () => {
+    const flows = source({ a: 'String', b: 'String', n: 'Int32' }, [
+      ['Web', 'Lead', 100],
+      ['Lead', 'Sale', 30],
+    ]);
+    show('<pt-sankey data="flows" from="a" to="b" value="n" data-pt-node="7"></pt-sankey>', { flows });
+    const [series] = lastChart().option.series;
+    expect(select({ dataType: 'edge', data: series.links[1] })).toMatchObject({ point: { label: 'Lead → Sale', column: 'n', row: { a: 'Lead', b: 'Sale', n: 30 } } });
+    expect(select({ dataType: 'node', name: 'Lead', data: series.data[1] })).toMatchObject({ point: { label: 'Lead', row: { a: 'Web', b: 'Lead' } } });
+  });
+
+  it('is a range of a histogram, with a row in it, and not the lines of its marks', () => {
+    const orders = source({ id: 'Int32', amount: 'Float64' }, [
+      [1, 3],
+      [2, 12],
+      [3, 18],
+    ]);
+    show('<pt-histogram data="orders" value="amount" bins="2" format="int" data-pt-node="8"></pt-histogram>', { orders });
+    const labels = lastChart().option.xAxis.data;
+    expect(select({ componentType: 'series', seriesIndex: 0, dataIndex: 1, data: 2 })).toMatchObject({ point: { label: labels[1], column: 'amount', row: { id: 2, amount: 12 } } });
+    expect(select({ componentType: 'markLine', seriesIndex: 1, dataIndex: 0, data: { xAxis: 1 } })).not.toHaveProperty('point');
+  });
+});
+
 describe('pt-sankey', () => {
   it('adds up the flows of each pair of stages, from the first stage to the last', () => {
     const flows = source({ a: 'String', b: 'String', n: 'Int32' }, [
@@ -183,7 +240,7 @@ describe('pt-sankey', () => {
     expect(text(el.querySelector('.pt-chart-note'))).toBe('Rows with a value of zero or less, or from a stage to itself, not shown: 1.');
     const [series] = lastChart().option.series;
     expect(series.data.map((d: { name: string }) => d.name)).toEqual(['Web', 'Lead', 'Ads', 'Sale', 'Lost']);
-    expect(series.links).toEqual([
+    expect(series.links.map(({ row: _row, ...link }: { row: unknown }) => link)).toEqual([
       { source: 'Web', target: 'Lead', value: 120 },
       { source: 'Ads', target: 'Lead', value: 50 },
       { source: 'Lead', target: 'Sale', value: 30 },

@@ -1,5 +1,5 @@
 import { define, fail } from '../define';
-import { baseOption, chartText, dataView, startChart } from '../shared/chart';
+import { baseOption, chartText, dataView, itemsOnHover, startChart } from '../shared/chart';
 import { seriesColors } from '../shared/colour';
 import { addTitle, empty, esc, nameOf, note, said, truncatedNote } from '../shared/dom';
 import { fixFormat, mixedCurrencies } from '../shared/format';
@@ -20,10 +20,11 @@ define('pt-sankey', {
     // One link per pair of stages; a stage that flows into itself is not a flow.
     const links = new Map();
     const names = [];
-    const known = new Set();
-    const add = function (n) {
-      if (!known.has(n)) {
-        known.add(n);
+    // A row of each stage, to say which one is under the pointer.
+    const firsts = new Map();
+    const add = function (n, r) {
+      if (!firsts.has(n)) {
+        firsts.set(n, r);
         names.push(n);
       }
     };
@@ -37,11 +38,11 @@ define('pt-sankey', {
         leftOut++;
         return;
       }
-      add(a);
-      add(b);
+      add(a, r);
+      add(b, r);
       const key = JSON.stringify([a, b]);
       const link = links.get(key);
-      if (!link) links.set(key, { source: a, target: b, value: v });
+      if (!link) links.set(key, { source: a, target: b, value: v, row: r });
       else link.value += v;
     });
     if (!links.size) return empty(ctx);
@@ -86,11 +87,11 @@ define('pt-sankey', {
       {
         type: 'sankey',
         data: names.map(function (n, i) {
-          const node: any = { name: chartText(n), itemStyle: { color: colors[i], borderWidth: 0 } };
+          const node: any = { name: chartText(n), row: firsts.get(n), itemStyle: { color: colors[i], borderWidth: 0 } };
           if (!out.get(n).length) node.label = { position: 'left' };
           return node;
         }),
-        links: Array.from(links.values()).map(function (l) { return { source: chartText(l.source), target: chartText(l.target), value: l.value }; }),
+        links: Array.from(links.values()).map(function (l) { return { source: chartText(l.source), target: chartText(l.target), value: l.value, row: l.row }; }),
         nodeAlign: 'justify',
         nodeWidth: 14,
         nodeGap: 12,
@@ -109,6 +110,11 @@ define('pt-sankey', {
       return esc(p.name) + ': ' + esc(ctx.format(p.value, format));
     };
     chart.setOption(option);
+    // The stage or the flow under the pointer, with a row of it, so a person can select it and ask about it.
+    itemsOnHover(ctx, chart, function (p) {
+      if (!p.data.row) return null;
+      return { label: p.dataType === 'edge' ? p.data.source + ' → ' + p.data.target : p.name, column: valueCol, row: p.data.row };
+    });
     // The names keep their share of the width when the block changes width.
     ctx.onResize(function () {
       const now = labelWidthNow();

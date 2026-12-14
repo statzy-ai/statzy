@@ -1,5 +1,5 @@
 import { define } from '../define';
-import { baseOption, chartText, dataView, startChart } from '../shared/chart';
+import { baseOption, chartText, dataView, itemsOnHover, startChart } from '../shared/chart';
 import { seriesColors, textOn } from '../shared/colour';
 import { addTitle, empty, esc, nameOf, note, said, truncatedNote } from '../shared/dom';
 import { fixFormat, mixedCurrencies } from '../shared/format';
@@ -29,11 +29,14 @@ define('pt-treemap', {
     const byValue = function (a, b) { return b.value - a.value; };
     const groupsOf = function (list) {
       const sums = new Map();
+      // A row of each group, to say which one is under the pointer.
+      const firsts = new Map();
       list.forEach(function (r) {
         const k = nameOf(r[groupCol]);
         sums.set(k, (sums.get(k) || 0) + ctx.toNumber(r[valueCol]));
+        if (!firsts.has(k)) firsts.set(k, r);
       });
-      const all = Array.from(sums, function (e) { return { name: e[0], value: e[1] }; });
+      const all = Array.from(sums, function (e) { return { name: e[0], value: e[1], row: firsts.get(e[0]) }; });
       const kept = all.filter(function (g) { return g.value > 0; });
       leftOut += all.length - kept.length;
       return kept.sort(byValue);
@@ -50,7 +53,7 @@ define('pt-treemap', {
         const groups = groupsOf(e[1]);
         if (!groups.length) return null;
         const children = keepLargest(ctx, groups, limit);
-        return { name: e[0], value: children.reduce(function (acc, c) { return acc + c.value; }, 0), children: children };
+        return { name: e[0], value: children.reduce(function (acc, c) { return acc + c.value; }, 0), children: children, row: e[1][0] };
       })
         .filter(Boolean)
         .sort(byValue);
@@ -72,6 +75,7 @@ define('pt-treemap', {
       return {
         name: chartText(node.name),
         value: node.value,
+        row: node.other ? undefined : node.row,
         itemStyle: { color: fill },
         label: { color: textOn(fill), opacity: 1 },
         children: node.children ? node.children.map(function (child) { return paint(child, color); }) : undefined,
@@ -117,6 +121,11 @@ define('pt-treemap', {
       return path + '<br>' + esc(ctx.format(p.value, format)) + ' · ' + esc(ctx.format(total ? p.value / total : 0, 'ratio'));
     };
     chart.setOption(option);
+    // The box under the pointer, with a row of its group, so a person can select it and ask about it ("Other" is no group).
+    itemsOnHover(ctx, chart, function (p) {
+      const path = (p.treePathInfo || []).slice(1).map(function (n) { return n.name; }).join(' · ');
+      return p.data.row ? { label: path || p.name, column: valueCol, row: p.data.row } : null;
+    });
     const title = ctx.attr('title');
     said(chart, ctx.t('chart.treemap') + (title ? ': ' + title : '') + '. ' + ctx.t('chart.largest', {
       n: ctx.format(nodes.length, 'int'),
