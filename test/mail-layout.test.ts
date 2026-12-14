@@ -38,7 +38,7 @@ describe('emails', () => {
   });
 
   it('draw deliveries and scheduled questions on the same page, with the link to stop them in the footer and for the mail program', () => {
-    const page = (html: string) => html.split('\n')[2];
+    const page = (html: string | undefined) => (html ?? '').split('\n')[2] ?? '';
     const plain = resetMail({ to: 'eva@demo.com', url: 'https://bi.example.com/reset/xyz', expiresAt: new Date('2026-12-20T10:00:00Z') }, l);
     const when = { frequency: 'weekly', weekday: 1, month_day: null, hour: 8 } as const;
     const delivery = deliveryMail(
@@ -53,6 +53,7 @@ describe('emails', () => {
         scheduledBy: 'Ana',
         when,
         timeZone: 'UTC',
+        failedSources: 0,
         attachments: [],
         test: false,
         stopUrl: 'https://bi.example.com/unsubscribe/k1',
