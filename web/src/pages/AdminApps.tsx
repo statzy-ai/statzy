@@ -4,6 +4,7 @@ import { admin, api, type AppCall, type AppInput, type AppSignIn, type AppTool, 
 import { currentLanguage, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { ErrorText, Icon, Notice, SettingsSection, useAction, useLoad, WarnTag, PageLoading, LoadFailed, StaleNotice } from '../ui';
 import { FormActions, useForm } from '../forms';
+import { Segmented } from '../choices';
 
 /**
  * The team's other applications (a CRM, a ticketing tool), through their MCP
@@ -205,22 +206,16 @@ function AppCard({
         <>
           <p className="muted small">{t('apps.classes')}</p>
           <div className="row spread app-tools-bar">
-            <div className="seg" role="radiogroup" aria-label={t('apps.filter', { name: app.name })}>
-              {FILTERS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  role="radio"
-                  aria-checked={filter === f}
-                  onClick={() => {
-                    setFilter(f);
-                    setSelected([]);
-                  }}
-                >
-                  {t(`apps.filter.${f}` as MessageKey, { n: app.tools.filter((x) => inFilter(x, f)).length })}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t('apps.filter', { name: app.name })}
+              value={filter}
+              options={FILTERS}
+              text={(f) => t(`apps.filter.${f}` as MessageKey, { n: app.tools.filter((x) => inFilter(x, f)).length })}
+              onChange={(f) => {
+                setFilter(f);
+                setSelected([]);
+              }}
+            />
             {selected.length > 0 && (
               <div className="row app-bulk" role="group" aria-label={t('apps.bulk', { n: selected.length })}>
                 <span className="small">{t('apps.bulk', { n: selected.length })}</span>

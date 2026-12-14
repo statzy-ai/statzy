@@ -3,6 +3,7 @@ import type { Plan, Proposal } from '../api';
 import { TriangleAlert } from 'lucide-react';
 import { t } from '../i18n';
 import { Icon } from '../ui';
+import { useChoices } from '../choices';
 
 /**
  * The assistant's plan for a new dashboard, in plain words: where the data
@@ -146,8 +147,10 @@ export const PlanCard = memo(function PlanCard({ plan, compact = false }: { plan
 
 /** Dashboards the team's data supports; the person picks one. */
 export const ProposalList = memo(function ProposalList(props: { proposals: Proposal[]; chosen?: number | null; onChoose?: (i: number) => void }) {
+  const indexes = props.proposals.map((_p, i) => i);
+  const choices = useChoices('radio', props.chosen, indexes, (i) => props.onChoose?.(i));
   return (
-    <ul className="proposal-list" role={props.onChoose ? 'radiogroup' : undefined} aria-label={t('wizard.proposals')}>
+    <ul className="proposal-list" {...(props.onChoose ? choices.group(t('wizard.proposals')) : { 'aria-label': t('wizard.proposals') })}>
       {props.proposals.map((p, i) => {
         const content = (
           <>
@@ -159,7 +162,7 @@ export const ProposalList = memo(function ProposalList(props: { proposals: Propo
         return (
           <li key={`${i}:${p.title}`}>
             {props.onChoose ? (
-              <button type="button" role="radio" aria-checked={props.chosen === i} className="choice" onClick={() => props.onChoose?.(i)}>
+              <button {...choices.item(i)} className="choice">
                 {content}
               </button>
             ) : (

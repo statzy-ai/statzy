@@ -16,6 +16,7 @@ import { PresentBar, presentOptions, presentParams, usePresentation } from './da
 import { PageFrame, usePageState } from './dashboard/PageFrame';
 import { frameWrapClass, own, useFramePayload, type PageData } from './dashboard/payload';
 import { downloadDataUrl, downloadShown, exportName } from './exportPage';
+import { ChoiceGroup } from '../choices';
 
 /**
  * A dashboard shared read-only: the published version, with its filters,
@@ -421,13 +422,15 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
           {!wall && <TranslatedNote language={dash.language} preview={null} asWritten={asWritten} onAsWritten={setAsWritten} onStopPreview={() => undefined} />}
 
           {tabs.length > 0 && (
-            <div className="tabs dash-tabs" role="tablist" aria-label={t('dash.tabs')}>
-              {tabs.map((x) => (
-                <button key={x.id} type="button" role="tab" aria-selected={x.id === activeTab} onClick={() => setTab(x.id)}>
-                  {x.label}
-                </button>
-              ))}
-            </div>
+            <ChoiceGroup kind="tab" className="tabs dash-tabs" label={t('dash.tabs')} value={activeTab} values={tabs.map((x) => x.id)} onChange={setTab}>
+              {(item) =>
+                tabs.map((x) => (
+                  <button key={x.id} {...item(x.id)}>
+                    {x.label}
+                  </button>
+                ))
+              }
+            </ChoiceGroup>
           )}
 
           {!wall && <LateNotice data={data} />}

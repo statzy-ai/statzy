@@ -35,6 +35,8 @@ import { PlanCard, ProposalList } from './PlanCard';
 import { draftChatHref, pageChatHref } from './chat/links';
 import { ACCEPTED_FILES, MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from '../../../src/shared/limits';
 import { userKey } from '../shell';
+import { Markdown } from '../Markdown';
+import { ChoiceGroup } from '../choices';
 
 /**
  * Creating a dashboard, step by step: how to start, where the data comes
@@ -715,14 +717,24 @@ export function CreateWizard({
           <h2 className="wizard-question" ref={heading} tabIndex={-1}>
             {t('wizard.start.question')}
           </h2>
-          <div className="choice-grid starts" role="radiogroup" aria-label={t('wizard.start.question')}>
-            {START_KINDS.map((k) => (
-              <button key={k} type="button" role="radio" aria-checked={s.start === k} className="choice" onClick={() => choose({ start: k })} disabled={running}>
-                <strong>{t(`wizard.start.${k}` as MessageKey)}</strong>
-                <span className="muted">{t(`wizard.start.${k}.hint` as MessageKey)}</span>
-              </button>
-            ))}
-          </div>
+          <ChoiceGroup
+            kind="radio"
+            className="choice-grid starts"
+            label={t('wizard.start.question')}
+            value={s.start}
+            values={START_KINDS}
+            onChange={(k) => choose({ start: k })}
+            disabled={() => running}
+          >
+            {(item) =>
+              START_KINDS.map((k) => (
+                <button key={k} {...item(k)} className="choice">
+                  <strong>{t(`wizard.start.${k}` as MessageKey)}</strong>
+                  <span className="muted">{t(`wizard.start.${k}.hint` as MessageKey)}</span>
+                </button>
+              ))
+            }
+          </ChoiceGroup>
 
           <div className="panel">
             {s.start === 'describe' && (
@@ -750,65 +762,79 @@ export function CreateWizard({
                 {(gallery?.team.length ?? 0) > 0 && (
                   <div className="stack">
                     <h3 className="subhead">{t('wizard.template.gallery')}</h3>
-                    <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.gallery')}>
-                      {gallery!.team.map((x) => (
-                        <button
-                          key={x.name}
-                          type="button"
-                          role="radio"
-                          className="choice tpl-choice"
-                          aria-checked={!!s.template && 'dashboard' in s.template && s.template.dashboard === x.name}
-                          onClick={() => choose({ template: { dashboard: x.name, title: x.title } })}
-                        >
-                          <Wireframe blocks={x.layout} inChoice />
-                          <strong>{x.title}</strong>
-                          {x.note && <span className="small">{x.note}</span>}
-                          <span className="muted small">{x.by ? t('tpl.by', { name: x.by }) : x.area?.name}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <ChoiceGroup
+                      kind="radio"
+                      className="choice-grid"
+                      label={t('wizard.template.gallery')}
+                      value={s.template && 'dashboard' in s.template ? s.template.dashboard : null}
+                      values={gallery!.team.map((x) => x.name)}
+                      onChange={(name) => {
+                        const x = gallery!.team.find((g) => g.name === name)!;
+                        choose({ template: { dashboard: x.name, title: x.title } });
+                      }}
+                    >
+                      {(item) =>
+                        gallery!.team.map((x) => (
+                          <button key={x.name} {...item(x.name)} className="choice tpl-choice">
+                            <Wireframe blocks={x.layout} inChoice />
+                            <strong>{x.title}</strong>
+                            {x.note && <span className="small">{x.note}</span>}
+                            <span className="muted small">{x.by ? t('tpl.by', { name: x.by }) : x.area?.name}</span>
+                          </button>
+                        ))
+                      }
+                    </ChoiceGroup>
                   </div>
                 )}
                 {sharedChoices.length > 0 && (
                   <div className="stack">
                     <h3 className="subhead">{t('wizard.template.shared')}</h3>
-                    <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.shared')}>
-                      {sharedChoices.map((x) => (
-                        <button
-                          key={x.id}
-                          type="button"
-                          role="radio"
-                          className="choice tpl-choice"
-                          aria-checked={!!s.template && 'shared' in s.template && s.template.shared === x.id}
-                          onClick={() => choose({ template: { shared: x.id, title: x.title, team: x.team } })}
-                        >
-                          {x.layout.length > 0 && <Wireframe blocks={x.layout} inChoice />}
-                          <strong>{x.title}</strong>
-                          {x.description && <span className="small">{x.description}</span>}
-                          <span className="muted small">{t('wizard.template.from', { team: x.team })}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <ChoiceGroup
+                      kind="radio"
+                      className="choice-grid"
+                      label={t('wizard.template.shared')}
+                      value={s.template && 'shared' in s.template ? s.template.shared : null}
+                      values={sharedChoices.map((x) => x.id)}
+                      onChange={(id) => {
+                        const x = sharedChoices.find((c) => c.id === id)!;
+                        choose({ template: { shared: x.id, title: x.title, team: x.team } });
+                      }}
+                    >
+                      {(item) =>
+                        sharedChoices.map((x) => (
+                          <button key={x.id} {...item(x.id)} className="choice tpl-choice">
+                            {x.layout.length > 0 && <Wireframe blocks={x.layout} inChoice />}
+                            <strong>{x.title}</strong>
+                            {x.description && <span className="small">{x.description}</span>}
+                            <span className="muted small">{t('wizard.template.from', { team: x.team })}</span>
+                          </button>
+                        ))
+                      }
+                    </ChoiceGroup>
                   </div>
                 )}
                 {(gallery?.plugins.length ?? 0) > 0 && (
                   <div className="stack">
                     <h3 className="subhead">{t('wizard.template.plugins')}</h3>
                     <p className="muted small">{t('wizard.template.pluginsHint')}</p>
-                    <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.plugins')}>
-                      {gallery!.plugins.map((x) => {
+                    <ChoiceGroup
+                      kind="radio"
+                      className="choice-grid"
+                      label={t('wizard.template.plugins')}
+                      value={s.template && 'plugin' in s.template ? `${s.template.plugin}/${s.template.id}` : null}
+                      values={gallery!.plugins.map((x) => `${x.plugin}/${x.id}`)}
+                      onChange={(key) => {
+                        const x = gallery!.plugins.find((p) => `${p.plugin}/${p.id}` === key)!;
+                        choose({ template: { plugin: x.plugin, id: x.id, title: localized(x, 'title') } });
+                      }}
+                    >
+                      {(item) => gallery!.plugins.map((x) => {
                         const title = localized(x, 'title');
                         const plugin = localized({ title: x.plugin_title, texts: x.plugin_texts }, 'title');
                         const key = `${x.plugin}/${x.id}`;
                         return (
                           <div key={key} className="tpl-pack">
-                            <button
-                              type="button"
-                              role="radio"
-                              className="choice tpl-choice"
-                              aria-checked={!!s.template && 'plugin' in s.template && s.template.plugin === x.plugin && s.template.id === x.id}
-                              onClick={() => choose({ template: { plugin: x.plugin, id: x.id, title } })}
-                            >
+                            <button {...item(key)} className="choice tpl-choice">
                               <Wireframe blocks={x.layout} inChoice />
                               <strong>{title}</strong>
                               <span className="small">{localized(x, 'description')}</span>
@@ -825,46 +851,53 @@ export function CreateWizard({
                           </div>
                         );
                       })}
-                    </div>
+                    </ChoiceGroup>
                   </div>
                 )}
                 <div className="stack">
                   <h3 className="subhead">{t('wizard.template.starters')}</h3>
-                  <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.starters')}>
-                    {(options?.starters ?? []).map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        role="radio"
-                        className="choice tpl-choice"
-                        aria-checked={!!s.template && 'starter' in s.template && s.template.starter === k}
-                        onClick={() => choose({ template: { starter: k } })}
-                      >
-                        {STARTER_LAYOUTS[k] && <Wireframe blocks={STARTER_LAYOUTS[k]} inChoice />}
-                        <strong>{t(`wizard.starter.${k}` as MessageKey)}</strong>
-                        <span className="muted small">{t(`wizard.starter.${k}.hint` as MessageKey)}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <ChoiceGroup
+                    kind="radio"
+                    className="choice-grid"
+                    label={t('wizard.template.starters')}
+                    value={s.template && 'starter' in s.template ? s.template.starter : null}
+                    values={options?.starters ?? []}
+                    onChange={(k) => choose({ template: { starter: k } })}
+                  >
+                    {(item) =>
+                      (options?.starters ?? []).map((k) => (
+                        <button key={k} {...item(k)} className="choice tpl-choice">
+                          {STARTER_LAYOUTS[k] && <Wireframe blocks={STARTER_LAYOUTS[k]} inChoice />}
+                          <strong>{t(`wizard.starter.${k}` as MessageKey)}</strong>
+                          <span className="muted small">{t(`wizard.starter.${k}.hint` as MessageKey)}</span>
+                        </button>
+                      ))
+                    }
+                  </ChoiceGroup>
                 </div>
                 {others.length > 0 && (
                   <details className="tpl-others" open={Boolean(s.template && 'dashboard' in s.template && others.some((d) => 'dashboard' in s.template! && d.name === s.template.dashboard))}>
                     <summary>{t('wizard.template.others', { n: others.length })}</summary>
-                    <div className="choice-grid" role="radiogroup" aria-label={t('wizard.template.team')}>
-                      {others.map((d) => (
-                        <button
-                          key={d.name}
-                          type="button"
-                          role="radio"
-                          className="choice compact"
-                          aria-checked={!!s.template && 'dashboard' in s.template && s.template.dashboard === d.name}
-                          onClick={() => choose({ template: { dashboard: d.name, title: d.title } })}
-                        >
-                          <strong>{d.title}</strong>
-                          <span className="muted small">{d.area && d.visibility !== 'area' ? d.area.name : audienceLabel(d)}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <ChoiceGroup
+                      kind="radio"
+                      className="choice-grid"
+                      label={t('wizard.template.team')}
+                      value={s.template && 'dashboard' in s.template ? s.template.dashboard : null}
+                      values={others.map((d) => d.name)}
+                      onChange={(name) => {
+                        const d = others.find((o) => o.name === name)!;
+                        choose({ template: { dashboard: d.name, title: d.title } });
+                      }}
+                    >
+                      {(item) =>
+                        others.map((d) => (
+                          <button key={d.name} {...item(d.name)} className="choice compact">
+                            <strong>{d.title}</strong>
+                            <span className="muted small">{d.area && d.visibility !== 'area' ? d.area.name : audienceLabel(d)}</span>
+                          </button>
+                        ))
+                      }
+                    </ChoiceGroup>
                   </details>
                 )}
                 <label className="field">
@@ -1148,7 +1181,11 @@ function Progress({ live, label, onStop }: { live: Live; label: string; onStop?:
 function LiveOutcome({ live }: { live: Live }) {
   return (
     <>
-      {live.text.trim() && <p className="wizard-said">{live.text.trim()}</p>}
+      {live.text.trim() && (
+        <div className="chat-text">
+          <Markdown text={live.text.trim()} variant="chat" />
+        </div>
+      )}
       {live.notices.map((n, i) => (
         <p key={i} className="chat-notice">
           <Icon icon={TriangleAlert} />

@@ -22,11 +22,11 @@ import {
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
 import { parseMarkdown } from '../../../src/shared/markdown';
 import { Link, useNavigate } from '../router';
-import { ErrorText, Icon, LoadFailed, Popover, scrollParent, StaleNotice, useAction, useDialogFocus, useLoad } from '../ui';
+import { CopyButton, ErrorText, Icon, LoadFailed, Popover, scrollParent, StaleNotice, useAction, useDialogFocus, useLoad } from '../ui';
 import { useMedia } from '../shell';
 import { GUIDE_READ, searchable, SKILL_FILE, skillFile } from '../../../src/shared/skill';
 import { GuideForm, saveFile } from './AdminGuides';
-import { CodeDocument, CopyTextButton, lineElement, MarkdownBody, type DocLinks } from './GuideDocument';
+import { CodeDocument, lineElement, MarkdownBody, type DocLinks } from './GuideDocument';
 import { FileTree, fileKey, SearchResults, type SearchState } from './GuideTree';
 import { MEDIA } from '../breakpoints';
 
@@ -654,7 +654,7 @@ export function GuideReader(props: {
                 <Icon icon={Download} />
                 <span className="btn-text">{t('team.guides.file.download')}</span>
               </button>
-              <CopyTextButton text={current} label={t('team.guides.reader.copyPath')} />
+              <CopyButton text={current} label={t('team.guides.reader.copyPath')} icon className="btn btn-small btn-ghost" />
               {!isSkill && (
                 <button type="button" className="btn btn-small btn-ghost btn-danger" onClick={() => void removeFile(current)} disabled={action.busy} title={t('team.guides.file.delete')}>
                   <Icon icon={Trash2} />

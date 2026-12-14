@@ -426,7 +426,7 @@ describe('the guide reader', () => {
     await screen.findByText('FROM orders');
     await user.click(screen.getByRole('button', { name: t('team.guides.reader.copyPath') }));
     expect(await navigator.clipboard.readText()).toBe('sql/orders.sql');
-    expect(await screen.findByRole('button', { name: t('team.guides.reader.copied') })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: t('connect.copied') })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: t('team.guides.file.download') }));
     expect(saved).toEqual(['orders.sql']);

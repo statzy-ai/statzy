@@ -3,6 +3,7 @@ import { PLATFORM_SYSTEM, themeColors } from '../../../src/shared/design';
 import { ACCENT_NAMES, ACCENTS, DENSITIES, PAGE_FORMATS, PAGE_WIDTHS, type Look, type PageFormat } from '../../../src/shared/template';
 import { api, type DesignChoices, type DesignSystemInfo } from '../api';
 import { t, type MessageKey } from '../i18n';
+import { ChoiceGroup, Segmented } from '../choices';
 
 /**
  * The design systems a team's dashboards can pick, loaded once while active; null until they come. Ones that
@@ -62,19 +63,21 @@ export function LookPicker(props: {
     <div className="look-picker">
       <fieldset className="look-group" disabled={props.disabled}>
         <legend>{t('look.format')}</legend>
-        <div className="choice-grid two" role="radiogroup" aria-label={t('look.format')}>
-          {PAGE_FORMATS.map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={format === f} className="choice" onClick={() => onChange({ ...look, format: f })}>
-              <span className="look-glyph" data-format={f} aria-hidden="true">
-                {Array.from({ length: GLYPH_MARKS[f] }, (_, i) => (
-                  <i key={i} />
-                ))}
-              </span>
-              <strong>{t(`look.format.${f}` as MessageKey)}</strong>
-              <span className="muted small">{t(`look.format.${f}.hint` as MessageKey)}</span>
-            </button>
-          ))}
-        </div>
+        <ChoiceGroup kind="radio" className="choice-grid two" label={t('look.format')} value={format} values={PAGE_FORMATS} onChange={(f) => onChange({ ...look, format: f })}>
+          {(item) =>
+            PAGE_FORMATS.map((f) => (
+              <button key={f} {...item(f)} className="choice">
+                <span className="look-glyph" data-format={f} aria-hidden="true">
+                  {Array.from({ length: GLYPH_MARKS[f] }, (_, i) => (
+                    <i key={i} />
+                  ))}
+                </span>
+                <strong>{t(`look.format.${f}` as MessageKey)}</strong>
+                <span className="muted small">{t(`look.format.${f}.hint` as MessageKey)}</span>
+              </button>
+            ))
+          }
+        </ChoiceGroup>
       </fieldset>
 
       {designs && designs.systems.length > 0 && (
@@ -104,60 +107,45 @@ export function LookPicker(props: {
 
       <fieldset className="look-group" disabled={props.disabled}>
         <legend>{t('look.accent')}</legend>
-        <div className="swatches" role="radiogroup" aria-label={t('look.accent')}>
-          {system && systemColors && (
-            <button
-              type="button"
-              role="radio"
-              aria-checked={accent === null}
-              className="swatch-choice"
-              title={t('look.accent.system', { name: system.name })}
-              onClick={() => {
-                const { accent: _old, ...rest } = look;
-                onChange(rest);
-              }}
-            >
-              <span className="swatch-dot" style={{ background: systemColors.accent }} aria-hidden="true" />
-              <span>{t('look.accent.system', { name: system.name })}</span>
-            </button>
+        {/* The design system's own accent is the choice named '' (it takes the accent away). */}
+        <ChoiceGroup
+          kind="radio"
+          className="swatches"
+          label={t('look.accent')}
+          value={accent ?? (system && systemColors ? '' : null)}
+          values={[...(system && systemColors ? [''] : []), ...ACCENT_NAMES]}
+          onChange={(a) => {
+            const { accent: _old, ...rest } = look;
+            onChange(a === '' ? rest : { ...rest, accent: a as (typeof ACCENT_NAMES)[number] });
+          }}
+        >
+          {(item) => (
+            <>
+              {system && systemColors && (
+                <button {...item('')} className="swatch-choice" title={t('look.accent.system', { name: system.name })}>
+                  <span className="swatch-dot" style={{ background: systemColors.accent }} aria-hidden="true" />
+                  <span>{t('look.accent.system', { name: system.name })}</span>
+                </button>
+              )}
+              {ACCENT_NAMES.map((a) => (
+                <button key={a} {...item(a)} className="swatch-choice" title={t(`look.accent.${a}` as MessageKey)}>
+                  <span className="swatch-dot" style={{ background: ACCENTS[a][theme][0] }} aria-hidden="true" />
+                  <span>{t(`look.accent.${a}` as MessageKey)}</span>
+                </button>
+              ))}
+            </>
           )}
-          {ACCENT_NAMES.map((a) => (
-            <button
-              key={a}
-              type="button"
-              role="radio"
-              aria-checked={accent === a}
-              className="swatch-choice"
-              title={t(`look.accent.${a}` as MessageKey)}
-              onClick={() => onChange({ ...look, accent: a })}
-            >
-              <span className="swatch-dot" style={{ background: ACCENTS[a][theme][0] }} aria-hidden="true" />
-              <span>{t(`look.accent.${a}` as MessageKey)}</span>
-            </button>
-          ))}
-        </div>
+        </ChoiceGroup>
       </fieldset>
 
       <fieldset className="look-group" disabled={props.disabled}>
         <legend>{t('look.density')}</legend>
-        <div className="seg" role="radiogroup" aria-label={t('look.density')}>
-          {DENSITIES.map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={density === d} aria-pressed={density === d} onClick={() => onChange({ ...look, density: d })}>
-              {t(`look.density.${d}` as MessageKey)}
-            </button>
-          ))}
-        </div>
+        <Segmented label={t('look.density')} value={density} options={DENSITIES} text={(d) => t(`look.density.${d}` as MessageKey)} onChange={(d) => onChange({ ...look, density: d })} />
       </fieldset>
 
       <fieldset className="look-group" disabled={props.disabled}>
         <legend>{t('look.width')}</legend>
-        <div className="seg" role="radiogroup" aria-label={t('look.width')}>
-          {PAGE_WIDTHS.map((w) => (
-            <button key={w} type="button" role="radio" aria-checked={width === w} aria-pressed={width === w} onClick={() => onChange({ ...look, width: w })}>
-              {t(`look.width.${w}` as MessageKey)}
-            </button>
-          ))}
-        </div>
+        <Segmented label={t('look.width')} value={width} options={PAGE_WIDTHS} text={(w) => t(`look.width.${w}` as MessageKey)} onChange={(w) => onChange({ ...look, width: w })} />
         <p className="muted small">{t('look.width.hint')}</p>
       </fieldset>
 

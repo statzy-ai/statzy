@@ -4,6 +4,7 @@ import { currentLanguage, plural, relativeTime, t, translateError } from '../i18
 import { Link } from '../router';
 import { Link2, RefreshCw, Trash2 } from 'lucide-react';
 import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, Notice, useAction, useLoad, LoadFailed, StaleNotice, WarnTag } from '../ui';
+import { Segmented } from '../choices';
 
 const ACCEPT = '.csv,.tsv,.txt,.xlsx,.json';
 
@@ -88,23 +89,21 @@ function ImportForm({ state, reload, onImported }: { state: FilesState; reload: 
   };
   return (
     <div className="stack-tight files-import">
-      <div className="seg" role="radiogroup" aria-label={t('files.from')}>
-        {(['file', 'address'] as const).map((f) => (
-          <button
-            key={f}
-            type="button"
-            role="radio"
-            aria-checked={from === f}
-            onClick={() => {
-              setFrom(f);
-              setDone(null);
-            }}
-          >
+      <Segmented
+        label={t('files.from')}
+        value={from}
+        options={['file', 'address'] as const}
+        text={(f) => (
+          <>
             {f === 'address' && <Icon icon={Link2} />}
             {t(f === 'file' ? 'files.from.file' : 'files.from.address')}
-          </button>
-        ))}
-      </div>
+          </>
+        )}
+        onChange={(f) => {
+          setFrom(f);
+          setDone(null);
+        }}
+      />
       {from === 'file' ? (
         <FileImport state={state} onImported={imported} onPick={() => setDone(null)} />
       ) : (

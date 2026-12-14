@@ -4,6 +4,7 @@ import { api, errorText, type CommentInput, type CommentPerson, type CommentThre
 import { relativeTime, t } from '../../i18n';
 import { confirmAction, ErrorText, Icon } from '../../ui';
 import { matches } from '../../lib/text';
+import { Segmented } from '../../choices';
 
 /**
  * Comments on the blocks of a dashboard (CRE-15): threads grouped by the
@@ -367,13 +368,7 @@ export function CommentsPanel(props: {
   return (
     <div className="stack comments-panel">
       <div className="row spread">
-        <div className="seg" role="radiogroup" aria-label={t('cm.filter')}>
-          {(['open', 'resolved'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={filter === f} onClick={() => setFilter(f)}>
-              {t(f === 'open' ? 'cm.open' : 'cm.resolved', { n: count(f) })}
-            </button>
-          ))}
-        </div>
+        <Segmented label={t('cm.filter')} value={filter} options={['open', 'resolved'] as const} text={(f) => t(f === 'open' ? 'cm.open' : 'cm.resolved', { n: count(f) })} onChange={setFilter} />
         {!props.readOnly && composing === null && props.blocks.length > 0 && (
           <button type="button" className="btn btn-small" onClick={() => setComposing(props.blocks[0]!.name)}>
             <Icon icon={MessageSquarePlus} />

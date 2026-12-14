@@ -19,6 +19,7 @@ import { admin, type DesignSuggestion, type DesignSystem, type DesignTokens, typ
 import { currentLanguage, localized, plural, t, type MessageKey } from '../i18n';
 import { ErrorText, Icon, ListTable, SettingsSection, useAction, WarnTag } from '../ui';
 import { ASSET_TYPES, MAX_LOGO_BYTES } from '../../../src/shared/assets';
+import { Segmented } from '../choices';
 
 /**
  * The organization's design systems: colors, type and component styles its
@@ -318,13 +319,7 @@ function Choices<T extends string | number>(props: { label: string; value: T; ch
   return (
     <div className="field">
       <span>{props.label}</span>
-      <div className="seg" role="radiogroup" aria-label={props.label}>
-        {props.choices.map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={props.value === c} onClick={() => props.onChange(c)}>
-            {props.text(c)}
-          </button>
-        ))}
-      </div>
+      <Segmented label={props.label} value={props.value} options={props.choices} text={props.text} onChange={props.onChange} />
     </div>
   );
 }
@@ -460,13 +455,7 @@ function DesignEditor(props: {
       </div>
 
       <div className="ds-editor-preview stack">
-        <div className="seg" role="radiogroup" aria-label={t('ds.previewTheme')}>
-          {(['light', 'dark'] as const).map((m) => (
-            <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}>
-              {t(`ds.theme.${m}` as MessageKey)}
-            </button>
-          ))}
-        </div>
+        <Segmented label={t('ds.previewTheme')} value={mode} options={['light', 'dark'] as const} text={(m) => t(`ds.theme.${m}` as MessageKey)} onChange={setMode} />
         <DesignPreview tokens={tokens} mode={mode} />
       </div>
 

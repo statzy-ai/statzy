@@ -7,6 +7,7 @@ import { Icon, Popover, useDialogFocus } from '../../ui';
 import { WIDTHS, type OutlineBlock } from './outline';
 import { DescriptionField } from './ReadingPanel';
 import { MEDIA } from '../../breakpoints';
+import { Segmented } from '../../choices';
 
 /** The panels of the side panel: one is open at a time. */
 export type Panel = 'block' | 'look' | 'assistant' | 'selection' | 'comments' | 'share' | 'versions' | 'languages' | 'assumptions' | 'reading' | 'page';
@@ -324,20 +325,17 @@ export function BlockProperties(props: {
       </div>
       <div className="prop">
         <span className="prop-label">{t('studio.width')}</span>
-        <div className="seg prop-widths" role="radiogroup" aria-label={t('studio.width')}>
-          {WIDTHS.map((w) => (
-            <button
-              key={w}
-              type="button"
-              role="radio"
-              aria-checked={block.width === w}
-              disabled={busy}
-              onClick={() => block.width !== w && props.onEdit({ op: 'width', block: block.name, width: w })}
-            >
-              {t(`studio.width.${w}` as MessageKey)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          className="seg prop-widths"
+          label={t('studio.width')}
+          value={block.width}
+          options={WIDTHS}
+          text={(w) => t(`studio.width.${w}` as MessageKey)}
+          disabled={() => busy}
+          onChange={(w) => {
+            if (block.width !== w) props.onEdit({ op: 'width', block: block.name, width: w });
+          }}
+        />
       </div>
       <div className="prop">
         <span className="prop-label">{t('studio.position')}</span>

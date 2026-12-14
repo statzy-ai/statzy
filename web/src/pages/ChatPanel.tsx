@@ -31,8 +31,9 @@ import { currentLanguage, plural, t, useLanguage, type MessageKey } from '../i18
 import { useNavigate } from '../router';
 import { hueStyle } from '../shell';
 import { useTabBusy, useTabTitle } from '../tabs';
-import { parseInline, parseMarkdown, webAddress, type MdBlock } from '../../../src/shared/markdown';
-import { ArrowUp, CalendarClock, History, MessageSquarePlus, NotebookPen, Paperclip, ScanSearch, Sparkles, Square, Star, TriangleAlert, Users, X } from 'lucide-react';
+import { plainText } from '../../../src/shared/markdown';
+import { Markdown } from '../Markdown';
+import { ArrowDown, ArrowUp, CalendarClock, History, MessageSquarePlus, NotebookPen, Paperclip, ScanSearch, Sparkles, Square, Star, TriangleAlert, Users, X } from 'lucide-react';
 import { ErrorText, formatDate, formatUsd, Icon, Popover } from '../ui';
 import { AssistantNotes } from './chat/AssistantNotes';
 import { ConversationList } from './chat/ConversationList';
@@ -40,6 +41,7 @@ import { AttachmentTray, useAttachments } from './chat/attachments';
 import { ACCEPTED_FILES, MAX_MESSAGE_CHARS } from '../../../src/shared/limits';
 import { draftChatHref, pageChatHref } from './chat/links';
 import { commandOptions, ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type Command, type MenuOption } from './chat/composer';
+import { Segmented } from '../choices';
 
 /** How often a conversation whose answer runs in another server process is read again. */
 const ELSEWHERE_POLL_MS = 3_000;
@@ -101,6 +103,38 @@ export interface ChatPanelProps {
 
 const NO_REFERENCES: { question: string; owner: string }[] = [];
 
+/** An answer's first sentence, without its Markdown marks: what is said aloud when it ends. */
+export function firstSentence(text: string): string {
+  const line =
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith('|') && !l.startsWith('```') && !/^[-*_]{3,}$/.test(l)) ?? '';
+  const words = plainText(line.replace(/^(#{1,6}|[-*+]|\d+[.)]|>)\s+/, ''));
+  const end = /[.!?](\s|$)/.exec(words);
+  const sentence = end ? words.slice(0, end.index + 1) : words;
+  return sentence.length > 240 ? `${sentence.slice(0, 239)}…` : sentence;
+}
+
+/** How the last answer of the log ended, for a screen reader: a stop, an error, or what it said and noticed. */
+export function endingOf(items: LiveItem[]): { said: string; alarm: string } {
+  const turn = items.reduce((m, it) => Math.max(m, it.turn), 0);
+  const last = items.filter((it) => it.turn === turn);
+  const error = last.find((it): it is Extract<LiveItem, { kind: 'error' }> => it.kind === 'error');
+  if (error) return { said: '', alarm: error.message };
+  if (last.some((it) => it.kind === 'notice' && it.code === 'stopped')) return { said: t('chat.say.stopped'), alarm: '' };
+  const analysis = last.find((it): it is Extract<LiveItem, { kind: 'analysis' }> => it.kind === 'analysis');
+  const text = analysis
+    ? analysis.answer.conclusion
+    : last
+        .filter((it): it is Extract<LiveItem, { kind: 'text' }> => it.kind === 'text')
+        .map((it) => it.text)
+        .join('\n\n');
+  const notices = last.filter((it): it is Extract<LiveItem, { kind: 'notice' }> => it.kind === 'notice').map((it) => it.message);
+  const sentence = firstSentence(text);
+  return { said: [sentence ? t('chat.say.answered', { text: sentence }) : t('chat.say.done'), ...notices].join(' '), alarm: '' };
+}
+
 
 /** What the assistant saw when it looked at a dashboard: small pictures, each opening full size in a new tab. */
 function Pictures({ conversation, images }: { conversation: string; images: string[] }) {
@@ -118,136 +152,6 @@ function Pictures({ conversation, images }: { conversation: string; images: stri
     </span>
   );
 }
-
-function Inline({ text }: { text: string }) {
-  return (
-    <>
-      {parseInline(text).map((span, i) => {
-        if (span.kind === 'strong') return <strong key={i}>{span.text}</strong>;
-        if (span.kind === 'em') return <em key={i}>{span.text}</em>;
-        if (span.kind === 'code') return <code key={i}>{span.text}</code>;
-        if (span.kind === 'link') {
-          // Only a web page opens, in a new tab; any other address (javascript:, data:…) is just its words.
-          const href = webAddress(span.href);
-          return href ? (
-            <a key={i} href={href} target="_blank" rel="noopener noreferrer">
-              {span.text}
-            </a>
-          ) : (
-            <Fragment key={i}>{span.text}</Fragment>
-          );
-        }
-        return <Fragment key={i}>{span.text}</Fragment>;
-      })}
-    </>
-  );
-}
-
-function Lines({ text }: { text: string }) {
-  return (
-    <>
-      {text.split('\n').map((line, i) => (
-        <Fragment key={i}>
-          {i > 0 && <br />}
-          <Inline text={line} />
-        </Fragment>
-      ))}
-    </>
-  );
-}
-
-function Blocks({ blocks }: { blocks: MdBlock[] }) {
-  return (
-    <>
-      {blocks.map((b, i) => {
-        switch (b.kind) {
-          case 'heading':
-            return (
-              <p key={i} className="chat-heading">
-                <Inline text={b.text} />
-              </p>
-            );
-          case 'paragraph':
-            return (
-              <p key={i}>
-                <Lines text={b.lines.join('\n')} />
-              </p>
-            );
-          case 'list': {
-            const items = b.items.map((item, j) => (
-              <li key={j}>
-                <Lines text={item.text} />
-                {item.children.length > 0 && <Blocks blocks={item.children} />}
-              </li>
-            ));
-            return b.ordered ? (
-              <ol key={i} start={b.start}>
-                {items}
-              </ol>
-            ) : (
-              <ul key={i}>{items}</ul>
-            );
-          }
-          case 'table':
-            return (
-              <div key={i} className="chat-table-wrap">
-                <table className="chat-table">
-                  <thead>
-                    <tr>
-                      {b.head.map((h, j) => (
-                        <th key={j} className={b.align[j] === 'right' ? 'num' : undefined} style={{ textAlign: b.align[j] ?? 'left' }}>
-                          <Inline text={h} />
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {b.rows.map((row, r) => (
-                      <tr key={r}>
-                        {b.head.map((_h, j) => (
-                          <td
-                            key={j}
-                            className={b.align[j] === 'right' ? 'num' : undefined}
-                            style={b.align[j] ? { textAlign: b.align[j]! } : undefined}
-                          >
-                            <Inline text={row[j] ?? ''} />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            );
-          case 'code':
-            return (
-              <pre key={i} className="chat-code">
-                <code>{b.text}</code>
-              </pre>
-            );
-          case 'quote':
-            return (
-              <blockquote key={i} className="chat-quote">
-                <Blocks blocks={b.blocks} />
-              </blockquote>
-            );
-          case 'rule':
-            return <hr key={i} className="chat-rule" />;
-        }
-      })}
-    </>
-  );
-}
-
-/** The assistant's text, drawn as elements, never as HTML; read again only when the text changes. */
-const Prose = memo(function Prose({ text }: { text: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
-  return (
-    <div className="chat-text">
-      <Blocks blocks={blocks} />
-    </div>
-  );
-});
 
 function BlockChips({ change }: { change: ChatChange }) {
   const chips = [
@@ -318,9 +222,15 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
   const units = unitsOf(items);
   // Under the last text of each finished answer: copy it, or save it.
   const finalText = new Map<number, number>();
+  // The first text of each answer says, to a screen reader, who speaks.
+  const firstText = new Map<number, number>();
   units.forEach((unit, u) => {
-    if (unit.kind !== 'steps' && unit.item.kind === 'text') finalText.set(unit.item.turn, u);
+    if (unit.kind !== 'steps' && unit.item.kind === 'text') {
+      finalText.set(unit.item.turn, u);
+      if (!firstText.has(unit.item.turn)) firstText.set(unit.item.turn, u);
+    }
   });
+  const speaker = (turn: number, u: number) => firstText.get(turn) === u && <span className="sr-only">{t('chat.speaker.assistant')} </span>;
   const lastTurn = items.reduce((m, it) => Math.max(m, it.turn), 0);
   const answerOf = (turn: number) =>
     items
@@ -436,6 +346,7 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
                 // When it was asked, and which model answered: on hover.
                 title={item.at ? [formatDate(item.at), item.model].filter(Boolean).join(' · ') : undefined}
               >
+                <span className="sr-only">{t('chat.speaker.you')} </span>
                 {item.about && <span className="chat-about">{t('chat.about', { what: item.about })}</span>}
                 {item.text}
                 {((props.onBranch && !running) || props.onSave) && (
@@ -464,11 +375,18 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
           case 'text':
             return finalText.get(item.turn) === u && !(running && item.turn === lastTurn) ? (
               <Fragment key={i}>
-                <Prose text={item.text} />
+                <div className="chat-text">
+                  {speaker(item.turn, u)}
+                  <Markdown text={item.text} variant="chat" />
+                </div>
                 <AnswerActions text={answerOf(item.turn)} name={questionOf(item.turn) || t('chat.title')} />
               </Fragment>
             ) : (
-              <Prose key={i} text={item.text} />
+              <div key={i} className="chat-text">
+                {speaker(item.turn, u)}
+                {/* The last text of a turn being answered is still being written. */}
+                <Markdown text={item.text} variant="chat" streaming={running && u === units.length - 1} />
+              </div>
             );
           case 'file':
             return (
@@ -529,14 +447,15 @@ const ChatLog = memo(function ChatLog(props: LogProps) {
             return <ChangeCard key={i} item={item} here={props.dashboard === item.dashboard && props.hasShow} conv={conv} running={running} onShow={props.onShow} onUndo={props.onUndo} onOpen={props.onOpen} />;
           case 'notice':
             return (
-              <p key={i} className="chat-notice" role="status">
+              // Not a live region of its own: the panel says how the answer ended, notices with it.
+              <p key={i} className="chat-notice">
                 <Icon icon={TriangleAlert} />
                 <span>{item.message}</span>
               </p>
             );
           case 'error':
             return (
-              <ErrorText key={i} small>
+              <ErrorText key={i} small quiet>
                 {item.message}
               </ErrorText>
             );
@@ -827,10 +746,39 @@ export function ChatPanel(props: ChatPanelProps) {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [items, loading]);
 
+  /** Scrolled up from the end: while an answer comes, a button goes back to it. */
+  const [behind, setBehind] = useState(false);
   const onLogScroll = () => {
     const el = log.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK;
+    setBehind(!stick.current);
   };
+  const toLatest = () => {
+    const el = log.current;
+    stick.current = true;
+    setBehind(false);
+    if (el) el.scrollTop = el.scrollHeight;
+  };
+
+  /**
+   * What a screen reader is told, instead of every piece of a streamed answer: that the assistant answers, then how the
+   * answer ended (its first sentence, notices with it, a stop) in a polite region, and an error in an alert one.
+   */
+  const [said, setSaid] = useState('');
+  const [alarm, setAlarm] = useState('');
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (running && !wasRunning.current) {
+      setSaid(t('chat.say.answering'));
+      setAlarm('');
+    } else if (!running && wasRunning.current) {
+      const ending = endingOf(items);
+      setSaid(ending.said);
+      setAlarm(ending.alarm);
+    }
+    wasRunning.current = running;
+  }, [running, items]);
 
   /**
    * The open conversation, or a new one made now (a file attached before the
@@ -1216,6 +1164,8 @@ export function ChatPanel(props: ChatPanelProps) {
 
   const overLimit = usage ? usage.used_usd >= usage.limit_usd : false;
   const analysis = mode === 'analysis';
+  // The box's name is what its placeholder asks, for those who cannot see the placeholder.
+  const placeholder = t(props.selection ? 'chat.placeholderSelection' : analysis ? 'ana.placeholder' : props.dashboard ? 'chat.placeholder' : 'chat.placeholderNew');
   const suggestions = useMemo<MessageKey[]>(
     () =>
       analysis
@@ -1308,7 +1258,8 @@ export function ChatPanel(props: ChatPanelProps) {
         )}
       </header>
 
-      <div className="chat-log" ref={log} role="log" aria-live="polite" aria-busy={running} onScroll={onLogScroll}>
+      {/* A log to move through, not read out as it streams: the regions below say what happened. */}
+      <div className="chat-log" ref={log} role="log" aria-live="off" aria-label={t('chat.log')} onScroll={onLogScroll}>
         <ChatLog
           items={items}
           loading={loading}
@@ -1334,7 +1285,19 @@ export function ChatPanel(props: ChatPanelProps) {
           onOpen={navigate}
           last={last}
         />
+        {running && behind && (
+          <button type="button" className="btn btn-small chat-latest" onClick={toLatest}>
+            <Icon icon={ArrowDown} />
+            {t('chat.latest')}
+          </button>
+        )}
       </div>
+      <p className="sr-only" aria-live="polite">
+        {said}
+      </p>
+      <p className="sr-only" role="alert">
+        {alarm}
+      </p>
 
       {shared ? (
         <div className="chat-compose chat-readonly">
@@ -1424,7 +1387,7 @@ export function ChatPanel(props: ChatPanelProps) {
         )}
         <AttachmentTray files={attachments.pending} onRemove={attachments.remove} />
         <label className="sr-only" htmlFor={`${uid}-chat-input`}>
-          {t('chat.placeholder')}
+          {placeholder}
         </label>
         <div className="chat-input">
           {menuOpen && (
@@ -1443,7 +1406,7 @@ export function ChatPanel(props: ChatPanelProps) {
             ref={input}
             rows={3}
             value={text}
-            placeholder={t(props.selection ? 'chat.placeholderSelection' : analysis ? 'ana.placeholder' : props.dashboard ? 'chat.placeholder' : 'chat.placeholderNew')}
+            placeholder={placeholder}
             aria-describedby={`${uid}-chat-hint`}
             aria-autocomplete="list"
             aria-controls={menuOpen ? menuId : undefined}
@@ -1473,14 +1436,14 @@ export function ChatPanel(props: ChatPanelProps) {
         <div className="chat-foot">
           <div className="chat-foot-start">
             {!conv && !props.mode ? (
-              <div className="seg chat-modes" role="radiogroup" aria-label={t('ana.modes')}>
-                <button type="button" role="radio" aria-checked={newMode === 'build'} onClick={() => setNewMode('build')}>
-                  {t('chat.mode.build')}
-                </button>
-                <button type="button" role="radio" aria-checked={newMode === 'analysis'} onClick={() => setNewMode('analysis')}>
-                  {t('chat.mode.analysis')}
-                </button>
-              </div>
+              <Segmented
+                className="seg chat-modes"
+                label={t('ana.modes')}
+                value={newMode}
+                options={['build', 'analysis'] as const}
+                text={(m) => t(m === 'build' ? 'chat.mode.build' : 'chat.mode.analysis')}
+                onChange={setNewMode}
+              />
             ) : props.mode === 'analysis' ? (
               // The analysis page says it only reads data at its top: not twice.
               <span />

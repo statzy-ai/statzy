@@ -10,6 +10,7 @@ import { dataValues, FilterBar, parameterValues, toParams, updatedText } from '.
 import { frameWrapClass, own, useFramePayload } from './payload';
 import { useDashboardData } from './useDashboardData';
 import { useDashboardDoc } from './useDashboardDoc';
+import { ChoiceGroup } from '../../choices';
 
 /**
  * Two versions of a dashboard side by side, with the same filters and tab: by
@@ -118,13 +119,15 @@ export function CompareView(props: {
       {changes && <ChangeLine changes={changes} />}
 
       {tabs.length > 1 && (
-        <div className="tabs dash-tabs" role="tablist" aria-label={t('dash.tabs')}>
-          {tabs.map((x) => (
-            <button key={x.id} type="button" role="tab" aria-selected={x.id === activeTab} onClick={() => setTab(x.id)}>
-              {x.label}
-            </button>
-          ))}
-        </div>
+        <ChoiceGroup kind="tab" className="tabs dash-tabs" label={t('dash.tabs')} value={activeTab} values={tabs.map((x) => x.id)} onChange={setTab}>
+          {(item) =>
+            tabs.map((x) => (
+              <button key={x.id} {...item(x.id)}>
+                {x.label}
+              </button>
+            ))
+          }
+        </ChoiceGroup>
       )}
       {newer && (
         <FilterBar

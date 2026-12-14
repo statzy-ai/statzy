@@ -14,6 +14,7 @@ import { BundleImport } from './BundleImport';
 import { Wireframe } from './Wireframe';
 import { fold } from '../lib/text';
 import { FavouriteButton } from './dashboard/FavouriteButton';
+import { ChoiceGroup } from '../choices';
 
 /** Whose: the tabs. Templates are a tab of their own, the gallery to start from. */
 type Scope = 'all' | 'favourites' | 'mine' | 'shared' | 'templates';
@@ -335,14 +336,16 @@ export function Home({ team }: { team: Me['teams'][number] }) {
       {assistant && scope === 'all' && !area && <AskBox />}
 
       <div className="lib-bar">
-        <div className="tabs" role="tablist" aria-label={t('home.scopes')}>
-          {tabs.map((s) => (
-            <button key={s} type="button" role="tab" aria-selected={scope === s} className={s === 'templates' ? 'lib-tab-apart' : undefined} onClick={() => go({ scope: s })}>
-              {t(`home.tab.${s}` as MessageKey)}
-              {items !== null && <span className="count">{counts[s]}</span>}
-            </button>
-          ))}
-        </div>
+        <ChoiceGroup kind="tab" className="tabs" label={t('home.scopes')} value={scope} values={tabs} onChange={(s) => go({ scope: s })}>
+          {(item) =>
+            tabs.map((s) => (
+              <button key={s} {...item(s)} className={s === 'templates' ? 'lib-tab-apart' : undefined}>
+                {t(`home.tab.${s}` as MessageKey)}
+                {items !== null && <span className="count">{counts[s]}</span>}
+              </button>
+            ))
+          }
+        </ChoiceGroup>
         <div className="lib-filters">
           {areaName && (
             <button type="button" className="chip-btn on lib-area" onClick={() => go({ area: '' })} aria-label={t('home.clearArea', { area: areaName })}>

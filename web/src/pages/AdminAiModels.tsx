@@ -13,6 +13,7 @@ import {
 } from '../api';
 import { t } from '../i18n';
 import { confirmAction, ErrorText, formatDate, SavedMark, SettingRow, SettingsSection, Switch, useAction, useSavedMark } from '../ui';
+import { Segmented } from '../choices';
 
 /** A model with the provider it runs at. */
 type Listed = AiModelView & { provider: AiProviderView };
@@ -519,13 +520,13 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
             plain
             label={t('ai.models.newKind')}
             control={
-              <div className="seg" role="radiogroup" aria-label={t('ai.models.newKind')}>
-                {(['anthropic', 'openai'] as const).map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={kind === p} onClick={() => setKind(p)}>
-                    {t(p === 'anthropic' ? 'ai.provider.anthropic' : 'ai.provider.openai')}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('ai.models.newKind')}
+                value={kind}
+                options={['anthropic', 'openai'] as const}
+                text={(p) => t(p === 'anthropic' ? 'ai.provider.anthropic' : 'ai.provider.openai')}
+                onChange={setKind}
+              />
             }
           />
           {kind === 'openai' && (

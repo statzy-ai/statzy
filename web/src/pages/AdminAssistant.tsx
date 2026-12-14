@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { confirmAction, ErrorText, formatDate, formatUsd, LoadFailed, Notice, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
+import { Segmented } from '../choices';
 
 /** Services that speak the OpenAI API: a click fills in the address; the model is the admin's to name. */
 const PRESETS: { label: string; url: string; model: string }[] = [
@@ -124,13 +125,13 @@ export function AssistantSettings({ org }: { org: string }) {
             description={other ? t('sec.ai.openai') : undefined}
             info={other ? t('ai.provider.openaiIntro') : undefined}
             control={
-              <div className="seg" role="radiogroup" aria-label={t('ai.provider')}>
-                {(['anthropic', 'openai'] as const).map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={providerValue === p} onClick={() => setProvider(p === data.provider ? null : p)}>
-                    {t(p === 'anthropic' ? 'ai.provider.anthropic' : 'ai.provider.openai')}
-                  </button>
-                ))}
-              </div>
+              <Segmented
+                label={t('ai.provider')}
+                value={providerValue}
+                options={['anthropic', 'openai'] as const}
+                text={(p) => t(p === 'anthropic' ? 'ai.provider.anthropic' : 'ai.provider.openai')}
+                onChange={(p) => setProvider(p === data.provider ? null : p)}
+              />
             }
           />
           {other && (

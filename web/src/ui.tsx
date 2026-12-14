@@ -13,7 +13,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from './router';
-import { Check, ChevronRight, CircleCheck, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Check, ChevronRight, CircleCheck, Copy, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { errorText, type DataFormat, type Delivery } from './api';
 import { currentLanguage, LANGUAGES, localized, pickLanguage, t, type Language } from './i18n';
 
@@ -70,16 +70,19 @@ function selectBeside(button: HTMLElement) {
   selection?.addRange(range);
 }
 
-export function CopyButton({ text, label }: { text: string; label?: string }) {
+export function CopyButton({ text, label, icon, className }: { text: string; label?: string; icon?: boolean; className?: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'manual'>('idle');
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   const said = state === 'done' ? t('connect.copied') : state === 'manual' ? t('copy.manual') : '';
+  const name = label ?? t('connect.copy');
   return (
     <>
       <button
         type="button"
-        className="btn btn-small"
+        className={className ?? 'btn btn-small'}
+        // With an icon, its words may be hidden where space is short: the title keeps the name.
+        title={icon ? name : undefined}
         onClick={(e) => {
           const button = e.currentTarget;
           clearTimeout(timer.current);
@@ -92,7 +95,8 @@ export function CopyButton({ text, label }: { text: string; label?: string }) {
           });
         }}
       >
-        {said || (label ?? t('connect.copy'))}
+        {icon && <Icon icon={state === 'done' ? Check : Copy} />}
+        {icon ? <span className="btn-text">{said || name}</span> : said || name}
       </button>
       {/* Said aloud by screen readers: the button's own text changing may not be. */}
       <span className="sr-only" aria-live="polite">
@@ -287,10 +291,24 @@ export function SavedMark({ show, label }: { show: boolean; /** What saving did,
 }
 
 /** An error, in the signal colour and always with its icon: colour alone does not say it. */
-export function ErrorText({ children, small, action, id }: { children: ReactNode; small?: boolean; action?: ReactNode; /** For the fields it is about to point at (aria-describedby). */ id?: string }) {
+export function ErrorText({
+  children,
+  small,
+  action,
+  id,
+  quiet,
+}: {
+  children: ReactNode;
+  small?: boolean;
+  action?: ReactNode;
+  /** For the fields it is about to point at (aria-describedby). */
+  id?: string;
+  /** Not said aloud when it appears: something else announces it (the chat says how an answer ended). */
+  quiet?: boolean;
+}) {
   if (!children) return null;
   return (
-    <p className={`form-error${small ? ' small' : ''}`} role="alert" id={id}>
+    <p className={`form-error${small ? ' small' : ''}`} role={quiet ? undefined : 'alert'} id={id}>
       <Icon icon={TriangleAlert} />
       <span className="form-error-text">{children}</span>
       {action}
@@ -378,7 +396,8 @@ export function ConfirmHost() {
   if (!question) return null;
   return (
     <div className="modal-backdrop confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && answer(null)}>
-      <div className="modal confirm-dialog" role="alertdialog" aria-modal="true" aria-describedby={id} ref={box}>
+      {/* Named by its question, its only words: an alert dialog needs a name, and the question said twice would be read twice. */}
+      <div className="modal confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby={id} ref={box}>
         <p id={id} className="confirm-text">
           {question.message}
         </p>

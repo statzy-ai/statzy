@@ -51,6 +51,7 @@ import { PresenceBar } from './dashboard/PresenceBar';
 import { useFilterAddress } from './dashboard/useFilterAddress';
 import { useFrameSelection } from './dashboard/useFrameSelection';
 import { MEDIA } from '../breakpoints';
+import { ChoiceGroup } from '../choices';
 // Two versions side by side: loaded with the dashboard, whose frame, filters and data it shares.
 export { CompareView } from './dashboard/CompareView';
 
@@ -884,13 +885,15 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           )}
 
           {tabs.length > 0 && (
-            <div className="tabs dash-tabs" role="tablist" aria-label={t('dash.tabs')}>
-              {tabs.map((x) => (
-                <button key={x.id} type="button" role="tab" aria-selected={x.id === activeTab} onClick={() => address.setTab(x.id)}>
-                  {x.label}
-                </button>
-              ))}
-            </div>
+            <ChoiceGroup kind="tab" className="tabs dash-tabs" label={t('dash.tabs')} value={activeTab} values={tabs.map((x) => x.id)} onChange={address.setTab}>
+              {(item) =>
+                tabs.map((x) => (
+                  <button key={x.id} {...item(x.id)}>
+                    {x.label}
+                  </button>
+                ))
+              }
+            </ChoiceGroup>
           )}
 
           <LateNotice data={data} />

@@ -4,6 +4,7 @@ import { api, type Me } from '../api';
 import { relativeTime, t, type MessageKey } from '../i18n';
 import { CopyButton, ErrorText, formatDay, Icon, useAction, useLoad } from '../ui';
 import { TOKEN_EXPIRY_DAYS } from '../../../src/shared/limits';
+import { Segmented } from '../choices';
 
 /** How long a new token lasts: days, or 0 until revoked (as the server accepts them). 90 unless chosen otherwise. */
 const EXPIRY_DAYS = TOKEN_EXPIRY_DAYS;
@@ -162,23 +163,17 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
         <li className="panel stack">
           <div className="section-head">
             <h2>{t('connect.step2')}</h2>
-            <div className="seg" role="radiogroup" aria-label={t('connect.client')}>
-              {(['code', 'desktop'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={client === k}
-                  onClick={() => {
-                    setClient(k);
-                    // The token's name follows, until one is created.
-                    if (!created && (name === 'Claude Code' || name === 'Claude Desktop')) setName(k === 'code' ? 'Claude Code' : 'Claude Desktop');
-                  }}
-                >
-                  {k === 'code' ? 'Claude Code' : 'Claude Desktop'}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={t('connect.client')}
+              value={client}
+              options={['code', 'desktop'] as const}
+              text={(k) => (k === 'code' ? 'Claude Code' : 'Claude Desktop')}
+              onChange={(k) => {
+                setClient(k);
+                // The token's name follows, until one is created.
+                if (!created && (name === 'Claude Code' || name === 'Claude Desktop')) setName(k === 'code' ? 'Claude Code' : 'Claude Desktop');
+              }}
+            />
           </div>
           <p className="muted small">{t(client === 'code' ? 'connect.code.how' : 'connect.desktop.how')}</p>
           {/* Before a token exists, the same text with a placeholder where the token goes: nothing to copy yet. */}

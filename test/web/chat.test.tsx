@@ -9,7 +9,8 @@ import { loadLanguage, setLanguage, t } from '../../web/src/i18n';
 import { en } from '../../web/src/locales/en';
 import { es, errorsEs } from '../../web/src/locales/es';
 import { noticeText } from '../../web/src/notices';
-import { ChatPanel, TOOL_KEYS, toolLabel } from '../../web/src/pages/ChatPanel';
+import { ChatPanel, endingOf, firstSentence, TOOL_KEYS, toolLabel } from '../../web/src/pages/ChatPanel';
+import type { LiveItem } from '../../web/src/pages/chat/events';
 import { eventStream, Fail, fakeServer, type Request } from './fake-server';
 
 /**
@@ -58,6 +59,20 @@ describe('noticeText', () => {
   it('shows a notice it does not know yet as the server wrote it', () => {
     expect(noticeText('brand_new', 'A newer server says this.')).toBe('A newer server says this.');
     expect(noticeText('constructor', 'Odd code')).toBe('Odd code');
+  });
+});
+
+describe('firstSentence and endingOf', () => {
+  it('say the first sentence of an answer without its marks, and an error or a stop for what it is', () => {
+    expect(firstSentence('Sales **fell** in [March](https://example.com). April recovered.')).toBe('Sales fell in March.');
+    expect(firstSentence('| a | b |\n|---|---|\n- First item, no stop')).toBe('First item, no stop');
+    expect(firstSentence('x'.repeat(300))).toHaveLength(240);
+    expect(firstSentence('')).toBe('');
+    const text = (turn: number, words: string) => ({ kind: 'text', turn, text: words }) as LiveItem;
+    expect(endingOf([text(1, 'Old answer.'), text(2, 'New answer. More.')])).toEqual({ said: t('chat.say.answered', { text: 'New answer.' }), alarm: '' });
+    expect(endingOf([text(1, 'Half'), { kind: 'error', turn: 1, code: 'x', message: 'It broke.' } as LiveItem])).toEqual({ said: '', alarm: 'It broke.' });
+    expect(endingOf([{ kind: 'notice', turn: 1, code: 'stopped', message: 'Stopped.' } as LiveItem]).said).toBe(t('chat.say.stopped'));
+    expect(endingOf([]).said).toBe(t('chat.say.done'));
   });
 });
 
@@ -327,14 +342,38 @@ describe('ChatPanel', () => {
     expect(within(log()).getByText(t('chat.steps.one', { n: 1 }))).toBeTruthy();
     expect(within(log()).getByText(t('chat.tool.run_query'))).toBeTruthy();
     expect(within(log()).queryByText('submit_analysis')).toBeNull();
-    const notices = within(log())
-      .getAllByRole('status')
-      .map((n) => n.textContent);
+    const notices = [...log().querySelectorAll('.chat-notice')].map((n) => n.textContent);
     expect(notices).toEqual([en['chat.notice.fallback'], 'A notice from a newer server.']);
     expect(within(log()).getByText('The API is limiting requests for this key. Try again in a minute.')).toBeTruthy();
+    // The log is not read out as it streams: how the answer ended is said once, the error in an alert of its own.
+    expect(log().getAttribute('aria-live')).toBe('off');
+    expect(within(log()).queryAllByRole('status')).toEqual([]);
+    expect(within(log()).queryAllByRole('alert')).toEqual([]);
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain('The API is limiting requests for this key. Try again in a minute.'));
     expect(screen.getByText(t('chat.usage', { used: '$2.50', limit: '$10' }))).toBeTruthy();
     // The box is empty again, for the next message.
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  it('says once that the assistant is answering and, at the end, its first sentence and notices; each message says who wrote it', async () => {
+    setup(() =>
+      eventStream([
+        { type: 'turn', turn: 1, conversation: 'c1' },
+        { type: 'block', kind: 'text' },
+        { type: 'text', delta: '## Summary\n\nSales **fell** in March. ' },
+        { type: 'text', delta: 'April recovered.' },
+        { type: 'notice', code: 'brand_new', message: 'A notice from a newer server.' },
+        { type: 'done', turn: 1 },
+      ]),
+    );
+    await ask('Why did sales drop?');
+    const polite = () => document.querySelector('p.sr-only[aria-live="polite"]')!;
+    await waitFor(() => expect(polite().textContent).toBe(`${t('chat.say.answered', { text: 'Summary' })} A notice from a newer server.`));
+    expect(screen.queryAllByRole('alert').filter((a) => a.textContent)).toEqual([]);
+    expect(within(log()).getByText(t('chat.speaker.you'), { exact: false })).toBeTruthy();
+    expect(within(log()).getAllByText(t('chat.speaker.assistant'), { exact: false })).toHaveLength(1);
+    // The answer's heading is a heading of the page, under the panel's.
+    expect(within(log()).getByRole('heading', { name: 'Summary' })).toBeTruthy();
   });
 
   it('shows what the assistant saw when it looked at the dashboard, each picture opening full size', async () => {
