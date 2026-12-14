@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, MessageSquarePlus, RotateCcw } from 'lucide-react';
-import { api, errorText, type CommentInput, type CommentPerson, type CommentThread, type DashboardComment } from '../../api';
+import { api, errorText, type CommentInput, type CommentList, type CommentPerson, type CommentThread, type DashboardComment } from '../../api';
 import { relativeTime, t } from '../../i18n';
 import { confirmAction, ErrorText, Icon } from '../../ui';
 import { matches } from '../../lib/text';
@@ -312,7 +312,7 @@ export function CommentsPanel(props: {
   /** An archived dashboard: comments are read, not written. */
   readOnly: boolean;
 }) {
-  const [data, setData] = useState<{ threads: CommentThread[]; older?: boolean; can_moderate: boolean; people: CommentPerson[] } | null>(null);
+  const [data, setData] = useState<CommentList | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('open');
   const [composing, setComposing] = useState<string | null>(null);

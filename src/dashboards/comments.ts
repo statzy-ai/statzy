@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Principal } from '../auth.js';
 import { audit } from '../audit.js';
 import { UserError } from '../errors.js';
+import type { CommentThread, DashboardComment } from '../shared/api/comments.js';
 import { isUuid } from '../shared/uuid.js';
 import { Dashboards, type PlatformServices } from './service.js';
 import { splitBlocks } from './validate.js';
@@ -20,28 +21,6 @@ import { splitBlocks } from './validate.js';
 export const MAX_COMMENT_CHARS = 2_000;
 /** Threads of a dashboard shown at most. */
 export const MAX_THREADS = 300;
-
-export interface CommentView {
-  id: string;
-  author: string | null;
-  mine: boolean;
-  /** Null once deleted: the comment keeps its place in the thread. */
-  body: string | null;
-  mentions: { id: string; name: string }[];
-  created_at: string;
-  edited_at: string | null;
-}
-
-export interface ThreadView {
-  id: string;
-  block: string;
-  resolved: boolean;
-  resolved_by: string | null;
-  resolved_at: string | null;
-  /** The person asking may mark it resolved or open it again: its author, an editor of the dashboard or a lead. */
-  can_resolve: boolean;
-  comments: CommentView[];
-}
 
 /** Someone to tell about a comment by email. */
 export interface CommentNotice {
@@ -119,18 +98,18 @@ export class DashboardComments {
   }
 
   /** The newest threads the person may read, up to MAX_THREADS; older: some older ones are not listed. */
-  async list(slug: string): Promise<{ threads: ThreadView[]; older: boolean; can_moderate: boolean }> {
+  async list(slug: string): Promise<{ threads: CommentThread[]; older: boolean; can_moderate: boolean }> {
     const d = await this.#dashboard(slug);
     const { threads, older } = await this.#threads(d);
     return { threads, older, can_moderate: this.#who.role === 'lead' };
   }
 
   /** One thread, as the person sees it. */
-  async #one(d: { id: string; canEdit: boolean; seesDraft: boolean }, threadId: string): Promise<ThreadView> {
+  async #one(d: { id: string; canEdit: boolean; seesDraft: boolean }, threadId: string): Promise<CommentThread> {
     return (await this.#threads(d, threadId)).threads[0]!;
   }
 
-  async #threads(d: { id: string; canEdit: boolean; seesDraft: boolean }, only?: string): Promise<{ threads: ThreadView[]; older: boolean }> {
+  async #threads(d: { id: string; canEdit: boolean; seesDraft: boolean }, only?: string): Promise<{ threads: CommentThread[]; older: boolean }> {
     // The newest threads, and one more to tell whether older ones are left out; then their comments.
     const params: unknown[] = [d.id, d.seesDraft, MAX_THREADS + 1];
     if (only) params.push(only);
@@ -151,7 +130,7 @@ export class DashboardComments {
     const names = new Map(
       ids.length ? (await this.#s.db.query<{ id: string; name: string }>('SELECT id, name FROM users WHERE id = ANY($1::uuid[])', [ids])).map((u) => [u.id, u.name]) : [],
     );
-    const view = (r: Row): CommentView => ({
+    const view = (r: Row): DashboardComment => ({
       id: r.id,
       author: r.author,
       mine: r.author_id === this.#who.userId,
@@ -212,7 +191,7 @@ export class DashboardComments {
   }
 
   /** A new thread on a block of the version the person sees. */
-  async start(slug: string, input: { block: unknown; body: unknown; mentions?: unknown }): Promise<{ thread: ThreadView; notices: CommentNotice[]; title: string }> {
+  async start(slug: string, input: { block: unknown; body: unknown; mentions?: unknown }): Promise<{ thread: CommentThread; notices: CommentNotice[]; title: string }> {
     const d = await this.#writable(slug);
     const block = typeof input.block === 'string' ? input.block.trim() : '';
     if (!d.blocks.includes(block)) {
@@ -240,7 +219,7 @@ export class DashboardComments {
     return t;
   }
 
-  async reply(slug: string, threadId: string, input: { body: unknown; mentions?: unknown }): Promise<{ thread: ThreadView; notices: CommentNotice[]; title: string }> {
+  async reply(slug: string, threadId: string, input: { body: unknown; mentions?: unknown }): Promise<{ thread: CommentThread; notices: CommentNotice[]; title: string }> {
     const d = await this.#writable(slug);
     const t = await this.#thread(d, threadId);
     const body = this.#body(input.body);
@@ -269,7 +248,7 @@ export class DashboardComments {
   }
 
   /** A person changes the text of their own comment; those it names for the first time are told, as for a new one. */
-  async edit(slug: string, commentId: string, input: { body: unknown; mentions?: unknown }): Promise<{ thread: ThreadView; notices: CommentNotice[]; title: string }> {
+  async edit(slug: string, commentId: string, input: { body: unknown; mentions?: unknown }): Promise<{ thread: CommentThread; notices: CommentNotice[]; title: string }> {
     const d = await this.#writable(slug);
     const c = await this.#comment(d, commentId);
     if (c.author_id !== this.#who.userId) throw new UserError('Only its author changes a comment.', 'forbidden', 'comment.not_yours');
@@ -290,7 +269,7 @@ export class DashboardComments {
    * its place in the thread without its text; a thread left with nothing to
    * read goes.
    */
-  async remove(slug: string, commentId: string): Promise<{ thread: ThreadView | null }> {
+  async remove(slug: string, commentId: string): Promise<{ thread: CommentThread | null }> {
     const d = await this.#writable(slug);
     const c = await this.#comment(d, commentId);
     const own = c.author_id === this.#who.userId;
@@ -313,7 +292,7 @@ export class DashboardComments {
   }
 
   /** Marks a thread resolved, or opens it again: its author, an editor of the dashboard or a lead. */
-  async resolve(slug: string, threadId: string, on: boolean): Promise<ThreadView> {
+  async resolve(slug: string, threadId: string, on: boolean): Promise<CommentThread> {
     const d = await this.#writable(slug);
     const t = await this.#thread(d, threadId);
     if (!(d.canEdit || this.#who.role === 'lead' || t.author_id === this.#who.userId)) {

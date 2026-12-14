@@ -1,4 +1,5 @@
 import { DashboardComments, type CommentNotice } from '../../dashboards/comments.js';
+import type { CommentList } from '../../shared/api/comments.js';
 import { commentMail } from '../../dashboards/comment-mail.js';
 import { chosenLanguages } from '../../mail.js';
 import { sendOrRetry } from '../../mail-retry.js';
@@ -69,7 +70,7 @@ export function commentRoutes(app: ApiApp, k: RouteContext) {
     const name = c.req.param('name');
     const list = await ctx.comments.list(name);
     const people = (await ctx.comments.people(name)).map(({ id, name: n }) => ({ id, name: n, me: id === ctx.who.userId }));
-    return c.json({ ...list, people });
+    return c.json({ ...list, people } satisfies CommentList);
   });
 
   /** A new thread on a block. */

@@ -10,6 +10,7 @@ import { hashPassword, verifyPassword } from './sessions.js';
 import { addressKey, Limiter, MAX_PASSWORD_LENGTH } from './limiter.js';
 import { recordOpen } from './dashboard-opens.js';
 import { EDITABLE_SQL } from './dashboards/access.js';
+import type { ShareLink } from './shared/api/share-links.js';
 
 /**
  * Share links: a published dashboard opens, read-only and with its filters,
@@ -84,7 +85,7 @@ const CREATOR_MEMBERSHIP = 'LEFT JOIN team_members m ON m.team_id = l.team_id AN
  * A link as its dashboard's editors see it. The token itself is shown once, when it is created.
  * Stopped: its creator can no longer edit the dashboard, so it does not open until they can again.
  */
-export function linkView(r: ShareLinkRow & { created_by_name?: string | null; creator_edits?: boolean | null }) {
+export function linkView(r: ShareLinkRow & { created_by_name?: string | null; creator_edits?: boolean | null }): ShareLink {
   const expired = r.expires_at !== null && new Date(r.expires_at).getTime() <= Date.now();
   return {
     prefix: r.prefix,
@@ -95,7 +96,7 @@ export function linkView(r: ShareLinkRow & { created_by_name?: string | null; cr
     password: r.password_hash !== null,
     last_used_at: iso(r.last_used_at),
     uses: r.uses,
-    status: r.revoked_at !== null ? ('revoked' as const) : expired ? ('expired' as const) : r.creator_edits === false ? ('stopped' as const) : ('active' as const),
+    status: r.revoked_at !== null ? 'revoked' : expired ? 'expired' : r.creator_edits === false ? 'stopped' : 'active',
     embed_sites: r.embed_sites ?? [],
     signed: r.embed_secret !== null,
     clicks: r.embed_clicks === true,

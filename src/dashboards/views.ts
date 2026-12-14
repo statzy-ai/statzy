@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { SavedView, SavedViewCreated } from '../shared/api/views.js';
 import { isUuid } from '../shared/uuid.js';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
@@ -15,16 +16,6 @@ import { isReservedQueryName } from '../shared/template.js';
 export const MAX_VIEWS = 30;
 const MAX_QUERY = 4000;
 const MAX_PARAMS = 60;
-
-export interface DashboardView {
-  id: string;
-  name: string;
-  query: string;
-  mine: boolean;
-  shared: boolean;
-  is_default: boolean;
-  owner: string;
-}
 
 /** The filters and the tab of an address, and nothing else of it: what a view keeps. */
 export function viewQuery(raw: string): string {
@@ -62,7 +53,7 @@ export class DashboardViews {
    * The person's views, then those others shared, by name. A view shared by someone who left the team is no
    * longer listed (nobody there could stop sharing it); it is back if they return.
    */
-  async list(): Promise<DashboardView[]> {
+  async list(): Promise<SavedView[]> {
     const rows = await this.db.query<{ id: string; name: string; query: string; user_id: string; shared: boolean; is_default: boolean; owner: string }>(
       `SELECT v.id, v.name, v.query, v.user_id, v.shared, v.is_default, u.name AS owner
          FROM dashboard_views v JOIN users u ON u.id = v.user_id
@@ -85,7 +76,7 @@ export class DashboardViews {
   }
 
   /** Saves the filters under a name: a new view, or the person's view of that name again. */
-  async save(input: { name: unknown; query: unknown; default?: unknown; shared?: unknown }) {
+  async save(input: { name: unknown; query: unknown; default?: unknown; shared?: unknown }): Promise<SavedViewCreated> {
     const name = cleanName(input.name);
     const query = viewQuery(typeof input.query === 'string' ? input.query : '');
     const shared = input.shared === true;
@@ -113,7 +104,7 @@ export class DashboardViews {
    * Changes one of the person's views: opened by default or no longer, shared or no longer, another name. An editor
    * may also stop sharing anyone's view, whose owner may no longer edit the dashboard (nothing else of it).
    */
-  async update(id: string, input: { name?: unknown; default?: unknown; shared?: unknown }): Promise<DashboardView> {
+  async update(id: string, input: { name?: unknown; default?: unknown; shared?: unknown }): Promise<SavedView> {
     const other = await this.#othersShared(id);
     if (other) {
       if (!this.dashboard.canEdit || input.shared !== false || input.name !== undefined || input.default !== undefined) throw NOT_YOURS();
@@ -160,7 +151,7 @@ export class DashboardViews {
   }
 
   /** Someone else's view of this dashboard that is shared, as the list shows it; null for one's own or none. */
-  async #othersShared(id: string): Promise<DashboardView | null> {
+  async #othersShared(id: string): Promise<SavedView | null> {
     if (!isUuid(id)) return null;
     const [r] = await this.db.query<{ id: string; name: string; query: string; owner: string }>(
       `SELECT v.id, v.name, v.query, u.name AS owner FROM dashboard_views v JOIN users u ON u.id = v.user_id

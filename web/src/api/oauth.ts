@@ -1,25 +1,8 @@
 /** Connecting AI clients to a person's account with OAuth: the consent page, and the applications they connected. */
 
 import { enc, request } from './client';
-
-/** What the consent page shows: who asks, where the answer goes, and the person's teams. */
-export interface ConnectRequest {
-  client: string;
-  sent_to: string;
-  teams: { ref: string; name: string; organization: string; role: string }[];
-}
-
-export interface ConnectedApp {
-  id: string;
-  client: string;
-  client_uri: string | null;
-  team: string;
-  team_name: string;
-  created_at: string;
-  last_used_at: string | null;
-  /** Its tokens are offered only the tools that read. */
-  read_only?: boolean;
-}
+import type { ConnectedApp, ConnectRequest } from '../../../src/shared/api/oauth';
+export type { ConnectedApp, ConnectRequest } from '../../../src/shared/api/oauth';
 
 export const oauthApi = {
   request: (id: string) => request<ConnectRequest>('GET', `/api/oauth/requests/${enc(id)}`),

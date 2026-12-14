@@ -3,6 +3,7 @@ import { audit } from '../audit.js';
 import { principalFor } from '../auth.js';
 import { hashToken, newToken } from '../crypto.js';
 import type { Db } from '../db.js';
+import type { ConnectedApp, ConnectRequest } from '../shared/api/oauth.js';
 import { tokenMaxDays } from '../session-limits.js';
 
 /**
@@ -236,7 +237,7 @@ const pending = async (db: Db, id: string): Promise<RequestRow | undefined> =>
     : undefined;
 
 /** What the consent page shows: who asks, where the answer goes, and the person's teams to choose from. */
-export async function requestView(db: Db, id: string, userId: string) {
+export async function requestView(db: Db, id: string, userId: string): Promise<ConnectRequest | null> {
   const r = await pending(db, id);
   if (!r) return null;
   const teams = await db.query<{ ref: string; name: string; organization: string; role: string }>(
@@ -412,7 +413,7 @@ export async function revokeToken(db: Db, form: Record<string, string | undefine
 }
 
 /** The applications a person connected, in each of their teams, that still work. */
-export async function connectedApps(db: Db, userId: string) {
+export async function connectedApps(db: Db, userId: string): Promise<ConnectedApp[]> {
   const rows = await db.query<{
     id: string;
     client: string;

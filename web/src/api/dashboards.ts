@@ -9,7 +9,7 @@ import { type Me, type MyAppAccount, type SecondStep } from './account';
 import { type Role } from './admin';
 import { type BlockChanges } from './chat';
 import { enc, request } from './client';
-import { type CommentInput, type CommentPerson, type CommentThread } from './comments';
+import { type CommentInput, type CommentList, type CommentThread } from './comments';
 import { type DesignChoices, type DesignSystemInfo } from './design';
 import { type AlertCheck, type AlertCondition, type DashboardSchedules, type Frequency, type PersonalDeliveries, type Schedule, type ScheduleInput } from './schedules';
 import { type OutsidePage, type PageSaved } from './sharing';
@@ -431,7 +431,7 @@ export const api = {
     request<{ version: number; status: string; translated: number; skipped: number }>('POST', `/api/dashboards/${encodeURIComponent(name)}/texts/translate`, { language, ...opts }),
   /** The threads of comments on a dashboard's blocks, and the people a comment may mention; older: the newest threads are listed, and older ones are left out. */
   comments: (name: string) =>
-    request<{ threads: CommentThread[]; older?: boolean; can_moderate: boolean; people: CommentPerson[] }>('GET', `/api/dashboards/${encodeURIComponent(name)}/comments`),
+    request<CommentList>('GET', `/api/dashboards/${encodeURIComponent(name)}/comments`),
   startComment: (name: string, block: string, input: CommentInput) =>
     request<{ thread: CommentThread }>('POST', `/api/dashboards/${encodeURIComponent(name)}/comments`, { block, ...input }),
   replyComment: (name: string, thread: string, input: CommentInput) =>

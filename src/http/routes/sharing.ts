@@ -10,6 +10,7 @@ import { pageView } from '../pages.js';
 import { countShareUse, createShareLink, embedFilters, fixedFilters, isUnlocked, listShareLinks, openShareLink, revokeShareLink, shareLinksEnabled, unlockShareLink, type OpenedLink } from '../../shares.js';
 import { script, type RouteContext } from './context.js';
 import { toLanguage } from '../../shared/languages.js';
+import type { CreatedLink } from '../../shared/api/share-links.js';
 
 /**
  * Requests of a share link that query the team's databases, per link and
@@ -86,7 +87,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
         ...(link.embed_sites.length ? { embed_sites: link.embed_sites, signed: Boolean(link.secret), clicks: link.clicks === true } : {}),
       },
     });
-    return c.json({ ...link, url: `${options.publicUrl}/s/${link.token}`, ...(link.embed_sites.length ? { embed_url: `${options.publicUrl}/embed/${link.token}` } : {}) });
+    return c.json({ ...link, url: `${options.publicUrl}/s/${link.token}`, ...(link.embed_sites.length ? { embed_url: `${options.publicUrl}/embed/${link.token}` } : {}) } satisfies CreatedLink);
   });
 
   app.delete('/api/dashboards/:name/links/:prefix', async (c) => {
