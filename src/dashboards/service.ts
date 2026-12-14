@@ -177,6 +177,9 @@ interface DashboardRow {
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** A dashboard's area as the API sends it: its slug and name come from one join, and an area always has a name. */
+const areaOf = (d: Pick<DashboardRow, 'area_slug' | 'area_name'>) => (d.area_slug ? { id: d.area_slug, name: d.area_name ?? d.area_slug } : null);
 /** Dashboards with what the person asking (the parameter `user`, such as $3) may do with each. */
 const selectFor = (user: string) => `SELECT d.id, d.team_id, d.slug, d.title, d.owner_id, u.name AS owner_name, d.visibility,
                        d.draft_version, d.published_version, a.slug AS area_slug, a.name AS area_name, d.updated_at,
@@ -389,7 +392,7 @@ export class Dashboards {
       mine: this.#isOwner(d),
       visibility: d.visibility,
       edit_policy: d.edit_policy,
-      area: d.area_slug ? { id: d.area_slug, name: d.area_name } : null,
+      area: areaOf(d),
       published: d.published_version !== null,
       // A draft brought back to the published page (undone, or restored) has nothing to publish.
       unpublished_changes: d.published_version === null || (d.draft_version > d.published_version && !d.draft_as_published),
@@ -1709,7 +1712,7 @@ export class Dashboards {
       name: d.slug,
       visibility: d.visibility,
       edit_policy: d.edit_policy,
-      area: d.area_slug ? { id: d.area_slug, name: d.area_name } : null,
+      area: areaOf(d),
       owner: d.owner_name,
       // A lead may manage someone else's private dashboard (its owner left): the panel names the owner.
       mine: this.#isOwner(d),

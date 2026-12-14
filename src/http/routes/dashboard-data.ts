@@ -9,6 +9,7 @@ import { dashboardScope, listEvents, spanOf } from '../../team-events.js';
 import type { Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
 import { toLanguage } from '../../shared/languages.js';
+import type { DashboardData, DataEdited } from '../../shared/api/dashboards.js';
 
 /** PDFs one person may print in ten minutes: each one opens a page in the server's browser. */
 const PDF_PRINTS = new Limiter('pdf-print', 10, 10 * 60_000);
@@ -32,7 +33,7 @@ export function dashboardDataRoutes(app: ApiApp, k: RouteContext) {
     const { who } = memberOf(c);
     const areas = await dashboardScope(db, who.teamId, c.req.param('name'), who);
     const events = (await listEvents(db, who.teamId, spanOf(result.filters), areas)).map(({ day, end_day, label, kind }) => ({ day, end_day, label, kind }));
-    return c.json(events.length ? { ...result, events } : result);
+    return c.json((events.length ? { ...result, events } : result) satisfies DashboardData);
   });
 
   /**
@@ -174,7 +175,7 @@ export function dashboardDataRoutes(app: ApiApp, k: RouteContext) {
         edit: c.req.param('edit'),
         key: b['key'],
         values: b['values'],
-      }),
+      }) satisfies DataEdited,
     );
   });
 

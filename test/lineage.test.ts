@@ -59,7 +59,7 @@ describe('the tables a dataset reads', () => {
   });
 
   it('answer which datasets read a table, and the dashboards that read those: what a change to it reaches', async () => {
-    const found = await ws.listDatasets({ reads_table: 'Sales_ES."ORDERS"' });
+    const found = await ws.datasetSummaries({ reads_table: 'Sales_ES."ORDERS"' });
     expect(found.datasets.map((d) => [d.name, (d as { used_by?: string[] }).used_by])).toEqual([
       ['customers_orders', []],
       ['sales_by_campaign', ['Sales']],

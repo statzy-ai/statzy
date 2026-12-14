@@ -26,6 +26,7 @@ import { createServiceAccount, deleteServiceAccount, issueServiceToken, listServ
 import { tokenMaxDays } from '../../../session-limits.js';
 import { setRunAs } from '../../../run-as.js';
 import { Dashboards } from '../../../dashboards/service.js';
+import type { OwnComponentDetail, OwnComponentSummary, PendingPage } from '../../../shared/api/dashboards.js';
 
 /**
  * Administration of a team: its view, region, design, invitations, members, areas, datasets, guides, pages,
@@ -91,7 +92,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const pages = await pendingPages(db, team.id);
       // Each with an address to open it and its files (closed: no other site, no data).
-      return c.json({ pages: pages.map((p) => ({ ...p, folder: pageAddress(pageToken(pool.box, { bundle: p.bundle }), '') })) });
+      return c.json({ pages: pages.map((p) => ({ ...p, folder: pageAddress(pageToken(pool.box, { bundle: p.bundle }), '') })) satisfies PendingPage[] });
     }),
   );
 
@@ -114,7 +115,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/components',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json({ components: await new TeamComponents(db, team.id).list() });
+      return c.json({ components: (await new TeamComponents(db, team.id).list()) satisfies OwnComponentSummary[] });
     }),
   );
 
@@ -122,7 +123,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/components/:tag',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await new TeamComponents(db, team.id).detail(c.req.param('tag') ?? ''));
+      return c.json((await new TeamComponents(db, team.id).detail(c.req.param('tag') ?? '')) satisfies OwnComponentDetail);
     }),
   );
 
@@ -136,7 +137,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       if (!decision) throw new UserError('Say whether you approve or reject it.', 'invalid', 'component.decision');
       // Whoever manages the team reviews as its lead.
       return c.json(
-        await new TeamComponents(db, team.id).review({ userId: s.userId, role: 'lead' }, c.req.param('tag') ?? '', Number(c.req.param('version')), decision, str(b, 'note')),
+        (await new TeamComponents(db, team.id).review({ userId: s.userId, role: 'lead' }, c.req.param('tag') ?? '', Number(c.req.param('version')), decision, str(b, 'note'))) satisfies OwnComponentDetail,
       );
     }),
   );

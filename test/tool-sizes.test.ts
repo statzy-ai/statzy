@@ -36,7 +36,7 @@ describe("the assistant's reads stay small", () => {
   });
 
   it('lists datasets in short, and gives one in full by name', async () => {
-    const list = await ws.listDatasets();
+    const list = await ws.datasetSummaries();
     expect(list.datasets).toEqual([
       { name: DATASET.name, certified: false, description: briefDescription(LONG), connection: 'replica', parameters: ['from'] },
     ]);

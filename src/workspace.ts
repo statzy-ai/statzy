@@ -634,6 +634,11 @@ export class Workspace {
    */
   async listDatasets(input: { name?: string | undefined; reads_table?: string | undefined; tables?: boolean | undefined } = {}) {
     if (input.name) return { datasets: [await this.datasetDetail(input.name)] };
+    return this.datasetSummaries(input);
+  }
+
+  /** The team's datasets in short, certified first: with the tables each reads, or only those that read a table. */
+  async datasetSummaries(input: { reads_table?: string | undefined; tables?: boolean | undefined } = {}) {
     const all = await this.#s.db.query<{
       name: string;
       description: string;

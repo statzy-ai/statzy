@@ -10,7 +10,9 @@ import { pageView } from '../pages.js';
 import { countShareUse, createShareLink, embedFilters, fixedFilters, isUnlocked, listShareLinks, openShareLink, revokeShareLink, shareLinksEnabled, unlockShareLink, type OpenedLink } from '../../shares.js';
 import { script, type RouteContext } from './context.js';
 import { toLanguage } from '../../shared/languages.js';
-import type { CreatedLink } from '../../shared/api/share-links.js';
+import type { DashboardData } from '../../shared/api/dashboards.js';
+import type { CreatedLink, DashboardTeams, ReceivedShare, SharedDashboard, ShareLink } from '../../shared/api/share-links.js';
+import type { Language } from '../../shared/languages.js';
 
 /**
  * Requests of a share link that query the team's databases, per link and
@@ -36,7 +38,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       links: await listShareLinks(db, d.id),
       url_base: `${options.publicUrl}/s/`,
       embed_base: `${options.publicUrl}/embed/`,
-    });
+    } satisfies { enabled: boolean; links: ShareLink[]; url_base: string; embed_base: string });
   });
 
   /** A new link; its full address is only in this answer. */
@@ -213,8 +215,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
           // A page made outside the platform: where its files are, for this view only.
           page: await pageView(db, services.pool.box, doc, { link: s.link }),
           data_formats: dataFormats(),
-          language: { written: shown.written, translated: shown.translated, available: Object.keys(d.doc.texts ?? {}) },
-        });
+          language: { written: shown.written, translated: shown.translated, available: Object.keys(d.doc.texts ?? {}).filter((l): l is Language => toLanguage(l) === l) },
+        } satisfies SharedDashboard);
       } catch (err) {
         return sharedFail(c, err);
       }
@@ -237,7 +239,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       try {
         const result = await s.dashboards.data(s.slug, 'published', q.values, c.req.raw.signal, { tab: q.tab, signed: s.fixed });
         for (const [source, value] of Object.entries(result.data)) if ('error' in value) result.data[source] = { error: UNAVAILABLE };
-        return c.json(result);
+        return c.json(result satisfies DashboardData);
       } catch (err) {
         return sharedFail(c, err);
       }
@@ -318,7 +320,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
   /** What other teams share with the team the person is working in. */
   app.get('/api/team-shares', async (c) => {
     const ctx = withTeam(c);
-    return c.json({ shares: await new TeamShares(services, ctx.session.principal!).received() });
+    return c.json({ shares: (await new TeamShares(services, ctx.session.principal!).received()) satisfies ReceivedShare[] });
   });
 
   // A dashboard another team shared with its data, for the members of the team it was shared with.
@@ -331,17 +333,17 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
 
   app.get('/api/dashboards/:name/teams', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await new TeamShares(services, ctx.session.principal!).forDashboard(c.req.param('name')));
+    return c.json((await new TeamShares(services, ctx.session.principal!).forDashboard(c.req.param('name'))) satisfies DashboardTeams);
   });
 
   app.post('/api/dashboards/:name/teams', async (c) => {
     const ctx = withTeam(c);
     const b = await body(c);
-    return c.json(await new TeamShares(services, ctx.session.principal!).share(c.req.param('name'), { team: b['team'], mode: b['mode'] }));
+    return c.json((await new TeamShares(services, ctx.session.principal!).share(c.req.param('name'), { team: b['team'], mode: b['mode'] })) satisfies DashboardTeams);
   });
 
   app.delete('/api/dashboards/:name/teams/:org/:team', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await new TeamShares(services, ctx.session.principal!).unshare(c.req.param('name'), `${c.req.param('org')}/${c.req.param('team')}`));
+    return c.json((await new TeamShares(services, ctx.session.principal!).unshare(c.req.param('name'), `${c.req.param('org')}/${c.req.param('team')}`)) satisfies DashboardTeams);
   });
 }

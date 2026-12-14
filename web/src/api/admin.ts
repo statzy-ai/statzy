@@ -9,7 +9,7 @@ import type { PluginTexts } from '../i18n';
 import { type SessionLimits } from './account';
 import { type AiUsage } from './chat';
 import { enc, filePath, request, teamPath } from './client';
-import { type OwnComponentSummary, type OwnComponentVersion } from './dashboards';
+import { type OwnComponentDetail, type OwnComponentSummary } from './dashboards';
 import type { Frequency } from './schedules';
 import { type DesignChoices, type DesignSuggestion, type DesignSystem } from './design';
 import { type PendingPage } from './sharing';
@@ -859,10 +859,10 @@ export const admin = {
     request<DesignSuggestion>('POST', `/api/admin/orgs/${enc(org)}/design-systems/from-image?language=${enc(language)}`, file, {
       headers: { 'content-type': file.type || 'application/octet-stream' },
     }),
-  ownComponent: (team: string, tag: string) => request<{ tag: string; versions: OwnComponentVersion[] }>('GET', `${teamPath(team)}/components/${enc(tag)}`),
+  ownComponent: (team: string, tag: string) => request<OwnComponentDetail>('GET', `${teamPath(team)}/components/${enc(tag)}`),
   /** A lead approves or rejects the version waiting for review. */
   reviewComponent: (team: string, tag: string, version: number, decision: 'approve' | 'reject', note: string) =>
-    request<{ tag: string; versions: OwnComponentVersion[] }>('POST', `${teamPath(team)}/components/${enc(tag)}/${version}/review`, { decision, note }),
+    request<OwnComponentDetail>('POST', `${teamPath(team)}/components/${enc(tag)}/${version}/review`, { decision, note }),
   deleteComponent: (team: string, tag: string) => request<{ ok: true }>('DELETE', `${teamPath(team)}/components/${enc(tag)}`),
   /** Pages made outside the platform waiting for a lead: their files, at a folder they can be opened from. */
   pendingPages: (team: string) => request<{ pages: PendingPage[] }>('GET', `${teamPath(team)}/pages`),

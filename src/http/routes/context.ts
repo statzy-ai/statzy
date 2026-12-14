@@ -11,6 +11,7 @@ import type { checkOpenAiKey } from '../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../mcp.js';
 import type { PageRenderer } from '../../render.js';
 import type { ChatApiOptions } from './chat.js';
+import type { DrillRows } from '../../shared/api/dashboards.js';
 import { memberOf, type Ctx } from '../kit.js';
 import { dataFileName, toCsv } from '../../shared/csv.js';
 import { filterDependencies, type DashboardDoc } from '../../dashboards/validate.js';
@@ -162,7 +163,7 @@ export function routeContext(services: McpServices, options: ApiOptions) {
   const drillPage = (
     c: Ctx,
     r: { label: string; headers: Record<string, string>; columns: { name: string; type: string }[]; rows: unknown[][]; truncated: boolean },
-  ) => {
+  ): DrillRows => {
     const number = (v: string | undefined, min: number, max: number, fallback: number) => {
       const n = Number(v);
       return v !== undefined && Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : fallback;

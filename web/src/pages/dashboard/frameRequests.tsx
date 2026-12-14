@@ -19,7 +19,8 @@ export type DrillRequest = Extract<FrameRequest, { type: 'drill' }>;
 export function answerFrameRequest(
   r: FrameRequest,
   page: {
-    doc: Pick<Dashboard['doc'], 'filters' | 'drill' | 'tabs'>;
+    /** A dashboard's page, or a shared one's (its detail lists without the datasets behind them). */
+    doc: Pick<Dashboard['doc'], 'filters' | 'tabs'> & { drill?: Record<string, unknown> };
     title: string;
     locale: string;
     filterDeps: Record<string, string[]> | undefined;

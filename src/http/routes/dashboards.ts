@@ -18,6 +18,28 @@ import { toLanguage, type Language } from '../../shared/languages.js';
 import type { Translations } from '../../dashboards/texts.js';
 import { translateTexts } from '../../dashboards/translate.js';
 import type { Principal } from '../../auth.js';
+import type {
+  AssetInfo,
+  ComponentExample,
+  ComponentSpec,
+  Dashboard,
+  DashboardAccess,
+  DashboardComparison,
+  DashboardSummary,
+  DashboardTexts,
+  DashboardVersions,
+  DraftPresence,
+  PageSaved,
+  Published,
+  SharedTemplate,
+  SourceInfo,
+  TeamTemplate,
+  TextsSaved,
+  TextsTranslated,
+} from '../../shared/api/dashboards.js';
+import type { DesignChoices } from '../../shared/api/design.js';
+import type { DashboardVisits } from '../../shared/api/readership.js';
+import type { PluginTemplate, TemplateTried } from '../../shared/api/templates.js';
 
 /** A page's files as an upload sends them: each with its path and its bytes in base64, or one zip in base64. */
 function uploadedPage(b: Record<string, unknown>): { files?: PageFile[]; zip?: Buffer } {
@@ -94,14 +116,14 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     }));
     // And those plugins offer (template packs), for every team but those that need a plugin the team has not enabled.
     const plugins = offeredTemplates(services.plugins, await enabledPlugins(db, ctx.session.principal!.teamId));
-    return c.json({ team: await ctx.dashboards.templates(), shared, plugins });
+    return c.json({ team: await ctx.dashboards.templates(), shared, plugins } satisfies { team: TeamTemplate[]; shared: SharedTemplate[]; plugins: PluginTemplate[] });
   });
 
   /** A plugin's template tried on its sample data: the sample's tables, its datasets and its dashboard, as a draft. */
   app.post('/api/templates/plugins/:plugin/:id/try', async (c) => {
     const ctx = withTeam(c);
     const who = ctx.session.principal!;
-    return c.json(await tryTemplate(services, who, await enabledPlugins(db, who.teamId), c.req.param('plugin') ?? '', c.req.param('id') ?? ''));
+    return c.json((await tryTemplate(services, who, await enabledPlugins(db, who.teamId), c.req.param('plugin') ?? '', c.req.param('id') ?? '')) satisfies TemplateTried);
   });
 
   housekeeping(
@@ -128,7 +150,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
         scope: scope === 'mine' || scope === 'team' || scope === 'shared' || scope === 'favourites' || scope === 'archived' ? scope : 'all',
         ...(c.req.query('q') ? { query: c.req.query('q')! } : {}),
         ...(c.req.query('area') ? { area: c.req.query('area')! } : {}),
-      }),
+      }) satisfies { dashboards: DashboardSummary[] },
     );
   });
 
@@ -152,14 +174,14 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
   /** The images uploaded to it (a logo, a picture), for those who may change it. */
   app.get('/api/dashboards/:name/assets', async (c) => {
     const ctx = withTeam(c);
-    return c.json({ assets: await ctx.dashboards.assets(c.req.param('name')) });
+    return c.json({ assets: (await ctx.dashboards.assets(c.req.param('name'))) satisfies AssetInfo[] });
   });
 
   /** An image for its pages to show: the body is the image itself, ?name= its file's name. */
   app.post('/api/dashboards/:name/assets', async (c) => {
     const ctx = withTeam(c);
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    return c.json(await ctx.dashboards.addAsset(c.req.param('name'), c.req.query('name') ?? 'image', bytes));
+    return c.json((await ctx.dashboards.addAsset(c.req.param('name'), c.req.query('name') ?? 'image', bytes)) satisfies AssetInfo);
   });
 
   app.delete('/api/dashboards/:name/assets/:id', async (c) => {
@@ -170,7 +192,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
   /** How often it was opened in the last 30 or 90 days, for those who may change it. */
   app.get('/api/dashboards/:name/usage', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await ctx.dashboards.usage(c.req.param('name'), c.req.query('days') === '90' ? 90 : 30));
+    return c.json((await ctx.dashboards.usage(c.req.param('name'), c.req.query('days') === '90' ? 90 : 30)) satisfies DashboardVisits);
   });
 
   app.get('/api/dashboards/:name', async (c) => {
@@ -225,14 +247,14 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       // The person's own default view: the app opens the page on it.
       default_view: defaultView,
       // The language it is written in, the one it is shown in when translated, and those it has translations into.
-      language: { written: shown.written, translated: shown.translated, available: Object.keys(texts ?? {}) },
-    });
+      language: { written: shown.written, translated: shown.translated, available: Object.keys(texts ?? {}).filter((l): l is Language => toLanguage(l) === l) },
+    } satisfies Dashboard);
   });
 
   /** The texts people read in the latest draft, and its translations: for those who may change it. */
   app.get('/api/dashboards/:name/texts', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await ctx.dashboards.texts(c.req.param('name')));
+    return c.json((await ctx.dashboards.texts(c.req.param('name'))) satisfies DashboardTexts);
   });
 
   /** Translations set by hand (an empty one taken out, null for a whole language), or the language the page is written in. */
@@ -254,7 +276,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       }
     }
     const base = typeof b['base_version'] === 'number' ? b['base_version'] : undefined;
-    return c.json(await ctx.dashboards.setTexts(c.req.param('name'), { language, texts }, base, 'web'));
+    return c.json((await ctx.dashboards.setTexts(c.req.param('name'), { language, texts }, base, 'web')) satisfies TextsSaved);
   });
 
   /** The latest draft's texts put in a language by the team's model: those not translated yet, or all of them. */
@@ -266,7 +288,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     const base = typeof b['base_version'] === 'number' ? b['base_version'] : undefined;
     const translator = (who: Principal, request: Parameters<typeof translateTexts>[2]) =>
       translateTexts({ db, box: services.pool.box, timeZone: services.timeZone }, { organizationId: who.organizationId, teamId: who.teamId, userId: who.userId }, request, options.ai?.model);
-    return c.json(await ctx.dashboards.translate(c.req.param('name'), lang, { all: b['all'] === true, baseVersion: base }, translator));
+    return c.json((await ctx.dashboards.translate(c.req.param('name'), lang, { all: b['all'] === true, baseVersion: base }, translator)) satisfies TextsTranslated);
   });
 
   /**
@@ -291,7 +313,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       },
       'web',
     );
-    return c.json(saved, saved.status === 'created' ? 201 : 200);
+    return c.json(saved satisfies PageSaved, saved.status === 'created' ? 201 : 200);
   });
 
   /** A team lead allows the page a dashboard draws: it may then reach the sites it names and open links. */
@@ -321,26 +343,26 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     const ctx = withTeam(c);
     // ?before=N: the versions older than N, for a list that shows older ones on request.
     const before = Number(c.req.query('before'));
-    return c.json(await ctx.dashboards.history(c.req.param('name'), 50, Number.isInteger(before) && before > 0 ? before : undefined));
+    return c.json((await ctx.dashboards.history(c.req.param('name'), 50, Number.isInteger(before) && before > 0 ? before : undefined)) satisfies DashboardVersions);
   });
 
   /** What changes between two versions: ?from= (the published one if left out) and ?to= (the draft if left out). */
   app.get('/api/dashboards/:name/compare', async (c) => {
     const ctx = withTeam(c);
     const number = (s: string | undefined) => (s && /^[1-9]\d{0,5}$/.test(s) ? Number(s) : undefined);
-    return c.json(await ctx.dashboards.compare(c.req.param('name'), number(c.req.query('from')), number(c.req.query('to'))));
+    return c.json((await ctx.dashboards.compare(c.req.param('name'), number(c.req.query('from')), number(c.req.query('to')))) satisfies DashboardComparison);
   });
 
   /** Where a data source comes from: its dataset, parameters and query. */
   app.get('/api/dashboards/:name/sources/:source', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await ctx.dashboards.sourceInfo(c.req.param('name'), versionOf(c.req.query('version')), c.req.param('source')));
+    return c.json((await ctx.dashboards.sourceInfo(c.req.param('name'), versionOf(c.req.query('version')), c.req.param('source'))) satisfies SourceInfo);
   });
 
   /** The design systems this team's dashboards can be drawn with, and the team's default. */
   app.get('/api/design-systems', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await teamDesignChoices(services.db, ctx.session.principal!.teamId));
+    return c.json((await teamDesignChoices(services.db, ctx.session.principal!.teamId)) satisfies DesignChoices);
   });
 
   /** A frame's script with the team's own components: as drafts draw them, or as published pages do. */
@@ -367,11 +389,11 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
     if (c.req.query('examples') === '1') {
       return c.json({
         components: (await ctx.dashboards.componentExamples()).map(({ tag, title, description, attributes, example, sample }) => ({ tag, title, description, attributes, example: example ?? '', sample })),
-      });
+      } satisfies { components: ComponentExample[] });
     }
     return c.json({
       components: (await ctx.dashboards.components()).map((spec) => ({ tag: spec.tag, title: spec.title, description: spec.description, attributes: spec.attributes })),
-    });
+    } satisfies { components: ComponentSpec[] });
   });
 
   /** A change made by touching the draft: a text, a block's place or width, a copy, a removal, a component's attributes. */
@@ -403,7 +425,7 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
         editing: b['editing'] === true,
         block: typeof b['block'] === 'string' ? b['block'] : null,
         gone: b['gone'] === true,
-      }),
+      }) satisfies DraftPresence,
     );
   });
 
@@ -440,13 +462,13 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
       target: done.name,
       details: { visibility: done.visibility, version: done.version },
     });
-    return c.json(done);
+    return c.json(done satisfies Published);
   });
 
   /** Who sees and edits a dashboard, for its owner and the team's leads. */
   app.get('/api/dashboards/:name/access', async (c) => {
     const ctx = withTeam(c);
-    return c.json(await ctx.dashboards.access(c.req.param('name')));
+    return c.json((await ctx.dashboards.access(c.req.param('name'))) satisfies DashboardAccess);
   });
 
   /** Changes who edits it and who is granted access; recorded in the activity log. */
@@ -470,6 +492,6 @@ export function dashboardRoutes(app: ApiApp, k: RouteContext) {
         granted: done.members.filter((m) => m.grant).map((m) => `${m.email}:${m.grant}`),
       },
     });
-    return c.json(done);
+    return c.json(done satisfies DashboardAccess);
   });
 }

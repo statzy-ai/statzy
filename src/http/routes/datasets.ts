@@ -7,6 +7,7 @@ import { MAX_COLUMN_NOTE, Workspace } from '../../workspace.js';
 import type { Principal } from '../../auth.js';
 import { body, memberOf, type ApiApp, type Ctx } from '../kit.js';
 import type { RouteContext } from './context.js';
+import type { TeamData } from '../../shared/api/dashboards.js';
 
 /** Rows a query tried in the web app shows at most: enough to judge it, not a download. */
 export const PREVIEW_ROWS = 200;
@@ -75,14 +76,14 @@ export function datasetRoutes(app: ApiApp, k: RouteContext) {
     const ws = new Workspace(services, who);
     const info = await ws.info();
     // With the tables each one reads: the list can be searched by table, to see what a change to one reaches.
-    const { datasets } = await ws.listDatasets({ tables: true });
+    const { datasets } = await ws.datasetSummaries({ tables: true });
     return c.json({
       connections: info.connections.map((x) => ({ name: x.name, kind: x.kind, databases: x.databases })),
       datasets,
       can_manage: who.role === 'lead',
       can_edit: who.role !== 'viewer',
       team: info.team.id,
-    });
+    } satisfies TeamData);
   });
 
   /** One dataset in full, with the dashboards that read it: what a new version reaches. */
