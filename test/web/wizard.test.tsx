@@ -151,6 +151,17 @@ describe('CreateWizard', () => {
     expect(screen.queryByText('Leads by campaign')).toBeNull();
   });
 
+  it('follows a plan again from where the connection broke, as the assistant’s panel does', async () => {
+    const server = setup([], null, {
+      'POST /api/chat/c9/messages': () => new Response('data: {"type":"turn","turn":1,"conversation":"c9"}\n\ndata: {"type":"tool","id":"t2","name":"submit_plan"}\n\n'),
+      'GET /api/chat/c9/stream': () => eventStream([{ type: 'plan', plan }, { type: 'done', turn: 1 }]),
+    });
+    await describeAndGo('Leads and sales by campaign');
+    await screen.findByText('Leads by campaign');
+    expect(server.to('GET /api/chat/c9/stream')[0]!.query.get('after')).toBe('2');
+    expect(screen.queryByText(en['chat.interrupted'])).toBeNull();
+  });
+
   /** A wizard this tab left during a turn (a reload): stored as it was, and its conversation as the server has it. */
   function cameBack(at: object, conversation: (n: number) => object, stream?: () => unknown) {
     sessionStorage.setItem(kept(), JSON.stringify({ conv: 'c9', start: 'describe', text: 'Leads and sales by campaign', connection: 'warehouse', ...at }));

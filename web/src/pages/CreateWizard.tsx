@@ -5,7 +5,6 @@ import {
   audienceLabel,
   chat,
   errorText,
-  isApiError,
   type AiUsage,
   type ChatChange,
   type ChatEvent,
@@ -27,6 +26,7 @@ import { AppWindow, Check, TriangleAlert } from 'lucide-react';
 import { FilesPanel } from './FilesPanel';
 import { AssistantOff, Breadcrumbs, ErrorText, FilePicker, formatUsd, Icon, Notice, useAction } from '../ui';
 import { applyItems, nextCursor, type LiveItem } from './chat/events';
+import { followTurn, untilIdle } from './chat/stream';
 import { mb, megabytes } from './chat/attachments';
 import { StepMark, toolLabel } from './chat/steps';
 import { LookPicker, useDesignChoices } from './LookPicker';
@@ -121,24 +121,6 @@ const fileKeyOf = (f: File) => `${f.name}:${f.size}:${f.lastModified}`;
  */
 const planKeyOf = (s: Saved) =>
   JSON.stringify([s.start, s.text.trim(), s.template, s.chosen !== null ? (s.proposals?.[s.chosen] ?? null) : null, s.fileKey || s.fileName, s.connection]);
-
-/** How often a turn another server process runs is read again, to see it end. */
-const ELSEWHERE_POLL_MS = 3_000;
-
-/** Waits, or stops waiting when the signal aborts. */
-const pause = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(new DOMException('Aborted', 'AbortError'));
-    const stop = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', stop);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', stop, { once: true });
-  });
 
 /** The step shows what its turn delivered, or has no turn to wait for. */
 const settled = (at: Saved) =>
@@ -472,7 +454,14 @@ export function CreateWizard({
   const turn = (text: string, phase: WizardChoices['phase'], files: string[] = []) =>
     follow(async (onEvent, signal) => {
       const id = await ensureConversation();
-      await chat.send(id, text, { language: currentLanguage(), wizard: choices(phase) }, onEvent, signal, files);
+      // A broken connection is followed again, as in the assistant's panel; another server process running it, read until it ends.
+      await followTurn({
+        id,
+        send: (handle, s) => chat.send(id, text, { language: currentLanguage(), wizard: choices(phase) }, handle, s, files),
+        onEvent,
+        signal,
+        elsewhere: () => untilIdle(id, signal),
+      });
     });
 
   /** Opens the draft the wizard made: its work is done. */
@@ -496,14 +485,7 @@ export function CreateWizard({
       let c = await chat.get(id).catch(() => null);
       if (!c) return;
       if (c.running) {
-        const got = await follow(async (onEvent, signal) => {
-          try {
-            await chat.attach(id, 0, onEvent, signal);
-          } catch (err) {
-            if (!isApiError(err, 404)) throw err;
-            while ((await chat.get(id)).running) await pause(ELSEWHERE_POLL_MS, signal);
-          }
-        });
+        const got = await follow((onEvent, signal) => followTurn({ id, onEvent, signal, elsewhere: () => untilIdle(id, signal) }));
         if (!got) return;
         c = await chat.get(id).catch(() => null);
         if (!c) return;

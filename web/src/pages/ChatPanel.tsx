@@ -1,9 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, useId } from 'react';
 import {
   chat,
-  ApiError,
   errorText,
-  StreamInterrupted,
   type AiUsage,
   type ChatChange,
   type ChatContext,
@@ -21,6 +19,7 @@ import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS } from '../../../src/
 import { ModelPicker } from './chat/ModelPicker';
 import { AnalysisAnswer, AnswerActions, EvidenceChip, EvidenceDialog, VisualCard } from './AnalysisAnswer';
 import { applyItems, localized, nextCursor, unitsOf, type LiveItem } from './chat/events';
+import { ELSEWHERE_POLL_MS, followTurn } from './chat/stream';
 import { StepMark, toolLabel } from './chat/steps';
 
 // Where the steps are named and marked; kept importable from here.
@@ -43,8 +42,6 @@ import { draftChatHref, pageChatHref } from './chat/links';
 import { commandOptions, ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type Command, type MenuOption } from './chat/composer';
 import { Segmented } from '../choices';
 
-/** How often a conversation whose answer runs in another server process is read again. */
-const ELSEWHERE_POLL_MS = 3_000;
 /** Reads of it in a row that may fail before the panel stops waiting and says why. */
 const ELSEWHERE_MISSES = 5;
 /**
@@ -638,29 +635,23 @@ export function ChatPanel(props: ChatPanelProps) {
     setRunning(true);
     let first = true;
     const current = () => mine === loadSeq.current;
-    void chat
-      .attach(
-        id,
-        0,
-        (e) => {
-          if (!current()) return;
-          if (first && e.type === 'turn') {
-            first = false;
-            // The question and its files stay; what was answered so far comes again in the events.
-            setItems((prev) => prev.filter((i) => i.turn < e.turn || i.kind === 'user' || i.kind === 'file'));
-          }
-          onEvent(e);
-        },
-        controller.signal,
-      )
-      .catch(async (err: unknown) => {
-        if (controller.signal.aborted || !current()) return;
-        if (!(err instanceof ApiError && err.status === 404)) {
-          setError(errorText(err));
-          return;
+    void followTurn({
+      id,
+      onEvent: (e) => {
+        if (!current()) return;
+        if (first && e.type === 'turn') {
+          first = false;
+          // The question and its files stay; what was answered so far comes again in the events.
+          setItems((prev) => prev.filter((i) => i.turn < e.turn || i.kind === 'user' || i.kind === 'file'));
         }
-        const waited = await waitElsewhere(id, () => current() && !controller.signal.aborted);
-        if (waited !== true && waited !== false) setError(errorText(waited));
+        onEvent(e);
+      },
+      signal: controller.signal,
+      elsewhere: () => waitElsewhere(id, () => current() && !controller.signal.aborted),
+    })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted || !current()) return;
+        setError(errorText(err));
       })
       .finally(() => {
         if (!current()) return;
@@ -894,10 +885,7 @@ export function ChatPanel(props: ChatPanelProps) {
     /** The answer ended with an error, a stop or a cut; and whether the turn kept anything. */
     let failed = false;
     let stored = false;
-    /** Events seen, to follow the answer again from there when the connection breaks. */
-    let seen = 0;
     const handle = (e: ChatEvent) => {
-      seen += 1;
       // A turn before that stored nothing: the server gives this one its number again. The message and its files take it.
       if (e.type === 'turn' && e.turn !== bubble.turn) {
         const was = [bubble, ...attached];
@@ -917,33 +905,27 @@ export function ChatPanel(props: ChatPanelProps) {
       id = await ensureConversation();
       setItems((prev) => [...prev, ...attached, bubble]);
       newBlock.current = true;
-      try {
-        // A name typed or brought back in full (a saved question) counts too: the list is read for it if it was not yet.
-        const names = known ?? (/(?:^|\s)@[a-z0-9]/i.test(body) ? await readKnown() : null);
-        const mentions = mentionsIn(body, pickedNow, names);
-        await chat.send(
-          id,
-          body,
-          { ...props.context(), language: currentLanguage(), ...(mentions.length ? { mentions } : {}) },
-          handle,
-          controller.signal,
-          files.map((f) => f.id),
-          props.selection ?? undefined,
-        );
-      } catch (err) {
-        // The connection broke while the answer runs on the server: follow it again from the event after the last one seen.
-        if (!(err instanceof StreamInterrupted) || !heard || controller.signal.aborted) throw err;
-        try {
-          await chat.attach(id, seen, handle, controller.signal);
-        } catch (lost) {
-          // Another server process runs it: the conversation is read until the answer ends there, as on opening it.
-          if (!(lost instanceof ApiError && lost.status === 404) || controller.signal.aborted) throw err;
-          const conversation = id;
-          const waited = await waitElsewhere(conversation, () => mine === loadSeq.current && !controller.signal.aborted);
-          if (controller.signal.aborted) throw err;
-          if (waited !== true && waited !== false) throw waited;
-        }
-      }
+      // A name typed or brought back in full (a saved question) counts too: the list is read for it if it was not yet.
+      const names = known ?? (/(?:^|\s)@[a-z0-9]/i.test(body) ? await readKnown() : null);
+      const mentions = mentionsIn(body, pickedNow, names);
+      const conversation = id;
+      // A broken connection is followed again; another server process running it, read until the answer ends there.
+      await followTurn({
+        id: conversation,
+        send: (onEvent, signal) =>
+          chat.send(
+            conversation,
+            body,
+            { ...props.context(), language: currentLanguage(), ...(mentions.length ? { mentions } : {}) },
+            onEvent,
+            signal,
+            files.map((f) => f.id),
+            props.selection ?? undefined,
+          ),
+        onEvent: handle,
+        signal: controller.signal,
+        elsewhere: () => waitElsewhere(conversation, () => mine === loadSeq.current && !controller.signal.aborted),
+      });
     } catch (err) {
       failed = true;
       if (controller.signal.aborted) {
