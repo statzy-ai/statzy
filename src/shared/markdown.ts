@@ -1,9 +1,11 @@
 /**
  * The part of Markdown the assistant writes and team guides use: paragraphs,
- * headings of six levels, lists (nested, numbered from any number), tables,
- * fenced code blocks, block quotes, horizontal rules, emphasis, inline code
- * and links. The result is a tree that the web app draws as elements, never
- * as HTML. Each block knows the line it starts on, so a page can go to a line.
+ * headings of six levels, lists (nested, numbered from any number, task
+ * items), tables (with or without the pipes at the ends), fenced code blocks,
+ * block quotes, horizontal rules, emphasis, strikethrough, inline code, links
+ * and bare web addresses, and backslash escapes. The result is a tree that the
+ * web app draws as elements, never as HTML. Each block knows the line it
+ * starts on, so a page can go to a line.
  */
 
 export type Align = 'left' | 'right' | 'center' | null;
@@ -22,6 +24,17 @@ export interface MdItem {
   text: string;
   children: MdBlock[];
   line: number;
+  /** A task item ("- [ ] to do", "- [x] done"): whether it is done. Absent on other items. */
+  checked?: boolean;
+}
+
+/** A task item's mark at the start of its text, and the spaces after it. */
+const TASK = /^\[([ xX])\](?:[ \t]+|$)/;
+
+function itemOf(text: string, line: number): MdItem {
+  const task = TASK.exec(text);
+  if (!task) return { text, children: [], line };
+  return { text: text.slice(task[0].length), children: [], line, checked: task[1] !== ' ' };
 }
 
 export interface MdOptions {
@@ -194,6 +207,19 @@ function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
   let i = 0;
   const lineNo = (index: number) => index + 1 + offset;
 
+  /**
+   * Whether the line at index is a table's head: the line under it is a rule of dashes. A head without the pipe at
+   * its start needs a pipe in both lines and as many cells in each, so "a | b" over "--- | ---" is a table and a line
+   * of text over "---" stays a heading.
+   */
+  const tableAt = (index: number): 'piped' | 'bare' | null => {
+    const line = lines[index]!;
+    const rule = lines[index + 1];
+    if (rule === undefined || !isTableRule(rule)) return null;
+    if (line.trim().startsWith('|')) return 'piped';
+    return line.includes('|') && rule.includes('|') && cells(line).length === cells(rule).length ? 'bare' : null;
+  };
+
   /** Reads a fenced code block from its opening line at i; its lines lose up to indent spaces. Unclosed, it runs to the end. */
   const readFence = (indent: number): Extract<MdBlock, { kind: 'code' }> => {
     const fence = fenceOf(dedent(lines[i]!, indent))!;
@@ -231,7 +257,7 @@ function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
       const lineIndent = indentOf(line);
       if (m && lineIndent === indent) {
         if (/\d/.test(m[2]!) !== ordered) break;
-        list.items.push({ text: m[3]!, children: [], line: lineNo(i) });
+        list.items.push(itemOf(m[3]!, lineNo(i)));
         afterBlank = false;
         i++;
         continue;
@@ -292,13 +318,16 @@ function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
       i++;
       continue;
     }
-    if (line.trim().startsWith('|') && isTableRule(lines[i + 1] ?? '')) {
+    const table = tableAt(i);
+    if (table) {
       const start = i;
       const head = cells(line);
       const align = cells(lines[i + 1]!).map(alignOf);
       const rows: string[][] = [];
+      // A row starts with a pipe; in a table whose head has none, a line with a pipe that starts no other block is one too.
+      const isRow = (l: string) => l.trim().startsWith('|') || (table === 'bare' && l.includes('|') && !startsBlock(l));
       i += 2;
-      while (i < lines.length && lines[i]!.trim().startsWith('|')) rows.push(cells(lines[i++]!));
+      while (i < lines.length && isRow(lines[i]!)) rows.push(cells(lines[i++]!));
       blocks.push({ kind: 'table', head, align: numericAlign(align, rows), rows, line: lineNo(start) });
       continue;
     }
@@ -308,7 +337,7 @@ function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
     }
     const start = i;
     const para: string[] = [];
-    while (i < lines.length && lines[i]!.trim() && !startsBlock(lines[i]!)) {
+    while (i < lines.length && lines[i]!.trim() && !startsBlock(lines[i]!) && !(i > start && tableAt(i))) {
       para.push(lines[i]!.trim());
       i++;
     }
@@ -322,36 +351,112 @@ function parseLines(lines: string[], offset: number, depth: number): MdBlock[] {
   return blocks;
 }
 
+/**
+ * A line's spans. The words of strong, em, strike and a link hold marks of their own, as written (an escape still
+ * escaped), for the drawer to read again; a text's and a code span's are shown as they are.
+ */
 export type MdSpan =
-  | { kind: 'text' | 'strong' | 'em' | 'code'; text: string }
-  /** [text](href), or ![text](href) for a picture, which is never loaded: only linked to. */
-  | { kind: 'link'; text: string; href: string; image?: boolean };
+  | { kind: 'text' | 'strong' | 'em' | 'strike' | 'code'; text: string }
+  /**
+   * [text](href), or ![text](href) for a picture, which is never loaded: only linked to. auto: a web address written
+   * on its own (https://… or <https://…>), whose words are the address, with no marks.
+   */
+  | { kind: 'link'; text: string; href: string; image?: boolean; auto?: boolean };
+
+/*
+ * Before the marks are read, each code span and each escaped character is set
+ * aside as a private-use character, so no mark starts or ends inside a code
+ * span or on an escaped character: a code span as \uE002 n \uE003 (n its place
+ * in a list), an escaped character as U+E100 plus its code. Backslash escapes
+ * do not work inside a code span, and an escaped backtick opens none. A code
+ * span is one backtick on each side, or two, which lets one backtick inside.
+ */
+const CODE_OPEN = '\uE002';
+const CODE_CLOSE = '\uE003';
+const ESCAPED = 0xe100;
+/** The characters set aside, removed from the text first: no text can forge one. */
+const SET_ASIDE = /[\uE002\uE003\uE121-\uE17E]/g;
+/** An escape (a backslash and an ASCII punctuation character) or a code span, whichever comes first. */
+const ESCAPE_OR_CODE = /\\([!-/:-@[-`{-~])|``[^\n]+?``|`[^`\n]+`/g;
+const PUT_BACK = /\uE002(\d+)\uE003|[\uE121-\uE17E]/g;
 
 /*
  * Inline marks, earliest first. A link's text holds no brackets, and its
  * address no spaces and parentheses only in pairs, one deep (a Wikipedia page
  * such as Sales_(accounting)): each part stops at the first character that
- * could start the next match, so the scan stays linear.
+ * could start the next match, so the scan stays linear. Bold may hold italics
+ * (**a *b* c**): a lone * inside it must close on the same line before the
+ * bold does. A bare address starts after no letter or slash and is trimmed of
+ * the punctuation that ends a sentence afterwards.
  */
-const INLINE = /(\*\*[^*\n]+?\*\*|__[^_\n]+?__|`[^`\n]+`|!?\[[^[\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+\)|\*(?![\s*])[^*\n]+?(?<!\s)\*|(?<![\w])_(?!\s)[^_\n]+?(?<!\s)_(?![\w]))/g;
+const INLINE =
+  /(\uE002\d+\uE003|\*\*(?:[^*\n]|\*[^*\n]+\*)+?\*\*|__[^_\n]+?__|~~(?!\s)[^~\n]+?(?<!\s)~~|!?\[[^[\]\n]+\]\((?:[^()\s]|\([^()\s]*\))+\)|<https?:\/\/[^\s<>]+>|(?<![\w/])https?:\/\/[^\s<>\uE002\uE003]+|\*(?![\s*])[^*\n]+?(?<!\s)\*|(?<![\w])_(?!\s)[^_\n]+?(?<!\s)_(?![\w]))/g;
 
-/** Bold, italic, inline code and links inside a line. */
+/** Punctuation that ends a sentence after a bare address rather than belonging to it. */
+const TRAILING = /[.,:;!?'"*_~]/;
+
+/** A bare address without the punctuation after it, and without a closing parenthesis it did not open. */
+function trimAddress(token: string): string {
+  const opened = token.split('(').length - 1;
+  let closed = token.split(')').length - 1;
+  let end = token.length;
+  for (;;) {
+    const ch = token[end - 1]!;
+    if (TRAILING.test(ch)) end--;
+    else if (ch === ')' && closed > opened) {
+      end--;
+      closed--;
+    } else return token.slice(0, end);
+  }
+}
+
+/** A code span's text: between its backticks, less one space at each end when both have one (`` `a` `` is `a`). */
+function codeText(raw: string): string {
+  const ticks = raw.startsWith('``') ? 2 : 1;
+  const inner = raw.slice(ticks, -ticks);
+  return inner.length > 2 && inner.startsWith(' ') && inner.endsWith(' ') && inner.trim() ? inner.slice(1, -1) : inner;
+}
+
+/** Bold, italic, strikethrough, inline code, links and web addresses inside a line. */
 export function parseInline(text: string): MdSpan[] {
+  const code: string[] = [];
+  const masked = text
+    .replace(SET_ASIDE, '')
+    .replace(ESCAPE_OR_CODE, (token, escaped: string | undefined) => (escaped === undefined ? `${CODE_OPEN}${code.push(token) - 1}${CODE_CLOSE}` : String.fromCharCode(ESCAPED + escaped.charCodeAt(0))));
+  /** What was set aside, put back: as written, for words read again for marks; or as shown, with escapes done. */
+  const back = (s: string, shown: boolean) =>
+    s.replace(PUT_BACK, (m, at: string | undefined) => (at !== undefined ? (code[Number(at)] ?? '') : (shown ? '' : '\\') + String.fromCharCode(m.charCodeAt(0) - ESCAPED)));
   const out: MdSpan[] = [];
+  /** Text, joined to the text before it: what follows an address it did not take, then the rest of the line. */
+  const plain = (s: string) => {
+    if (!s) return;
+    const before = out.at(-1);
+    if (before?.kind === 'text') before.text += back(s, true);
+    else out.push({ kind: 'text', text: back(s, true) });
+  };
   let last = 0;
-  for (const m of text.matchAll(INLINE)) {
+  for (const m of masked.matchAll(INLINE)) {
     const token = m[0];
-    if (m.index > last) out.push({ kind: 'text', text: text.slice(last, m.index) });
-    if (token.startsWith('**') || token.startsWith('__')) out.push({ kind: 'strong', text: token.slice(2, -2) });
-    else if (token.startsWith('`')) out.push({ kind: 'code', text: token.slice(1, -1) });
+    plain(masked.slice(last, m.index));
+    last = m.index + token.length;
+    if (token.startsWith(CODE_OPEN)) out.push({ kind: 'code', text: codeText(code[Number(token.slice(1, -1))] ?? '') });
+    else if (token.startsWith('**') || token.startsWith('__')) out.push({ kind: 'strong', text: back(token.slice(2, -2), false) });
+    else if (token.startsWith('~~')) out.push({ kind: 'strike', text: back(token.slice(2, -2), false) });
     else if (token.startsWith('[') || token.startsWith('![')) {
       const image = token.startsWith('!');
       const close = token.indexOf('](');
-      out.push({ kind: 'link', text: token.slice(image ? 2 : 1, close), href: token.slice(close + 2, -1), ...(image ? { image } : {}) });
-    } else out.push({ kind: 'em', text: token.slice(1, -1) });
-    last = m.index + token.length;
+      out.push({ kind: 'link', text: back(token.slice(image ? 2 : 1, close), false), href: back(token.slice(close + 2, -1), true), ...(image ? { image } : {}) });
+    } else if (token.startsWith('<')) {
+      const href = back(token.slice(1, -1), true);
+      out.push({ kind: 'link', text: href, href, auto: true });
+    } else if (token.startsWith('http')) {
+      const address = trimAddress(token);
+      const href = back(address, true);
+      out.push({ kind: 'link', text: href, href, auto: true });
+      plain(token.slice(address.length));
+    } else out.push({ kind: 'em', text: back(token.slice(1, -1), false) });
   }
-  if (last < text.length) out.push({ kind: 'text', text: text.slice(last) });
+  plain(masked.slice(last));
   return out;
 }
 
@@ -369,6 +474,6 @@ export function webAddress(href: string): string | null {
 /** A span's words without its marks: what an outline or a search shows of a heading. */
 export function plainText(text: string): string {
   return parseInline(text)
-    .map((s) => s.text)
+    .map((s) => (s.kind === 'text' || s.kind === 'code' || (s.kind === 'link' && s.auto) ? s.text : plainText(s.text)))
     .join('');
 }

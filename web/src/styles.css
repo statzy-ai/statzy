@@ -1082,6 +1082,12 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 .md-quote { padding: 2px 0 2px 16px; border-left: 3px solid var(--line); color: var(--muted); }
 .md-quote > :last-child { margin-bottom: 0; }
 .md-rule { margin: 32px 0; border: 0; border-top: 1px solid var(--line); }
+/* A task item: its box where the bullet would be, ticked in the accent when done. In the chat and in documents. */
+li.md-task { list-style: none; }
+.md-task-mark { display: inline-block; width: 1.25em; margin-left: -1.25em; color: var(--muted); }
+.md-task-mark.is-done { color: var(--accent); }
+.md-task-mark svg.lucide { width: 0.95em; height: 0.95em; vertical-align: -0.12em; }
+.md del, .chat-text del { color: var(--muted); text-decoration-thickness: 1px; }
 /* Tables scroll sideways and, when long, inside themselves under a head row that stays. */
 .md-table-wrap { max-height: min(70vh, 640px); overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .md-table-wrap:focus-visible { outline-offset: 2px; }

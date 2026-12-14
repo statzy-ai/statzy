@@ -141,7 +141,27 @@ describe('links', () => {
   });
 
   it('read long lines of brackets, stars and backticks in time that grows with the line', () => {
-    const nasty = ['['.repeat(40_000), '[a]('.repeat(10_000), '*'.repeat(40_000), '`'.repeat(40_000), '_a'.repeat(20_000), '](x'.repeat(10_000)];
+    const nasty = [
+      '['.repeat(40_000),
+      '[a]('.repeat(10_000),
+      '*'.repeat(40_000),
+      '`'.repeat(40_000),
+      '_a'.repeat(20_000),
+      '](x'.repeat(10_000),
+      // Bold that may hold italics, strikethrough, escapes, two-backtick code and bare addresses.
+      `**${'*a'.repeat(20_000)}`,
+      '**a *'.repeat(10_000),
+      '~~a'.repeat(15_000),
+      '~~ '.repeat(15_000),
+      '\\'.repeat(40_000),
+      '\\`'.repeat(20_000),
+      '``a'.repeat(15_000),
+      `\`\`${'`a'.repeat(20_000)}`,
+      'https://'.repeat(5_000),
+      '<https://a'.repeat(5_000),
+      `https://a${')'.repeat(40_000)}`,
+      ' https://a.'.repeat(4_000),
+    ];
     const started = performance.now();
     for (const line of nasty) {
       parseInline(line);
@@ -194,8 +214,97 @@ describe('links', () => {
     expect(paragraph!.line).toBe(8);
   });
 
-  it('give a heading’s words without its marks', () => {
+  it('give a heading’s words without its marks, marks inside marks too', () => {
     expect(plainText('3. **Valid** orders in `sql/` and [rules](r.md)')).toBe('3. Valid orders in sql/ and rules');
+    expect(plainText('**See [the *rules*](r.md)** ~~old~~ 2 \\* 3 at https://example.com/a_b_')).toBe('See the rules old 2 * 3 at https://example.com/a_b_');
+  });
+});
+
+describe('the marks the assistant also writes', () => {
+  it('strike through ~~words~~, and leave a lone or spaced ~ as it is', () => {
+    expect(parseInline('Was ~~10 %~~ now 12 %, not ~3 or ~~ x ~~')).toEqual([
+      { kind: 'text', text: 'Was ' },
+      { kind: 'strike', text: '10 %' },
+      { kind: 'text', text: ' now 12 %, not ~3 or ~~ x ~~' },
+    ]);
+  });
+
+  it('let bold hold italics, and read ***both***', () => {
+    expect(parseInline('**a *b* c** and ***both***')).toEqual([
+      { kind: 'strong', text: 'a *b* c' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'strong', text: '*both*' },
+    ]);
+    // A lone star inside bold is still no mark: 2 * 3 stays text.
+    expect(parseInline('**2 * 3**').map((s) => s.kind)).not.toContain('strong');
+  });
+
+  it('link a web address written on its own, without the punctuation after it', () => {
+    expect(parseInline('See https://example.com/a_b?x=1. Or (https://en.wikipedia.org/wiki/Revenue_(accounting)), <https://example.com/x>, and [https://a.example](https://b.example).')).toEqual([
+      { kind: 'text', text: 'See ' },
+      { kind: 'link', text: 'https://example.com/a_b?x=1', href: 'https://example.com/a_b?x=1', auto: true },
+      { kind: 'text', text: '. Or (' },
+      { kind: 'link', text: 'https://en.wikipedia.org/wiki/Revenue_(accounting)', href: 'https://en.wikipedia.org/wiki/Revenue_(accounting)', auto: true },
+      { kind: 'text', text: '), ' },
+      { kind: 'link', text: 'https://example.com/x', href: 'https://example.com/x', auto: true },
+      { kind: 'text', text: ', and ' },
+      { kind: 'link', text: 'https://a.example', href: 'https://b.example' },
+      { kind: 'text', text: '.' },
+    ]);
+    // Only after a space or a sign: not inside a word or a path, and not inside code.
+    expect(parseInline('xhttps://a.example /https://b.example `https://c.example`').map((s) => s.kind)).toEqual(['text', 'code']);
+  });
+
+  it('take a backslash before a sign as the sign itself, never inside code', () => {
+    expect(parseInline('\\*not italic\\*, \\_a\\_, \\`tick\\`, \\[x\\](y), 1\\. and \\\\ but `a\\*b` and `C:\\` stay')).toEqual([
+      { kind: 'text', text: '*not italic*, _a_, `tick`, [x](y), 1. and \\ but ' },
+      { kind: 'code', text: 'a\\*b' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'code', text: 'C:\\' },
+      { kind: 'text', text: ' stay' },
+    ]);
+    // Inside a mark the escape stays written, for the drawer to read again; a backslash before a letter is a backslash.
+    expect(parseInline('**2 \\* 3** C:\\Users')).toEqual([
+      { kind: 'strong', text: '2 \\* 3' },
+      { kind: 'text', text: ' C:\\Users' },
+    ]);
+    // An escaped mark at the start of a line opens no block.
+    expect(kinds(parseMarkdown('\\# not a heading\n\\- not an item\n1\\. not numbered'))).toEqual(['paragraph']);
+  });
+
+  it('read code between two backticks, which may hold one, and no mark inside code', () => {
+    expect(parseInline('Use `` a`b `` and `**x**`')).toEqual([
+      { kind: 'text', text: 'Use ' },
+      { kind: 'code', text: 'a`b' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'code', text: '**x**' },
+    ]);
+    // Code inside bold is code, not the end of the bold.
+    expect(parseInline('**run `a**b` now**')).toEqual([{ kind: 'strong', text: 'run `a**b` now' }]);
+  });
+
+  it('read task items, done or not, in any list', () => {
+    const [bullets, numbered] = parseMarkdown('- [ ] call back\n- [x] send the offer\n- [X] Done too\n- [link](x) not a task\n- [ ]\n\n1. [ ] numbered') as [Of<'list'>, Of<'list'>];
+    expect(bullets.items.map((i) => [i.text, i.checked])).toEqual([
+      ['call back', false],
+      ['send the offer', true],
+      ['Done too', true],
+      ['[link](x) not a task', undefined],
+      ['', false],
+    ]);
+    expect(numbered.items[0]).toEqual({ text: 'numbered', children: [], line: 7, checked: false });
+    expect('checked' in bullets.items[3]!).toBe(false);
+  });
+
+  it('read a table without the pipes at its ends, and not a line of text over ---', () => {
+    const blocks = parseMarkdown('Intro\nWho | Amount\n--- | ---:\nAna | 10\nLuis | 2\n\nAfter');
+    expect(kinds(blocks)).toEqual(['paragraph', 'table', 'paragraph']);
+    expect(blocks[1]).toEqual({ kind: 'table', head: ['Who', 'Amount'], align: [null, 'right'], rows: [['Ana', '10'], ['Luis', '2']], line: 2 });
+    expect(parseMarkdown('Title | x\n---')).toEqual([{ kind: 'heading', level: 2, text: 'Title | x', line: 1 }]);
+    // The rule needs as many cells as the head.
+    expect(kinds(parseMarkdown('a | b\n---|---|---'))).toEqual(['paragraph']);
+    // A table with pipes still ends at the first line without one at its start.
+    expect(kinds(parseMarkdown('| a | b |\n|---|---|\n| 1 | 2 |\nx | y'))).toEqual(['table', 'paragraph']);
   });
 });
 

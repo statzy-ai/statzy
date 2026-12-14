@@ -1653,6 +1653,8 @@ export const fr: Record<MessageKey, string> = {
   'team.guides.reader.line': 'Ligne {n}',
   'team.guides.reader.anchor': 'Lien vers la section {section}',
   'markdown.table': 'Tableau',
+  'markdown.taskDone': 'Fait :',
+  'markdown.taskOpen': 'À faire :',
   'team.guides.reader.openInstructions': 'Ouvrir les instructions',
   'count.lines.one': '{n} ligne',
   'count.lines.other': '{n} lignes',

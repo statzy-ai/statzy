@@ -46,6 +46,30 @@ describe('the assistant’s text', () => {
     expect(await screen.findByRole('button', { name: t('connect.copied') })).toBeTruthy();
   });
 
+  it('strikes through, ticks task boxes for a screen reader too, and links an address written on its own', () => {
+    const text = ['Price ~~10 €~~ 12 €, details at https://example.com/p.', '', '- [x] send the offer', '- [ ] call back', '- plain'].join('\n');
+    const { container } = render(<Markdown text={text} variant="chat" />);
+    expect(container.querySelector('del')?.textContent).toBe('10 €');
+    const link = screen.getByRole('link', { name: 'https://example.com/p' });
+    expect(link.getAttribute('href')).toBe('https://example.com/p');
+    expect(container.querySelector('p')?.textContent).toMatch(/example\.com\/p\.$/);
+    const items = screen.getAllByRole('listitem');
+    expect(items.map((li) => li.className)).toEqual(['md-task', 'md-task', '']);
+    expect(items[0]!.textContent).toBe(`${t('markdown.taskDone')}send the offer`);
+    expect(items[1]!.textContent).toBe(`${t('markdown.taskOpen')}call back`);
+    expect(items[0]!.querySelector('.md-task-mark.is-done svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('never puts a link inside a link, and shows escaped marks as the signs they are', () => {
+    render(<Markdown text={'[https://a.example](https://b.example) and \\*not italic\\* in **2 \\* 3**'} variant="chat" />);
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]!.getAttribute('href')).toBe('https://b.example/');
+    expect(links[0]!.querySelector('a')).toBeNull();
+    expect(document.body.textContent).toContain('and *not italic* in 2 * 3');
+    expect(document.querySelector('em')).toBeNull();
+  });
+
   it('while it is written, waits for a mark to close instead of showing it raw', () => {
     const { container, rerender } = render(<Markdown text="Sales rose **sharp" variant="chat" streaming />);
     expect(container.textContent?.trim()).toBe('Sales rose');
@@ -62,6 +86,9 @@ describe('settled', () => {
     expect(settled('See [the rep')).toBe('See ');
     expect(settled('See [the report](https://exa')).toBe('See ');
     expect(settled('A picture ![chart](https://exa')).toBe('A picture ');
+    expect(settled('Was ~~ten')).toBe('Was ');
+    expect(settled('Was ~~ten~~ and **eleven** ~~tw')).toBe('Was ~~ten~~ and **eleven** ');
+    expect(settled('a ~~ b')).toBe('a ~~ b');
   });
 
   it('leaves what is closed, what opens nothing, and earlier lines', () => {

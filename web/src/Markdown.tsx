@@ -1,5 +1,5 @@
 import { Fragment, memo, useMemo, type ReactNode } from 'react';
-import { ExternalLink, Image } from 'lucide-react';
+import { ExternalLink, Image, Square, SquareCheck } from 'lucide-react';
 import { parseInline, parseMarkdown, webAddress, type MdBlock, type MdSpan } from '../../src/shared/markdown';
 import { formatOf } from './guideReader';
 import { t } from './i18n';
@@ -87,18 +87,29 @@ function Span({ span, drawing, linked }: { span: MdSpan; drawing: Drawing; linke
           <Inline text={span.text} drawing={drawing} linked={linked} />
         </em>
       );
+    case 'strike':
+      return (
+        <del>
+          <Inline text={span.text} drawing={drawing} linked={linked} />
+        </del>
+      );
     case 'code': {
       const element = <code className={doc ? 'md-inline-code' : undefined}>{span.text}</code>;
       return <>{linked && drawing.hooks.code ? drawing.hooks.code(span.text, element) : element}</>;
     }
     case 'link': {
-      const words = (
+      const words = span.auto ? (
+        // An address written on its own: its words are the address, marks and all.
+        <>{span.text}</>
+      ) : (
         <>
           {span.image && <Icon icon={Image} className="md-link-ico" />}
           <Inline text={span.text} drawing={drawing} linked={false} />
         </>
       );
-      const own = linked && drawing.hooks.link ? drawing.hooks.link(span, words) : undefined;
+      // Inside a link's words, an address is only words: a link never holds another.
+      if (!linked) return words;
+      const own = drawing.hooks.link ? drawing.hooks.link(span, words) : undefined;
       if (own !== undefined) return <>{own}</>;
       // Only a web page opens, in a new tab; any other address (javascript:, data:…) is just its words.
       const href = webAddress(span.href);
@@ -163,7 +174,8 @@ function Block({ block: b, drawing }: { block: MdBlock; drawing: Drawing }) {
       );
     case 'list': {
       const items = b.items.map((item, j) => (
-        <li key={j} {...at(item.line)}>
+        <li key={j} className={item.checked === undefined ? undefined : 'md-task'} {...at(item.line)}>
+          {item.checked !== undefined && <TaskMark done={item.checked} />}
           <Lines text={item.text} drawing={drawing} />
           {item.children.length > 0 && <Blocks blocks={item.children} drawing={drawing} />}
         </li>
@@ -218,6 +230,16 @@ function Block({ block: b, drawing }: { block: MdBlock; drawing: Drawing }) {
   }
 }
 
+/** A task item's box, ticked when done: a mark to read, not a box to tick (the text is the assistant's or the file's). */
+function TaskMark({ done }: { done: boolean }) {
+  return (
+    <span className={done ? 'md-task-mark is-done' : 'md-task-mark'}>
+      <Icon icon={done ? SquareCheck : Square} />
+      <span className="sr-only">{t(done ? 'markdown.taskDone' : 'markdown.taskOpen')}</span>
+    </span>
+  );
+}
+
 /** A fenced code block: its language, a copy button, and its lines (in a document, each with the line of the file it is on). */
 function CodeBlock({ block, doc }: { block: Extract<MdBlock, { kind: 'code' }>; doc: boolean }) {
   const lines = block.text.split('\n');
@@ -244,7 +266,7 @@ function CodeBlock({ block, doc }: { block: Extract<MdBlock, { kind: 'code' }>; 
 
 /**
  * Text still being written, with a mark its last line opened and has not closed taken off from that mark on: **bol,
- * `cod, *ita, [words](addr show once they close, not as asterisks first. Inside an open code fence nothing is taken.
+ * `cod, *ita, ~~stru, [words](addr show once they close, not as marks first. Inside an open code fence nothing is taken.
  */
 export function settled(text: string): string {
   const cut = text.lastIndexOf('\n') + 1;
@@ -261,14 +283,16 @@ export function settled(text: string): string {
   return head + lead + openLink(rest);
 }
 
-/** The line up to bold or italic it opened and has not closed. An opening mark is followed by a letter: 2 * 3 opens nothing. */
+/** The line up to bold, italic or strikethrough it opened and has not closed. An opening mark is followed by a letter: 2 * 3 opens nothing. */
 function openEmphasis(line: string): string {
   let s = line;
-  for (const mark of ['**', '*'] as const) {
+  for (const mark of ['**', '~~', '*'] as const) {
     // Where this mark is; a lone * is not half of a **.
     const at: number[] = [];
     for (let i = 0; i < s.length; i++) {
-      if (s.startsWith('**', i)) {
+      if (mark === '~~') {
+        if (s.startsWith('~~', i)) at.push(i++);
+      } else if (s.startsWith('**', i)) {
         if (mark === '**') at.push(i);
         i++;
       } else if (s[i] === '*' && mark === '*') at.push(i);

@@ -1651,6 +1651,8 @@ export const en = {
   'team.guides.reader.line': 'Line {n}',
   'team.guides.reader.anchor': 'Link to the section {section}',
   'markdown.table': 'Table',
+  'markdown.taskDone': 'Done:',
+  'markdown.taskOpen': 'To do:',
   'team.guides.reader.openInstructions': 'Open the instructions',
   'count.lines.one': '{n} line',
   'count.lines.other': '{n} lines',

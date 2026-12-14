@@ -77,6 +77,29 @@ describe('text written by hand', () => {
     expect(check(html).errors).toEqual([]);
   });
 
+  it('strikes through with a line, ticks task boxes, links bare addresses a page may have and reads marks inside marks', () => {
+    const html = markdownToHtml(
+      [
+        'Was ~~{{sales.revenue}}~~, see https://crm.example.com/leads/{{sales.lead_id}}. Not http://plain.example or **[*the* CRM](https://crm.example.com)** \\*x\\*',
+        '',
+        '- [x] send the offer',
+        '- [ ] call back',
+        '- [see https://a.example](https://b.example)',
+      ].join('\n'),
+    );
+    expect(html).toBe(
+      [
+        '<p>Was <span style="text-decoration: line-through">{{sales.revenue}}</span>, see <a href="https://crm.example.com/leads/{{sales.lead_id}}">https://crm.example.com/leads/{{sales.lead_id}}</a>. Not http://plain.example or <strong><a href="https://crm.example.com"><em>the</em> CRM</a></strong> *x*</p>',
+        '  <ul>',
+        '    <li>☑ send the offer</li>',
+        '    <li>☐ call back</li>',
+        '    <li><a href="https://b.example">see https://a.example</a></li>',
+        '  </ul>',
+      ].join('\n'),
+    );
+    expect(check(html).errors).toEqual([]);
+  });
+
   it('never reads a * or _ inside a binding as a mark', () => {
     expect(markdownToHtml('{{sales.revenue*sales.revenue}} and _{{sales.lead_id}}_ *x*')).toBe('<p>{{sales.revenue*sales.revenue}} and <em>{{sales.lead_id}}</em> <em>x</em></p>');
     // A binding the page cannot read is the validator's to refuse, as in any page.

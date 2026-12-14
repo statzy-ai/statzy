@@ -13,27 +13,42 @@ const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 const escapeAttr = (text: string) => escapeText(text).replace(/"/g, '&quot;');
 
 /**
- * A line's marks: bold, italic, inline code and links. Its bindings are set aside first, so a * or _ in one
+ * A line's marks: bold, italic, strikethrough (a page has no <del>: a line through), inline code, links and web
+ * addresses, each read again for the marks inside it. Its bindings are set aside first, so a * or _ in one
  * ({{a.x*b.y}}, {{r.lead_id}}) is never read as a mark, and put back as written, in a link's address too.
  */
 function inline(text: string): string {
   const kept: string[] = [];
   const masked = text.replace(/[\uE000\uE001]/g, '').replace(/\{\{[^{}]*\}\}/g, (binding) => `\uE000${kept.push(binding) - 1}\uE001`);
   const back = (s: string) => s.replace(/\uE000(\d+)\uE001/g, (_m, i: string) => kept[Number(i)] ?? '');
-  return parseInline(masked)
-    .map((span) => {
-      const words = escapeText(back(span.text));
-      if (span.kind === 'strong') return `<strong>${words}</strong>`;
-      if (span.kind === 'em') return `<em>${words}</em>`;
-      if (span.kind === 'code') return `<code>${words}</code>`;
-      if (span.kind === 'link') {
-        const href = back(span.href);
-        return !span.image && linkHost(href) ? `<a href="${escapeAttr(href)}">${words}</a>` : words;
-      }
-      return words;
-    })
-    .join('');
+  /** Inside a link's words (linked false), an address is only words: a link never holds another. */
+  const draw = (s: string, linked: boolean): string =>
+    parseInline(s)
+      .map((span) => {
+        switch (span.kind) {
+          case 'text':
+            return escapeText(back(span.text));
+          case 'code':
+            return `<code>${escapeText(back(span.text))}</code>`;
+          case 'strong':
+            return `<strong>${draw(span.text, linked)}</strong>`;
+          case 'em':
+            return `<em>${draw(span.text, linked)}</em>`;
+          case 'strike':
+            return `<span style="text-decoration: line-through">${draw(span.text, linked)}</span>`;
+          case 'link': {
+            const words = span.auto ? escapeText(back(span.text)) : draw(span.text, false);
+            const href = back(span.href);
+            return linked && !span.image && linkHost(href) ? `<a href="${escapeAttr(href)}">${words}</a>` : words;
+          }
+        }
+      })
+      .join('');
+  return draw(masked, true);
 }
+
+/** A task item's box at the start of its words: a page has no form fields to draw it with. */
+const taskMark = (checked: boolean | undefined) => (checked === undefined ? '' : checked ? '\u2611 ' : '\u2610 ');
 
 /** A heading: # is the block's title size (h2), ## a part of it (h3), deeper ones h4. */
 const headingTag = (level: number) => (level <= 1 ? 'h2' : level === 2 ? 'h3' : 'h4');
@@ -51,7 +66,7 @@ function blocks(list: MdBlock[], indent: string): string[] {
         const tag = b.ordered ? 'ol' : 'ul';
         const items = b.items.map((item) => {
           const children = item.children.length ? `\n${blocks(item.children, `${indent}    `).join('\n')}\n${indent}  ` : '';
-          return `${indent}  <li>${inline(item.text)}${children}</li>`;
+          return `${indent}  <li>${taskMark(item.checked)}${inline(item.text)}${children}</li>`;
         });
         return `${indent}<${tag}>\n${items.join('\n')}\n${indent}</${tag}>`;
       }
