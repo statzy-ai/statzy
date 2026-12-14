@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type FrameLocator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type FrameLocator, type Locator, type Page } from '@playwright/test';
 import { SCRIPTED } from './scripted.js';
 import { codeAt, fromBase32, stepOf } from '../src/two-factor.js';
 import { startFakeApp } from '../test/support/fake-app.js';
@@ -1397,6 +1397,41 @@ test('a phone on its side gets the phone layout: the menu opens over the page, a
           return scroll <= client;
         }, { message: path })
         .toBe(true);
+    }
+  } finally {
+    await page.setViewportSize(size);
+  }
+});
+
+test('a panel opened near an edge shows whole: the assistant’s history in its side panel, the views and notifications on a phone', async () => {
+  /** The panel is drawn, from one side to the other, between these two. */
+  const expectBetween = async (panel: Locator, left: number, right: number) => {
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(left);
+    expect(box.x + box.width).toBeLessThanOrEqual(right);
+  };
+  const size = page.viewportSize()!;
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/d/${DASHBOARD}`);
+    await expectSampleDrawn(page);
+    // History is the first button of the side panel's head: its list opens toward the panel, not past its edge.
+    await page.getByRole('button', { name: 'Assistant' }).click();
+    const side = page.locator('aside.inspector');
+    await side.getByRole('button', { name: 'History' }).click();
+    const sideBox = (await side.boundingBox())!;
+    await expectBetween(side.locator('.pop-panel'), sideBox.x, sideBox.x + sideBox.width);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Assistant' }).click();
+    await expect(side).toBeHidden();
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    // The bell's name says how many are new, when some are.
+    for (const button of [page.getByRole('button', { name: 'Views', exact: true }), page.getByRole('button', { name: /^Notifications/ })]) {
+      await button.click();
+      await expectBetween(page.locator('.pop-panel'), 0, 390);
+      await page.keyboard.press('Escape');
     }
   } finally {
     await page.setViewportSize(size);

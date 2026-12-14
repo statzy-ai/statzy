@@ -2561,7 +2561,7 @@ body:has(.ask-dock) .app-toast { bottom: 88px; }
 }
 
 /* Saved views beside a dashboard's filters: the person's own and the shared ones, and the filters on screen saved under a name. */
-.views-panel { width: min(340px, calc(100vw - 32px)); }
+.pop-panel.views-panel { width: min(340px, calc(100vw - 32px)); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
 .views-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
 .views-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .views-row { display: flex; align-items: center; gap: var(--space-1); }

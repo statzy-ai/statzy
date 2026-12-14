@@ -985,6 +985,34 @@ function shownIn(root: HTMLElement | null, selector: string): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(selector) ?? []).filter((el) => (typeof el.checkVisibility === 'function' ? el.checkVisibility() : true));
 }
 
+/** The room a floating panel keeps from the edge that would cut it off. */
+const PANEL_EDGE = 8;
+
+/**
+ * Moves a floating panel sideways, and narrows it if it must, so that the boxes it sits in that cut off what spills
+ * out of them (the chat, a side panel) and the window show it whole: a panel opened from a button near their edge
+ * would otherwise go past it.
+ */
+function keepInside(el: HTMLElement): void {
+  el.style.translate = '';
+  el.style.maxWidth = '';
+  let left = 0;
+  let right = document.documentElement.clientWidth;
+  for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
+    if (getComputedStyle(box).overflowX === 'visible') continue;
+    const r = box.getBoundingClientRect();
+    left = Math.max(left, r.left + box.clientLeft);
+    right = Math.min(right, r.left + box.clientLeft + box.clientWidth);
+  }
+  const room = right - left - 2 * PANEL_EDGE;
+  if (room <= 0) return;
+  if (el.getBoundingClientRect().width > room) el.style.maxWidth = `${room}px`;
+  const r = el.getBoundingClientRect();
+  // One that already fits stays beside its button; one cut off comes in, a little away from the edge.
+  const shift = r.left < left ? left + PANEL_EDGE - r.left : r.right > right ? right - PANEL_EDGE - r.right : 0;
+  if (shift) el.style.translate = `${Math.round(shift)}px 0`;
+}
+
 /**
  * A button that opens a floating panel (a menu, a small form). The panel closes with Esc,
  * a click outside it, or when an item asks to; focus goes back to the button.
@@ -1008,12 +1036,23 @@ export function Popover(props: {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const id = useId();
   const menu = (props.role ?? 'menu') === 'menu';
   const close = useCallback(() => {
     setOpen(false);
     button.current?.focus();
   }, []);
+
+  // The panel stays inside what would cut it off (a side panel, the chat, the window), before it is painted.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!open || !el) return;
+    const fit = () => keepInside(el);
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -1082,6 +1121,7 @@ export function Popover(props: {
       </button>
       {open && (
         <div
+          ref={panel}
           id={id}
           className={`pop-panel ${props.panelClass ?? 'menu'} align-${props.align ?? 'end'} side-below`}
           role={props.role ?? 'menu'}
