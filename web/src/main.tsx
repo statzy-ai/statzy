@@ -28,10 +28,14 @@ const root = createRoot(document.getElementById('root')!);
 root.render(<BootLoading label="" />);
 
 // Who is signed in is asked at once, together with the installation's options: neither waits for the other.
-const firstMe: Promise<FirstMe> = api.me().then(
-  (me) => ({ me }),
-  (error: unknown) => ({ error }),
-);
+// A dashboard embedded in another site is the same for everyone, and that site's page sends no session anyway:
+// nobody is asked for there, so it draws one request sooner.
+const firstMe: Promise<FirstMe> = location.pathname.startsWith('/embed/')
+  ? Promise.resolve({ anonymous: true })
+  : api.me().then(
+      (me) => ({ me }),
+      (error: unknown) => ({ error }),
+    );
 
 // Each page is a file of its own: the one at this address starts loading now, while the rest is asked.
 preloadPage(location.pathname);
@@ -62,6 +66,9 @@ async function start(installationLocale: string | null, accountLanguage: string 
   );
 }
 
-// The options only say the installation's language: a server slow to give them does not hold the app back for long.
-const options = Promise.race([account.options().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
+// The options only say the installation's language: a server slow to give them does not hold the app back for long,
+// and a page asked for a language (?lang=) does not ask for them.
+const options = askedLanguage()
+  ? Promise.resolve(null)
+  : Promise.race([account.options().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
 void Promise.all([options, firstMe]).then(([o, first]) => start(o?.language ?? null, 'me' in first ? (first.me.user.language ?? null) : null));

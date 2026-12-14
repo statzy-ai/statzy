@@ -2,16 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
 import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
-import { SharePanel } from './SharePanel';
-import { AccessPanel } from './dashboard/AccessPanel';
-import { ReadsPanel } from './dashboard/ReadsPanel';
 import { ComponentControls, contextOf, useComponentSpecs } from './dashboard/ComponentControls';
-import { SchedulePanel } from './dashboard/SchedulePanel';
-import { TeamSharePanel } from './dashboard/TeamSharePanel';
 import { downloadDataUrl, downloadShown, exportName, printPage, usePrintShortcut } from './exportPage';
 import { LookPicker, useDesignChoices } from './LookPicker';
 import { SelectionCard, selectionLabel } from './SelectionCard';
-import { HistoryPanel } from './HistoryPanel';
 import { currentLanguage, t, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTab, useTabActive, useTabTitle } from '../tabs';
@@ -22,19 +16,13 @@ import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
 import { changeFilters, clickedFilters, dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { choiceOf, ViewsMenu } from './dashboard/ViewsMenu';
-import { SendToMe } from './dashboard/SendToMe';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
-import { PresentDialog } from './dashboard/PresentDialog';
 import { DashboardFrame, openLink, type FrameDataEdit, type FrameRequest } from './dashboard/frame';
 import { LateNotice } from './dashboard/LateNotice';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
-import { PagePanel } from './dashboard/PagePanel';
 import { AssumptionsBody, BlockProperties, Inspector, InspectorEmpty, inspectorPanels, type Panel } from './dashboard/Inspector';
 import { ReadingPanel } from './dashboard/ReadingPanel';
 import { LanguagesPanel, TranslatedNote } from './dashboard/LanguagesPanel';
-import { CommentsPanel } from './dashboard/CommentsPanel';
-import { CopyLook } from './dashboard/CopyLook';
-import { TemplatePanel } from './dashboard/TemplatePanel';
 import { MoreMenu, moreItems, type MoreMenuProps } from './dashboard/MoreMenu';
 import { PaletteActions, type PaletteAction } from '../palette-actions';
 import { outlineOf } from './dashboard/outline';
@@ -58,6 +46,39 @@ export { CompareView } from './dashboard/CompareView';
 /** The assistant's panel: loaded when it opens (or once the page is idle, with the assistant on), not to read a dashboard. */
 const loadChat = () => import('./ChatPanel');
 const ChatPanel = lazy(() => loadChat().then((m) => ({ default: m.ChatPanel })));
+
+/**
+ * The side panels and dialogs a dashboard opens on request (share, versions, comments, the page, the look's copy,
+ * send to me, present): each loaded the first time it opens, or once the page is idle, not to read a dashboard.
+ */
+const PANELS = {
+  share: () => import('./SharePanel'),
+  access: () => import('./dashboard/AccessPanel'),
+  reads: () => import('./dashboard/ReadsPanel'),
+  schedule: () => import('./dashboard/SchedulePanel'),
+  teamShare: () => import('./dashboard/TeamSharePanel'),
+  template: () => import('./dashboard/TemplatePanel'),
+  history: () => import('./HistoryPanel'),
+  comments: () => import('./dashboard/CommentsPanel'),
+  page: () => import('./dashboard/PagePanel'),
+  copyLook: () => import('./dashboard/CopyLook'),
+  sendToMe: () => import('./dashboard/SendToMe'),
+  present: () => import('./dashboard/PresentDialog'),
+};
+const SharePanel = lazy(() => PANELS.share().then((m) => ({ default: m.SharePanel })));
+const AccessPanel = lazy(() => PANELS.access().then((m) => ({ default: m.AccessPanel })));
+const ReadsPanel = lazy(() => PANELS.reads().then((m) => ({ default: m.ReadsPanel })));
+const SchedulePanel = lazy(() => PANELS.schedule().then((m) => ({ default: m.SchedulePanel })));
+const TeamSharePanel = lazy(() => PANELS.teamShare().then((m) => ({ default: m.TeamSharePanel })));
+const TemplatePanel = lazy(() => PANELS.template().then((m) => ({ default: m.TemplatePanel })));
+const HistoryPanel = lazy(() => PANELS.history().then((m) => ({ default: m.HistoryPanel })));
+const CommentsPanel = lazy(() => PANELS.comments().then((m) => ({ default: m.CommentsPanel })));
+const PagePanel = lazy(() => PANELS.page().then((m) => ({ default: m.PagePanel })));
+const CopyLook = lazy(() => PANELS.copyLook().then((m) => ({ default: m.CopyLook })));
+const SendToMe = lazy(() => PANELS.sendToMe().then((m) => ({ default: m.SendToMe })));
+const PresentDialog = lazy(() => PANELS.present().then((m) => ({ default: m.PresentDialog })));
+/** What a panel shows the first time it opens, while its code comes. */
+const PanelLoading = () => <p className="muted small">{t('app.loading')}</p>;
 
 /**
  * A dashboard of the team: read with its filters, selected to ask about a
@@ -363,17 +384,23 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
   /** How to present it on a wall screen, open over the page. */
   const [presenting, setPresenting] = useState(false);
-  // With the assistant on, its panel's code comes while nothing else is going on, so opening it does not wait.
+  // Once the dashboard is drawn, the panels' code comes while nothing else is going on, so opening one does not
+  // wait; the assistant's too, with the assistant on.
+  const drawn = Boolean(page);
   useEffect(() => {
-    if (!aiUsage?.enabled) return;
+    if (!drawn) return;
+    const load = () => {
+      for (const panel of Object.values(PANELS)) void panel().catch(() => undefined);
+      if (aiUsage?.enabled) void loadChat().catch(() => undefined);
+    };
     const idle = (globalThis as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
-    const timer = idle ? idle(() => void loadChat()) : setTimeout(() => void loadChat(), 2_000);
+    const timer = idle ? idle(load) : setTimeout(load, 2_000);
     return () => {
       const cancel = (globalThis as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback;
       if (idle && cancel) cancel(timer as number);
       else clearTimeout(timer);
     };
-  }, [aiUsage?.enabled]);
+  }, [drawn, aiUsage?.enabled]);
 
   /** "Send it to me" open over the page. */
   const [sendToMe, setSendToMe] = useState(false);
@@ -809,8 +836,10 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     <div className={`dash${shown ? ' has-inspector' : ''}${studio ? ' is-editing' : ' is-reading'}${dash.doc.look?.width === 'fixed' ? ' is-fixed' : ''}${shown === 'share' ? ' shows-share' : ''}`}>
       {!wall && <PaletteActions actions={paletteActions} />}
       {studio && !outlineFolds && outlinePanel}
-      {sendToMe && <SendToMe name={name} title={dash.doc.title} onClose={() => setSendToMe(false)} />}
-      {presenting && <PresentDialog name={name} tabs={tabs.length} onClose={() => setPresenting(false)} />}
+      <Suspense fallback={null}>
+        {sendToMe && <SendToMe name={name} title={dash.doc.title} onClose={() => setSendToMe(false)} />}
+        {presenting && <PresentDialog name={name} tabs={tabs.length} onClose={() => setPresenting(false)} />}
+      </Suspense>
       <div className="dash-main">
         {wall && <PresentBar title={dash.doc.title} dataAsOf={dataStatus} detail={dataWaited} locale={dash.locale} exit={`/d/${encodeURIComponent(name)}`} />}
         <DashboardHeader
@@ -1062,7 +1091,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           ) : null
         }
       >
-        {body}
+        <Suspense fallback={<PanelLoading />}>{body}</Suspense>
       </Inspector>
     </div>
   );

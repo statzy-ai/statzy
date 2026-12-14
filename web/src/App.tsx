@@ -103,8 +103,8 @@ function NotFound() {
   );
 }
 
-/** Who is signed in, as main.tsx asked before the first paint. */
-export type FirstMe = { me: Me } | { error: unknown };
+/** Who is signed in, as main.tsx asked before the first paint; nobody, unasked, on a page embedded in another site. */
+export type FirstMe = { me: Me } | { error: unknown } | { anonymous: true };
 
 /** An address that moved: the tab goes to the new one in its place. */
 function Moved({ to }: { to: string }) {
@@ -174,6 +174,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     (first ?? api.me().then((m): FirstMe => ({ me: m }), (error: unknown): FirstMe => ({ error }))).then((r) => {
       if (!live) return;
       if ('me' in r) accept(r.me);
+      else if ('anonymous' in r) setMe(null);
       else {
         try {
           failedMe(r.error);
