@@ -4,6 +4,7 @@ import { metrics } from './metrics.js';
 import { join } from 'node:path';
 import { migrate, type LoadedMigration } from './migrations.js';
 import type { PGliteInterface } from '@electric-sql/pglite';
+import type { PoolClient } from 'pg';
 
 /** The small slice of PostgreSQL the platform needs. Backed by `pg` or by PGlite. */
 export interface Db {
@@ -57,15 +58,24 @@ function statementKind(sql: string): string {
   return ['select', 'insert', 'update', 'delete', 'with'].includes(word) ? word : 'other';
 }
 
-/** Runs a statement of the platform's own and times it: counted in the metrics, and logged when slow. */
-async function timed<T>(sql: string, run: () => Promise<T>): Promise<T> {
+/**
+ * Runs a statement of the platform's own and times it: counted in the metrics, and logged when slow. `run` says how
+ * long it waited for a connection, when it had to: the log gives that wait apart, so a slow database and a pool
+ * with no connection free tell themselves apart.
+ */
+async function timed<T>(sql: string, run: (waited: (ms: number) => void) => Promise<T>): Promise<T> {
   const started = performance.now();
+  let waited = 0;
   try {
-    return await run();
+    return await run((ms) => {
+      waited = ms;
+    });
   } finally {
     const ms = performance.now() - started;
-    metrics.dbSeconds.observe({ statement: statementKind(sql) }, ms / 1000);
-    if (ms >= SLOW_STATEMENT_MS) log.warn('db', 'A statement of the platform took long', { ms: Math.round(ms), statement: statementStart(sql) });
+    metrics.dbSeconds.observe({ statement: statementKind(sql) }, (ms - waited) / 1000);
+    if (ms >= SLOW_STATEMENT_MS) {
+      log.warn('db', 'A statement of the platform took long', { ms: Math.round(ms), ...(waited >= 1 ? { waited_ms: Math.round(waited) } : {}), statement: statementStart(sql) });
+    }
   }
 }
 
@@ -116,27 +126,81 @@ export async function openDb(options: DbOptions): Promise<Db> {
 async function openPg(url: string, options: Pick<DbOptions, 'poolSize' | 'statementTimeoutMs'> = {}): Promise<Db> {
   const { default: pg } = await import('pg');
   // A request waits at most this long for a free connection instead of forever.
+  const size = options.poolSize ?? 10;
   const pool = new pg.Pool({
     connectionString: url,
-    max: options.poolSize ?? 10,
+    max: size,
     connectionTimeoutMillis: 10_000,
     ...(options.statementTimeoutMs ? { statement_timeout: options.statementTimeoutMs } : {}),
   });
   // A connection that breaks while idle (the database restarted, a firewall dropped it)
   // is reported here and replaced; without a listener the process would exit.
   pool.on('error', (err) => log.error('db', 'A pooled connection was lost', err));
+
+  /**
+   * A connection of the pool, and how long the wait for it took. When none comes in time, the pool's state at that
+   * moment is logged: every connection busy (open = size, idle 0) means statements that did not end; fewer open
+   * means new connections that did not open ("Connection terminated due to connection timeout").
+   */
+  const checkout = async (): Promise<{ conn: PoolClient; waited: number }> => {
+    const started = performance.now();
+    try {
+      const conn = await pool.connect();
+      const waited = performance.now() - started;
+      metrics.dbWaitSeconds.observe({}, waited / 1000);
+      return { conn, waited };
+    } catch (err) {
+      log.warn('db', 'No connection to the database in time', {
+        waited_ms: Math.round(performance.now() - started),
+        open: pool.totalCount,
+        idle: pool.idleCount,
+        waiting: pool.waitingCount,
+        size,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
+  };
+
+  /**
+   * One statement on a connection of the pool, as `pool.query` runs it: the connection goes back afterwards, unless
+   * the statement failed or the connection broke, when it is closed instead. The pool stops listening to a connection
+   * while it is out, so its errors are caught here.
+   */
+  const onPool = <T>(sql: string, run: (conn: PoolClient) => Promise<T>): Promise<T> =>
+    timed(sql, async (waited) => {
+      const { conn, waited: ms } = await checkout();
+      waited(ms);
+      let failed: Error | undefined;
+      const onError = (err: Error) => {
+        failed = err;
+      };
+      conn.on('error', onError);
+      try {
+        return await run(conn);
+      } catch (err) {
+        failed ??= err instanceof Error ? err : new Error(String(err));
+        throw err;
+      } finally {
+        conn.off('error', onError);
+        conn.release(failed);
+      }
+    });
+
   type Client = { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> };
-  const wrap = (client: Client, inTx: boolean): Db => ({
+  const wrap = (client: Client | null, inTx: boolean): Db => ({
     kind: 'postgres',
     async query<T>(sql: string, params?: unknown[]) {
-      return (await timed(sql, () => client.query(sql, params))).rows as T[];
+      const result = client ? await timed(sql, () => client.query(sql, params)) : await onPool(sql, (conn) => conn.query(sql, params));
+      return result.rows as T[];
     },
     async exec(sql: string) {
-      await timed(sql, () => client.query(sql));
+      if (client) await timed(sql, () => client.query(sql));
+      else await onPool(sql, (conn) => conn.query(sql));
     },
     async transaction<T>(fn: (tx: Db) => Promise<T>): Promise<T> {
       if (inTx) throw new Error('Nested transactions are not supported');
-      const conn = await pool.connect();
+      const { conn } = await checkout();
       // The pool stops listening to a client while it is checked out: a connection
       // lost in the middle of a transaction must not become an unhandled error.
       let broken: Error | undefined;
@@ -163,7 +227,7 @@ async function openPg(url: string, options: Pick<DbOptions, 'poolSize' | 'statem
       if (!inTx) await pool.end();
     },
   });
-  return wrap(pool, false);
+  return wrap(null, false);
 }
 
 async function openPglite(dataDir: string): Promise<Db> {

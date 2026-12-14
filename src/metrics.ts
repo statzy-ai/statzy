@@ -108,7 +108,8 @@ export const metrics = {
   renders: new Counter('platform_renders_total', "Pages the server's browser drew (pdf or picture), by outcome: ok, timeout, busy (no place in time) or error."),
   jobs: new Counter('platform_jobs_total', 'Background jobs run, by kind and outcome: done, retry (it runs again later) or failed.'),
   jobLag: new Histogram('platform_job_lag_seconds', 'Time a background job waited past its time before it started, by kind.', SECONDS),
-  dbSeconds: new Histogram('platform_db_statement_duration_seconds', "Time a statement of the platform's own database took, by what it does (select, insert, update, delete, with, other).", SECONDS),
+  dbSeconds: new Histogram('platform_db_statement_duration_seconds', "Time a statement of the platform's own database took once it had a connection, by what it does (select, insert, update, delete, with, other).", SECONDS),
+  dbWaitSeconds: new Histogram('platform_db_pool_wait_seconds', "Time a statement of the platform's own database waited for a connection of the pool (PostgreSQL only).", SECONDS),
   renderSeconds: new Histogram('platform_render_duration_seconds', "Time a drawing of the server's browser took, waiting for a place included, by kind.", SECONDS),
 };
 
