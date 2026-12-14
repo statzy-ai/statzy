@@ -5,10 +5,9 @@
  * once per frame: every component that reads it gets the same object.
  */
 
-interface Listed {
-  src: string;
-  v: string;
-}
+import type { FrameFile, FromFrameMessage, ToFrameType } from '../../src/shared/frame-protocol.js';
+
+type Listed = FrameFile;
 
 /** How long a file may take to arrive: a parent of an older version never answers. */
 const WAIT_MS = 20_000;
@@ -36,7 +35,7 @@ function list(): Map<string, Listed> {
 
 window.addEventListener('message', (e: MessageEvent) => {
   if (e.source !== window.parent) return;
-  const d = e.data as { type?: unknown; id?: unknown; text?: unknown; error?: unknown } | null;
+  const d = e.data as { type?: ToFrameType; id?: unknown; text?: unknown; error?: unknown } | null;
   if (d?.type !== 'file' || typeof d.id !== 'number') return;
   const request = waiting.get(d.id);
   if (!request) return;
@@ -63,7 +62,7 @@ function ask(file: Listed): Promise<string> {
         reject(err);
       },
     });
-    window.parent.postMessage({ type: 'file-needed', id, src: file.src, v: file.v }, '*');
+    window.parent.postMessage({ type: 'file-needed', id, src: file.src, v: file.v } satisfies FromFrameMessage, '*');
   });
 }
 

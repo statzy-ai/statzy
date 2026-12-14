@@ -1,4 +1,5 @@
 import type { ComponentImpl } from '../../src/shared/component-context.js';
+import type { FrameFile, FromFrameMessage, ToFrameType } from '../../src/shared/frame-protocol.js';
 
 /**
  * The chart library, listed apart by the frame's page (src/http/static.ts): asked of the parent only when a page
@@ -27,7 +28,7 @@ export function needsCharts(html: string, registry: ReadonlyMap<string, Componen
  * Asks the parent for the chart library's text, as the bootstrap asks for the other scripts (the frame's policy
  * allows it by its hash), and runs it. With no answer (a parent of an older version), it loads it by address.
  */
-export function loadCharts(file: { src: string; v: string }): Promise<void> {
+export function loadCharts(file: FrameFile): Promise<void> {
   return new Promise((resolve) => {
     let done = false;
     const finish = () => {
@@ -38,7 +39,7 @@ export function loadCharts(file: { src: string; v: string }): Promise<void> {
       resolve();
     };
     const onMessage = (e: MessageEvent) => {
-      const d = e.data as { type?: unknown; texts?: unknown } | null;
+      const d = e.data as { type?: ToFrameType; texts?: unknown } | null;
       if (e.source !== window.parent || d?.type !== 'scripts' || !Array.isArray(d.texts) || d.texts.length !== 1 || typeof d.texts[0] !== 'string') return;
       const script = document.createElement('script');
       script.textContent = d.texts[0];
@@ -46,7 +47,7 @@ export function loadCharts(file: { src: string; v: string }): Promise<void> {
       finish();
     };
     window.addEventListener('message', onMessage);
-    window.parent.postMessage({ type: 'scripts-needed', scripts: [file] }, '*');
+    window.parent.postMessage({ type: 'scripts-needed', scripts: [file] } satisfies FromFrameMessage, '*');
     const timer = setTimeout(() => {
       window.removeEventListener('message', onMessage);
       const script = document.createElement('script');

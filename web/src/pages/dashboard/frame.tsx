@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { FrameSelection, TouchEdit } from '../../api';
-import { FRAME_MAX_HEIGHT, type FrameClick } from '../../../../src/shared/frame-protocol';
-import { answerFrameRequest } from '../../frameScripts';
+import { FRAME_MAX_HEIGHT, type FrameClick, type FromFrameType, type ToFrameMessage } from '../../../../src/shared/frame-protocol';
+import { toFrame } from '../../frameScripts';
 import { t } from '../../i18n';
 import type { FramePayload } from './payload';
+import { useFrameHost } from './useFrameHost';
 import { WIDTH_ORDER } from '../../../../src/shared/blocks';
 import { linkTarget } from '../../../../src/shared/links';
 import { confirmAction } from '../../ui';
@@ -225,7 +226,7 @@ export interface SelectionEvents {
 }
 
 /** A command for the frame (clear the selection, widen it, draw a picture of the page). */
-export type FrameCommand = { seq: number; msg: Record<string, unknown> };
+export type FrameCommand = { seq: number; msg: ToFrameMessage };
 
 /** How long the frame may take to draw the page as an image before it counts as failed. */
 const SNAPSHOT_TIMEOUT = 30_000;
@@ -302,27 +303,9 @@ export function DashboardFrame({
   onPointClick?: ((click: FrameClick) => void) | undefined;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
-  const [height, setHeight] = useState(360);
-  const handler = useRef(onRequest);
-  handler.current = onRequest;
-  const focus = useRef(onFocus);
-  focus.current = onFocus;
-  const events = useRef(selection);
-  events.current = selection;
   const snap = useRef(onSnapshot);
   snap.current = onSnapshot;
-  const failed = useRef(onError);
-  failed.current = onError;
-  const dataEdit = useRef(onDataEdit);
-  dataEdit.current = onDataEdit;
-  const pointClick = useRef(onPointClick);
-  pointClick.current = onPointClick;
   const clicks = Boolean(onPointClick);
-  const drawnPayload = useRef(payload);
-  drawnPayload.current = payload;
-  const modes = useRef({ selecting, selected, editing });
-  modes.current = { selecting, selected, editing };
   // Commands given before this frame existed are not for it (a picture asked of the frame before it).
   const sent = useRef(command?.seq ?? 0);
   const timed = useRef(command?.seq ?? 0);
@@ -336,97 +319,82 @@ export function DashboardFrame({
     snap.current?.(url, reason);
   };
 
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (!ref.current || event.source !== ref.current.contentWindow) return;
-      const msg = event.data as Record<string, unknown> | null;
-      if (!msg || typeof msg !== 'object') return;
-      if (answerFrameRequest(msg, ref.current.contentWindow!, ref.current.getAttribute('src') ?? '')) return;
-      const type = msg['type'];
-      const mode = modes.current;
-      if (type === 'ready') setReady(true);
-      else if (type === 'height' && typeof msg['height'] === 'number' && Number.isFinite(msg['height'])) setHeight(Math.min(Math.max(msg['height'], 120), FRAME_MAX_HEIGHT));
-      else if (type === 'shortcut' && (msg['key'] === 'k' || msg['key'] === 'b' || msg['key'] === 'j')) {
-        // A shortcut pressed with the focus in the frame: played here, where the app listens for it.
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: msg['key'], ctrlKey: true, bubbles: true }));
-      } else if (type === 'focus' && typeof msg['top'] === 'number' && Number.isFinite(msg['top'])) {
-        focus.current?.(ref.current.getBoundingClientRect().top + msg['top'], ref.current);
-      } else if (type === 'select') {
-        if (!mode.selecting && !mode.selected) return;
-        const s = frameSelection(msg['selection']);
-        if (s) events.current?.select(s);
-      } else if (type === 'select-cleared') events.current?.cleared();
-      else if (type === 'snapshot') {
-        const url = msg['url'];
-        // The frame says why it made no picture (too many parts, too tall); the text is its own, cut short.
-        const reason = typeof msg['error'] === 'string' ? msg['error'].slice(0, 300) : undefined;
-        snapshotDone(typeof url === 'string' && url.startsWith('data:image/png;base64,') && url.length < 80_000_000 ? url : null, reason);
-      } else if (type === 'edit') {
-        if (!mode.editing) return;
-        const edit = frameEdit(msg['edit']);
-        const rev = typeof msg['rev'] === 'number' && Number.isInteger(msg['rev']) && msg['rev'] > 0 ? msg['rev'] : undefined;
-        if (edit) events.current?.edit(edit, rev);
-      } else if (type === 'edit-pick') {
-        if (!mode.editing) return;
-        const block = clip(msg['block'], 60);
-        if (block) events.current?.pick(block);
-      } else if (type === 'edit-key') {
-        if (!mode.editing) return;
-        const key = msg['key'];
-        if (key === 'undo' || key === 'redo') events.current?.key(key);
-      } else if (type === 'select-mode') {
-        if (msg['on'] === false) events.current?.stopped();
-      } else if (type === 'data-edit') {
-        // A change of data, only right after the person typed or clicked, and only as the page lets them.
-        const id = msg['id'];
-        const reply = (ok: boolean, error?: string) => ref.current?.contentWindow?.postMessage({ type: 'data-edit-done', id, ok, ...(error ? { error } : {}) }, '*');
-        const change = frameDataEdit(msg, drawnPayload.current?.edits);
-        if (typeof id !== 'number') return;
-        if (!change || !dataEdit.current || !userActed()) {
-          reply(false, t('dash.dataEditRefused'));
-          return;
-        }
-        dataEdit.current(change).then(
-          () => reply(true),
-          (err: unknown) => reply(false, err instanceof Error && err.message ? err.message : t('app.error')),
-        );
-      } else if (type === 'click') {
-        // Only a click the person made: the page's code cannot make one up.
-        const click = frameClick(msg);
-        if (click && pointClick.current && userActed()) pointClick.current(click);
-      } else if (type === 'error') failed.current?.(clip(msg['message'], 300) || t('dash.frameError.unknown'));
-      else if (type === 'rendered') failed.current?.(null);
-      else {
-        // A download or a detail list: only right after the person clicked something in the page.
-        const request = frameRequest(msg);
-        if (request && userActed()) handler.current(request);
+  /** What the frame reports besides its start and its height, taken only when it makes sense now. */
+  const onMessage = (type: Exclude<FromFrameType, 'ready' | 'height'>, msg: Record<string, unknown>) => {
+    const frame = ref.current;
+    if (!frame) return;
+    if (type === 'shortcut' && (msg['key'] === 'k' || msg['key'] === 'b' || msg['key'] === 'j')) {
+      // A shortcut pressed with the focus in the frame: played here, where the app listens for it.
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: msg['key'], ctrlKey: true, bubbles: true }));
+    } else if (type === 'focus' && typeof msg['top'] === 'number' && Number.isFinite(msg['top'])) {
+      onFocus?.(frame.getBoundingClientRect().top + msg['top'], frame);
+    } else if (type === 'select') {
+      if (!selecting && !selected) return;
+      const s = frameSelection(msg['selection']);
+      if (s) selection?.select(s);
+    } else if (type === 'select-cleared') selection?.cleared();
+    else if (type === 'snapshot') {
+      const url = msg['url'];
+      // The frame says why it made no picture (too many parts, too tall); the text is its own, cut short.
+      const reason = typeof msg['error'] === 'string' ? msg['error'].slice(0, 300) : undefined;
+      snapshotDone(typeof url === 'string' && url.startsWith('data:image/png;base64,') && url.length < 80_000_000 ? url : null, reason);
+    } else if (type === 'edit') {
+      if (!editing) return;
+      const edit = frameEdit(msg['edit']);
+      const rev = typeof msg['rev'] === 'number' && Number.isInteger(msg['rev']) && msg['rev'] > 0 ? msg['rev'] : undefined;
+      if (edit) selection?.edit(edit, rev);
+    } else if (type === 'edit-pick') {
+      if (!editing) return;
+      const block = clip(msg['block'], 60);
+      if (block) selection?.pick(block);
+    } else if (type === 'edit-key') {
+      if (!editing) return;
+      const key = msg['key'];
+      if (key === 'undo' || key === 'redo') selection?.key(key);
+    } else if (type === 'select-mode') {
+      if (msg['on'] === false) selection?.stopped();
+    } else if (type === 'data-edit') {
+      // A change of data, only right after the person typed or clicked, and only as the page lets them.
+      const id = msg['id'];
+      if (typeof id !== 'number') return;
+      const reply = (ok: boolean, error?: string) => toFrame(ref.current?.contentWindow, { type: 'data-edit-done', id, ok, ...(error ? { error } : {}) });
+      const change = frameDataEdit(msg, payload?.edits);
+      if (!change || !onDataEdit || !userActed()) {
+        reply(false, t('dash.dataEditRefused'));
+        return;
       }
-    };
-    window.addEventListener('message', onMessage);
-    return () => {
-      window.removeEventListener('message', onMessage);
-      if (snapshotTimer.current) clearTimeout(snapshotTimer.current);
-    };
-  }, []);
+      onDataEdit(change).then(
+        () => reply(true),
+        (err: unknown) => reply(false, err instanceof Error && err.message ? err.message : t('app.error')),
+      );
+    } else if (type === 'click') {
+      // Only a click the person made: the page's code cannot make one up.
+      const click = frameClick(msg);
+      if (click && onPointClick && userActed()) onPointClick(click);
+    } else if (type === 'error') onError?.(clip(msg['message'], 300) || t('dash.frameError.unknown'));
+    else if (type === 'rendered') onError?.(null);
+    else {
+      // A download or a detail list: only right after the person clicked something in the page.
+      const request = frameRequest(msg);
+      if (request && userActed()) onRequest(request);
+    }
+  };
+
+  // bleed: the frame keeps 8 px around its blocks, which .dash-frame takes back, for the rings drawn around them.
+  const message = useMemo(() => (payload ? { bleed: true, ...payload, ...(clicks ? { clicks: true } : {}) } : null), [payload, clicks]);
+  const { ready, height } = useFrameHost(ref, { message, minHeight: 120, maxHeight: FRAME_MAX_HEIGHT, initialHeight: 360, onMessage });
 
   useEffect(() => {
-    // The frame has an opaque origin, so the target origin cannot be named;
-    // the message goes to this frame's window only.
-    // bleed: the frame keeps 8 px around its blocks, which .dash-frame takes back, for the rings drawn around them.
-    if (ready && payload) ref.current?.contentWindow?.postMessage({ type: 'render', bleed: true, ...payload, ...(clicks ? { clicks: true } : {}) }, '*');
-  }, [ready, payload, clicks]);
-
-  useEffect(() => {
-    if (ready) ref.current?.contentWindow?.postMessage({ type: 'select-mode', on: selecting }, '*');
+    if (ready) toFrame(ref.current?.contentWindow, { type: 'select-mode', on: selecting });
   }, [ready, selecting]);
 
   useEffect(() => {
-    if (ready) ref.current?.contentWindow?.postMessage({ type: 'edit-mode', on: editing }, '*');
+    if (ready) toFrame(ref.current?.contentWindow, { type: 'edit-mode', on: editing });
   }, [ready, editing]);
 
   const othersKey = JSON.stringify(others);
   useEffect(() => {
-    if (ready) ref.current?.contentWindow?.postMessage({ type: 'presence', others: JSON.parse(othersKey) as unknown }, '*');
+    if (ready) toFrame(ref.current?.contentWindow, { type: 'presence', others: JSON.parse(othersKey) as { block: string; name: string }[] });
   }, [ready, othersKey]);
 
   // A picture's time runs from when it is asked for, drawn page or not: a page that never answers, or never
@@ -434,7 +402,7 @@ export function DashboardFrame({
   useEffect(() => {
     if (!command || command.seq <= timed.current) return;
     timed.current = command.seq;
-    if (command.msg['type'] !== 'snapshot') return;
+    if (command.msg.type !== 'snapshot') return;
     if (snapshotTimer.current) clearTimeout(snapshotTimer.current);
     snapshotTimer.current = setTimeout(() => {
       snapshotTimer.current = null;
@@ -456,8 +424,8 @@ export function DashboardFrame({
     if (!ready || !command || command.seq <= sent.current) return;
     sent.current = command.seq;
     // A picture whose time ran out before the page was ready is not drawn for nobody.
-    if (command.msg['type'] === 'snapshot' && !snapshotTimer.current) return;
-    ref.current?.contentWindow?.postMessage(command.msg, '*');
+    if (command.msg.type === 'snapshot' && !snapshotTimer.current) return;
+    toFrame(ref.current?.contentWindow, command.msg);
   }, [ready, command]);
 
   return (

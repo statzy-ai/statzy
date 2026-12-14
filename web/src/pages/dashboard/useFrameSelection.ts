@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FrameSelection } from '../../api';
 import type { FrameCommand } from './frame';
+import type { ToFrameMessage } from '../../../../src/shared/frame-protocol';
 
 /**
  * Selecting part of the dashboard (what it is and where it comes from), and
@@ -12,7 +13,7 @@ export function useFrameSelection() {
   const [selection, setSelection] = useState<FrameSelection | null>(null);
   const [command, setCommand] = useState<FrameCommand | null>(null);
   /** Sends a message to the frame on screen. */
-  const tell = (msg: Record<string, unknown>) => setCommand((c) => ({ seq: (c?.seq ?? 0) + 1, msg }));
+  const tell = (msg: ToFrameMessage) => setCommand((c) => ({ seq: (c?.seq ?? 0) + 1, msg }));
   /** Drops the selection, here and in the frame. */
   const clear = () => {
     setSelection(null);

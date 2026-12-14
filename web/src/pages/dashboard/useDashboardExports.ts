@@ -4,6 +4,7 @@ import { t } from '../../i18n';
 import { chooseDataFormat } from '../../ui';
 import { downloadDataUrl, exportName, printPage } from './exportPage';
 import { own } from './payload';
+import type { ToFrameMessage } from '../../../../src/shared/frame-protocol';
 
 /**
  * What a dashboard gives to take away, as it is on screen (version, filters, tab): a source's rows as CSV or a
@@ -17,7 +18,7 @@ export function useDashboardExports(o: {
   dataParams: () => URLSearchParams;
   setError: (message: string) => void;
   /** Sends the frame a message: here, to draw a picture of the page. */
-  tellFrame: (msg: Record<string, unknown>) => void;
+  tellFrame: (msg: ToFrameMessage) => void;
 }) {
   const { name, doc } = o;
   const [printing, setPrinting] = useState(false);

@@ -10,6 +10,7 @@ import { metrics } from './metrics.js';
 import { FRAME_DATA_FILE, FRAME_VERSION, isFrameFile } from './shared/frame-files.js';
 import { FRAME_MAX_FILES } from './shared/limits.js';
 import type { SourceData } from './shared/api/dashboards.js';
+import type { FromFrameType, RenderMessage, ToFrameMessage } from './shared/frame-protocol.js';
 
 /** Every place is taken and the waiting line is full, or the wait ran out. */
 function busy(): UserError {
@@ -65,14 +66,14 @@ export interface DrawnPage {
   /** Plugins whose components the page may use. */
   plugins: string[];
   data: Record<string, SourceData>;
-  filters: Record<string, unknown>;
+  filters: RenderMessage['filters'];
   /** The tab drawn, when the page has tabs. */
   tab?: string | undefined;
   locale: string;
   currency: string;
-  look?: unknown;
+  look?: RenderMessage['look'];
   /** Tokens of the design system it is drawn with; null or left out: the platform's look. */
-  design?: unknown;
+  design?: RenderMessage['design'] | null;
   /** The script of the team's own components the page uses (a bundle of their code); left out: none. */
   components?: string | null | undefined;
   /** The images its page shows (pt-image), as data: addresses by their id. */
@@ -225,7 +226,8 @@ declare const window: {
   scrollX: number;
   scrollY: number;
   addEventListener(type: 'message', listener: (event: { source: unknown; data: unknown }) => void): void;
-  postMessage(message: unknown, target: string): void;
+  /** To the frame, which is this page: the protocol's messages, or a page made outside the platform its data. */
+  postMessage(message: ToFrameMessage | { type: 'pt-page'; state: Record<string, unknown> }, target: string): void;
 };
 declare const document: {
   title: string;
@@ -247,7 +249,7 @@ declare function requestAnimationFrame(cb: () => void): number;
  */
 function listen() {
   window.addEventListener('message', (event) => {
-    const d = event.data as { type?: unknown } | null;
+    const d = event.data as { type?: FromFrameType } | null;
     if (event.source !== window || !d || typeof d !== 'object') return;
     if (d.type === 'scripts-needed') {
       window.__ptFiles(d).then(
@@ -257,6 +259,8 @@ function listen() {
       );
     } else if (d.type === 'file-needed') {
       const id = (d as { id?: unknown }).id;
+      // The frame matches the answer by its number: without one there is nothing to answer.
+      if (typeof id !== 'number') return;
       window.__ptFile(d).then(
         (text) => window.postMessage({ type: 'file', id, text }, '*'),
         (err: unknown) => window.postMessage({ type: 'file', id, error: err instanceof Error ? err.message : String(err) }, '*'),
@@ -273,7 +277,7 @@ function loadFonts() {
   return Promise.all(loading);
 }
 
-function draw(payload: Record<string, unknown>) {
+function draw(payload: Omit<RenderMessage, 'type'>) {
   window.__ptDrawn = null;
   window.postMessage({ type: 'render', ...payload }, '*');
 }

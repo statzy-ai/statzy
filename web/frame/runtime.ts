@@ -5,7 +5,7 @@
  * What the frame may send its page is the list FROM_FRAME in
  * src/shared/frame-protocol.ts, which the page checks every message against.
  */
-import { FRAME_MAX_HEIGHT, type EditableTable, type RenderMessage } from '../../src/shared/frame-protocol.js';
+import { FRAME_MAX_HEIGHT, type EditableTable, type FrameEdit, type FromFrameMessage, type RenderMessage, type ToFrameType } from '../../src/shared/frame-protocol.js';
 import '@fontsource-variable/geist/index.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/600.css';
@@ -113,7 +113,7 @@ function viewOf(view: DownloadView): { columns: string[]; headers: string[]; row
   return { columns, headers, rows };
 }
 
-function toParent(message: Record<string, unknown>) {
+function toParent(message: FromFrameMessage) {
   window.parent.postMessage(message, '*');
 }
 
@@ -1213,7 +1213,7 @@ function markPicked(scroll: boolean) {
 /** The dashboard version on screen: an edit names it, so the parent can tell an edit of an older drawing. */
 let shownRev: number | undefined;
 
-function sendEdit(edit: Record<string, unknown>) {
+function sendEdit(edit: FrameEdit) {
   toParent({ type: 'edit', edit, ...(shownRev !== undefined ? { rev: shownRev } : {}) });
 }
 
@@ -1838,7 +1838,7 @@ new ResizeObserver(() => reportHeight()).observe(document.documentElement);
 
 window.addEventListener('message', (event: MessageEvent) => {
   if (event.source !== window.parent) return;
-  const control = event.data as { type?: string; on?: unknown; depth?: unknown } | undefined;
+  const control = event.data as { type?: ToFrameType; on?: unknown; depth?: unknown } | undefined;
   if (control?.type === 'data-edit-done') {
     const answer = event.data as { id?: unknown; ok?: unknown; error?: unknown };
     const waiting = typeof answer.id === 'number' ? editsWaiting.get(answer.id) : undefined;
@@ -1892,8 +1892,8 @@ window.addEventListener('message', (event: MessageEvent) => {
     snapshot(copied)
       .finally(copied)
       .then(
-      (url) => window.parent.postMessage({ type: 'snapshot', url }, '*'),
-      (err: unknown) => window.parent.postMessage({ type: 'snapshot', error: err instanceof Error ? err.message : String(err) }, '*'),
+      (url) => toParent({ type: 'snapshot', url }),
+      (err: unknown) => toParent({ type: 'snapshot', error: err instanceof Error ? err.message : String(err) }),
     );
     return;
   }
@@ -1945,12 +1945,12 @@ function applyRender(msg: RenderMessage) {
   try {
     render(msg);
   } catch (err) {
-    window.parent.postMessage({ type: 'error', message: err instanceof Error ? err.message : String(err) }, '*');
+    toParent({ type: 'error', message: err instanceof Error ? err.message : String(err) });
     return;
   }
   const drawnNow = pageState;
   if (!drawnNow.drawing.length) {
-    window.parent.postMessage({ type: 'rendered' }, '*');
+    toParent({ type: 'rendered' });
     return;
   }
   // Components that wait for a data file: the page is drawn (for paper, a picture) once they have, or after a while
@@ -1961,7 +1961,7 @@ function applyRender(msg: RenderMessage) {
   });
   void Promise.race([Promise.all(drawnNow.drawing), late]).then(() => {
     clearTimeout(timer);
-    if (pageState === drawnNow) window.parent.postMessage({ type: 'rendered' }, '*');
+    if (pageState === drawnNow) toParent({ type: 'rendered' });
   });
 }
 
@@ -1971,5 +1971,5 @@ const DRAWING_WAIT_MS = 25_000;
 // Started by the frame's bootstrap (scripts posted by the parent), which says
 // "ready" itself once every script ran; loaded by address, it says so here.
 if (!(window as unknown as { __ptBoot?: boolean }).__ptBoot) {
-  window.addEventListener('DOMContentLoaded', () => window.parent.postMessage({ type: 'ready' }, '*'));
+  window.addEventListener('DOMContentLoaded', () => toParent({ type: 'ready' }));
 }

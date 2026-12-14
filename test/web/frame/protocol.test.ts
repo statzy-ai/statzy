@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FROM_FRAME, frameMessageType, TO_FRAME } from '../../../src/shared/frame-protocol';
+import { FROM_FRAME, frameMessage, TO_FRAME } from '../../../src/shared/frame-protocol';
 
 /**
  * The frame's messages are named once (src/shared/frame-protocol.ts): every
@@ -27,8 +27,9 @@ describe('the frame protocol', () => {
   });
 
   it('tells a message of the protocol from anything else', () => {
-    expect(frameMessageType({ type: 'height', height: 3 })).toBe('height');
-    expect(frameMessageType({ type: 'navigate' })).toBeNull();
-    expect(frameMessageType('ready')).toBeNull();
+    expect(frameMessage({ type: 'height', height: 3 })).toEqual({ type: 'height', fields: { type: 'height', height: 3 } });
+    expect(frameMessage({ type: 'navigate' })).toBeNull();
+    expect(frameMessage('ready')).toBeNull();
+    expect(frameMessage(['ready'])).toBeNull();
   });
 });

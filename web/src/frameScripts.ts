@@ -1,5 +1,6 @@
 import { FRAME_DATA_FILE, FRAME_FONT, FRAME_SCRIPT, FRAME_STYLE, FRAME_VERSION } from '../../src/shared/frame-files';
 import { FRAME_MAX_FILES } from '../../src/shared/limits';
+import type { ToFrameMessage } from '../../src/shared/frame-protocol';
 
 /**
  * What a dashboard frame needs to start: the chart library, the frame's own
@@ -19,6 +20,14 @@ import { FRAME_MAX_FILES } from '../../src/shared/limits';
  * component draws with it: only a file a manifest names (the server's
  * /plugin-files/ address), of a plugin named in the frame's address.
  */
+
+/**
+ * Sends a frame one of the protocol's messages. The frame has an opaque origin, so the target origin cannot be named:
+ * the message goes to this frame's window only.
+ */
+export function toFrame(frame: Window | null | undefined, message: ToFrameMessage): void {
+  frame?.postMessage(message, '*');
+}
 
 /** A file's text, by its path: only its latest version is kept, so a frame naming many versions keeps none of them for good. */
 const texts = new Map<string, { v: string; text: Promise<string> }>();
@@ -109,7 +118,7 @@ export function answerFrameRequest(msg: unknown, frame: Window, address: string)
     // Font files carry a hash in their names: the address alone is their version.
     Promise.all(faces.map((src) => fetchedFont(src))),
   ]).then(
-    ([all, text, buffers]) => frame.postMessage({ type: 'scripts', texts: all, ...(text !== null ? { css: text, fonts: buffers } : {}) }, '*'),
+    ([all, text, buffers]) => toFrame(frame, { type: 'scripts', texts: all, ...(text !== null ? { css: text, fonts: buffers } : {}) }),
     // Something could not be fetched: the frame loads everything by address after a moment.
     () => undefined,
   );
@@ -119,7 +128,7 @@ export function answerFrameRequest(msg: unknown, frame: Window, address: string)
 /** A data file for a component, by its request's number: its text, or why it could not be had. */
 function answerFileRequest({ id, src, v }: { id?: unknown; src?: unknown; v?: unknown }, frame: Window, address: string) {
   if (typeof id !== 'number' || !Number.isSafeInteger(id)) return;
-  const reply = (body: { text: string } | { error: string }) => frame.postMessage({ type: 'file', id, ...body }, '*');
+  const reply = (body: { text: string } | { error: string }) => toFrame(frame, { type: 'file', id, ...body });
   const plugin = typeof src === 'string' ? FRAME_DATA_FILE.exec(src)?.[1] : undefined;
   if (plugin === undefined || typeof v !== 'string' || !FRAME_VERSION.test(v) || !namedIn(address).plugins.has(plugin)) {
     reply({ error: 'not a file of this frame' });

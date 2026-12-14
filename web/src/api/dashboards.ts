@@ -18,6 +18,8 @@ import type { Metric } from '../../../src/shared/api/metrics';
 import type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
 import type { RenderMessage } from '../../../src/shared/frame-protocol';
 export type { AssetInfo, SourceData, LayoutBlock, TouchEdit } from '../../../src/shared/api/dashboards';
+/** What the person clicked in the drawn dashboard, as the frame reports it. */
+export type { FrameSelection } from '../../../src/shared/frame-protocol';
 import type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
 import type { PluginTemplate, TemplateTried } from '../../../src/shared/api/templates';
 export type { NotificationItem, NotificationKind, NotificationPref } from '../../../src/shared/api/notifications';
@@ -243,25 +245,6 @@ export interface DashboardTexts {
   texts: PageText[];
   translations: Partial<Record<Language, Record<string, string>>>;
   languages: { language: Language; total: number; translated: number }[];
-}
-
-/** What the person clicked in the drawn dashboard, as the frame reports it. */
-export interface FrameSelection {
-  /** Number of the element in the page. */
-  node: number;
-  block: string;
-  tag: string;
-  /** What it shows on screen. */
-  text: string;
-  /** The loop rows it was drawn with, outermost first. */
-  rows: (Record<string, unknown> | undefined)[];
-  /** Data sources it reads. */
-  sources: string[];
-  attributes: Record<string, string>;
-  /** A data point inside a component: a table cell, a bar, a day of a line. */
-  point?: { label?: string; column?: string; row?: Record<string, unknown> };
-  /** The block and the elements between it and the selection, to widen it. */
-  path: { node: number; tag: string; current: boolean }[];
 }
 
 /** An attribute of a component, as its plugin's manifest describes it. */
