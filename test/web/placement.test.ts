@@ -13,10 +13,10 @@ function setSize(el: Element, name: 'clientWidth' | 'clientHeight', value: numbe
 }
 
 /** A window of 1000 × 800, a box that cuts off what spills out of it, a button in it and its panel. */
-function place(box: { left: number; top: number; width: number; height: number }, button: { left: number; top: number }, panel: { width: number; height: number }) {
+function place(box: { left: number; top: number; width: number; height: number }, button: { left: number; top: number }, panel: { width: number; height: number }, overflow = 'hidden') {
   const clip = document.createElement('div');
-  clip.style.overflowX = 'hidden';
-  clip.style.overflowY = 'hidden';
+  clip.style.overflowX = overflow;
+  clip.style.overflowY = overflow;
   clip.getBoundingClientRect = () => rect(box.left, box.top, box.width, box.height);
   setSize(clip, 'clientWidth', box.width);
   setSize(clip, 'clientHeight', box.height);
@@ -78,6 +78,13 @@ describe('a floating panel', () => {
     expect(el.style.bottom).toBe('calc(100% + 6px)');
     expect(el.style.maxHeight).toBe('');
     expect(keepInside(el, 'above')).toBe('above');
+  });
+
+  it('stays below in a page that scrolls, which scrolls to the rest of it', () => {
+    const el = place({ left: 0, top: 0, width: 1000, height: 800 }, { left: 100, top: 700 }, { width: 300, height: 300 }, 'auto');
+    expect(keepInside(el)).toBe('below');
+    expect(el.style.bottom).toBe('');
+    expect(el.style.maxHeight).toBe('');
   });
 
   it('is never taller than the room on its side: it scrolls instead', () => {

@@ -1020,8 +1020,11 @@ export type PanelSide = 'below' | 'above';
  * Keeps a floating panel inside the boxes around it that cut off what spills out of them (the chat, a side panel,
  * a scrolling page) and inside the window, as it opens from its button:
  * - sideways, moved in from the edge it would go past, and narrowed if it is wider than the room;
- * - below its button when it fits there, else on the side with more room (`side` keeps the side chosen when it
- *   first opened, so it does not jump while what it holds changes), and never taller than that side's room.
+ * - up and down, when what would cut it off below does not scroll (the chat, a side panel, a sheet): below its
+ *   button when it fits there, else on the side with more room (`side` keeps the side chosen when it first opened,
+ *   so it does not jump while what it holds changes), and never taller than that side's room. In a page that
+ *   scrolls it stays below, as it was: the page scrolls to the rest, and above its button the page's sticky head
+ *   would cover it.
  * Returns the side it is on.
  */
 export function keepInside(el: HTMLElement, side?: PanelSide): PanelSide {
@@ -1036,6 +1039,8 @@ export function keepInside(el: HTMLElement, side?: PanelSide): PanelSide {
   let top = 0;
   let right = document.documentElement.clientWidth;
   let bottom = document.documentElement.clientHeight;
+  // Whether the box that ends the room below scrolls (a page), or cuts off for good (the chat).
+  let scrolls = false;
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
     const css = getComputedStyle(box);
     const clipsX = css.overflowX !== 'visible';
@@ -1048,7 +1053,11 @@ export function keepInside(el: HTMLElement, side?: PanelSide): PanelSide {
     }
     if (clipsY) {
       top = Math.max(top, r.top + box.clientTop);
-      bottom = Math.min(bottom, r.top + box.clientTop + box.clientHeight);
+      const end = r.top + box.clientTop + box.clientHeight;
+      if (end <= bottom) {
+        bottom = end;
+        scrolls = css.overflowY === 'auto' || css.overflowY === 'scroll';
+      }
     }
   }
 
@@ -1062,7 +1071,7 @@ export function keepInside(el: HTMLElement, side?: PanelSide): PanelSide {
   }
 
   const anchor = el.parentElement?.getBoundingClientRect();
-  if (!anchor) return side ?? 'below';
+  if (!anchor || scrolls) return 'below';
   const height = el.getBoundingClientRect().height;
   const below = bottom - anchor.bottom - PANEL_GAP - PANEL_EDGE;
   const above = anchor.top - top - PANEL_GAP - PANEL_EDGE;
