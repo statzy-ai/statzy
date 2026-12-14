@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { InstallationAdmin, Me, OrganizationAdmin, TeamAdmin } from '../../web/src/api';
+import type { InstallationAdmin, InstallationPerson, Me, OrganizationAdmin, TeamAdmin } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
 import { AdminHome } from '../../web/src/pages/AdminHome';
 import { AdminOrganization } from '../../web/src/pages/AdminOrganization';
@@ -18,16 +18,14 @@ afterEach(() => {
 
 describe('the installation’s people', () => {
   const me = { user: { email: 'root@demo.com', name: 'Root' }, admin: { installation: true, organizations: [], teams: [] }, teams: [] } as unknown as Me;
-  const installation: InstallationAdmin = {
-    mail: false,
-    organizations: [],
-    people: [{ email: 'ana@demo.com', name: 'Ana Ruiz', installation_admin: false, active: true, teams: ['Sales'], admin_of: [] }],
-  };
+  const installation: InstallationAdmin = { mail: false, organizations: [] };
+  const person = (email: string, name: string): InstallationPerson => ({ email, name, installation_admin: false, active: true, teams: ['Sales'], admin_of: [] });
 
   it('ask before making a password link, which ends the earlier ones, and the link can be put away', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
     const server = fakeServer({
       'GET /api/admin/installation': () => installation,
+      'GET /api/admin/people': () => ({ people: [person('ana@demo.com', 'Ana Ruiz')], next: null }),
       'POST /api/admin/people/reset-link': () => ({ email: 'ana@demo.com', url: 'https://statzy.example/reset/abc', expires_at: '2026-12-12T10:00:00Z' }),
     });
     render(<AdminHome me={me} />);
@@ -40,6 +38,50 @@ describe('the installation’s people', () => {
     expect(await screen.findByText('https://statzy.example/reset/abc')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('common.dismiss') }));
     expect(screen.queryByText('https://statzy.example/reset/abc')).toBeNull();
+  });
+
+  it('are found by name or email and read a page at a time', async () => {
+    const server = fakeServer({
+      'GET /api/admin/installation': () => installation,
+      'GET /api/admin/people': (req) =>
+        req.query.get('q')
+          ? { people: req.query.get('q') === 'nobody' ? [] : [person('luis@demo.com', 'Luis Gómez')], next: null }
+          : req.query.get('after') === 'p2'
+            ? { people: [person('zoe@demo.com', 'Zoe')], next: null }
+            : { people: [person('ana@demo.com', 'Ana Ruiz')], next: 'p2' },
+    });
+    render(<AdminHome me={me} />);
+    const user = userEvent.setup({ delay: null });
+    const table = await screen.findByRole('table', { name: t('admin.people') });
+    expect(within(table).getByText('Ana Ruiz')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('admin.people.more') }));
+    await waitFor(() => expect(within(table).getByText('Zoe')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: t('admin.people.more') })).toBeNull();
+    await user.type(screen.getByRole('searchbox', { name: t('people.search') }), 'luis');
+    await waitFor(() => expect(screen.getByText('Luis Gómez')).toBeTruthy());
+    expect(screen.queryByText('Ana Ruiz')).toBeNull();
+    expect(server.to('GET /api/admin/people').map((r) => [r.query.get('q'), r.query.get('after')])).toEqual([
+      [null, null],
+      [null, 'p2'],
+      ['luis', null],
+    ]);
+    await user.clear(screen.getByRole('searchbox', { name: t('people.search') }));
+    await user.type(screen.getByRole('searchbox', { name: t('people.search') }), 'nobody');
+    expect(await screen.findByText(t('admin.people.noMatch'))).toBeTruthy();
+  });
+
+  it('lists many teams twenty at a time, found by team or organization', async () => {
+    fakeServer({ 'GET /api/admin/installation': () => installation, 'GET /api/admin/people': () => ({ people: [], next: null }) });
+    const teams = Array.from({ length: 25 }, (_, i) => ({ id: `t${i}`, ref: `org/t${i}`, name: `Team ${i}`, organization: i < 3 ? 'Acme' : 'Demo', organizationId: i < 3 ? 'acme' : 'demo' }));
+    render(<AdminHome me={{ ...me, admin: { ...me.admin, teams } } as Me} />);
+    const user = userEvent.setup({ delay: null });
+    const table = await screen.findByRole('table', { name: t('admin.teams') });
+    expect(within(table).getAllByRole('link')).toHaveLength(20);
+    await user.click(screen.getByRole('button', { name: t('admin.teams.more') }));
+    expect(within(screen.getByRole('table', { name: t('admin.teams') })).getAllByRole('link')).toHaveLength(25);
+    await user.type(screen.getByRole('searchbox', { name: t('admin.teams.find') }), 'acme');
+    expect(within(screen.getByRole('table', { name: t('admin.teams') })).getAllByRole('link').map((l) => l.textContent)).toEqual(['Team 0', 'Team 1', 'Team 2']);
+    expect(screen.queryByRole('button', { name: t('admin.teams.more') })).toBeNull();
   });
 });
 

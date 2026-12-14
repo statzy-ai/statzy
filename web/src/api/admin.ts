@@ -654,7 +654,17 @@ export interface SsoInput {
 export interface InstallationAdmin {
   mail: boolean;
   organizations: { id: string; name: string; teams: number; admins: string[] }[];
-  people: { email: string; name: string; installation_admin: boolean; active: boolean; deactivated?: boolean; teams: string[]; admin_of: string[] }[];
+}
+
+/** A person of the installation, as its admin lists them. */
+export interface InstallationPerson {
+  email: string;
+  name: string;
+  installation_admin: boolean;
+  active: boolean;
+  deactivated?: boolean;
+  teams: string[];
+  admin_of: string[];
 }
 
 export interface InvitationView {
@@ -744,6 +754,14 @@ export interface PluginsAdmin {
 
 export const admin = {
   installation: () => request<InstallationAdmin>('GET', '/api/admin/installation'),
+  /** The installation's people by name, a page at a time; q finds a name or an email, `next` asks for the page after. */
+  people: (opts: { q?: string; after?: string } = {}, signal?: AbortSignal) => {
+    const qs = Object.entries(opts)
+      .filter(([, v]) => v !== undefined && v !== '')
+      .map(([k, v]) => `${k}=${enc(String(v))}`)
+      .join('&');
+    return request<{ people: InstallationPerson[]; next: string | null }>('GET', `/api/admin/people${qs ? `?${qs}` : ''}`, undefined, signal ? { signal } : undefined);
+  },
   plugins: () => request<PluginsAdmin>('GET', '/api/admin/plugins'),
   installPlugin: (name: string, upgrade = false) =>
     request<{ name: string; version: string; replaced: string | null; server: boolean; server_runs: boolean }>('POST', '/api/admin/plugins/install', { name, upgrade }),

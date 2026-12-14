@@ -102,7 +102,7 @@ describe('a service account', () => {
     const view = await organizationAdminView(world.db, org!.id);
     // Ana, Luis and Marta: not the service account.
     expect(view.teams.find((t) => t.id === 'spain')!.members).toBe(3);
-    expect((await listPeople(world.db)).map((p) => p.email)).not.toContain(nightlyEmail);
+    expect((await listPeople(world.db)).people.map((p) => p.email)).not.toContain(nightlyEmail);
     // Nor among those a dashboard is shared with or sent to.
     const access = await ana.req('GET', '/api/dashboards/sales/access');
     expect(access.status).toBe(200);

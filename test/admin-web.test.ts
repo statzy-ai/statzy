@@ -103,6 +103,7 @@ describe('who can administer what', () => {
     const ana = await signedIn('ana@demo.com');
     expect((await ana.req('GET', '/api/admin/teams/demo/colombia')).status).toBe(404);
     expect((await ana.req('GET', '/api/admin/installation')).status).toBe(404);
+    expect((await ana.req('GET', '/api/admin/people')).status).toBe(404);
     expect((await ana.req('GET', '/api/admin/orgs/demo')).status).toBe(404);
     expect((await browser().req('GET', '/api/admin/teams/demo/spain')).status).toBe(401);
   });
@@ -343,7 +344,25 @@ describe('installation and organization admins', () => {
     expect(created.json).toEqual({ id: 'acme', name: 'Acme Corp' });
     const inst = await eva.req('GET', '/api/admin/installation');
     expect(inst.json.organizations.map((o: { id: string }) => o.id)).toEqual(['acme', 'demo']);
-    expect(inst.json.people.find((p: { email: string }) => p.email === 'eva@demo.com').installation_admin).toBe(true);
+    expect(inst.json.people).toBeUndefined();
+    const found = await eva.req('GET', '/api/admin/people?q=EVA@demo');
+    expect(found.json).toEqual({ people: [expect.objectContaining({ email: 'eva@demo.com', installation_admin: true })], next: null });
+    // A page at a time, by name: every person once, in the order of the whole list.
+    const all = (await eva.req('GET', '/api/admin/people')).json as { people: { email: string }[]; next: string | null };
+    expect(all.next).toBeNull();
+    const paged: string[] = [];
+    let after: string | null = null;
+    do {
+      const query: string = `/api/admin/people?limit=2${after ? `&after=${after}` : ''}`;
+      const page = (await eva.req('GET', query)).json as { people: { email: string }[]; next: string | null };
+      paged.push(...page.people.map((p) => p.email));
+      after = page.next;
+    } while (after && paged.length < 100);
+    expect(paged).toEqual(all.people.map((p) => p.email));
+    expect(paged.length).toBeGreaterThan(2);
+    // Wildcards are letters, and a cursor that is not one reads the first page.
+    expect((await eva.req('GET', '/api/admin/people?q=%25')).json.people).toEqual([]);
+    expect((await eva.req('GET', '/api/admin/people?limit=2&after=nope')).json.people.map((p: { email: string }) => p.email)).toEqual(paged.slice(0, 2));
 
     const sent = await eva.req('POST', '/api/admin/orgs/acme/invitations', { email: 'boss@acme.com' });
     expect(sent.json.sent).toBe(true);

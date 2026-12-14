@@ -938,9 +938,29 @@ export async function changeMemberRole(db: Db, input: { team: TeamRef; email: st
   return setMember(db, input);
 }
 
-export async function listPeople(db: Db) {
-  const rows = await db.query<{ email: string; name: string; is_admin: boolean; has_password: boolean; deactivated: boolean; teams: string[] | null; orgs: string[] | null }>(
-    `SELECT u.email, u.name, u.is_admin,
+/** People per page of the installation's list. */
+export const PEOPLE_PAGE = 50;
+
+/**
+ * The installation's people, by name, a page at a time: q finds words in the
+ * name or the email; `next` asks for the page after this one, null when there
+ * is none.
+ */
+export async function listPeople(db: Db, input: { q?: string; after?: string; limit?: number } = {}) {
+  const params: unknown[] = [];
+  const arg = (v: unknown) => `$${params.push(v)}`;
+  let where = "u.kind = 'person'";
+  const q = input.q?.trim().slice(0, 100);
+  if (q) {
+    const like = arg(`%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`);
+    where += ` AND (u.name ILIKE ${like} OR u.email ILIKE ${like})`;
+  }
+  // After the last one shown: its name and id, as the list is ordered.
+  const after = cursorOf(input.after);
+  if (after) where += ` AND (u.name, u.id) > (${arg(after[0])}, ${arg(after[1])}::uuid)`;
+  const limit = Math.min(Math.max(Math.trunc(input.limit ?? PEOPLE_PAGE), 1), 200);
+  const rows = await db.query<{ id: string; email: string; name: string; is_admin: boolean; has_password: boolean; deactivated: boolean; teams: string[] | null; orgs: string[] | null }>(
+    `SELECT u.id, u.email, u.name, u.is_admin,
             (u.password_hash IS NOT NULL OR EXISTS (SELECT 1 FROM user_identities i WHERE i.user_id = u.id)
               OR EXISTS (SELECT 1 FROM scim_users s WHERE s.user_id = u.id AND s.active)) AS has_password,
             EXISTS (SELECT 1 FROM scim_users s WHERE s.user_id = u.id AND NOT s.active) AS deactivated,
@@ -949,9 +969,13 @@ export async function listPeople(db: Db) {
               WHERE m.user_id = u.id) AS teams,
             (SELECT array_agg(o.slug ORDER BY o.slug) FROM organization_admins a JOIN organizations o ON o.id = a.organization_id
               WHERE a.user_id = u.id) AS orgs
-       FROM users u WHERE u.kind = 'person' ORDER BY u.name`,
+       FROM users u WHERE ${where} ORDER BY u.name, u.id LIMIT ${limit + 1}`,
+    params,
   );
-  return rows.map((r) => ({
+  const more = rows.length > limit;
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  const people = page.map((r) => ({
     email: r.email,
     name: r.name,
     installation_admin: r.is_admin,
@@ -961,4 +985,16 @@ export async function listPeople(db: Db) {
     teams: r.teams ?? [],
     admin_of: r.orgs ?? [],
   }));
+  return { people, next: more && last ? Buffer.from(JSON.stringify([last.name, last.id])).toString('base64url') : null };
+}
+
+/** A page cursor of listPeople: the last name and id shown; null when it is not one. */
+function cursorOf(text: string | undefined): [string, string] | null {
+  if (!text) return null;
+  try {
+    const v: unknown = JSON.parse(Buffer.from(text, 'base64url').toString('utf8'));
+    return Array.isArray(v) && v.length === 2 && typeof v[0] === 'string' && typeof v[1] === 'string' && /^[0-9a-f-]{36}$/i.test(v[1]) ? [v[0], v[1]] : null;
+  } catch {
+    return null;
+  }
 }

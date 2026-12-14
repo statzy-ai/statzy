@@ -368,7 +368,7 @@ describe('deactivating someone', () => {
 
     const log = await admin.req('GET', '/api/admin/orgs/demo/audit');
     expect(log.json.entries.find((e: { action: string }) => e.action === 'scim.deactivate')).toMatchObject({ target: 'luis@demo.com', actor: null, details: { teams: ['demo/spain'] } });
-    expect((await listPeople(world.db)).find((p) => p.email === 'luis@demo.com')).toMatchObject({ deactivated: true, teams: [] });
+    expect((await listPeople(world.db, { q: 'luis@demo.com' })).people.find((p) => p.email === 'luis@demo.com')).toMatchObject({ deactivated: true, teams: [] });
     expect((await admin.req('GET', '/api/admin/orgs/demo')).json.scim.people).toEqual({ active: 1, inactive: 1 });
   });
 

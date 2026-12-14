@@ -122,11 +122,17 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/installation',
     guarded(async (c, s) => {
       await needInstallationAdmin(s.userId);
-      return c.json({
-        organizations: await listOrganizations(db),
-        people: await listPeople(db),
-        mail: Boolean(options.mailer),
-      });
+      return c.json({ organizations: await listOrganizations(db), mail: Boolean(options.mailer) });
+    }),
+  );
+
+  /** The installation's people, by name, a page at a time; q finds a name or an email. */
+  app.get(
+    '/api/admin/people',
+    guarded(async (c, s) => {
+      await needInstallationAdmin(s.userId);
+      const limit = Number(c.req.query('limit'));
+      return c.json(await listPeople(db, { q: c.req.query('q'), after: c.req.query('after'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) }));
     }),
   );
 
