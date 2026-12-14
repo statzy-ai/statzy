@@ -400,7 +400,7 @@ function GuideChecks({ team, changed }: { team: string; changed: boolean }) {
   const maxUsd = data.cases * data.max_usd_per_question;
   const running = data.runs.some((r) => !r.finished_at);
   const start = () =>
-    void action.confirmRun(t('eval.confirm', { n: data.cases, max: formatUsd(maxUsd) }), { confirm: t('guideChecks.go') }, async () => {
+    void action.confirmRun(plural(data.cases, 'eval.confirm.one', 'eval.confirm.other', { max: formatUsd(maxUsd) }), { confirm: t('guideChecks.go') }, async () => {
       await admin.startEval(team, { model_id: model, repeats: 1, reason: 'guide' });
       setStarted(true);
       await reload();

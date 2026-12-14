@@ -63,7 +63,7 @@ describe('TeamEvals', () => {
     const user = userEvent.setup({ delay: null });
     await user.selectOptions(await screen.findByRole('combobox', { name: t('eval.model') }), 'm2');
     await user.selectOptions(screen.getByRole('combobox', { name: t('eval.repeats') }), '2');
-    expect(screen.getByText(t('eval.cost', { n: 4, max: '$2.00' }))).toBeTruthy();
+    expect(screen.getByText(t('eval.cost.other', { n: 4, max: '$2.00' }))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('eval.start') }));
     await user.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: t('eval.start') }));
     await waitFor(() => expect(server.to('POST /api/admin/teams/demo/spain/evals')).toHaveLength(1));

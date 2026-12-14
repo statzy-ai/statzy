@@ -19,7 +19,7 @@ function ShareLinksRow({ org, enabled, active, reload }: { org: string; enabled:
   const uid = useId();
   const action = useAction();
   const toggle = async () => {
-    if (enabled && !(await confirmAction(t('org.share.confirmOff', { n: active }), { danger: true, confirm: t('org.share.turnOff') }))) return;
+    if (enabled && !(await confirmAction(plural(active, 'org.share.confirmOff.one', 'org.share.confirmOff.other'), { danger: true, confirm: t('org.share.turnOff') }))) return;
     void action.run(async () => {
       await admin.setShareLinks(org, !enabled);
       await reload();

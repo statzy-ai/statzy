@@ -20,7 +20,7 @@ import {
   type Sensitivity,
   type UnusualBy,
 } from '../../api';
-import { currentLanguage, t, type MessageKey } from '../../i18n';
+import { currentLanguage, type MessageKey, plural, t } from '../../i18n';
 import { ErrorText, Icon } from '../../ui';
 
 /**
@@ -57,7 +57,7 @@ export function conditionText(c: AlertCondition, sources: Sources, limit?: strin
   if (c.kind === 'match') return t('alert.sentence.match', { a: figureText(c.figure, sources), b: figureText(c.other, sources) });
   if (c.kind === 'change') return t(`alert.sentence.change.${c.direction}` as MessageKey, { figure: figureText(c.figure, sources), share: percentText(c.percent) });
   if (c.kind === 'unusual') return t('alert.sentence.unusual', { figure: figureText(c.figure, sources) });
-  if (c.kind === 'watch') return t('alert.sentence.watch', { n: c.figures.length });
+  if (c.kind === 'watch') return plural(c.figures.length, 'alert.sentence.watch.one', 'alert.sentence.watch.other');
   // Before a check says it as the figure shows it, a share is written as one (5 %, not 0.05).
   const value =
     limit ?? (scaleOf(c.figure) === 100 ? percentText(c.value * 100) : new Intl.NumberFormat(currentLanguage(), { maximumFractionDigits: 6 }).format(c.value));
@@ -92,7 +92,7 @@ export function checkText(c: AlertCondition, check: AlertCheck, sources: Sources
   const refs = refsOf(c);
   if (check.findings?.length) {
     const told = c.kind === 'watch' ? check.findings.filter((f) => f.fired) : check.findings;
-    if (!told.length) return t('alert.finding.none', { n: check.findings.filter((f) => !f.problem).length });
+    if (!told.length) return plural(check.findings.filter((f) => !f.problem).length, 'alert.finding.none.one', 'alert.finding.none.other');
     return told.map((f) => findingText(f, refs[f.figure], sources)).join(' · ');
   }
   const parts = check.values.map((v, i) => valueText(v, refs[i] ?? refs[0]!, sources));

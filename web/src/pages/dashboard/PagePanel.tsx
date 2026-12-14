@@ -1,7 +1,7 @@
 import { useState, useId } from 'react';
 import { LockKeyhole, ShieldCheck } from 'lucide-react';
 import { api, type Dashboard, type PageSaved } from '../../api';
-import { relativeTime, t, type MessageKey } from '../../i18n';
+import { type MessageKey, plural, relativeTime, t } from '../../i18n';
 import { ErrorText, Icon, useAction } from '../../ui';
 import { PageUploadMenu } from '../PageUpload';
 
@@ -94,7 +94,7 @@ export function PagePanel({ dash, onUploaded, onAllowed }: { dash: Dashboard; on
         )}
         {skipped.length > 0 && (
           <div className="page-skipped" role="status">
-            <p className="small">{t('page.skipped', { n: skipped.length })}</p>
+            <p className="small">{plural(skipped.length, 'page.skipped.one', 'page.skipped.other')}</p>
             <ul className="small">
               {skipped.map((s) => (
                 <li key={s.path}>

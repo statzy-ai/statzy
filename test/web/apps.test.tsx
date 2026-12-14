@@ -176,7 +176,7 @@ describe('many tools', () => {
         hashes: { read_file: 'hash-read_file', tail_file: 'hash-tail_file', list_directory: 'hash-list_directory' },
       }),
     );
-    expect(await screen.findByText(t('apps.bulkDone', { n: 3, cls: t('apps.class.blocked') }))).toBeTruthy();
+    expect(await screen.findByText(t('apps.bulkDone.other', { n: 3, cls: t('apps.class.blocked') }))).toBeTruthy();
     // One unticked: only the others are chosen.
     await user.click(screen.getByRole('checkbox', { name: t('apps.select', { tool: 'tail_file' }) }));
     expect(screen.queryByRole('group', { name: /3/ })).toBeNull();

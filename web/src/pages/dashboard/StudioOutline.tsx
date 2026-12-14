@@ -2,7 +2,7 @@ import { ChartColumn, ChartLine, ChevronDown, ChevronUp, Hash, Table2, Type, typ
 import { useState, useId } from 'react';
 import type { FrameComponents } from '../../api';
 import { BlockLibrary, type BlockInsert } from './BlockLibrary';
-import { t, type MessageKey } from '../../i18n';
+import { type MessageKey, plural, t } from '../../i18n';
 import { Icon } from '../../ui';
 import type { OutlineBlock } from './outline';
 import { TextBlockDialog } from './TextBlockDialog';
@@ -55,7 +55,7 @@ export function StudioOutline(props: {
       {props.folds && (
         <button type="button" className="studio-fold" aria-expanded={open} aria-controls={`${uid}-studio-outline-body`} onClick={() => setOpen((o) => !o)}>
           <Icon icon={open ? ChevronUp : ChevronDown} />
-          <span>{t('studio.outlineCount', { n: props.blocks.length })}</span>
+          <span>{plural(props.blocks.length, 'studio.outlineCount.one', 'studio.outlineCount.other')}</span>
         </button>
       )}
       <div id={`${uid}-studio-outline-body`} className="studio-outline-body" hidden={shut}>

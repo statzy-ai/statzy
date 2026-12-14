@@ -63,7 +63,7 @@ describe('a dataset’s results, in the team’s datasets', () => {
     const select = screen.getByRole('combobox', { name: t('team.datasets.keepOf', { name: 'sales_by_campaign' }) }) as HTMLSelectElement;
     expect(select.value).toBe('');
     // The default is offered once, not again as a choice of its own.
-    expect([...select.options].map((o) => o.text)).toEqual([t('team.datasets.keep.default'), t('team.datasets.keep.none'), t('team.datasets.keep.seconds', { n: 10 }), t('team.datasets.keep.seconds', { n: 30 }), '1 minute', '15 minutes', '1 hour', '6 hours', '1 day']);
+    expect([...select.options].map((o) => o.text)).toEqual([t('team.datasets.keep.default'), t('team.datasets.keep.none'), t('team.datasets.keep.seconds.other', { n: 10 }), t('team.datasets.keep.seconds.other', { n: 30 }), '1 minute', '15 minutes', '1 hour', '6 hours', '1 day']);
     await user.selectOptions(select, '3600');
     await waitFor(() => expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('3600'));
     expect(server.to('PUT /api/admin/teams/demo/spain/datasets/sales_by_campaign/cache')[0]!.body).toEqual({ seconds: 3600 });
@@ -72,7 +72,7 @@ describe('a dataset’s results, in the team’s datasets', () => {
   it('offer a dataset that reads an application its own default once, and five minutes as a choice', () => {
     render(<Datasets team="demo/spain" data={{ datasets: [dataset({ reads_apps: true })] } as unknown as TeamAdmin} reload={async () => undefined} />);
     const select = screen.getByRole('combobox') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.text)).toEqual([t('team.datasets.keep.defaultApps'), t('team.datasets.keep.none'), t('team.datasets.keep.seconds', { n: 10 }), '1 minute', '5 minutes', '15 minutes', '1 hour', '6 hours', '1 day']);
+    expect([...select.options].map((o) => o.text)).toEqual([t('team.datasets.keep.defaultApps'), t('team.datasets.keep.none'), t('team.datasets.keep.seconds.other', { n: 10 }), '1 minute', '5 minutes', '15 minutes', '1 hour', '6 hours', '1 day']);
   });
 
   it('show five minutes chosen outright as a choice of its own', () => {

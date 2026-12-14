@@ -5,7 +5,7 @@ import { useDashboards } from '../queries';
 import { api, chat, errorText, type AnalysisAnswer as Answer, type ChatChange, type Evidence, type RatingSummary } from '../api';
 import { useNavigate } from '../router';
 import { useTabActive } from '../tabs';
-import { relativeTime, t, useLanguage, usualLocale, type MessageKey } from '../i18n';
+import { type MessageKey, plural, relativeTime, t, useLanguage, usualLocale } from '../i18n';
 import { useShownTheme } from '../theme';
 import { compare, parseCondition } from '../../../src/shared/template';
 import { CopyButton, Dialog, ErrorText, Icon } from '../ui';
@@ -304,7 +304,7 @@ export function EvidenceBody({ conversation, id }: { conversation: string; id: s
             .join(' · ')}
         </p>
       )}
-      <p className="subhead">{t('ana.evidence.result', { n: evidence.rows.length })}</p>
+      <p className="subhead">{plural(evidence.rows.length, 'ana.evidence.result.one', 'ana.evidence.result.other')}</p>
       <div className="table-wrap">
         <table className="admin-table drill-table">
           <thead>

@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { admin } from '../api';
-import { relativeTime, t } from '../i18n';
+import { plural, relativeTime, t } from '../i18n';
 import { CopyButton, ErrorText, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 
 /**
@@ -56,7 +56,7 @@ export function AuditSinkSetting({ org }: { org: string }) {
           plain
           label={t('auditSink.to', { host: sink.host })}
           description={[
-            sink.waiting ? t('auditSink.waiting', { n: sink.waiting.toLocaleString() }) : t('auditSink.upToDate'),
+            sink.waiting ? plural(sink.waiting, 'auditSink.waiting.one', 'auditSink.waiting.other', { n: sink.waiting.toLocaleString() }) : t('auditSink.upToDate'),
             sink.last_ok_at ? t('auditSink.lastOk', { when: relativeTime(sink.last_ok_at) }) : '',
           ]
             .filter(Boolean)

@@ -207,7 +207,7 @@ describe('the dataset editor', () => {
     const sales = within(section).getByRole('textbox', { name: /sales/ }) as HTMLInputElement;
     expect(campaign.value).toBe('The ad platform’s name.');
     expect(sales.value).toBe('');
-    expect(within(section).getByText(t('dsEditor.notes.suggested', { n: 2 }))).toBeTruthy();
+    expect(within(section).getByText(t('dsEditor.notes.suggested.other', { n: 2 }))).toBeTruthy();
     const user = userEvent.setup({ delay: null });
     // Use the one for sales; drop the one for campaign, which has its own.
     const [useCampaign, useSales] = within(section).getAllByRole('button', { name: t('dsEditor.notes.use') });

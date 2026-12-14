@@ -117,7 +117,7 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                   </td>
                   <td className="small">
                     {(e.recent?.length ?? 0) > 1 && (
-                      <span className="run-marks" role="img" aria-label={t('ext.recent', { ok: e.recent!.filter((r) => r.ok).length, n: e.recent!.length })} title={t('ext.recent', { ok: e.recent!.filter((r) => r.ok).length, n: e.recent!.length })}>
+                      <span className="run-marks" role="img" aria-label={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })} title={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })}>
                         {e.recent!.map((r, i) => (
                           <i key={i} className={r.ok ? 'is-ok' : 'is-failed'} />
                         ))}

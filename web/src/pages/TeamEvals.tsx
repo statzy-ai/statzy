@@ -51,7 +51,7 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
   const maxUsd = data.cases * repeats * data.max_usd_per_question;
 
   const start = () => {
-    void action.confirmRun(t('eval.confirm', { n: data.cases * repeats, max: formatUsd(maxUsd) }), { confirm: t('eval.start') }, async () => {
+    void action.confirmRun(plural(data.cases * repeats, 'eval.confirm.one', 'eval.confirm.other', { max: formatUsd(maxUsd) }), { confirm: t('eval.start') }, async () => {
       await admin.startEval(team, { model_id: chosen, repeats, ...(helpers ? { delegation: true } : {}) });
       await reload();
     });
@@ -102,7 +102,7 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
             />
             <div className="set-foot">
               <div className="set-foot-start">
-                <span className="muted small">{t('eval.cost', { n: data.cases * repeats, max: formatUsd(maxUsd) })}</span>
+                <span className="muted small">{plural(data.cases * repeats, 'eval.cost.one', 'eval.cost.other', { max: formatUsd(maxUsd) })}</span>
                 <ErrorText>{action.error}</ErrorText>
               </div>
               {/* They run with the access of whoever starts them: an admin who is not in the team is told so, before. */}

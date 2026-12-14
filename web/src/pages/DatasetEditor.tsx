@@ -509,7 +509,7 @@ function ColumnNotes({ detail, canEdit, onSaved }: { detail: DatasetDetail; canE
       <p className="muted small">{t('dsEditor.notes.intro')}</p>
       {suggested.length > 0 && canEdit && (
         <p className="small">
-          {t('dsEditor.notes.suggested', { n: suggested.length })}{' '}
+          {plural(suggested.length, 'dsEditor.notes.suggested.one', 'dsEditor.notes.suggested.other')}{' '}
           <button
             type="button"
             className="btn btn-small"

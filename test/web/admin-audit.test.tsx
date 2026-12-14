@@ -119,7 +119,7 @@ describe('the activity log', () => {
     await user.click(screen.getByRole('button', { name: t('auditSink.set') }));
     expect(await screen.findByText('k-123')).toBeTruthy();
     expect(await screen.findByText(t('auditSink.to', { host: 'logs.example.com' }))).toBeTruthy();
-    expect(screen.getByText(t('auditSink.waiting', { n: '12' }))).toBeTruthy();
+    expect(screen.getByText(t('auditSink.waiting.other', { n: '12' }))).toBeTruthy();
     expect(server.requests.find((r) => r.method === 'PUT')?.body).toEqual({ url: 'https://logs.example.com/in' });
   });
 });

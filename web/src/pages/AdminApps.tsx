@@ -113,7 +113,7 @@ function AppCard({
       const shownHashes = Object.fromEntries(app.tools.filter((x) => selected.includes(x.name)).map((x) => [x.name, x.hash]));
       const r = await admin.classifyTools(team, app.name, selected, cls, shownHashes);
       setSelected([]);
-      setNotice({ text: t('apps.bulkDone', { n: r.decided, cls: t(`apps.class.${cls}` as MessageKey) }), warn: false });
+      setNotice({ text: plural(r.decided, 'apps.bulkDone.one', 'apps.bulkDone.other', { cls: t(`apps.class.${cls}` as MessageKey) }), warn: false });
       await reload();
     });
   return (

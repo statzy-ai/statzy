@@ -409,7 +409,7 @@ describe('SchedulePanel', () => {
       condition: { kind: 'watch', figures: [trend, revenue], sensitivity: 'low', percent: 20, repeat: false, recovery: true },
     });
     const item = screen.getByRole('listitem');
-    expect(item.textContent).toContain(t('alert.sentence.watch', { n: 2 }));
+    expect(item.textContent).toContain(t('alert.sentence.watch.other', { n: 2 }));
     // Its latest checks: one mark each, said in words for those who do not see the colours.
     const strip = within(item).getByRole('img', { name: t('alert.history', { n: 4, held: 1, unknown: 1 }) });
     expect(strip.querySelectorAll('.check-mark.held')).toHaveLength(1);

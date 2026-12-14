@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../web/src/locales/en';
 import { errorsEs, es } from '../../web/src/locales/es';
@@ -72,6 +74,23 @@ describe('catalogs', () => {
     expect(differ).toEqual([]);
   });
 
+  it('hold no text the interface never shows', () => {
+    // Every key is written in the code as it is ('team.title'), or built from a prefix ('team.' + x, `team.${x}`) or
+    // ends a key built from a value (`${kind}.title`); the count's singular goes with its key. A key that is none of
+    // these is kept in four catalogs for nothing: take it out of all four.
+    const web = resolve(import.meta.dirname, '../../web/src');
+    const sources = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? (e.name === 'locales' ? [] : sources(join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [readFileSync(join(dir, e.name), 'utf8')] : [],
+      );
+    const code = sources(web).join('\n');
+    const literals = new Set([...code.matchAll(/['"`]([\w.-]+)['"`]/g)].map((m) => m[1]!));
+    const prefixes = [...code.matchAll(/`([\w.-]+\.)\$\{/g), ...code.matchAll(/['"]([\w.-]+\.)['"]\s*\+/g)].map((m) => m[1]!);
+    const endings = [...code.matchAll(/\}(\.[\w.-]+)`/g)].map((m) => m[1]!);
+    const shown = (key: string) =>
+      literals.has(key) || (key.endsWith('.one') && literals.has(key.slice(0, -4))) || prefixes.some((p) => key.startsWith(p)) || endings.some((e) => key.endsWith(e));
+    expect(Object.keys(en).filter((key) => !shown(key))).toEqual([]);
+  });
 });
 
 describe('t and plural', () => {
@@ -107,6 +126,14 @@ describe('t and plural', () => {
     expect(i18n.plural(1, one!, other!)).toBe(i18n.t(one!, { n: 1 }));
     expect(i18n.plural(2, one!, other!)).toBe(i18n.t(other!, { n: 2 }));
     expect(i18n.plural(0, one!, other!)).toBe(i18n.t(other!, { n: 0 }));
+  });
+
+  it('say one of a count in the singular, and keep a value written for the count', () => {
+    expect(i18n.plural(1, 'page.skipped.one', 'page.skipped.other')).toBe('1 file was left out:');
+    expect(i18n.plural(3, 'page.skipped.one', 'page.skipped.other')).toBe('3 files were left out:');
+    expect(i18n.plural(1, 'eval.cost.one', 'eval.cost.other', { max: '$0.50' })).toBe('1 answer, up to about $0.50 from the team budget.');
+    expect(i18n.plural(1200, 'auditSink.waiting.one', 'auditSink.waiting.other', { n: '1,200' })).toBe('1,200 entries waiting');
+    expect(i18n.keptFor(1)).toBe('1 second (live)');
   });
 
   it('say how long ago something happened', () => {

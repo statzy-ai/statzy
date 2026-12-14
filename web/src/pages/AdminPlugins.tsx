@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { admin, type PluginAdds, type PluginsAdmin } from '../api';
-import { localized, t, type MessageKey } from '../i18n';
+import { localized, type MessageKey, plural, t } from '../i18n';
 import { confirmAction, ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
 
 const ADDS: Record<PluginAdds, MessageKey> = {
@@ -141,7 +141,7 @@ export function PluginsSetting() {
         {data.gallery && (data.gallery.error || data.gallery.problems.length > 0 || data.gallery.plugins.length === 0) && (
           <div className="set-row">
             {data.gallery.error && <ErrorText>{data.gallery.error}</ErrorText>}
-            {data.gallery.problems.length > 0 && <p className="muted small">{t('plugins.galleryProblems', { n: data.gallery.problems.length })}</p>}
+            {data.gallery.problems.length > 0 && <p className="muted small">{plural(data.gallery.problems.length, 'plugins.galleryProblems.one', 'plugins.galleryProblems.other')}</p>}
             {!data.gallery.error && data.gallery.plugins.length === 0 && <p className="muted">{t('plugins.galleryEmpty')}</p>}
           </div>
         )}
