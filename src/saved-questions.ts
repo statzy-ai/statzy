@@ -34,7 +34,7 @@ export async function saveQuestion(db: Db, who: Principal, input: { text: unknow
   const text = typeof input.text === 'string' ? input.text.replace(/\r\n?/g, '\n').trim() : '';
   if (!text) throw new UserError('Write the question to keep.', 'invalid', 'saved.empty');
   if (text.length > MAX_MESSAGE_CHARS) {
-    throw new UserError(`A question is at most ${MAX_MESSAGE_CHARS} characters.`, 'invalid', 'chat.too_long', { max: MAX_MESSAGE_CHARS });
+    throw new UserError(`A question is at most ${MAX_MESSAGE_CHARS} characters.`, 'invalid', 'chat.too_long', { p1: MAX_MESSAGE_CHARS });
   }
   const mode = (MODES as readonly unknown[]).includes(input.mode) ? (input.mode as SavedQuestion['mode']) : 'build';
   return db.transaction(async (tx) => {
@@ -47,7 +47,7 @@ export async function saveQuestion(db: Db, who: Principal, input: { text: unknow
       { n: number | string },
     ];
     if (Number(n) >= MAX_SAVED_QUESTIONS) {
-      throw new UserError(`You keep ${MAX_SAVED_QUESTIONS} questions already. Remove one to keep another.`, 'invalid', 'saved.too_many', { max: MAX_SAVED_QUESTIONS });
+      throw new UserError(`You keep ${MAX_SAVED_QUESTIONS} questions already. Remove one to keep another.`, 'invalid', 'saved.too_many', { p1: MAX_SAVED_QUESTIONS });
     }
     const id = randomUUID();
     const [row] = await tx.query<{ created_at: string | Date }>(

@@ -192,7 +192,7 @@ export function checkClaudeModel(model: string, stored?: string): AiModel {
 
 export function checkLimit(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_LIMIT_USD) {
-    throw new UserError(`The monthly limit must be a number of dollars between 0 and ${MAX_LIMIT_USD}.`, 'invalid', 'ai.bad_limit', { max: MAX_LIMIT_USD });
+    throw new UserError(`The monthly limit must be a number of dollars between 0 and ${MAX_LIMIT_USD}.`, 'invalid', 'ai.bad_limit', { p1: MAX_LIMIT_USD });
   }
   return Math.round(value * 100) / 100;
 }

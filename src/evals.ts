@@ -153,7 +153,7 @@ export async function startEval(
   ai: EvalAi = {},
 ): Promise<{ id: string; cases: number; max_usd: number; done: Promise<void> }> {
   const repeats = typeof input.repeats === 'number' && Number.isInteger(input.repeats) && input.repeats >= 1 && input.repeats <= MAX_EVAL_REPEATS ? input.repeats : null;
-  if (!repeats) throw new UserError(`Ask each question 1 to ${MAX_EVAL_REPEATS} times.`, 'invalid', 'eval.bad_repeats', { max: MAX_EVAL_REPEATS });
+  if (!repeats) throw new UserError(`Ask each question 1 to ${MAX_EVAL_REPEATS} times.`, 'invalid', 'eval.bad_repeats', { p1: MAX_EVAL_REPEATS });
   const creds = await modelToProbe(services.db, services.pool.box, { organizationId: who.organizationId, id: input.modelId });
   const usage = await teamUsage(services.db, { teamId: who.teamId, timeZone: services.timeZone });
   if (usage.enabled && usage.used_usd >= usage.limit_usd) {

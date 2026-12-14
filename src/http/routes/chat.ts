@@ -505,7 +505,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       conv = await conversations.get(c.req.param('id'));
       if (!text) throw new UserError('Write a message.', 'invalid', 'chat.empty');
       if (text.length > MAX_MESSAGE_CHARS) {
-        throw new UserError(`The message is too long (at most ${MAX_MESSAGE_CHARS} characters).`, 'invalid', 'chat.too_long', { max: MAX_MESSAGE_CHARS });
+        throw new UserError(`The message is too long (at most ${MAX_MESSAGE_CHARS} characters).`, 'invalid', 'chat.too_long', { p1: MAX_MESSAGE_CHARS });
       }
       // Claimed before any other wait, so the same conversation cannot run twice.
       const convId = conv.id;
@@ -541,7 +541,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
         const known = await conversations.files(conv.id);
         const ids = [...new Set(b['files'].filter((x): x is string => typeof x === 'string'))];
         if (ids.length > MAX_FILES_PER_MESSAGE || ids.some((id) => !known.has(id))) {
-          throw new UserError(`Attach up to ${MAX_FILES_PER_MESSAGE} files uploaded to this conversation.`, 'invalid', 'file.unknown', { max: MAX_FILES_PER_MESSAGE });
+          throw new UserError(`Attach up to ${MAX_FILES_PER_MESSAGE} files uploaded to this conversation.`, 'invalid', 'file.unknown', { p1: MAX_FILES_PER_MESSAGE });
         }
         files = ids;
       }

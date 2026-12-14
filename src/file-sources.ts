@@ -128,7 +128,7 @@ function nameOf(res: Response, url: URL): string {
   );
 }
 
-const tooLarge = () => new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { max: '25 MB' });
+const tooLarge = () => new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { p1: '25 MB' });
 
 /**
  * The file at an address: its name and bytes. Errors say what the address

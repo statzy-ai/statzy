@@ -179,7 +179,7 @@ async function rowOf(db: Db, userId: string): Promise<Row> {
        FROM users u WHERE u.id = $1`,
     [userId],
   );
-  if (!r) throw new UserError('There is no such person.', 'not_found', 'person.not_found');
+  if (!r) throw new UserError('This account no longer exists.', 'not_found', 'person.gone');
   return r;
 }
 

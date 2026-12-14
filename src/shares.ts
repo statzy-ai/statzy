@@ -201,7 +201,7 @@ export async function createShareLink(
   }
   const password = input.password ? input.password : undefined;
   if (password !== undefined && password.length < SHARE_PASSWORD_MIN) {
-    throw new UserError(`A link password needs at least ${SHARE_PASSWORD_MIN} characters.`, 'invalid', 'share.password_short', { min: SHARE_PASSWORD_MIN });
+    throw new UserError(`A link password needs at least ${SHARE_PASSWORD_MIN} characters.`, 'invalid', 'share.password_short', { p1: SHARE_PASSWORD_MIN });
   }
   // A longer one could be set but never typed in: the unlock refuses it before checking it.
   if (password !== undefined && password.length > SHARE_PASSWORD_MAX) {

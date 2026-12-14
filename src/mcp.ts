@@ -770,7 +770,7 @@ The data is read as whoever looks at the page, with the filters they choose abov
       (args) =>
         guard(async () => {
           const d = await boards.get(args.name, args.version);
-          if (!d.doc.page) throw new UserError(`"${args.name}" is drawn with blocks, not a page made outside the platform. Use get_dashboard.`, 'invalid', 'page.not_a_page');
+          if (!d.doc.page) throw new UserError(`"${args.name}" is drawn with blocks, not a page made outside the platform. Use get_dashboard.`, 'invalid', 'page.not_a_page', { p1: args.name });
           const page = await boards.pageOf(d.doc);
           if (!page) throw new UserError('The files of this page are no longer kept.', 'not_found', 'page.not_found');
           let left = PAGE_TEXT_FOR_ASSISTANT;

@@ -532,7 +532,7 @@ function checkName(value: unknown, what: 'name' | 'label'): string {
   const max = what === 'name' ? MAX_NAME : MAX_LABEL;
   const s = typeof value === 'string' ? value.trim() : '';
   if ((what === 'name' && !s) || s.length > max) {
-    throw new UserError(`Give a ${what} of at most ${max} characters.`, 'invalid', what === 'name' ? 'ai.bad_provider_name' : 'ai.bad_label', { max });
+    throw new UserError(`Give a ${what} of at most ${max} characters.`, 'invalid', what === 'name' ? 'ai.bad_provider_name' : 'ai.bad_label', { p1: max });
   }
   return s;
 }

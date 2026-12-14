@@ -151,11 +151,11 @@ function parseJson(text: string): string[][] {
 }
 
 function tooManyRows(): never {
-  throw new UserError(`The file has more than ${MAX_IMPORT_ROWS.toLocaleString('en')} rows. Split it, or load it into a database.`, 'invalid', 'import.too_many_rows', { max: MAX_IMPORT_ROWS });
+  throw new UserError(`The file has more than ${MAX_IMPORT_ROWS.toLocaleString('en')} rows. Split it, or load it into a database.`, 'invalid', 'import.too_many_rows', { p1: MAX_IMPORT_ROWS });
 }
 
 function tooManyColumns(): never {
-  throw new UserError(`The file has more than ${MAX_IMPORT_COLUMNS} columns.`, 'invalid', 'import.too_many_columns', { max: MAX_IMPORT_COLUMNS });
+  throw new UserError(`The file has more than ${MAX_IMPORT_COLUMNS} columns.`, 'invalid', 'import.too_many_columns', { p1: MAX_IMPORT_COLUMNS });
 }
 
 /** Of a workbook's formulas without results in the file: how many were worked out, and how many could not be and were left empty. */
@@ -171,7 +171,7 @@ export interface FormulaCounts {
  */
 export function readTable(fileName: string, bytes: Uint8Array): { header: string[]; rows: string[][]; commaDecimals: boolean; formulas?: FormulaCounts } {
   if (!bytes.length) throw new UserError('The file is empty.', 'invalid', 'file.empty');
-  if (bytes.length > MAX_IMPORT_BYTES) throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { max: '25 MB' });
+  if (bytes.length > MAX_IMPORT_BYTES) throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { p1: '25 MB' });
   if (isCompoundFile(bytes)) throw compoundWorkbook();
   let all: string[][];
   let commaDecimals = false;

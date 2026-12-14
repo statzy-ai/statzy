@@ -280,7 +280,7 @@ export class Conversations {
   async rename(id: string, title: unknown): Promise<string> {
     const c = await this.get(id);
     const name = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim() : '';
-    if (!name || name.length > TITLE_MAX) throw new UserError(`Give a name of at most ${TITLE_MAX} characters.`, 'invalid', 'chat.bad_title', { max: TITLE_MAX });
+    if (!name || name.length > TITLE_MAX) throw new UserError(`Give a name of at most ${TITLE_MAX} characters.`, 'invalid', 'chat.bad_title', { p1: TITLE_MAX });
     await this.#db.query('UPDATE conversations SET title = $2, title_edited = true WHERE id = $1', [c.id, name]);
     return name;
   }
@@ -300,7 +300,7 @@ export class Conversations {
     const last = await this.lastTurn(c.id);
     const before = typeof beforeTurn === 'number' ? beforeTurn : Number.NaN;
     if (!Number.isInteger(before) || before < 1 || before > last) {
-      throw new UserError(`Give the turn to branch before, from 1 to ${last}.`, 'invalid', 'chat.bad_turn', { max: last });
+      throw new UserError(`Give the turn to branch before, from 1 to ${last}.`, 'invalid', 'chat.bad_turn', { p1: last });
     }
     const copy = randomUUID();
     // Those kept before the turn was: the turn of the evidence they brought.

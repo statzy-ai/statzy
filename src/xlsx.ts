@@ -36,7 +36,7 @@ const tooLarge = () =>
     `The workbook unpacks to more than ${Math.round(MAX_XLSX_UNPACKED / 1024 / 1024)} MB. Save the sheet as CSV, or split it.`,
     'invalid',
     'import.workbook_too_large',
-    { max: `${Math.round(MAX_XLSX_UNPACKED / 1024 / 1024)} MB` },
+    { p1: `${Math.round(MAX_XLSX_UNPACKED / 1024 / 1024)} MB` },
   );
 
 /** How a workbook that cannot be read is told. */

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import ts from 'typescript-6';
 import { describe, expect, it } from 'vitest';
 import { errorsEs } from '../../web/src/locales/es';
 import { errorsFr } from '../../web/src/locales/fr';
@@ -100,6 +101,58 @@ const SAID_OF_QUERIES = [
   join('src', 'agents', 'connector.ts'),
 ];
 
+/** Catalog codes the server builds from a prefix when it throws, so no literal in its code names them whole. */
+const BUILT_FROM_A_PREFIX = [/^import\.values_left_empty\./, /^ai\.key_/];
+
+/** Every string written in the server's code that has the shape of a code: what a catalog's code must be among. */
+function literals(): Set<string> {
+  const out = new Set<string>();
+  for (const file of sources('src')) {
+    for (const m of readFileSync(file, 'utf8').matchAll(/(['"`])([a-z_]+(?:\.[a-z0-9_]+)+)\1/g)) out.add(m[2]!);
+  }
+  return out;
+}
+
+interface Thrown {
+  code: string;
+  /** The names of its values, or null when they are built elsewhere (spread from another object, passed in). */
+  values: string[] | null;
+  where: string;
+}
+
+/** Every UserError the server throws with its code written there, and the names of the values it sends with it. */
+function thrown(): Thrown[] {
+  const out: Thrown[] = [];
+  for (const file of sources('src')) {
+    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
+    const visit = (node: ts.Node) => {
+      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'UserError') {
+        const [, , code, values] = node.arguments ?? [];
+        if (code && ts.isStringLiteralLike(code)) {
+          const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+          const names = !values
+            ? []
+            : ts.isObjectLiteralExpression(values) && values.properties.every((p) => !ts.isSpreadAssignment(p))
+              ? values.properties.map((p) => p.name?.getText(source) ?? '')
+              : null;
+          out.push({ code: code.text, values: names, where });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return out;
+}
+
+const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))];
+
+const CATALOGS = [
+  ['Spanish', errorsEs],
+  ['Portuguese', errorsPt],
+  ['French', errorsFr],
+] as const;
+
 describe('error codes', () => {
   const codes = serverCodes();
 
@@ -123,14 +176,41 @@ describe('error codes', () => {
     expect(codes.size).toBeGreaterThan(300);
   });
 
-  for (const [language, catalog] of [
-    ['Spanish', errorsEs],
-    ['Portuguese', errorsPt],
-    ['French', errorsFr],
-  ] as const) {
+  for (const [language, catalog] of CATALOGS) {
     it(`a person can meet are all translated into ${language}`, () => {
       const missing = [...codes].filter(([code]) => !NOT_FOR_PEOPLE.has(code) && !Object.hasOwn(catalog, code)).map(([code, file]) => `${code} (${file})`);
       expect(missing).toEqual([]);
     });
   }
+
+  it('of every catalog are ones the server still uses', () => {
+    const used = literals();
+    for (const [language, catalog] of CATALOGS) {
+      const stale = Object.keys(catalog).filter((code) => !used.has(code) && !BUILT_FROM_A_PREFIX.some((p) => p.test(code)));
+      expect(stale, language).toEqual([]);
+    }
+  });
+
+  const sites = thrown();
+
+  it('are read where the server throws them', () => {
+    expect(sites.length).toBeGreaterThan(600);
+  });
+
+  it('send their values named p1, p2… in the order of the English message', () => {
+    expect(sites.filter((s) => s.values?.some((name) => !/^p\d+$/.test(name))).map((s) => `${s.where} ${s.code}: ${s.values!.join(', ')}`)).toEqual([]);
+  });
+
+  it('are translated with only the values the server sends', () => {
+    const wrong: string[] = [];
+    for (const site of sites) {
+      if (site.values === null) continue;
+      for (const [language, catalog] of CATALOGS) {
+        const text = Object.hasOwn(catalog, site.code) ? catalog[site.code]! : '';
+        const missing = placeholders(text).filter((name) => !site.values!.includes(name));
+        if (missing.length) wrong.push(`${language} ${site.code} needs {${missing.join('}, {')}}, ${site.where} sends ${site.values.join(', ') || 'none'}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
 });

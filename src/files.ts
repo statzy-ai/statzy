@@ -35,7 +35,7 @@ export const SENT_CHARS_SQL = `coalesce(sum(CASE WHEN kind = 'text' THEN length(
 
 export const conversationFilesFull = () =>
   new UserError('The files of this conversation would add up to more than 15 MB. Start a new conversation to attach more.', 'invalid', 'file.total_too_large', {
-    max: '15 MB',
+    p1: '15 MB',
   });
 
 /** Bytes a workbook may unpack to: an attachment is read for its first rows, so a larger one is better sent as CSV. */
@@ -56,7 +56,7 @@ export interface ReadFile {
   data: string;
 }
 
-const tooLarge = (max: string) => new UserError(`The file is too large (at most ${max}).`, 'invalid', 'file.too_large', { max });
+const tooLarge = (max: string) => new UserError(`The file is too large (at most ${max}).`, 'invalid', 'file.too_large', { p1: max });
 const unreadable = () => new UserError('The file could not be read. Save it again and try once more.', 'invalid', 'file.unreadable');
 const unsupported = () =>
   new UserError('Attach an image (PNG, JPEG, GIF or WebP), a PDF, an Excel workbook (.xlsx), a CSV file or a web page (.html).', 'invalid', 'file.unsupported');

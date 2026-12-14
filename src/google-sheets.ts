@@ -138,7 +138,7 @@ function bounded(signal?: AbortSignal): AbortSignal {
 async function readJson(res: Response): Promise<unknown> {
   if (Number(res.headers.get('content-length') ?? 0) > MAX_IMPORT_BYTES) {
     await res.body?.cancel().catch(() => undefined);
-    throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { max: '25 MB' });
+    throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { p1: '25 MB' });
   }
   const reader = res.body?.getReader();
   const chunks: Uint8Array[] = [];
@@ -150,7 +150,7 @@ async function readJson(res: Response): Promise<unknown> {
     size += value.byteLength;
     if (size > MAX_IMPORT_BYTES) {
       await reader.cancel().catch(() => undefined);
-      throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { max: '25 MB' });
+      throw new UserError('The file is too large (at most 25 MB).', 'invalid', 'file.too_large', { p1: '25 MB' });
     }
     chunks.push(value);
   }

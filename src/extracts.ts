@@ -256,7 +256,7 @@ export async function createExtract(
     [who.teamId],
   );
   if ((count?.n ?? 0) >= MAX_TABLES_PER_TEAM) {
-    throw new UserError(`A team can keep ${MAX_TABLES_PER_TEAM} imported tables. Delete one first.`, 'invalid', 'import.too_many_tables', { max: MAX_TABLES_PER_TEAM });
+    throw new UserError(`A team can keep ${MAX_TABLES_PER_TEAM} imported tables. Delete one first.`, 'invalid', 'import.too_many_tables', { p1: MAX_TABLES_PER_TEAM });
   }
   const id = randomUUID();
   try {

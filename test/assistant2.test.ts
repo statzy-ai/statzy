@@ -94,7 +94,7 @@ describe('workbooks attached for the assistant', () => {
     // A sheet that unpacks to more than 40 MB is too large, counted as it unpacks.
     const huge = workbook([{ name: 'Big', xml: `<worksheet><sheetData>${' '.repeat(41 * 1024 * 1024)}</sheetData></worksheet>` }]);
     expect(huge.length).toBeLessThan(1024 * 1024);
-    expect(() => readUpload('big.xlsx', new Uint8Array(huge))).toThrow(expect.objectContaining({ code: 'file.too_large', params: { max: '40 MB unpacked' } }));
+    expect(() => readUpload('big.xlsx', new Uint8Array(huge))).toThrow(expect.objectContaining({ code: 'file.too_large', params: { p1: '40 MB unpacked' } }));
   });
 });
 
@@ -487,7 +487,7 @@ describe('files and the size of a request', () => {
     // 9 MB of PDF goes as 12 MB of base64; a second one would make 24 MB.
     expect(sentChars(pdf(9 * MB))).toBe(12 * MB);
     await conversations.addFile(conv.id, pdf(9 * MB));
-    await expect(conversations.addFile(conv.id, pdf(9 * MB))).rejects.toMatchObject({ code: 'file.total_too_large', params: { max: '15 MB' } });
+    await expect(conversations.addFile(conv.id, pdf(9 * MB))).rejects.toMatchObject({ code: 'file.total_too_large', params: { p1: '15 MB' } });
     // A workbook counts its text, not its file size.
     const text = { name: 'leads.xlsx', media_type: 'text/plain', kind: 'text' as const, size: 9 * MB, data: 'Excel workbook "leads.xlsx".' };
     await conversations.addFile(conv.id, text);

@@ -993,6 +993,6 @@ describe('saved questions', () => {
     for (let i = 0; i < 30; i++) expect((await luis.req('POST', '/api/chat/saved', { text: `Question ${i}` })).status).toBe(200);
     const over = await luis.req('POST', '/api/chat/saved', { text: 'One too many' });
     expect(over.status).toBe(400);
-    expect(over.json).toMatchObject({ code: 'saved.too_many', params: { max: 30 } });
+    expect(over.json).toMatchObject({ code: 'saved.too_many', params: { p1: 30 } });
   });
 });
