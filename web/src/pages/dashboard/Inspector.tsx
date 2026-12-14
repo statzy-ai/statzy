@@ -3,7 +3,8 @@ import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, MousePointerClick, PanelR
 import { useMedia } from '../../shell';
 import type { TouchEdit } from '../../api';
 import { t, type MessageKey } from '../../i18n';
-import { Icon, Popover, useDialogFocus } from '../../ui';
+import { Icon, useDialogFocus } from '../../ui';
+import { Menu } from '../../menu';
 import { WIDTHS, type OutlineBlock } from './outline';
 import { DescriptionField } from './ReadingPanel';
 import { MEDIA } from '../../breakpoints';
@@ -230,26 +231,22 @@ function InspectorTabs(props: {
         ))}
       </div>
       {hidden.length > 0 && (
-        <Popover className="insp-more" title={t('insp.moreLabel')} ariaLabel={t('insp.moreLabel')} align="end" label={moreLabel}>
-          {(close) =>
-            hidden.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="menuitem"
-                className="menu-item"
-                onClick={() => {
-                  close();
-                  onShow(p.id);
-                  requestAnimationFrame(() => document.getElementById(`${props.ids}-insp-tab-${p.id}`)?.focus());
-                }}
-              >
-                <span>{p.label}</span>
-                {p.count ? <span className="count menu-hint">{p.count}</span> : null}
-              </button>
-            ))
-          }
-        </Popover>
+        <Menu
+          className="insp-more"
+          title={t('insp.moreLabel')}
+          ariaLabel={t('insp.moreLabel')}
+          align="end"
+          label={moreLabel}
+          items={hidden.map((p) => ({
+            id: p.id,
+            label: p.label,
+            hint: p.count ? <span className="count menu-hint">{p.count}</span> : undefined,
+            onSelect: () => {
+              onShow(p.id);
+              requestAnimationFrame(() => document.getElementById(`${props.ids}-insp-tab-${p.id}`)?.focus());
+            },
+          }))}
+        />
       )}
       {/* Every tab and «More» as they would be drawn, out of sight: their widths say what fits. */}
       <div className="tabs inspector-tabs insp-measure" ref={measure} aria-hidden="true" inert>

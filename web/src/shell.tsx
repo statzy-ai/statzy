@@ -36,6 +36,7 @@ import { moduleOf, sectionOf, type ModuleLook } from './routes';
 import { ORG_TAB_ICONS, orgSettingsHref, TEAM_TAB_GROUPS, teamSettingsHref } from './settings-tabs';
 import { ShortcutsDialog } from './shortcuts';
 import { useEscapeLayer } from './layers';
+import { entries, Menu } from './menu';
 
 /** What pages may ask of the frame around them. */
 interface ShellApi {
@@ -486,7 +487,7 @@ export function Shell(props: {
       )}
       {/* Without the assistant a dashboard still starts from a template, and an admin can turn the assistant on. */}
       {team && !assistant && team.role !== 'viewer' && (
-        <Popover
+        <Menu
           className="btn btn-primary sidebar-new"
           align="start"
           label={
@@ -495,23 +496,17 @@ export function Shell(props: {
               {t('nav.new')}
             </>
           }
-        >
-          {(close) => (
-            <>
-              <Link href="/?scope=templates" role="menuitem" className="menu-item" onClick={() => close()}>
-                <Icon icon={LayoutDashboard} />
-                {t('nav.newFromTemplate')}
-              </Link>
-              {me.admin.organizations.some((o) => team.id.startsWith(`${o.id}/`)) && (
-                <Link href={`/admin/o/${team.id.split('/')[0]}?tab=assistant`} role="menuitem" className="menu-item" onClick={() => close()}>
-                  <Icon icon={Sparkles} />
-                  {t('nav.newTurnOnAssistant')}
-                </Link>
-              )}
-              <p className="menu-note">{t('nav.newNoAssistant')}</p>
-            </>
-          )}
-        </Popover>
+          items={entries([
+            { id: 'template', label: t('nav.newFromTemplate'), icon: LayoutDashboard, href: '/?scope=templates' },
+            me.admin.organizations.some((o) => team.id.startsWith(`${o.id}/`)) && {
+              id: 'assistant',
+              label: t('nav.newTurnOnAssistant'),
+              icon: Sparkles,
+              href: `/admin/o/${team.id.split('/')[0]}?tab=assistant`,
+            },
+            { id: 'note', note: t('nav.newNoAssistant') },
+          ])}
+        />
       )}
 
       {team && (

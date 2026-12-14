@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRightToLine, ChevronDown, Copy, LoaderCircle, Pin, PinOff, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { ArrowRightToLine, ChevronDown, Copy, LoaderCircle, Pin, PinOff, Plus, RotateCcw, Search, X, type LucideIcon } from 'lucide-react';
 import { plural, t } from './i18n';
 import { ScopeContext, setAddress, setNavigationHost, type Location, type Navigate, type NavigateOptions } from './router';
 import { hueStyle, recentDashboards, TopBarContext, userKey } from './shell';
@@ -24,7 +24,7 @@ import { moduleOf, routeAt } from './routes';
 import { confirmAction, Icon, PageErrorBoundary, PageLoading, Popover } from './ui';
 import { fold } from './lib/text';
 import { showToast } from './toast';
-import { useEscapeLayer } from './layers';
+import { ContextMenu } from './menu';
 
 /**
  * Tabs of the workspace, in the top bar: each part of the app (the library,
@@ -1056,90 +1056,28 @@ function AllTabs(props: { state: State; actions: Actions; hidden: Tab[]; close: 
 
 /** What can be done with one tab: right click, the menu key or Shift+F10 on it. */
 function TabMenu({ state, actions, at, onClose }: { state: State; actions: Actions; at: { id: string; x: number; y: number }; onClose: () => void }) {
-  const panel = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: at.x, top: at.y });
   const tab = state.tabs.find((x) => x.id === at.id);
-  const index = state.tabs.findIndex((x) => x.id === at.id);
-
-  // Inside the window, and the keyboard on its first item.
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPlace({ left: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) });
-    el.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus();
-  }, [at.x, at.y]);
-
-  useEffect(() => {
-    const back = () => document.getElementById(`tab-${at.id}`)?.focus();
-    const onDown = (e: PointerEvent) => {
-      if (!panel.current?.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        onClose();
-        back();
-      }
-    };
-    const away = () => onClose();
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('blur', away);
-    window.addEventListener('resize', away);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('blur', away);
-      window.removeEventListener('resize', away);
-    };
-  }, [at.id, onClose]);
-
-  useEscapeLayer(true, () => {
-    onClose();
-    document.getElementById(`tab-${at.id}`)?.focus();
-  });
-
   if (!tab) return null;
+  const index = state.tabs.findIndex((x) => x.id === at.id);
   const closable = (x: Tab) => !x.pinned && !held(x);
-  const item = (label: string, icon: typeof X, run: () => void, disabled = false) => (
-    <button
-      type="button"
-      role="menuitem"
-      className="menu-item"
-      disabled={disabled}
-      onClick={() => {
-        onClose();
-        run();
-        // Back to the tab the menu was for, or, if it closed, to the one in front.
-        requestAnimationFrame(() =>
-          (document.getElementById(`tab-${at.id}`) ?? document.querySelector<HTMLElement>('.tabbar-list [role="tab"][aria-selected="true"]'))?.focus(),
-        );
-      }}
-    >
-      <Icon icon={icon} />
-      <span>{label}</span>
-    </button>
-  );
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const items = Array.from(panel.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
-  };
-
-  return createPortal(
-    <div ref={panel} className="menu tab-menu" role="menu" aria-label={t('tabs.menu', { title: tab.title })} style={place} onKeyDown={onKey}>
-      {item(tab.pinned ? t('tabs.unpin') : t('tabs.pin'), tab.pinned ? PinOff : Pin, () => actions.pin(tab.id, !tab.pinned), !tab.pinned && state.tabs.filter((x) => x.pinned).length >= MAX_PINNED)}
-      {item(t('tabs.duplicate'), Copy, () => actions.duplicate(tab.id), state.tabs.length >= MAX_TABS)}
-      <hr className="menu-sep" />
-      {item(t('tabs.closeTab'), X, () => actions.close(tab.id))}
-      {item(t('tabs.closeOthers'), X, () => actions.closeOthers(tab.id), !state.tabs.some((x) => x.id !== tab.id && closable(x)))}
-      {item(t('tabs.closeRight'), ArrowRightToLine, () => actions.closeRight(tab.id), !state.tabs.slice(index + 1).some(closable))}
-      <hr className="menu-sep" />
-      {item(t('tabs.reopen'), RotateCcw, () => actions.reopen(), state.closed.length === 0)}
-    </div>,
-    document.body,
+  const item = (id: string, label: string, icon: LucideIcon, run: () => void, disabled = false) => ({ id, label, icon, onSelect: run, disabled });
+  return (
+    <ContextMenu
+      at={at}
+      label={t('tabs.menu', { title: tab.title })}
+      // Back to the tab the menu was for, or, if it closed, to the one in front.
+      back={() => document.getElementById(`tab-${at.id}`) ?? document.querySelector<HTMLElement>('.tabbar-list [role="tab"][aria-selected="true"]')}
+      onClose={onClose}
+      items={[
+        item('pin', tab.pinned ? t('tabs.unpin') : t('tabs.pin'), tab.pinned ? PinOff : Pin, () => actions.pin(tab.id, !tab.pinned), !tab.pinned && state.tabs.filter((x) => x.pinned).length >= MAX_PINNED),
+        item('duplicate', t('tabs.duplicate'), Copy, () => actions.duplicate(tab.id), state.tabs.length >= MAX_TABS),
+        { id: 'sep-close', separator: true },
+        item('close', t('tabs.closeTab'), X, () => actions.close(tab.id)),
+        item('close-others', t('tabs.closeOthers'), X, () => actions.closeOthers(tab.id), !state.tabs.some((x) => x.id !== tab.id && closable(x))),
+        item('close-right', t('tabs.closeRight'), ArrowRightToLine, () => actions.closeRight(tab.id), !state.tabs.slice(index + 1).some(closable)),
+        { id: 'sep-reopen', separator: true },
+        item('reopen', t('tabs.reopen'), RotateCcw, () => actions.reopen(), state.closed.length === 0),
+      ]}
+    />
   );
 }

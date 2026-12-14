@@ -3,7 +3,8 @@ import { Download, FileDown, FileImage, FileSpreadsheet, FileText, LoaderCircle,
 import { t } from '../../i18n';
 import { dataFileName, toCsv } from '../../../../src/shared/csv';
 import type { DownloadView } from './frame';
-import { Icon, Popover } from '../../ui';
+import { Icon } from '../../ui';
+import { entries, Menu, type MenuEntry } from '../../menu';
 
 /**
  * The printable width of a landscape sheet, in CSS pixels: Letter's, the narrower
@@ -134,106 +135,52 @@ export function ExportMenu(props: {
   onSubscribe?: (() => void) | undefined;
 }) {
   const busy = props.imageBusy || Boolean(props.pdfBusy);
+  const items = (): MenuEntry[] =>
+    entries([
+      { id: 'page', heading: t('dash.export.page') },
+      {
+        id: 'pdf',
+        label: props.pdfBusy ? t('dash.export.pdfBusy') : t('dash.export.pdf'),
+        icon: FileText,
+        disabled: props.pdfBusy,
+        onSelect: () => {
+          if (props.onPdf) props.onPdf();
+          // After the menu closes, so it is not in the PDF.
+          else setTimeout(() => void printPage(), 50);
+        },
+      },
+      props.onImage && { id: 'image', label: props.imageBusy ? t('dash.export.imageBusy') : t('dash.export.image'), icon: FileImage, disabled: props.imageBusy, onSelect: props.onImage },
+      { id: 'hint', note: t(props.onPdf ? 'dash.export.hintServer' : 'dash.export.hint') },
+      props.onSubscribe && { id: 'subscribe', label: t('sendToMe.menu'), icon: Mail, onSelect: props.onSubscribe },
+      ...(props.sources.length > 0
+        ? [
+            { id: 'sep-data', separator: true } as const,
+            { id: 'data', heading: t('dash.download.title') },
+            ...props.sources.map((s) => ({
+              id: `csv-${s.id}`,
+              label: s.label,
+              icon: FileSpreadsheet,
+              hint: s.truncated ? <span className="muted small">{t('dash.download.cut')}</span> : undefined,
+              onSelect: () => props.onCsv(s.id),
+            })),
+            ...(props.onAll ? props.sources.filter((s) => s.truncated) : []).map((s) => ({
+              id: `all-${s.id}`,
+              label: t('dash.download.all', { name: s.label }),
+              icon: FileDown,
+              onSelect: () => props.onAll?.(s.id),
+            })),
+          ]
+        : []),
+    ]);
   return (
-    <Popover
+    <Menu
       className="btn btn-icon btn-ghost"
       title={t('dash.download')}
       label={<Icon icon={busy ? LoaderCircle : Download} className={busy ? 'spin' : undefined} />}
       panelClass="menu export-menu"
-      role="menu"
       align="end"
       disabled={props.disabled}
-    >
-      {(close) => (
-        <>
-          <p className="menu-label">{t('dash.export.page')}</p>
-          <button
-            type="button"
-            role="menuitem"
-            className="menu-item"
-            disabled={props.pdfBusy}
-            onClick={() => {
-              close();
-              if (props.onPdf) props.onPdf();
-              // After the menu closes, so it is not in the PDF.
-              else setTimeout(() => void printPage(), 50);
-            }}
-          >
-            <Icon icon={FileText} />
-            <span>{props.pdfBusy ? t('dash.export.pdfBusy') : t('dash.export.pdf')}</span>
-          </button>
-          {props.onImage && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              disabled={props.imageBusy}
-              onClick={() => {
-                close();
-                props.onImage?.();
-              }}
-            >
-              <Icon icon={FileImage} />
-              <span>{props.imageBusy ? t('dash.export.imageBusy') : t('dash.export.image')}</span>
-            </button>
-          )}
-          <p className="menu-note">{t(props.onPdf ? 'dash.export.hintServer' : 'dash.export.hint')}</p>
-          {props.onSubscribe && (
-            <button
-              type="button"
-              role="menuitem"
-              className="menu-item"
-              onClick={() => {
-                close();
-                props.onSubscribe?.();
-              }}
-            >
-              <Icon icon={Mail} />
-              <span>{t('sendToMe.menu')}</span>
-            </button>
-          )}
-          {props.sources.length > 0 && (
-            <>
-              <hr className="menu-sep" />
-              <p className="menu-label">{t('dash.download.title')}</p>
-              {props.sources.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  role="menuitem"
-                  className="menu-item"
-                  onClick={() => {
-                    close();
-                    props.onCsv(s.id);
-                  }}
-                >
-                  <Icon icon={FileSpreadsheet} />
-                  <span className="ellipsis">{s.label}</span>
-                  {s.truncated && <span className="muted small">{t('dash.download.cut')}</span>}
-                </button>
-              ))}
-              {props.onAll &&
-                props.sources
-                  .filter((s) => s.truncated)
-                  .map((s) => (
-                    <button
-                      key={`${s.id}-all`}
-                      type="button"
-                      role="menuitem"
-                      className="menu-item"
-                      onClick={() => {
-                        close();
-                        props.onAll?.(s.id);
-                      }}
-                    >
-                      <Icon icon={FileDown} />
-                      <span className="ellipsis">{t('dash.download.all', { name: s.label })}</span>
-                    </button>
-                  ))}
-            </>
-          )}
-        </>
-      )}
-    </Popover>
+      items={items}
+    />
   );
 }

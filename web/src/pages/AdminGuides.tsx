@@ -23,7 +23,8 @@ import { admin, downloadFile, saveBlob, type GuideImport, type GuideSuggestion, 
 import { compactSize, guideUrl, tokensOf } from '../guideReader';
 import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, Popover, SettingsSection, useAction, useLoad } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, SettingsSection, useAction, useLoad } from '../ui';
+import { Menu, type MenuEntry } from '../menu';
 import {
   cleanGuidePath,
   findSkillFile,
@@ -548,21 +549,7 @@ function GuideRow(props: {
   const locale = currentLanguage();
   const total = g.size + g.files_size;
   const tokens = messageTokens(g);
-  const item = (key: MessageKey, icon: LucideIcon, run: () => void, close: () => void, danger = false) => (
-    <button
-      type="button"
-      role="menuitem"
-      className={danger ? 'menu-item danger' : 'menu-item'}
-      disabled={props.busy}
-      onClick={() => {
-        close();
-        run();
-      }}
-    >
-      <Icon icon={icon} />
-      <span>{t(key)}</span>
-    </button>
-  );
+  const item = (key: MessageKey, icon: LucideIcon, run: () => void, danger = false): MenuEntry => ({ id: key, label: t(key), icon, onSelect: run, disabled: props.busy, danger });
   return (
     <li className="guide-row">
       <span className="guide-row-ico">
@@ -608,24 +595,20 @@ function GuideRow(props: {
           )}
         </p>
       </div>
-      <Popover
+      <Menu
         className="btn btn-small btn-ghost btn-icon guide-row-more"
         label={<Icon icon={Ellipsis} />}
         title={t('team.guides.actionsFor', { name: g.name })}
-        role="menu"
         align="end"
         panelClass="menu guide-row-menu"
-      >
-        {(close) => (
-          <>
-            {item('team.guides.edit', Pencil, props.onEdit, close)}
-            {item(g.files > 0 ? 'team.guides.downloadZip' : 'team.guides.download', Download, props.onDownload, close)}
-            {item('team.guides.replace', FolderSync, props.onReplace, close)}
-            <hr className="menu-sep" />
-            {item('team.guides.delete', Trash2, props.onDelete, close, true)}
-          </>
-        )}
-      </Popover>
+        items={[
+          item('team.guides.edit', Pencil, props.onEdit),
+          item(g.files > 0 ? 'team.guides.downloadZip' : 'team.guides.download', Download, props.onDownload),
+          item('team.guides.replace', FolderSync, props.onReplace),
+          { id: 'sep', separator: true },
+          item('team.guides.delete', Trash2, props.onDelete, true),
+        ]}
+      />
     </li>
   );
 }

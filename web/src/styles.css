@@ -2237,6 +2237,7 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 /* Archiving, sharing and exporting a dashboard */
 .menu-label svg.lucide { width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 .menu-item.sub { padding-left: 34px; }
+.menu-item .menu-check { margin-left: auto; color: var(--accent); }
 .menu-item.sub svg.lucide { margin-left: auto; color: var(--accent); }
 .menu-note { margin: 0; padding: 2px 8px 8px; font-size: var(--text-sm); line-height: 16px; color: var(--muted); white-space: normal; }
 .export-menu { width: 280px; }
@@ -2488,7 +2489,7 @@ body:has(.ask-dock) .app-toast { bottom: 88px; }
 .tabs-menu-row .wtab-ico, .tabs-menu-row .menu-item .wtab-ico svg.lucide, .tab-switch .wtab-ico svg.lucide { color: var(--hue); }
 .tabs-menu-row .menu-item svg.lucide.tabs-menu-pin { color: var(--muted); width: 13px; height: 13px; }
 .tabs-menu .wtab-dot { margin-left: auto; }
-.tab-menu { position: fixed; z-index: var(--z-context); min-width: 230px; }
+.context-menu { position: fixed; z-index: var(--z-context); min-width: 230px; }
 @media (hover: none) { .wtab-close { opacity: 1; } }
 /* Tablets and phones: one button with the tab in front and how many there are; the list opens from it. */
 @media (width < 1024px) {

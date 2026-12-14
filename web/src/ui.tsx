@@ -968,6 +968,36 @@ function shownIn(root: HTMLElement | null, selector: string): HTMLElement[] {
   return Array.from(root?.querySelectorAll<HTMLElement>(selector) ?? []).filter((el) => (typeof el.checkVisibility === 'function' ? el.checkVisibility() : true));
 }
 
+/** A menu's items the keyboard stops on: those that can be chosen. */
+export const MENU_ITEMS = '[role^="menuitem"]:not(:disabled):not([aria-disabled="true"])';
+
+/**
+ * The keys of a menu (WAI-ARIA's menu pattern): the arrows go along its items, round its ends; Home and End to the
+ * first and the last; a letter to the next item whose name starts with it. A field in the menu keeps its own keys
+ * but the arrows.
+ */
+export function moveInMenu(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'target' | 'preventDefault'>, items: HTMLElement[]): void {
+  if (!items.length) return;
+  const at = items.indexOf(document.activeElement as HTMLElement);
+  const field = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable="true"]');
+  let next: number | null = null;
+  if (e.key === 'ArrowDown') next = (at + 1) % items.length;
+  else if (e.key === 'ArrowUp') next = at < 0 ? items.length - 1 : (at - 1 + items.length) % items.length;
+  else if (field) return;
+  else if (e.key === 'Home') next = 0;
+  else if (e.key === 'End') next = items.length - 1;
+  else if (e.key.length === 1 && e.key.trim() && !e.altKey && !e.ctrlKey && !e.metaKey) {
+    const letter = e.key.toLocaleLowerCase();
+    for (let i = 1; i <= items.length && next === null; i++) {
+      const j = (at + i + items.length) % items.length;
+      if ((items[j]!.textContent ?? '').trim().toLocaleLowerCase().startsWith(letter)) next = j;
+    }
+    if (next === null) return;
+  } else return;
+  e.preventDefault();
+  items[next]?.focus();
+}
+
 /** The room a floating panel keeps from the edge that would cut it off. */
 const PANEL_EDGE = 8;
 
@@ -1075,12 +1105,7 @@ export function Popover(props: {
   useEscapeLayer(open, close);
 
   const onPanelKey = (e: ReactKeyboardEvent) => {
-    if (!menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
-    const items = shownIn(wrap.current, '.pop-panel [role^="menuitem"]');
-    const at = items.indexOf(document.activeElement as HTMLElement);
-    const next = items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length];
-    next?.focus();
-    e.preventDefault();
+    if (menu) moveInMenu(e, shownIn(wrap.current, `.pop-panel ${MENU_ITEMS}`));
   };
 
   return (

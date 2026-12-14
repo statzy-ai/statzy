@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useState } from 'react';
-import { AppWindow, Archive, Check, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Languages, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AppWindow, Archive, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Languages, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
 import { api, type Dashboard } from '../../api';
 import { t } from '../../i18n';
 import { useNavigate, type Navigate } from '../../router';
-import { Icon, Popover } from '../../ui';
+import { Icon } from '../../ui';
+import { Menu, type MenuEntry } from '../../menu';
 import type { PaletteAction } from '../../palette-actions';
 
 /** What the dashboard's "More" menu is told: what it can do, and what to do. */
@@ -78,59 +79,33 @@ export function MoreMenu(props: MoreMenuProps) {
     if (dash.can_edit && areas === null) api.areas().then((r) => setAreas(r.areas), () => setAreas([]));
   }, [dash.can_edit, areas]);
   const here = dash.area?.id ?? '';
-  const items = moreItems(props, navigate);
 
-  return (
-    <Popover className="btn btn-icon" title={t('dash.more')} label={<Icon icon={Ellipsis} />}>
-      {(close) => (
-        <>
-          {items.map((item, i) => (
-            <Fragment key={item.id}>
-              {i > 0 && items[i - 1]!.group !== item.group && <hr className="menu-sep" />}
-              <button
-                type="button"
-                role="menuitem"
-                className={`menu-item${item.narrow ? ' more-narrow' : ''}`}
-                disabled={item.disabled}
-                title={item.title}
-                onClick={() => {
-                  close();
-                  item.run();
-                }}
-              >
-                <Icon icon={item.icon} />
-                <span>{item.label}</span>
-              </button>
-              {/* A team without areas has nowhere to move a dashboard: no lone "No area" to pick. */}
-              {item.id === 'duplicate' && dash.can_edit && areas !== null && areas.length > 0 && (
-                <>
-                  <p className="menu-label">
-                    <Icon icon={FolderInput} />
-                    {t('dash.moveTo')}
-                  </p>
-                  {[{ id: '', name: t('dash.move.none') }, ...areas].map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={here === a.id}
-                      className="menu-item sub"
-                      disabled={busy}
-                      onClick={() => {
-                        close();
-                        if (here !== a.id) props.onMove(a.id || null);
-                      }}
-                    >
-                      <span className="ellipsis">{a.name}</span>
-                      {here === a.id && <Icon icon={Check} />}
-                    </button>
-                  ))}
-                </>
-              )}
-            </Fragment>
-          ))}
-        </>
-      )}
-    </Popover>
-  );
+  // Read when the menu opens: the areas may have come in since.
+  const menuItems = (): MenuEntry[] => {
+    const items = moreItems(props, navigate);
+    const list: MenuEntry[] = [];
+    items.forEach((item, i) => {
+      if (i > 0 && items[i - 1]!.group !== item.group) list.push({ id: `sep-${item.id}`, separator: true });
+      list.push({ id: item.id, label: item.label, icon: item.icon, title: item.title, disabled: item.disabled, className: item.narrow ? 'more-narrow' : undefined, onSelect: item.run });
+      // A team without areas has nowhere to move a dashboard: no lone "No area" to pick.
+      if (item.id === 'duplicate' && dash.can_edit && areas !== null && areas.length > 0) {
+        list.push({ id: 'move', heading: t('dash.moveTo'), icon: FolderInput });
+        for (const a of [{ id: '', name: t('dash.move.none') }, ...areas]) {
+          list.push({
+            id: `area-${a.id}`,
+            label: a.name,
+            checked: here === a.id,
+            className: 'sub',
+            disabled: busy,
+            onSelect: () => {
+              if (here !== a.id) props.onMove(a.id || null);
+            },
+          });
+        }
+      }
+    });
+    return list;
+  };
+
+  return <Menu className="btn btn-icon" title={t('dash.more')} label={<Icon icon={Ellipsis} />} items={menuItems} />;
 }
