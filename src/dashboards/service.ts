@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { DRILL_ROW_LIMIT, MAX_TEMPLATE_NOTE } from '../shared/limits.js';
 import { log } from '../log.js';
-import type { Role } from '../admin.js';
 import type { Principal } from '../auth.js';
-import { isUniqueViolation, type Db } from '../db.js';
+import { isUniqueViolation } from '../db.js';
 import { designLogo, resolveDesign, type ResolvedDesign } from '../design-systems.js';
 import { LOGO_ASSET } from '../shared/assets.js';
 import { UserError } from '../errors.js';
@@ -21,7 +20,8 @@ import { bundleFiles, bundleInfo, type PageFile } from '../pages.js';
 import { diffDashboards, diffParsed, parseVersion, sameJson, type BlockChanges } from './diff.js';
 import { checkTranslations, coverage, normalText, pageTexts, pruneTexts, textAttributes, translateDoc, type PageText, type TextAttributes, type Translations } from './texts.js';
 import { LANGUAGE_CODES, LANGUAGES, languageOf, type Language } from '../shared/languages.js';
-import { edits, seesPublished, type AccessFacts, type EditPolicy, type Visibility } from './access.js';
+import { areaOf, DashboardGate, selectFor, staleDraft, type DashboardRow } from './gate.js';
+import { DashboardPublishing } from './publishing.js';
 import {
   splitBlocks,
   validateDashboard,
@@ -30,91 +30,19 @@ import {
   type ValidationResult,
 } from './validate.js';
 import { recordOpen } from '../dashboard-opens.js';
-import { notify } from '../notifications.js';
-import { channelEvent } from '../channel-queue.js';
 import { addAsset, assetIdsIn, assetUrls, copyAssets, listAssets, removeAsset, showsLogo, type AssetInfo } from './assets.js';
 import type { Lane } from '../connectors/types.js';
 import { dashboardReadership } from '../readership.js';
 import type { DashboardScope } from '../shared/api/dashboards.js';
 
-/** The access a person read before changing it (setAccess's before): its edit policy and its grants, emails in lower case. */
-function accessOf(value: unknown): { editPolicy: string; grants: { email: string; can_edit: boolean }[] } {
-  const r = (value ?? {}) as Record<string, unknown>;
-  if (typeof value !== 'object' || value === null || typeof r['edit_policy'] !== 'string' || !Array.isArray(r['grants']) || r['grants'].length > 500) {
-    throw new UserError('before must be the access as it was read: edit_policy and grants.', 'invalid', 'dashboard.bad_grants');
-  }
-  const grants = r['grants'].map((g) => {
-    const x = (g ?? {}) as Record<string, unknown>;
-    if (typeof x['email'] !== 'string') throw new UserError('Each grant needs the email of a member of the team.', 'invalid', 'dashboard.bad_grants');
-    return { email: x['email'].trim().toLowerCase(), can_edit: x['can_edit'] === true };
-  });
-  return { editPolicy: r['edit_policy'], grants };
-}
-
-
 function nameTaken(name: string): UserError {
   return new UserError(`The name "${name}" is already used in this team. Choose another one.`, 'invalid', 'dashboard.name_taken', { p1: name });
 }
-
-
 
 export { DRILL_ROW_LIMIT };
 /** Rows of a detail list on one page, and at most when asked. */
 export const DRILL_PAGE = 100;
 export const DRILL_PAGE_MAX = 500;
-
-/**
- * Pins a version of a dashboard ($1, $2) to the latest version of every
- * dataset its data sources and detail lists read. A published version runs
- * those until it is published again. Migration 19 holds the same rule.
- */
-const PIN_DATASETS = `
-UPDATE dashboard_versions v
-   SET dataset_pins = COALESCE((
-     SELECT jsonb_object_agg(ds.name, jsonb_build_object('id', ds.id, 'version', ds.version))
-       FROM datasets ds
-      WHERE ds.team_id = d.team_id
-        AND (EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(v.doc->'data') = 'object' THEN v.doc->'data' ELSE '{}'::jsonb END) e
-                      WHERE e.value->>'dataset' = ds.name)
-          OR EXISTS (SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(v.doc->'drill') = 'object' THEN v.doc->'drill' ELSE '{}'::jsonb END) e
-                      WHERE e.value->>'dataset' = ds.name))
-   ), '{}'::jsonb)
-  FROM dashboards d
- WHERE d.id = $1 AND v.dashboard_id = d.id AND v.version = $2`;
-
-/**
- * Adds to a published version's pins the datasets its datasets are built on,
- * however far down, at their latest versions: a change to a base's rules
- * reaches it, like any other change, when it is published again.
- */
-async function pinBases(db: Db, dashboardId: string, version: number) {
-  const [row] = await db.query<{ pins: DatasetPins | null; team_id: string }>(
-    'SELECT v.dataset_pins AS pins, d.team_id FROM dashboard_versions v JOIN dashboards d ON d.id = v.dashboard_id WHERE v.dashboard_id = $1 AND v.version = $2',
-    [dashboardId, version],
-  );
-  if (!row?.pins) return;
-  const pins: DatasetPins = { ...row.pins };
-  let todo = Object.values(pins);
-  let added = false;
-  while (todo.length) {
-    const found = await db.query<{ name: string; id: string; version: number }>(
-      `SELECT DISTINCT b.name, b.id, b.version
-         FROM dataset_versions dv
-         CROSS JOIN LATERAL unnest(dv.bases) AS base(name)
-         JOIN datasets b ON b.team_id = $1 AND b.name = base.name
-        WHERE (dv.dataset_id::text || ':' || dv.version) = ANY($2::text[])`,
-      [row.team_id, todo.map((p) => `${p.id}:${p.version}`)],
-    );
-    todo = [];
-    for (const f of found) {
-      if (Object.hasOwn(pins, f.name)) continue;
-      pins[f.name] = { id: f.id, version: f.version };
-      todo.push(pins[f.name]!);
-      added = true;
-    }
-  }
-  if (added) await db.query('UPDATE dashboard_versions SET dataset_pins = $3 WHERE dashboard_id = $1 AND version = $2', [dashboardId, version, JSON.stringify(pins)]);
-}
 
 export interface PlatformServices extends Services {
   plugins: PluginRegistry;
@@ -143,63 +71,7 @@ export type VersionRef = VersionKind | number;
 /** Who saved a version: an assistant through MCP, a person in the web app, the web app's assistant, or an import of a bundle of files. */
 export type VersionSource = 'mcp' | 'web' | 'ai' | 'import';
 
-interface DashboardRow {
-  id: string;
-  team_id: string;
-  slug: string;
-  title: string;
-  owner_id: string;
-  owner_name: string;
-  visibility: Visibility;
-  draft_version: number;
-  published_version: number | null;
-  /** A draft newer than the published version that shows the same page (an undo back to it). */
-  draft_as_published: boolean;
-  area_slug: string | null;
-  area_name: string | null;
-  updated_at: Date | string;
-  archived_at: Date | string | null;
-  archived_by_name: string | null;
-  /** The owner is no longer a member of the team. */
-  owner_gone: boolean;
-  edit_policy: EditPolicy;
-  /** The person asking is a member of the dashboard's area. */
-  in_area: boolean;
-  /** What the person asking was granted on this dashboard, if anything. */
-  my_access: 'view' | 'edit' | null;
-  /** Offered as a template of the team: when, by whom, and what for. */
-  template_at: Date | string | null;
-  template_by_name: string | null;
-  template_note: string | null;
-  /** The person asking keeps it among their favourites, and last opened it then. */
-  favourite: boolean;
-  opened_at: Date | string | null;
-}
-
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-/** A dashboard's area as the API sends it: its slug and name come from one join, and an area always has a name. */
-const areaOf = (d: Pick<DashboardRow, 'area_slug' | 'area_name'>) => (d.area_slug ? { id: d.area_slug, name: d.area_name ?? d.area_slug } : null);
-/** Dashboards with what the person asking (the parameter `user`, such as $3) may do with each. */
-const selectFor = (user: string) => `SELECT d.id, d.team_id, d.slug, d.title, d.owner_id, u.name AS owner_name, d.visibility,
-                       d.draft_version, d.published_version, a.slug AS area_slug, a.name AS area_name, d.updated_at,
-                       d.archived_at, au.name AS archived_by_name, d.edit_policy,
-                       d.template_at, tu.name AS template_by_name, d.template_note,
-                       NOT EXISTS (SELECT 1 FROM team_members m WHERE m.team_id = d.team_id AND m.user_id = d.owner_id) AS owner_gone,
-                       EXISTS (SELECT 1 FROM area_members am WHERE am.area_id = d.area_id AND am.user_id = ${user}) AS in_area,
-                       (SELECT CASE WHEN g.can_edit THEN 'edit' ELSE 'view' END FROM dashboard_access g
-                         WHERE g.dashboard_id = d.id AND g.user_id = ${user}) AS my_access,
-                       coalesce(mk.favourite, false) AS favourite, mk.last_opened_at AS opened_at,
-                       CASE WHEN d.published_version IS NOT NULL AND d.draft_version > d.published_version THEN coalesce((
-                         SELECT dv.doc_hash = pv.doc_hash FROM dashboard_versions dv JOIN dashboard_versions pv ON pv.dashboard_id = dv.dashboard_id
-                          WHERE dv.dashboard_id = d.id AND dv.version = d.draft_version AND pv.version = d.published_version), false)
-                       ELSE false END AS draft_as_published
-                  FROM dashboards d
-                  JOIN users u ON u.id = d.owner_id
-                  LEFT JOIN dashboard_marks mk ON mk.dashboard_id = d.id AND mk.user_id = ${user}
-                  LEFT JOIN areas a ON a.id = d.area_id
-                  LEFT JOIN users au ON au.id = d.archived_by
-                  LEFT JOIN users tu ON tu.id = d.template_by`;
 
 /** A window that has not said it is still there for this long no longer counts as present. */
 const PRESENCE_SECONDS = 30;
@@ -228,87 +100,17 @@ export class Dashboards {
   readonly #s: PlatformServices;
   readonly #who: Principal;
   readonly #ws: Workspace;
+  /** Who may do what with each dashboard, and the dashboards as the person asking finds them. */
+  readonly #gate: DashboardGate;
+  readonly #publishing: DashboardPublishing;
 
   /** lane: background for work nobody watches (a delivery), which leaves people a turn on each connection. */
   constructor(services: PlatformServices, who: Principal, options: { lane?: Lane } = {}) {
     this.#s = services;
     this.#who = who;
     this.#ws = new Workspace(services, who, options);
-  }
-
-  // ---- permissions ---------------------------------------------------------
-
-  #isOwner(d: DashboardRow) {
-    return d.owner_id === this.#who.userId;
-  }
-
-  /**
-   * Editing the draft: its owner; a person granted edit, whatever their role;
-   * a lead, for a team or area dashboard; an editor, for a team dashboard or
-   * one of their area's, unless editing is only for the people listed.
-   * (The same rule in SQL: EDITABLE_SQL in dashboards/access.ts.)
-   */
-  canEdit(d: DashboardRow): boolean {
-    return edits(this.#facts(d));
-  }
-
-  /** What decides the person asking's access to a dashboard. */
-  #facts(d: DashboardRow): AccessFacts {
-    return { visibility: d.visibility, edit_policy: d.edit_policy, owner: this.#isOwner(d), role: this.#who.role, in_area: d.in_area, grant: d.my_access };
-  }
-
-  /**
-   * Changing who sees and edits it: its owner, or a lead of the team for a team
-   * or area dashboard or one whose owner left. A lead given access to someone's
-   * private dashboard does not get to widen it.
-   */
-  canShare(d: DashboardRow): boolean {
-    return this.#isOwner(d) || (this.#who.role === 'lead' && d.visibility !== 'private') || this.#ownerLeft(d);
-  }
-
-  /**
-   * A lead looks after the dashboards of someone who left the team: a private
-   * one would otherwise be out of everyone's reach.
-   */
-  #ownerLeft(d: DashboardRow): boolean {
-    return d.owner_gone && this.#who.role === 'lead';
-  }
-
-  /** Archiving and restoring: whoever can edit it, or a lead when its owner left the team. */
-  canManage(d: DashboardRow): boolean {
-    return this.canEdit(d) || this.#ownerLeft(d);
-  }
-
-  canView(d: DashboardRow, kind: VersionKind): boolean {
-    // Never published, archived or not: there is no published version to see.
-    if (kind === 'published' && d.published_version === null) return false;
-    // An archived dashboard is only seen by those who can restore it.
-    if (d.archived_at !== null) return this.canManage(d);
-    if (kind === 'published') return d.published_version !== null && (seesPublished(this.#facts(d)) || this.#ownerLeft(d));
-    return this.canManage(d);
-  }
-
-  /** Deleting for good: the owner, or a lead of the team for a team or area dashboard or one whose owner left. */
-  canDelete(d: DashboardRow): boolean {
-    return this.#isOwner(d) || (d.visibility !== 'private' && this.#who.role === 'lead') || this.#ownerLeft(d);
-  }
-
-  #assertActive(d: DashboardRow) {
-    if (d.archived_at !== null) {
-      throw new UserError(`"${d.slug}" is archived. Restore it in the web app before changing it.`, 'invalid', 'dashboard.archived', { p1: d.slug });
-    }
-  }
-
-  /**
-   * Publishing for an audience: private only by its owner; for its area (it
-   * needs one) or the team, by an editor or lead who can edit it. A viewer
-   * granted edit saves drafts, but does not widen who sees it.
-   */
-  canPublish(d: DashboardRow, visibility: Visibility): boolean {
-    if (!this.canEdit(d)) return false;
-    if (visibility === 'private') return this.#isOwner(d);
-    if (visibility === 'area' && !d.area_slug) return false;
-    return this.#who.role !== 'viewer';
+    this.#gate = new DashboardGate(services.db, who);
+    this.#publishing = new DashboardPublishing({ db: services.db, who, gate: this.#gate });
   }
 
   // ---- reading ---------------------------------------------------------------
@@ -369,27 +171,13 @@ export class Dashboards {
     return { datasets, components: await this.#componentMap(enabled) };
   }
 
-  async #find(slug: string): Promise<DashboardRow | undefined> {
-    const rows = await this.#s.db.query<DashboardRow>(`${selectFor('$3')} WHERE d.team_id = $1 AND d.slug = $2`, [this.#who.teamId, slug, this.#who.userId]);
-    return rows[0];
-  }
-
-  /** A dashboard the caller may see. Others in the team look exactly like missing ones. */
-  async #visible(slug: string): Promise<DashboardRow> {
-    const d = await this.#find(slug);
-    if (!d || !(this.canView(d, 'published') || this.canView(d, 'draft'))) {
-      throw new UserError(`There is no dashboard "${slug}" that you can see in this team. Use list_dashboards.`, 'not_found', 'dashboard.not_found', { p1: slug });
-    }
-    return d;
-  }
-
   /** title: the dashboards table keeps the draft's; people who cannot see the draft get the published one's. */
   #summary(d: DashboardRow, title = d.title) {
     return {
       name: d.slug,
       title,
       owner: d.owner_name,
-      mine: this.#isOwner(d),
+      mine: this.#gate.isOwner(d),
       visibility: d.visibility,
       edit_policy: d.edit_policy,
       area: areaOf(d),
@@ -398,10 +186,10 @@ export class Dashboards {
       unpublished_changes: d.published_version === null || (d.draft_version > d.published_version && !d.draft_as_published),
       draft_version: d.draft_version,
       published_version: d.published_version,
-      can_edit: this.canEdit(d),
-      can_manage: this.canManage(d),
-      can_delete: this.canDelete(d),
-      can_share: this.canShare(d),
+      can_edit: this.#gate.canEdit(d),
+      can_manage: this.#gate.canManage(d),
+      can_delete: this.#gate.canDelete(d),
+      can_share: this.#gate.canShare(d),
       updated_at: new Date(d.updated_at).toISOString(),
       archived: d.archived_at !== null,
       archived_at: d.archived_at ? new Date(d.archived_at).toISOString() : null,
@@ -423,8 +211,8 @@ export class Dashboards {
    * published for the team or an area, so whoever is offered it can see it.
    */
   async setTemplate(slug: string, note: string | null) {
-    const d = await this.#visible(slug);
-    if (!this.canShare(d)) throw new UserError(`You cannot offer "${slug}" as a template.`, 'forbidden', 'dashboard.cannot_template', { p1: slug });
+    const d = await this.#gate.visible(slug);
+    if (!this.#gate.canShare(d)) throw new UserError(`You cannot offer "${slug}" as a template.`, 'forbidden', 'dashboard.cannot_template', { p1: slug });
     if (note === null) {
       await this.#s.db.query('UPDATE dashboards SET template_at = NULL, template_by = NULL, template_note = NULL WHERE id = $1', [d.id]);
       return { name: d.slug, title: d.title, note: null };
@@ -453,7 +241,7 @@ export class Dashboards {
          ORDER BY d.template_at DESC`,
         [this.#who.teamId, this.#who.userId],
       )
-    ).filter((d) => this.canView(d, 'published'));
+    ).filter((d) => this.#gate.canView(d, 'published'));
     if (!rows.length) return [];
     // Every template's published page in one read.
     const docs = new Map(
@@ -523,7 +311,7 @@ export class Dashboards {
       where.push('mk.favourite');
     }
     const rows = (await this.#s.db.query<DashboardRow>(`${selectFor(user)} WHERE ${where.join(' AND ')} ORDER BY d.updated_at DESC`, params)).filter(
-      (d) => this.canView(d, 'published') || this.canView(d, 'draft'),
+      (d) => this.#gate.canView(d, 'published') || this.#gate.canView(d, 'draft'),
     );
     const titles = await this.#shownTitles(rows);
     const shown = rows.map((d) => this.#summary(d, titles.get(d.id) ?? d.title));
@@ -534,7 +322,7 @@ export class Dashboards {
 
   /** Someone who only sees the published version gets its title, not the draft's: those titles, by dashboard id. */
   async #shownTitles(rows: DashboardRow[]): Promise<Map<string, string>> {
-    const published = rows.filter((d) => !this.canView(d, 'draft') && d.published_version !== d.draft_version);
+    const published = rows.filter((d) => !this.#gate.canView(d, 'draft') && d.published_version !== d.draft_version);
     const titles = new Map<string, string>();
     if (published.length) {
       const r = await this.#s.db.query<{ id: string; title: string }>(
@@ -554,7 +342,7 @@ export class Dashboards {
 
   /** A dashboard the person sees: its id (for what is kept with it, such as conversations) and its draft and published version numbers. */
   async versionsOf(slug: string): Promise<{ id: string; draft: number; published: number | null }> {
-    const d = await this.#visible(slug);
+    const d = await this.#gate.visible(slug);
     return { id: d.id, draft: d.draft_version, published: d.published_version };
   }
 
@@ -564,7 +352,7 @@ export class Dashboards {
    * ago or more, so reloads and edits do not count again.
    */
   async opened(slug: string) {
-    const d = await this.#visible(slug);
+    const d = await this.#gate.visible(slug);
     await this.#s.db.query(
       `INSERT INTO dashboard_marks (user_id, dashboard_id, last_opened_at, opens) VALUES ($1, $2, now(), 1)
        ON CONFLICT (user_id, dashboard_id) DO UPDATE SET
@@ -578,8 +366,8 @@ export class Dashboards {
 
   /** How often a dashboard was opened lately, and by how many: for those who may change it (counts, never names). */
   async usage(slug: string, days: number) {
-    const d = await this.#visible(slug);
-    if (!this.canEdit(d)) throw new UserError('Only those who may change a dashboard see how often it is read.', 'forbidden', 'dashboard.usage_forbidden');
+    const d = await this.#gate.visible(slug);
+    if (!this.#gate.canEdit(d)) throw new UserError('Only those who may change a dashboard see how often it is read.', 'forbidden', 'dashboard.usage_forbidden');
     return dashboardReadership(this.#s.db, d.id, days);
   }
 
@@ -598,13 +386,13 @@ export class Dashboards {
 
   /** The filters saved as views on a dashboard the person sees: theirs, and those shared with everyone who sees it. */
   async viewsOf(slug: string) {
-    const d = await this.#visible(slug);
-    return new DashboardViews(this.#s.db, this.#who.userId, { id: d.id, canEdit: this.canEdit(d) });
+    const d = await this.#gate.visible(slug);
+    return new DashboardViews(this.#s.db, this.#who.userId, { id: d.id, canEdit: this.#gate.canEdit(d) });
   }
 
   /** A dashboard the person sees, kept among their favourites or no longer. */
   async setFavourite(slug: string, on: boolean) {
-    const d = await this.#visible(slug);
+    const d = await this.#gate.visible(slug);
     await this.#s.db.query(
       `INSERT INTO dashboard_marks (user_id, dashboard_id, favourite) VALUES ($1, $2, $3)
        ON CONFLICT (user_id, dashboard_id) DO UPDATE SET favourite = EXCLUDED.favourite`,
@@ -624,7 +412,7 @@ export class Dashboards {
          ORDER BY mk.last_opened_at DESC, d.id LIMIT $3 OFFSET $4`,
         [this.#who.teamId, this.#who.userId, page, offset],
       );
-      kept.push(...rows.filter((d) => this.canView(d, 'published') || this.canView(d, 'draft')));
+      kept.push(...rows.filter((d) => this.#gate.canView(d, 'published') || this.#gate.canView(d, 'draft')));
       if (rows.length < page) break;
     }
     const shown = kept.slice(0, limit);
@@ -638,19 +426,19 @@ export class Dashboards {
    * version of each dataset (pins: null).
    */
   async #load(slug: string, ref?: VersionRef) {
-    const d = await this.#visible(slug);
+    const d = await this.#gate.visible(slug);
     let chosen: VersionKind | 'history';
     let version: number;
     if (typeof ref === 'number') {
       // Earlier versions are part of the history, which only editors see.
-      if (!this.canEdit(d) || !Number.isInteger(ref) || ref < 1 || ref > d.draft_version) {
+      if (!this.#gate.canEdit(d) || !Number.isInteger(ref) || ref < 1 || ref > d.draft_version) {
         throw new UserError(`"${slug}" has no version ${ref} that you can see.`, 'not_found', 'dashboard.no_version', { p1: slug, p2: ref });
       }
       version = ref;
       chosen = ref === d.draft_version ? 'draft' : 'history';
     } else {
-      const kind: VersionKind = ref ?? (this.canView(d, 'published') ? 'published' : 'draft');
-      if (!this.canView(d, kind)) {
+      const kind: VersionKind = ref ?? (this.#gate.canView(d, 'published') ? 'published' : 'draft');
+      if (!this.#gate.canView(d, kind)) {
         throw new UserError(
           kind === 'published' ? `Dashboard "${slug}" has not been published yet.` : `You cannot see the draft of "${slug}".`,
           'not_found',
@@ -671,11 +459,11 @@ export class Dashboards {
     return {
       dashboard: {
         // Someone who cannot see the draft gets the title of the version they see.
-        ...this.#summary(d, this.canView(d, 'draft') ? d.title : v.doc.title),
+        ...this.#summary(d, this.#gate.canView(d, 'draft') ? d.title : v.doc.title),
         version: { kind: chosen, number: version, author: v.author, saved_at: new Date(v.created_at).toISOString() },
-        can_publish_team: this.canPublish(d, 'team'),
-        can_publish_area: this.canPublish(d, 'area'),
-        can_publish_private: this.canPublish(d, 'private'),
+        can_publish_team: this.#gate.canPublish(d, 'team'),
+        can_publish_area: this.#gate.canPublish(d, 'area'),
+        can_publish_private: this.#gate.canPublish(d, 'private'),
         doc: v.doc,
       },
       // A published version without pins (none was recorded) reads the latest versions.
@@ -741,11 +529,11 @@ export class Dashboards {
       );
     }
     const areaId = await this.#areaId(input.area);
-    const existing = await this.#find(input.name);
-    if (existing && !this.canEdit(existing)) {
+    const existing = await this.#gate.find(input.name);
+    if (existing && !this.#gate.canEdit(existing)) {
       throw new UserError(`The name "${input.name}" is already used in this team by a dashboard you cannot edit. Choose another name.`, 'forbidden', 'dashboard.name_taken', { p1: input.name });
     }
-    if (existing) this.#assertActive(existing);
+    if (existing) this.#gate.assertActive(existing);
     if (existing) this.#checkMove(existing, input.area === undefined ? undefined : input.area || null);
     // A first check before any work; the one that counts is made on the locked row below.
     if (existing && input.baseVersion !== undefined) this.#checkBase(existing.slug, existing.draft_version, input.baseVersion);
@@ -801,7 +589,7 @@ export class Dashboards {
         if (!row) {
           throw new UserError(`There is no dashboard "${input.name}" that you can see in this team. Use list_dashboards.`, 'not_found', 'dashboard.not_found', { p1: input.name });
         }
-        if (row.archived_at !== null) this.#assertActive({ ...existing, archived_at: row.archived_at });
+        if (row.archived_at !== null) this.#gate.assertActive({ ...existing, archived_at: row.archived_at });
         if (typeof input.baseVersion === 'number') this.#checkBase(existing.slug, row.draft_version, input.baseVersion);
         const next = row.draft_version + 1;
         // What it changed from the version before it, stored so the history does not read every page.
@@ -824,8 +612,8 @@ export class Dashboards {
       if (!isUniqueViolation(err)) throw err;
       // Someone else wrote first: another version with the same number, or another dashboard with this name.
       if (!existing) throw nameTaken(input.name);
-      const now = await this.#find(input.name);
-      throw this.#stale(input.name, now?.draft_version ?? existing.draft_version, typeof input.baseVersion === 'number' ? input.baseVersion : existing.draft_version);
+      const now = await this.#gate.find(input.name);
+      throw staleDraft(input.name, now?.draft_version ?? existing.draft_version, typeof input.baseVersion === 'number' ? input.baseVersion : existing.draft_version);
     }
     return { name: input.name, ...saved, blocks: result.blocks, warnings: result.warnings };
   }
@@ -833,9 +621,9 @@ export class Dashboards {
   /** The latest draft of a dashboard the caller can edit. */
   async #latestDraft(name: string) {
     const current = await this.get(name, 'draft').catch(async (err: unknown) => {
-      const d = await this.#find(name);
+      const d = await this.#gate.find(name);
       // Saying "you cannot edit it" only about a dashboard the person can see: a private one stays unseen.
-      if (d && !this.canEdit(d) && this.canView(d, 'published')) {
+      if (d && !this.#gate.canEdit(d) && this.#gate.canView(d, 'published')) {
         throw new UserError(`You cannot edit "${name}".`, 'forbidden', 'dashboard.cannot_edit', { p1: name });
       }
       throw err;
@@ -947,8 +735,8 @@ export class Dashboards {
    * newest `limit` versions, or those before version `before`; `more` says whether older ones are left.
    */
   async history(slug: string, limit = 50, before?: number) {
-    const d = await this.#find(slug);
-    if (!d || !this.canEdit(d)) {
+    const d = await this.#gate.find(slug);
+    if (!d || !this.#gate.canEdit(d)) {
       throw new UserError(`There is no dashboard "${slug}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: slug });
     }
     // Each version stores what it changed when it is saved: the pages themselves are not read.
@@ -1050,22 +838,13 @@ export class Dashboards {
         { p1: name },
       );
     }
-    if (base !== draft) throw this.#stale(name, draft, base);
-  }
-
-  #stale(name: string, draft: number, base: number): UserError {
-    return new UserError(
-      `Nothing was saved: the draft of "${name}" is now version ${draft}, not version ${base}. Someone saved it after you read it. Read it again with get_dashboard and make your change on version ${draft}.`,
-      'invalid',
-      'dashboard.stale',
-      { p1: name, p2: draft, p3: base },
-    );
+    if (base !== draft) throw staleDraft(name, draft, base);
   }
 
   /** One saved version of a dashboard the caller can edit, to compare or restore it. */
   async version(slug: string, version: number): Promise<{ id: string; title: string; draft_version: number; doc: DashboardDoc }> {
-    const d = await this.#find(slug);
-    if (!d || !this.canEdit(d)) {
+    const d = await this.#gate.find(slug);
+    if (!d || !this.#gate.canEdit(d)) {
       throw new UserError(`There is no dashboard "${slug}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: slug });
     }
     const rows = await this.#s.db.query<{ doc: DashboardDoc }>('SELECT doc FROM dashboard_versions WHERE dashboard_id = $1 AND version = $2', [d.id, version]);
@@ -1078,8 +857,8 @@ export class Dashboards {
    * editor sees what publishing would change. Editors only, as the history.
    */
   async compare(slug: string, from?: number, to?: number): Promise<{ from: number; to: number; changes: BlockChanges }> {
-    const d = await this.#find(slug);
-    if (!d || !this.canEdit(d)) {
+    const d = await this.#gate.find(slug);
+    if (!d || !this.#gate.canEdit(d)) {
       throw new UserError(`There is no dashboard "${slug}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: slug });
     }
     const a = from ?? d.published_version;
@@ -1242,7 +1021,7 @@ export class Dashboards {
     for (let attempt = 0; ; attempt += 1) {
       const current = await this.#latestDraft(name);
       // A base newer than the draft is not one a retry finds: the page was read from somewhere else.
-      if (current.version.number < baseVersion) throw this.#stale(name, current.version.number, baseVersion);
+      if (current.version.number < baseVersion) throw staleDraft(name, current.version.number, baseVersion);
       try {
         if (current.version.number === baseVersion) return await this.#touchOn(name, current.doc, edit, baseVersion, copyLabel);
         const base = await this.version(name, baseVersion);
@@ -1303,8 +1082,8 @@ export class Dashboards {
    * Only people who can edit the dashboard take part.
    */
   async presence(name: string, input: { client: string; editing: boolean; block?: string | null | undefined; gone?: boolean }) {
-    const d = await this.#find(name);
-    if (!d || !this.canEdit(d)) throw new UserError(`There is no dashboard "${name}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: name });
+    const d = await this.#gate.find(name);
+    if (!d || !this.#gate.canEdit(d)) throw new UserError(`There is no dashboard "${name}" that you can edit in this team.`, 'not_found', 'dashboard.not_found', { p1: name });
     const client = input.client.slice(0, 64);
     const db = this.#s.db;
     if (input.gone) {
@@ -1353,7 +1132,7 @@ export class Dashboards {
 
   /** Who changed the draft after `base`, for a change of theirs that stands in the way. */
   async #conflict(name: string, base: number, now: number, block: string | null, gone: boolean): Promise<UserError> {
-    const d = await this.#find(name);
+    const d = await this.#gate.find(name);
     // Whoever saved the versions since (the person who asked, for the assistant's), newest first.
     const rows = d
       ? await this.#s.db.query<{ name: string | null }>(
@@ -1392,7 +1171,7 @@ export class Dashboards {
 
   /** Takes a dashboard out of the lists. It keeps its versions and can be restored. */
   async archive(slug: string) {
-    const d = await this.#manageable(slug);
+    const d = await this.#gate.manageable(slug);
     if (d.archived_at === null) {
       await this.#s.db.query('UPDATE dashboards SET archived_at = now(), archived_by = $2 WHERE id = $1', [d.id, this.#who.userId]);
     }
@@ -1400,18 +1179,18 @@ export class Dashboards {
   }
 
   async restore(slug: string) {
-    const d = await this.#manageable(slug);
+    const d = await this.#gate.manageable(slug);
     await this.#s.db.query('UPDATE dashboards SET archived_at = NULL, archived_by = NULL, updated_at = now() WHERE id = $1', [d.id]);
     return { name: d.slug, title: d.title };
   }
 
   /** Deletes an archived dashboard and its versions for good. Conversations about it stay, without it. */
   async remove(slug: string) {
-    const d = await this.#manageable(slug);
+    const d = await this.#gate.manageable(slug);
     if (d.archived_at === null) {
       throw new UserError(`Archive "${d.slug}" before deleting it.`, 'invalid', 'dashboard.not_archived', { p1: d.slug });
     }
-    if (!this.canDelete(d)) {
+    if (!this.#gate.canDelete(d)) {
       throw new UserError(`Only its owner or a team lead can delete "${d.slug}".`, 'forbidden', 'dashboard.cannot_delete', { p1: d.slug });
     }
     await this.#s.db.transaction(async (tx) => {
@@ -1428,15 +1207,15 @@ export class Dashboards {
    * dashboard, else of the published version. Its own history starts at version 1.
    */
   async duplicate(slug: string, input: { name?: string | undefined; copyLabel: string }) {
-    const d = await this.#visible(slug);
-    const source = await this.get(slug, this.canView(d, 'draft') ? 'draft' : 'published');
+    const d = await this.#gate.visible(slug);
+    const source = await this.get(slug, this.#gate.canView(d, 'draft') ? 'draft' : 'published');
     const name = input.name ?? (await this.#freeName(`${d.slug}-copy`));
-    if (await this.#find(name)) throw nameTaken(name);
+    if (await this.#gate.find(name)) throw nameTaken(name);
     const label = input.copyLabel.trim().slice(0, 20) || 'copy';
     const title = `${source.doc.title.slice(0, 117 - label.length).trimEnd()} (${label})`;
     const saved = await this.save({ name, doc: { ...source.doc, title }, area: d.area_slug ?? undefined, source: 'web' });
     // Its images go with it, under the ids its page names.
-    const copy = await this.#find(name);
+    const copy = await this.#gate.find(name);
     if (copy) await copyAssets(this.#s.db, d.id, copy.id);
     return { name, title, version: saved.version, from: d.slug };
   }
@@ -1445,7 +1224,7 @@ export class Dashboards {
 
   /** The images uploaded to a dashboard, for those who may change it. */
   async assets(slug: string): Promise<AssetInfo[]> {
-    const d = await this.#editable(slug);
+    const d = await this.#gate.editable(slug);
     const used = await this.#assetsInUse(d);
     const own = (await listAssets(this.#s.db, d.id)).map((a) => ({ ...a, used: used.has(a.id) }));
     // The logo of the design its draft is drawn with, to pick as any image: it is the design system's, never removed here.
@@ -1470,8 +1249,8 @@ export class Dashboards {
 
   /** Keeps an image for a dashboard the person may change; the same image again is the one it has. */
   async addAsset(slug: string, fileName: string, bytes: Uint8Array): Promise<AssetInfo> {
-    const d = await this.#editable(slug);
-    this.#assertActive(d);
+    const d = await this.#gate.editable(slug);
+    this.#gate.assertActive(d);
     return addAsset(this.#s.db, d.id, this.#who.userId, fileName, bytes);
   }
 
@@ -1480,7 +1259,7 @@ export class Dashboards {
    * earlier version brought back that showed it draws its place empty, with a note for its editors.
    */
   async removeAsset(slug: string, id: string): Promise<{ removed: boolean }> {
-    const d = await this.#editable(slug);
+    const d = await this.#gate.editable(slug);
     if ((await this.#assetsInUse(d)).has(id)) {
       throw new UserError('The page shows this image (its draft or its published version): take it off the page first.', 'invalid', 'asset.in_use');
     }
@@ -1492,7 +1271,7 @@ export class Dashboards {
     const ids = assetIdsIn(doc.html);
     const logo = showsLogo(doc.html);
     if (!ids.length && !logo) return {};
-    const d = await this.#visible(slug);
+    const d = await this.#gate.visible(slug);
     const urls = ids.length ? await assetUrls(this.#s.db, d.id, ids) : (Object.create(null) as Record<string, string>);
     if (logo) {
       const found = await designLogo(this.#s.db, this.#who.teamId, doc.look?.design);
@@ -1503,8 +1282,8 @@ export class Dashboards {
 
   /** Files a dashboard under another area of the team, or under none. */
   async move(slug: string, area: string | null) {
-    const d = await this.#editable(slug);
-    this.#assertActive(d);
+    const d = await this.#gate.editable(slug);
+    this.#gate.assertActive(d);
     this.#checkMove(d, area);
     const areaId = area === null ? null : await this.#areaId(area);
     await this.#s.db.query('UPDATE dashboards SET area_id = $2, updated_at = now() WHERE id = $1', [d.id, areaId ?? null]);
@@ -1521,7 +1300,7 @@ export class Dashboards {
     if (area === null) {
       throw new UserError(`"${d.slug}" is published for its area: publish it for the team or privately before taking it out of its area.`, 'invalid', 'dashboard.area_published', { p1: d.slug });
     }
-    if (!this.canPublish(d, 'area')) {
+    if (!this.#gate.canPublish(d, 'area')) {
       throw new UserError(`Moving "${d.slug}" changes who sees it, as it is published for its area: an editor or a lead who can edit it moves it.`, 'forbidden', 'dashboard.cannot_move', { p1: d.slug });
     }
   }
@@ -1534,8 +1313,8 @@ export class Dashboards {
 
   /** A dashboard whose links the caller manages: one they can edit, published and not archived. */
   async forSharing(slug: string): Promise<{ id: string; name: string; title: string }> {
-    const d = await this.#editable(slug);
-    this.#assertActive(d);
+    const d = await this.#gate.editable(slug);
+    this.#gate.assertActive(d);
     if (d.published_version === null) {
       throw new UserError(`Publish "${d.slug}" first: a link shows the published version.`, 'invalid', 'share.unpublished', { p1: d.slug });
     }
@@ -1548,7 +1327,7 @@ export class Dashboards {
    * a leaked one must be revocable while the dashboard is archived.
    */
   async forLinks(slug: string): Promise<{ id: string; name: string }> {
-    const d = await this.#editable(slug);
+    const d = await this.#gate.editable(slug);
     return { id: d.id, name: d.slug };
   }
 
@@ -1557,7 +1336,7 @@ export class Dashboards {
    * published one the dataset versions it was published with (null: the latest).
    */
   async forExport(slug: string, kind: VersionKind): Promise<{ id: string; name: string; version: number; doc: DashboardDoc; pins: DatasetPins | null }> {
-    const d = await this.#editable(slug);
+    const d = await this.#gate.editable(slug);
     const { dashboard, pins } = await this.#load(slug, kind);
     return { id: d.id, name: d.slug, version: dashboard.version.number, doc: dashboard.doc, pins };
   }
@@ -1567,25 +1346,11 @@ export class Dashboards {
    * draft, to compare with and to save over), or one they may not, whose name the import cannot take.
    */
   async importTarget(name: string): Promise<{ exists: false } | { exists: true; editable: false } | { exists: true; editable: true; version: number; doc: DashboardDoc; archived: boolean }> {
-    const d = await this.#find(name);
+    const d = await this.#gate.find(name);
     if (!d) return { exists: false };
-    if (!this.canEdit(d)) return { exists: true, editable: false };
+    if (!this.#gate.canEdit(d)) return { exists: true, editable: false };
     const rows = await this.#s.db.query<{ doc: DashboardDoc }>('SELECT doc FROM dashboard_versions WHERE dashboard_id = $1 AND version = $2', [d.id, d.draft_version]);
     return { exists: true, editable: true, version: d.draft_version, doc: rows[0]!.doc, archived: d.archived_at !== null };
-  }
-
-  /** A dashboard the caller can edit; one they can only see says so, and one they cannot see looks missing. */
-  async #editable(slug: string): Promise<DashboardRow> {
-    const d = await this.#visible(slug);
-    if (!this.canEdit(d)) throw new UserError(`You cannot edit "${slug}".`, 'forbidden', 'dashboard.cannot_edit', { p1: slug });
-    return d;
-  }
-
-  /** A dashboard the caller can archive, restore or (see canDelete) delete. */
-  async #manageable(slug: string): Promise<DashboardRow> {
-    const d = await this.#visible(slug);
-    if (!this.canManage(d)) throw new UserError(`You cannot edit "${slug}".`, 'forbidden', 'dashboard.cannot_edit', { p1: slug });
-    return d;
   }
 
   /** A name no dashboard of the team has: the base, then the base with -2, -3…, within the 60 characters a name may have. */
@@ -1617,256 +1382,45 @@ export class Dashboards {
     }
   }
 
+  // ---- publishing and access (publishing.ts) ----------------------------------
+
   /**
    * Publishes the draft the person reviewed (version), for the owner only, its
    * area or the whole team. If a newer draft was saved since, nothing is published:
    * the person would ship changes they never saw.
    */
-  async publish(name: string, visibility: Visibility, version: number) {
-    const d = await this.#visible(name);
-    this.#assertActive(d);
-    if (!this.canPublish(d, visibility)) {
-      throw visibility === 'private'
-        ? new UserError('Only the owner can keep a dashboard private.', 'forbidden', 'dashboard.private_owner')
-        : visibility === 'area' && !d.area_slug
-          ? new UserError('Put the dashboard in an area before publishing it for an area.', 'forbidden', 'dashboard.publish_no_area')
-          : new UserError(
-              `Publishing for the ${visibility === 'area' ? 'area' : 'team'} needs the editor or lead role in this team and the right to edit this dashboard.`,
-              'forbidden',
-              visibility === 'area' ? 'dashboard.publish_area_role' : 'dashboard.publish_team_role',
-            );
-    }
-    // A published page draws the approved version of the team's components: one still waiting would show otherwise.
-    if (Number.isInteger(version) && version >= 1 && version <= d.draft_version) {
-      const reviewed = await this.#s.db.query<{ html: string; bundle: string | null }>(
-        "SELECT doc->>'html' AS html, doc->'page'->>'bundle' AS bundle FROM dashboard_versions WHERE dashboard_id = $1 AND version = $2",
-        [d.id, version],
-      );
-      // A page made outside shows people their data, read as them: a lead looks at its code before anyone but its editors sees it.
-      const bundle = reviewed[0]?.bundle;
-      if (bundle && !(await bundleInfo(this.#s.db, bundle, this.#who.teamId))?.approved) {
-        throw new UserError(
-          'It cannot be published yet: a team lead must allow the page’s files first (Edit › Page › Allow it).',
-          'invalid',
-          'page.publish_unallowed',
-        );
-      }
-      const waiting = reviewed[0] ? await this.#own.publishProblems(reviewed[0].html) : [];
-      if (waiting.length) {
-        throw new UserError(`It cannot be published yet: ${waiting.join('; ')}. A lead reviews it in the team's settings, under Components.`, 'invalid', 'dashboard.components_pending', {
-          p1: waiting.join('; '),
-        });
-      }
-    }
-    const rows = await this.#s.db.transaction(async (tx) => {
-      // One statement: the draft is published only while it is still the one reviewed.
-      const published = await tx.query<{ published_version: number }>(
-        `UPDATE dashboards SET published_version = draft_version, visibility = $2, updated_at = now()
-          WHERE id = $1 AND draft_version = $3 AND archived_at IS NULL
-          RETURNING published_version`,
-        [d.id, visibility, version],
-      );
-      // It reads the datasets as they are now, as the draft did, until it is published again,
-      // whatever their queries become. Publishing the same version again moves it to their latest.
-      if (published[0]) {
-        await tx.query(PIN_DATASETS, [d.id, published[0].published_version]);
-        await pinBases(tx, d.id, published[0].published_version);
-      }
-      return published;
-    });
-    if (!rows[0]) {
-      const now = await this.#find(name);
-      if (now) this.#assertActive(now);
-      throw this.#stale(name, now?.draft_version ?? d.draft_version, version);
-    }
-    // The team's channels that hear of it: only what the whole team may read.
-    if (visibility === 'team') {
-      await channelEvent(this.#s.db, {
-        teamId: this.#who.teamId,
-        event: 'dashboard.published',
-        href: `/d/${encodeURIComponent(d.slug)}`,
-        subject: { who: this.#who.userName, title: d.title, version: String(rows[0].published_version) },
-        dashboard: d.slug,
-      });
-    }
-    return { name, visibility, version: rows[0].published_version };
+  publish(...args: Parameters<DashboardPublishing['publish']>) {
+    return this.#publishing.publish(...args);
   }
 
-  // ---- access -----------------------------------------------------------------
-
-  #mustShare(d: DashboardRow) {
-    if (!this.canShare(d)) {
-      throw new UserError(`Only the owner of "${d.slug}" or a lead of the team can change who sees and edits it.`, 'forbidden', 'dashboard.share_forbidden', { p1: d.slug });
-    }
+  /** Who sees and edits a dashboard, for its owner and the team's leads. */
+  access(...args: Parameters<DashboardPublishing['access']>) {
+    return this.#publishing.access(...args);
   }
 
-  /**
-   * Who sees and edits a dashboard, for its owner and the team's leads: its
-   * visibility, who may edit, the people granted access, and every member of
-   * the team with what they can do with it and why.
-   */
-  async access(name: string) {
-    const d = await this.#visible(name);
-    this.#mustShare(d);
-    return {
-      name: d.slug,
-      visibility: d.visibility,
-      edit_policy: d.edit_policy,
-      area: areaOf(d),
-      owner: d.owner_name,
-      // A lead may manage someone else's private dashboard (its owner left): the panel names the owner.
-      mine: this.#isOwner(d),
-      published: d.published_version !== null && d.archived_at === null,
-      members: (await this.#members(d)).map(({ user_id: _, ...m }) => m),
-    };
+  /** The members of the team who see a dashboard's published version. */
+  audience(...args: Parameters<DashboardPublishing['audience']>) {
+    return this.#publishing.audience(...args);
   }
 
-  /**
-   * The members of the team who see a dashboard's published version (none
-   * while it is unpublished), for those who can see it themselves.
-   */
-  async audience(name: string): Promise<{ user_id: string; email: string; name: string }[]> {
-    const d = await this.#visible(name);
-    if (d.published_version === null || d.archived_at !== null) return [];
-    return (await this.#members(d)).filter((m) => m.sees).map((m) => ({ user_id: m.user_id, email: m.email, name: m.name }));
+  /** The members of the team who open the dashboard, and whether they see its draft. */
+  readers(...args: Parameters<DashboardPublishing['readers']>) {
+    return this.#publishing.readers(...args);
   }
 
-  /**
-   * The members of the team who open the dashboard, as get() decides for each: its published version, or its draft
-   * as those who change it do (sees_draft: those who change it, or look after it). Worked out for all of them in one query.
-   */
-  async readers(name: string): Promise<{ user_id: string; email: string; name: string; sees_draft: boolean }[]> {
-    const d = await this.#visible(name);
-    return (await this.#members(d)).flatMap((m) => {
-      // A lead takes over a dashboard whose owner left the team.
-      const ownerLeft = d.owner_gone && m.role === 'lead';
-      const manages = m.edits || ownerLeft;
-      const sees = d.archived_at !== null ? manages : manages || (d.published_version !== null && (m.sees || ownerLeft));
-      return sees ? [{ user_id: m.user_id, email: m.email, name: m.name, sees_draft: manages }] : [];
-    });
+  /** A published dashboard as scheduled deliveries need it: its id, and what the person asking may do. */
+  forSchedules(...args: Parameters<DashboardPublishing['forSchedules']>) {
+    return this.#publishing.forSchedules(...args);
   }
 
-  /**
-   * A published dashboard as scheduled deliveries need it: its id, and what
-   * the person asking may do. Scheduling (sending it to people by email) is
-   * for those who edit it with the editor or lead role, as publishing is;
-   * changing anyone's schedule, for its owner and the team's leads.
-   */
-  async forSchedules(name: string) {
-    const d = await this.#visible(name);
-    return {
-      id: d.id,
-      name: d.slug,
-      title: d.title,
-      published: d.published_version !== null && d.archived_at === null,
-      can_schedule: this.canEdit(d) && this.#who.role !== 'viewer',
-      // Sees the published version: may have it sent to themselves.
-      can_read: this.canView(d, 'published'),
-      can_manage_all: this.canShare(d),
-      visibility: d.visibility,
-    };
-  }
-
-  /** Every member of the team, with what they can do with a dashboard. */
-  async #members(d: DashboardRow) {
-    const members = await this.#s.db.query<{ user_id: string; email: string; name: string; role: Role; in_area: boolean; grant: 'view' | 'edit' | null }>(
-      `SELECT u.id AS user_id, u.email, u.name, m.role,
-              EXISTS (SELECT 1 FROM area_members am JOIN dashboards x ON x.area_id = am.area_id WHERE x.id = $2 AND am.user_id = u.id) AS in_area,
-              (SELECT CASE WHEN g.can_edit THEN 'edit' ELSE 'view' END FROM dashboard_access g WHERE g.dashboard_id = $2 AND g.user_id = u.id) AS "grant"
-         FROM team_members m JOIN users u ON u.id = m.user_id
-        WHERE m.team_id = $1 AND u.kind = 'person'
-        ORDER BY lower(u.name), u.email`,
-      [this.#who.teamId, d.id],
-    );
-    return members.map((m) => {
-      const facts: AccessFacts = { visibility: d.visibility, edit_policy: d.edit_policy, owner: m.user_id === d.owner_id, role: m.role, in_area: m.in_area, grant: m.grant };
-      return {
-        user_id: m.user_id,
-        email: m.email,
-        name: m.name,
-        role: m.role,
-        owner: facts.owner,
-        in_area: m.in_area,
-        grant: m.grant,
-        sees: seesPublished(facts),
-        edits: edits(facts),
-      };
-    });
-  }
-
-  /**
-   * Changes who edits it (edit_policy) and who is granted access (grants, the
-   * whole list: each member's email and whether they may edit). People must be
-   * members of the team; the owner needs no grant.
-   */
-  async setAccess(name: string, input: { editPolicy?: unknown; grants?: unknown; before?: unknown }) {
-    const d = await this.#visible(name);
-    this.#assertActive(d);
-    this.#mustShare(d);
-    const policy = input.editPolicy;
-    if (policy !== undefined && policy !== 'role' && policy !== 'listed') {
-      throw new UserError('edit_policy must be role or listed.', 'invalid', 'dashboard.bad_edit_policy');
-    }
-    let grants: { email: string; canEdit: boolean }[] | undefined;
-    const granted: string[] = [];
-    if (input.grants !== undefined) {
-      if (!Array.isArray(input.grants) || input.grants.length > 500) throw new UserError('grants must be a list of people.', 'invalid', 'dashboard.bad_grants');
-      grants = input.grants.map((g) => {
-        const r = (g ?? {}) as Record<string, unknown>;
-        if (typeof r['email'] !== 'string' || !r['email'].trim()) throw new UserError('Each grant needs the email of a member of the team.', 'invalid', 'dashboard.bad_grants');
-        return { email: r['email'].trim().toLowerCase(), canEdit: r['can_edit'] === true };
-      });
-    }
-    const read = input.before === undefined ? undefined : accessOf(input.before);
-    await this.#s.db.transaction(async (tx) => {
-      // One change of access at a time; one made on what someone else has changed since is refused, not merged.
-      const [row] = await tx.query<{ edit_policy: string }>('SELECT edit_policy FROM dashboards WHERE id = $1 FOR UPDATE', [d.id]);
-      if (read) {
-        const now = await tx.query<{ email: string; can_edit: boolean }>(
-          'SELECT lower(u.email) AS email, a.can_edit FROM dashboard_access a JOIN users u ON u.id = a.user_id WHERE a.dashboard_id = $1',
-          [d.id],
-        );
-        const key = (list: { email: string; can_edit: boolean }[]) => list.map((g) => `${g.email}:${g.can_edit}`).sort().join(',');
-        if (row?.edit_policy !== read.editPolicy || key(now) !== key(read.grants)) {
-          throw new UserError('Someone changed who has access to this dashboard since you opened it. See what they set, then save again.', 'invalid', 'dashboard.access_stale');
-        }
-      }
-      if (policy !== undefined) await tx.query('UPDATE dashboards SET edit_policy = $2, updated_at = now() WHERE id = $1', [d.id, policy]);
-      if (!grants) return;
-      const found = await tx.query<{ id: string; email: string }>(
-        `SELECT u.id, u.email FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND u.email = ANY($2::text[])`,
-        [this.#who.teamId, grants.map((g) => g.email)],
-      );
-      const byEmail = new Map(found.map((r) => [r.email, r.id]));
-      const strangers = grants.filter((g) => !byEmail.has(g.email)).map((g) => g.email);
-      if (strangers.length) {
-        throw new UserError(`Not members of this team: ${strangers.join(', ')}.`, 'invalid', 'dashboard.grant_not_member', { p1: strangers.join(', ') });
-      }
-      const before = new Set((await tx.query<{ user_id: string }>('SELECT user_id FROM dashboard_access WHERE dashboard_id = $1', [d.id])).map((r) => r.user_id));
-      await tx.query('DELETE FROM dashboard_access WHERE dashboard_id = $1', [d.id]);
-      for (const g of grants) {
-        const userId = byEmail.get(g.email)!;
-        // The owner sees and edits it anyway.
-        if (userId === d.owner_id) continue;
-        if (!before.has(userId)) granted.push(userId);
-        await tx.query(
-          'INSERT INTO dashboard_access (dashboard_id, user_id, can_edit, granted_by) VALUES ($1, $2, $3, $4) ON CONFLICT (dashboard_id, user_id) DO UPDATE SET can_edit = EXCLUDED.can_edit',
-          [d.id, userId, g.canEdit, this.#who.userId],
-        );
-      }
-    });
-    // Those given it now are told, in the bell.
-    if (granted.length) {
-      await notify(this.#s.db, { userIds: granted, teamId: this.#who.teamId, kind: 'dashboard.shared', by: this.#who.userId, subject: { href: `/d/${encodeURIComponent(d.slug)}`, who: this.#who.userName, title: d.title } });
-    }
-    return this.access(name);
+  /** Changes who edits it and who is granted access. */
+  setAccess(...args: Parameters<DashboardPublishing['setAccess']>) {
+    return this.#publishing.setAccess(...args);
   }
 
   /** The name of a dashboard of the team by its id, while the person asking can see it; null otherwise. */
-  async nameIfVisible(id: string): Promise<string | null> {
-    const rows = await this.#s.db.query<DashboardRow>(`${selectFor('$3')} WHERE d.team_id = $1 AND d.id = $2`, [this.#who.teamId, id, this.#who.userId]);
-    const d = rows[0];
-    return d && (this.canView(d, 'published') || this.canView(d, 'draft')) ? d.slug : null;
+  nameIfVisible(id: string): Promise<string | null> {
+    return this.#gate.nameIfVisible(id);
   }
 
   // ---- data (data.ts) --------------------------------------------------------
