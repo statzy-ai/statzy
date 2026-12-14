@@ -82,7 +82,7 @@ const LOOKS = {
 /** The first that matches an address is its page. */
 const ROUTES: Route[] = [
   // Seen without the app around them: no tab and no sidebar.
-  { id: 'shared', match: (p) => p.startsWith('/s/') || p.startsWith('/embed/'), file: pageFiles.shared },
+  { id: 'shared', match: (p) => sharedLinkAt(p) !== null, file: pageFiles.shared },
   { id: 'account', match: (p) => p.startsWith('/invite/') || p.startsWith('/reset/') || p === '/forgot', file: pageFiles.account },
   { id: 'login', match: (p) => p === '/login', file: pageFiles.login },
   { id: 'consent', match: (p) => p === '/oauth/consent', file: pageFiles.consent },
@@ -121,6 +121,31 @@ const ROUTES: Route[] = [
 /** The page at an address; none for one that is no page of the app (a mistyped or stale link). */
 export function routeAt(path: string): Route | undefined {
   return ROUTES.find((r) => r.match(path));
+}
+
+/**
+ * Starts loading the page of the address the app opens at, while the app asks
+ * who is signed in, instead of after. A failure is left for the page to show.
+ */
+export function preloadPage(path: string) {
+  // Any other address loads home's: an unknown one shows NotFound there.
+  (routeAt(path)?.file ?? pageFiles.home)().catch(() => undefined);
+}
+
+/** What the address of a dashboard opened from a link says: its token, and whether it shows inside another site. */
+export interface SharedLinkAddress {
+  token: string;
+  embedded: boolean;
+}
+
+/**
+ * A dashboard opened from a link, by its address: /s/<token>, or /embed/<token> inside another site's page;
+ * null for any other address. It opens for anyone holding the link, signed in or not, without the app around it.
+ */
+export function sharedLinkAt(path: string): SharedLinkAddress | null {
+  if (path.startsWith('/s/')) return { token: safeDecode(path.slice(3)), embedded: false };
+  if (path.startsWith('/embed/')) return { token: safeDecode(path.slice(7)), embedded: true };
+  return null;
 }
 
 /** The look of the part of the app an address belongs to: an address that is no page gets a question mark. */

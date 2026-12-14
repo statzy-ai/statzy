@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PluginTexts } from '../../src/shared/api/session';
 import { LANGUAGES, toLanguage, type Language } from '../../src/shared/languages';
-import { en, type MessageKey } from './locales/en';
+import type { MessageKey } from './locales/en';
 import { showToast } from './toast';
 
 /**
@@ -9,9 +9,10 @@ import { showToast } from './toast';
  * same keys. Errors from the server come in English with a code, and are
  * shown in the interface language when a translation exists.
  *
- * English is part of the app; every other language is a file of its own,
- * loaded once, when it is chosen: before the first paint for the language the
- * app starts in, before the switch for one picked later.
+ * Every language, English too, is a file of its own, loaded once, when it is
+ * chosen: before the first paint for the language the page starts in, before
+ * the switch for one picked later. A page in Spanish never downloads the
+ * English text: every catalog has every key (test/web/i18n.test.ts).
  *
  * A signed-in person's choice is kept with their account: every browser they
  * sign in from follows it, and so do the emails they get.
@@ -29,8 +30,9 @@ interface Catalog {
   errors?: Record<string, string>;
 }
 
-const catalogs: Partial<Record<Language, Catalog>> = { en: { messages: en } };
-const loaders: Record<Exclude<Language, 'en'>, () => Promise<Catalog>> = {
+const catalogs: Partial<Record<Language, Catalog>> = {};
+const loaders: Record<Language, () => Promise<Catalog>> = {
+  en: () => import('./locales/en').then((m) => ({ messages: m.en })),
   es: () => import('./locales/es').then((m) => ({ messages: m.es, errors: m.errorsEs })),
   pt: () => import('./locales/pt').then((m) => ({ messages: m.pt, errors: m.errorsPt })),
   fr: () => import('./locales/fr').then((m) => ({ messages: m.fr, errors: m.errorsFr })),
@@ -45,7 +47,7 @@ let current: Language = 'en';
 
 /** Loads a language's text, once; a failed load can be tried again. */
 export function loadLanguage(language: Language): Promise<void> {
-  if (catalogs[language] || language === 'en') return Promise.resolve();
+  if (catalogs[language]) return Promise.resolve();
   let pending = loading.get(language);
   if (!pending) {
     pending = loaders[language]().then(
@@ -69,6 +71,11 @@ export function savedLanguage(): Language | null {
   } catch {
     return null;
   }
+}
+
+/** The language this browser kept from an earlier visit (picked here, or followed from the account), if any. */
+export function keptLanguage(): Language | null {
+  return unsavedPick() ?? savedLanguage();
 }
 
 function unsavedPick(): Language | null {
@@ -225,15 +232,17 @@ function fill(template: string, vars: Record<string, unknown>): string {
 /** Own keys only: a key built from data ("role." + something) must never reach Object.prototype. */
 const lookup = (catalog: Record<string, string>, key: string): string | undefined => (Object.hasOwn(catalog, key) ? catalog[key] : undefined);
 
-/** Whether the interface has a message for a key built from data (an action, a status): every language has English's keys. */
+/** Whether the interface has a message for a key built from data (an action, a status): every language has the same keys. */
 export function hasMessage(key: string): key is MessageKey {
-  return lookup(en, key) !== undefined;
+  const messages = catalogs[current]?.messages ?? catalogs.en?.messages;
+  return messages !== undefined && lookup(messages, key) !== undefined;
 }
 
-/** A message in the interface language; the English one if that language lacks it, else the key itself. */
+/** A message in the interface language; the English one if that language lacks it and English is loaded, else the key itself. */
 export function t(key: MessageKey, vars: Record<string, string | number> = {}): string {
   const messages = catalogs[current]?.messages;
-  return fill((messages && lookup(messages, key)) ?? lookup(en, key) ?? String(key), vars);
+  const english = catalogs.en?.messages;
+  return fill((messages && lookup(messages, key)) ?? (english && lookup(english, key)) ?? String(key), vars);
 }
 
 /** One set of plural rules per language, made the first time it is needed. */

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { account, activeTeamId, api, chat, isApiError, sharing, teamSharing, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
+import { activeTeamId, api, chat, isApiError, sharing, teamSharing, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
 import { invalidate, invalidateOn, setQueryData, useQuery, type Query } from './lib/query';
 import type { DashboardScope } from '../../src/shared/api/dashboards';
 
@@ -106,25 +106,8 @@ export function useMyDeliveries() {
   return useQuery(['myDeliveries', activeTeamId()], () => unlessRefused(api.myDeliveries()).then((r) => r?.deliveries ?? []));
 }
 
-type InstallationOptions = Awaited<ReturnType<typeof account.options>>;
-let early: Promise<InstallationOptions> | null = null;
-
-/** The installation's options, asked as the app starts (for its language): kept for the first page that needs them too. */
-export function startOptions(): Promise<InstallationOptions> {
-  early = account.options();
-  return early;
-}
-
-/**
- * The installation's options (whether it sends email, its single sign-on, its language): the sign-in page after a
- * start takes the answer the start asked for, instead of asking again; later pages ask afresh, since an
- * administrator may have changed them. They are the installation's, not the person's: no cache key of a session.
- */
-export function installationOptions(): Promise<InstallationOptions> {
-  const kept = early;
-  early = null;
-  return kept ?? account.options();
-}
+// Asked as the app starts (main.tsx), kept for the first page that needs them (api/account.ts).
+export { installationOptions, startOptions } from './api';
 
 /** Every dashboard the person can open in the active team: theirs, the team's and those shared with them. Off: no team yet. */
 export function useLibrary(on = true): { data: DashboardSummary[] | undefined; error: string } {

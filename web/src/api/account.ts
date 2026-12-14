@@ -68,6 +68,29 @@ export const account = {
     request<RecoveryCodes>('POST', '/api/auth/passkey/setup/confirm', { ticket, credential, ...(name ? { name } : {}) }),
 };
 
+/** Who is signed in (401: nobody): main.tsx asks it as the app starts, and the app as it follows the session (api.me). */
+export const signedIn = () => request<Me>('GET', '/api/me');
+
+type InstallationOptions = Awaited<ReturnType<typeof account.options>>;
+let early: Promise<InstallationOptions> | null = null;
+
+/** The installation's options, asked as the app starts (for its language): kept for the first page that needs them too. */
+export function startOptions(): Promise<InstallationOptions> {
+  early = account.options();
+  return early;
+}
+
+/**
+ * The installation's options (whether it sends email, its single sign-on, its language): the sign-in page after a
+ * start takes the answer the start asked for, instead of asking again; later pages ask afresh, since an
+ * administrator may have changed them. They are the installation's, not the person's: no cache key of a session.
+ */
+export function installationOptions(): Promise<InstallationOptions> {
+  const kept = early;
+  early = null;
+  return kept ?? account.options();
+}
+
 /** The person's own two-step sign-in. */
 export const security = {
   status: () => request<TwoFactorStatus>('GET', '/api/me/two-factor'),

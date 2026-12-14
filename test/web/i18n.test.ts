@@ -7,8 +7,8 @@ import { errorsFr, fr } from '../../web/src/locales/fr';
 import { errorsPt, pt } from '../../web/src/locales/pt';
 
 /*
- * Interface text: English is part of the app, Spanish is loaded when chosen;
- * server errors come in English with a code and values, and are shown in the
+ * Interface text: each language, English too, is loaded when chosen; server
+ * errors come in English with a code and values, and are shown in the
  * interface language when there is a translation.
  */
 
@@ -19,6 +19,8 @@ beforeEach(async () => {
   // A fresh module each time: which languages are loaded, and the one on screen, start over.
   vi.resetModules();
   i18n = await import('../../web/src/i18n');
+  // As a page in English starts (main.tsx).
+  await i18n.loadLanguage('en');
 });
 
 afterEach(() => {
@@ -109,6 +111,28 @@ describe('t and plural', () => {
     expect(i18n.t('app.error')).toBe(en['app.error']);
     await i18n.loadLanguage('es');
     expect(i18n.t('app.error')).toBe(es['app.error']);
+  });
+
+  it('draw a page in another language without loading English', async () => {
+    vi.resetModules();
+    vi.doMock('../../web/src/locales/en', () => {
+      throw new Error('English was loaded');
+    });
+    try {
+      const alone = await import('../../web/src/i18n');
+      // Nothing loaded yet: the key itself, never an error.
+      expect(alone.t('app.error')).toBe('app.error');
+      expect(alone.hasMessage('app.error')).toBe(false);
+      await alone.loadLanguage('es');
+      alone.setLanguage('es');
+      expect(alone.t('app.error')).toBe(es['app.error']);
+      expect(alone.hasMessage('app.error')).toBe(true);
+      expect(alone.hasMessage('constructor')).toBe(false);
+      // English was not loaded before: asked now, it is (and here the stand-in refuses).
+      await expect(alone.loadLanguage('en')).rejects.toThrow();
+    } finally {
+      vi.doUnmock('../../web/src/locales/en');
+    }
   });
 
   it('show a plugin’s own text in the interface language when it gives one, else its English', () => {

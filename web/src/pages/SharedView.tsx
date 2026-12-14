@@ -5,7 +5,8 @@ import { StatzyMark } from '../brand';
 import { currentLanguage, relativeTime, t } from '../i18n';
 import { chooseDataFormat, EmptyState, ErrorText, Icon, LanguageSelect } from '../ui';
 import { useLocation } from '../router';
-import { useTabTitle } from '../tabs';
+import type { SharedLinkAddress } from '../routes';
+import { useTabTitle } from '../tabContext';
 import { Description } from './dashboard/DashboardHeader';
 import { DrillPanel } from './dashboard/DrillPanel';
 import { dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
@@ -72,6 +73,17 @@ function forgetKey(token: string) {
   } catch {
     // Nothing was stored.
   }
+}
+
+/** A dashboard opened from a link; inside another site's page, with what that site asked to show (?title=0, ?filters=0). */
+export function SharedLink({ link, query, theme }: { link: SharedLinkAddress; query: URLSearchParams; theme: 'light' | 'dark' }) {
+  return (
+    <SharedView
+      source={{ kind: 'link', token: link.token }}
+      theme={theme}
+      embed={link.embedded ? { title: query.get('title') !== '0', filters: query.get('filters') !== '0' } : undefined}
+    />
+  );
 }
 
 export function SharedView({ source, theme, embed }: { source: SharedSource; theme: 'light' | 'dark'; embed?: EmbedOptions | undefined }) {

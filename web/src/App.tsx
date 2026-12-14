@@ -9,7 +9,7 @@ import { EmptyState, Icon, PageErrorBoundary, PageLoading } from './ui';
 import { FILES_HOME, forgetStoredWork, setStorageUser, Shell } from './shell';
 import { Link, safeDecode, setAddress, useAddress, useNavigate, type Location } from './router';
 import { TabHost } from './tabs';
-import { pageFiles, routeAt, sectionOf } from './routes';
+import { pageFiles, routeAt, sectionOf, sharedLinkAt } from './routes';
 import { useTheme } from './theme';
 import { pushedPlace, turnPushOff } from './push';
 
@@ -20,6 +20,7 @@ const AcceptInvitation = lazy(() => pageFiles.account().then((m) => ({ default: 
 const ForgotPassword = lazy(() => pageFiles.account().then((m) => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => pageFiles.account().then((m) => ({ default: m.ResetPassword })));
 const SharedView = lazy(() => pageFiles.shared().then((m) => ({ default: m.SharedView })));
+const SharedLink = lazy(() => pageFiles.shared().then((m) => ({ default: m.SharedLink })));
 const Setup = lazy(() => pageFiles.setup().then((m) => ({ default: m.Setup })));
 const Home = lazy(() => pageFiles.home().then((m) => ({ default: m.Home })));
 const Connect = lazy(() => pageFiles.connect().then((m) => ({ default: m.Connect })));
@@ -34,15 +35,6 @@ const AnalysisPage = lazy(() => pageFiles.chat().then((m) => ({ default: m.Analy
 const AdminHome = lazy(() => pageFiles.adminHome().then((m) => ({ default: m.AdminHome })));
 const AdminOrganization = lazy(() => pageFiles.adminOrganization().then((m) => ({ default: m.AdminOrganization })));
 const AdminTeam = lazy(() => pageFiles.adminTeam().then((m) => ({ default: m.AdminTeam })));
-
-/**
- * Starts loading the page of the address the app opens at, while the app asks
- * who is signed in, instead of after. A failure is left for the page to show.
- */
-export function preloadPage(path: string) {
-  // Any other address loads home's: an unknown one shows NotFound there.
-  (routeAt(path)?.file ?? pageFiles.home)().catch(() => undefined);
-}
 
 /** A page that may still be loading its file. */
 const loaded = (page: ReactNode) => <Suspense fallback={<PageLoading />}>{page}</Suspense>;
@@ -63,8 +55,8 @@ function NotFound() {
   );
 }
 
-/** Who is signed in, as main.tsx asked before the first paint; nobody, unasked, on a page embedded in another site. */
-export type FirstMe = { me: Me } | { error: unknown } | { anonymous: true };
+/** Who is signed in, as main.tsx asked before the first paint. */
+export type FirstMe = { me: Me } | { error: unknown };
 
 /** An address that moved: the tab goes to the new one in its place. */
 function Moved({ to }: { to: string }) {
@@ -134,7 +126,6 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
     (first ?? api.me().then((m): FirstMe => ({ me: m }), (error: unknown): FirstMe => ({ error }))).then((r) => {
       if (!live) return;
       if ('me' in r) accept(r.me);
-      else if ('anonymous' in r) setMe(null);
       else {
         try {
           failedMe(r.error);
@@ -349,18 +340,10 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   );
 
   // Pages opened from links work signed in or out.
-  // A shared dashboard opens for anyone with the link, signed in or not.
-  if (path.startsWith('/s/')) return loaded(<SharedView source={{ kind: 'link', token: safeDecode(path.slice(3)) }} theme={theme.resolved} />);
-  // The same link inside another site's page: what that site asked to show (?title=0, ?filters=0).
-  if (path.startsWith('/embed/')) {
-    return loaded(
-      <SharedView
-        source={{ kind: 'link', token: safeDecode(path.slice(7)) }}
-        theme={theme.resolved}
-        embed={{ title: query.get('title') !== '0', filters: query.get('filters') !== '0' }}
-      />,
-    );
-  }
+  // A shared dashboard opens for anyone with the link, signed in or not. Opened as the window's first page it
+  // starts without the app (startShared.tsx); here when the app moves to one.
+  const link = sharedLinkAt(path);
+  if (link) return loaded(<SharedLink link={link} query={query} theme={theme.resolved} />);
   if (path.startsWith('/invite/')) {
     const leave = () => {
       forgetStoredWork(true);

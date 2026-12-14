@@ -1,6 +1,7 @@
 import { afterEach } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { clearQueries } from '../../web/src/lib/query';
+import { loadLanguage, setLanguage } from '../../web/src/i18n';
 
 /*
  * The web app's tests run in jsdom, which lacks a few things a browser has and
@@ -50,6 +51,10 @@ if (!('innerText' in HTMLElement.prototype)) {
  * second the testing library gives by default.
  */
 configure({ asyncUtilTimeout: 5_000 });
+
+// English is a file of its own, as every language is (main.tsx loads the one a page starts in): read before the tests.
+await loadLanguage('en');
+setLanguage('en');
 
 afterEach(() => {
   // What one test read from its fake server is not another's.

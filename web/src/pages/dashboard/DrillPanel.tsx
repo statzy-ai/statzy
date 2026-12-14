@@ -1,7 +1,7 @@
 import { useEffect, useState, useId } from 'react';
 import { dataPaths, downloadFile, errorText, getJson, type DataFormat, type DrillRows } from '../../api';
 import { plural, t } from '../../i18n';
-import { useTabActive } from '../../tabs';
+import { useTabActive } from '../../tabContext';
 import { Dialog, ErrorText } from '../../ui';
 import { exportName } from './exportPage';
 import type { FrameRequest } from './frame';

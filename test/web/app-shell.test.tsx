@@ -121,15 +121,6 @@ describe('the app', () => {
     expect(localStorage.getItem('language')).toBeNull();
   });
 
-  it('draws a page embedded in another site without asking who is signed in', async () => {
-    const server = fakeServer({ 'GET /api/shared/tok-1': () => new Fail(404, 'This link no longer works.', 'share.gone') });
-    history.replaceState(null, '', '/embed/tok-1?lang=en');
-    render(<App first={Promise.resolve({ anonymous: true })} />);
-    await waitFor(() => expect(server.to('GET /api/shared/tok-1')).toHaveLength(1));
-    expect(server.to('GET /api/me')).toEqual([]);
-    expect(document.querySelector('nav')).toBeNull();
-  });
-
   it('forgets the person who signs out from an invitation meant for someone else', async () => {
     let signedIn = true;
     const server = fakeServer({

@@ -1,5 +1,4 @@
-import { t, type MessageKey } from '../../i18n';
-import { en } from '../../locales/en';
+import { hasMessage, t } from '../../i18n';
 
 /**
  * Names of component attributes, of their values and of number formats, as
@@ -9,8 +8,8 @@ import { en } from '../../locales/en';
  * name, made readable.
  */
 
-/** Own keys only: a name from a manifest ("constructor") must never reach Object.prototype. */
-const known = (key: string): key is MessageKey => Object.hasOwn(en, key);
+/** Own keys only (hasMessage): a name from a manifest ("constructor") must never reach Object.prototype. */
+const known = hasMessage;
 
 /** "max-rows" → "Max rows", for names no catalog knows. */
 const readable = (name: string) => name.charAt(0).toUpperCase() + name.slice(1).replace(/-/g, ' ');

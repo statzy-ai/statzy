@@ -3,22 +3,26 @@ import '@fontsource-variable/geist-mono/index.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/600.css';
 import './styles.css';
-import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App, preloadPage, type FirstMe } from './App';
-import { api } from './api';
-import { startOptions } from './queries';
+import type { FirstMe } from './App';
+import { signedIn, startOptions } from './api/account';
 import { BootLoading } from './brand';
-import { askedLanguage, chooseLanguage, loadLanguage, setLanguage } from './i18n';
+import { askedLanguage, chooseLanguage, hasMessage, keptLanguage, loadLanguage, setLanguage, t, type MessageKey } from './i18n';
+import { preloadPage, sharedLinkAt } from './routes';
 import { sizeSelects } from './selectWidth';
 import { watchStrips } from './stripFades';
-import { forgetStoredWork } from './shell';
 import { applyStoredTheme } from './theme';
-import { ConfirmHost, PageErrorBoundary } from './ui';
+
+/**
+ * How the page starts. This file holds only what every page needs before it
+ * draws (the theme, the language, the first requests); the page itself comes
+ * in a file of its own, asked at once and in parallel with them: the app
+ * (startApp.tsx), or, for a dashboard opened from a link, only that dashboard
+ * (startShared.tsx), so whoever opens a link does not download the app.
+ */
 
 // The theme goes on the page before anything is drawn: a dark page never flashes white.
 applyStoredTheme();
-forgetStoredWork(false);
 // Selects keep the width of their longest option, as the browser's own do.
 sizeSelects();
 watchStrips();
@@ -28,48 +32,81 @@ const root = createRoot(document.getElementById('root')!);
 // No words yet: the language they would be in is not known.
 root.render(<BootLoading label="" />);
 
-// Who is signed in is asked at once, together with the installation's options: neither waits for the other.
-// A dashboard embedded in another site is the same for everyone, and that site's page sends no session anyway:
-// nobody is asked for there, so it draws one request sooner.
-const firstMe: Promise<FirstMe> = location.pathname.startsWith('/embed/')
-  ? Promise.resolve({ anonymous: true })
-  : api.me().then(
-      (me) => ({ me }),
-      (error: unknown) => ({ error }),
-    );
+/**
+ * A dashboard opened from a link is the same for everyone, and an embedding site's page sends no session anyway:
+ * nobody is asked for there, so it draws one request sooner, and a visitor's browser makes no failed request.
+ */
+const shared = sharedLinkAt(location.pathname) !== null;
 
+// Who is signed in is asked at once, together with the installation's options: neither waits for the other.
+let firstMe: Promise<FirstMe | null> = Promise.resolve(null);
 // Each page is a file of its own: the one at this address starts loading now, while the rest is asked.
-preloadPage(location.pathname);
+let draw: Promise<() => void>;
+if (shared) {
+  draw = import('./startShared').then((m) => () => m.startShared(root));
+} else {
+  const me = signedIn().then(
+    (person): FirstMe => ({ me: person }),
+    (error: unknown): FirstMe => ({ error }),
+  );
+  firstMe = me;
+  draw = import('./startApp').then((m) => () => m.startApp(root, me));
+  preloadPage(location.pathname);
+}
 
 /**
  * The language the person keeps with their account, else the installation's,
  * decides the default, so both are read before the first paint, and so is
- * that language's text (English is already here). If it cannot be loaded,
- * the app starts in English.
+ * that language's text. If it cannot be loaded, the page starts in English.
  */
-async function start(installationLocale: string | null, accountLanguage: string | null) {
+async function chooseFirstLanguage(installationLocale: string | null, accountLanguage: string | null) {
   // A page embedded in another site may be asked for a language (?lang=es), whatever this browser chose.
   const language = askedLanguage() ?? chooseLanguage(installationLocale, accountLanguage);
   try {
     await loadLanguage(language);
-    setLanguage(language);
   } catch {
+    await loadLanguage('en').catch(() => undefined);
     setLanguage('en');
+    return;
   }
-  root.render(
-    <StrictMode>
-      {/* Anything a page does not catch ends here, with a way out, instead of a blank window. */}
-      <PageErrorBoundary resetKey="app">
-        <App first={firstMe} />
-        <ConfirmHost />
-      </PageErrorBoundary>
-    </StrictMode>,
-  );
+  setLanguage(language);
 }
 
-// The options only say the installation's language: a server slow to give them does not hold the app back for long,
+// The text of the language this page will most likely start in (the one asked for, or the one this browser kept from
+// an earlier visit) starts loading now, while the installation's options and the account are asked. A first visit
+// waits for the options: the installation's language comes before the browser's.
+const likely = askedLanguage() ?? keptLanguage();
+if (likely) loadLanguage(likely).catch(() => undefined);
+
+// The options only say the installation's language: a server slow to give them does not hold the page back for long,
 // and a page asked for a language (?lang=) does not ask for them.
 const options = askedLanguage()
   ? Promise.resolve(null)
   : Promise.race([startOptions().catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 5000))]);
-void Promise.all([options, firstMe]).then(([o, first]) => start(o?.language ?? null, 'me' in first ? (first.me.user.language ?? null) : null));
+const language = Promise.all([options, firstMe]).then(([o, first]) =>
+  chooseFirstLanguage(o?.language ?? null, first && 'me' in first ? (first.me.user.language ?? null) : null),
+);
+
+void Promise.all([draw, language]).then(
+  ([start]) => start(),
+  // The page's file could not be loaded (offline, or a new version of the platform replaced it): a way to try again.
+  () => void language.then(() => root.render(<BootFailed />)),
+);
+
+function BootFailed() {
+  // No language's text could be loaded either (offline): English, written here.
+  const say = (key: MessageKey, english: string) => (hasMessage(key) ? t(key) : english);
+  return (
+    <section className="page">
+      <div className="empty" role="alert">
+        <h2>{say('app.unreachable.title', 'Cannot reach the server')}</h2>
+        <p className="muted">{say('app.unreachable.body', 'Check your connection and try again.')}</p>
+        <p>
+          <button type="button" className="btn btn-primary" onClick={() => location.reload()}>
+            {say('common.retry', 'Try again')}
+          </button>
+        </p>
+      </div>
+    </section>
+  );
+}

@@ -1,7 +1,7 @@
 /** Dashboards: the library, a dashboard, its data and its versions; and the calls of the web app's pages (api). */
 import type { Language } from '../i18n';
 import { t } from '../i18n';
-import { type CreatedToken, type Me, type MyAppAccount, type PersonalTokens, type SecondStep } from './account';
+import { signedIn, type CreatedToken, type MyAppAccount, type PersonalTokens, type SecondStep } from './account';
 import { enc, request } from './client';
 import { type CommentInput, type CommentList, type CommentThread } from './comments';
 import { type DesignChoices } from './design';
@@ -112,7 +112,7 @@ export const api = {
   /** Starts signing in to an application as oneself: the browser goes to the address returned. */
   connectApp: (name: string) => request<{ url: string }>('POST', `/api/me/apps/${enc(name)}/sign-in`, {}),
   disconnectApp: (name: string) => request<{ ok: true }>('DELETE', `/api/me/apps/${enc(name)}`),
-  me: () => request<Me>('GET', '/api/me'),
+  me: signedIn,
   /** Keeps the person's interface language with their account: other browsers and their emails follow it. */
   setLanguage: (language: Language | null) => request<{ language: Language | null }>('PUT', '/api/me/language', { language }),
   login: (email: string, password: string) => request<{ ok: true } | SecondStep>('POST', '/api/auth/login', { email, password }),

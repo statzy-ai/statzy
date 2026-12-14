@@ -64,6 +64,17 @@ describe('what the most visited pages load', () => {
       expect(mods.has(`pages/${tab}.tsx`), tab).toBe(false);
   });
 
+  it('a link opened as the window’s first page: none of the app around it', () => {
+    const mods = new Set([...reach('web/src/main.tsx'), ...reach('web/src/startShared.tsx')]);
+    for (const app of ['App.tsx', 'startApp.tsx', 'shell.tsx', 'tabs.tsx', 'Bell.tsx', 'push.ts', 'shortcuts.tsx'])
+      expect(mods.has(app), app).toBe(false);
+    expect(settings(mods)).toEqual([]);
+    // What every page needs before it draws, and nothing more, comes with the first file: not even English's text,
+    // loaded like any language's.
+    const first = reach('web/src/main.tsx');
+    for (const page of ['ui.tsx', 'pages/SharedView.tsx', 'api.ts', 'locales/en.ts']) expect(first.has(page), page).toBe(false);
+  });
+
   it('the sign-in page: not the security page', () => {
     const mods = page('Login.tsx');
     expect(mods.has('pages/TwoFactor.tsx')).toBe(false);

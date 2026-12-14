@@ -2,8 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, useId } from 'react';
 import { KeyRound } from 'lucide-react';
 import { account, api, errorText, isApiError, type SecondStep } from '../api';
 import { installationOptions } from '../queries';
-import { t, type MessageKey } from '../i18n';
-import { en } from '../locales/en';
+import { hasMessage, t } from '../i18n';
 import { Link } from '../router';
 import { ErrorText, Icon, useAction } from '../ui';
 import { AuthFrame } from './AuthFrame';
@@ -12,7 +11,7 @@ import { SecondStepCard } from './TwoFactorSignIn';
 /** Why a single sign-on came back without a session, by the code the server put in the address. */
 export function ssoErrorText(code: string): string {
   const key = `sso.error.${code}`;
-  return Object.hasOwn(en, key) ? t(key as MessageKey) : t('sso.error.sso.failed');
+  return hasMessage(key) ? t(key) : t('sso.error.sso.failed');
 }
 
 /** The page the person is on, to come back to after signing in with the organization's provider; none at home. */
