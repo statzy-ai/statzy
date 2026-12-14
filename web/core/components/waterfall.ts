@@ -8,6 +8,7 @@ import { categoryLabels } from '../shared/rows';
 const WATERFALL_LIMIT = 30;
 
 define('pt-waterfall', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const xCol = ctx.attr('x');

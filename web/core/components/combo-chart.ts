@@ -9,6 +9,7 @@ import { categoryLabels, inOrder } from '../shared/rows';
 // ---- pt-combo-chart ------------------------------------------------------
 
 define('pt-combo-chart', {
+  skeleton: { shape: 'line' },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

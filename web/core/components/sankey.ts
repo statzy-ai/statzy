@@ -9,6 +9,7 @@ import { fixFormat, mixedCurrencies } from '../shared/format';
 const SANKEY_NODES = 60;
 
 define('pt-sankey', {
+  skeleton: { height: 320 },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

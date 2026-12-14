@@ -44,6 +44,11 @@ platform.defineComponent('pt-x-cohort-grid', {
 });
 \`\`\`
 
+Next to render, a definition may carry (contract 3.2: say "platform": "3.2"):
+- messages: its own words, by language: { en: { 'x.empty': 'Nothing yet' }, es: { 'x.empty': 'Nada todavía' } }. ctx.t reads them before the platform's, in the viewer's language and then in English.
+- skeleton: how it looks while its data is on the way: { shape: 'figure' } for a card with its label, 'rows' (rows: how many, six when left out), 'line' or 'bars' (lying across when the element says orientation="horizontal"); with no shape, a plain area. height: its height in pixels when the page gives none (280 when left out), so the block does not jump when the data arrives.
+- platform.addStyle(css), called once, adds a style sheet for its components after the frame's, instead of a style element of its own.
+
 What render(ctx) gets:
 - ctx.el: the element to draw in (empty). Build with document.createElement and textContent; never innerHTML with values from the data.
 - ctx.attr(name), ctx.number(name, fallback), ctx.bool(name, fallback), ctx.list(name): the attributes as written (bindings already filled in).
@@ -55,7 +60,7 @@ What render(ctx) gets:
 - ctx.libs.echarts: the chart library (ECharts 6), for charts. Use renderer 'svg', ctx.theme's colors, and dispose it in the cleanup. The frame loads the library only for a page that needs it: a definition with \`charts: false\` (next to render) says the component never uses it, and one with \`charts: true\`, or without the key, has it loaded before the page is drawn. ctx.onResize(callback) is called when the component's box changes size (width or height) after it is drawn.
 - ctx.showError(message): replaces the drawing with an error box. Throwing does the same.
 - ctx.width() and ctx.size: the component's width now, in pixels and as 'xs' (under 320), 'sm' (under 480), 'md' (under 720) or 'lg'. Read them again in ctx.onResize to change what is drawn when the room changes (labels, columns); for styles, each block is a size container, so "@container block (width < 480px) { … }" works in a plugin's style sheet.
-- ctx.t(key, vars, fallback): text in the viewer's language ('data.empty' is "No data for this selection."), which may differ from ctx.locale, the region numbers and dates are written in. In a fallback or a platform message, {name|one|other} picks the word that agrees with the number in vars.name ("{n} {n|row|rows}").
+- ctx.t(key, vars, fallback): text in the viewer's language, from the component's own words first (its definition's messages, below), then the platform's ('data.empty' is "No data for this selection."). In a fallback or a message, {name|one|other} picks the word that agrees with the number in vars.name ("{n} {n|row|rows}"). ctx.language (contract 3.2) is that language (en, es, pt, fr), which may differ from ctx.locale, the region numbers and dates are written in.
 - ctx.mark(element, { label, column, row }): makes a part selectable (a cell, a bar); ctx.hover(point) does it for charts without an element per point.
 - ctx.asset(id): an image uploaded to the dashboard (the value of an attribute of type asset; \`logo\` for the logo of its design system), as a data: address, or null when the page has none for it. The frame loads nothing from anywhere: images only arrive this way.
 - ctx.file(name): a data file of the team's plugins (a map's geography: world, or a map of regions), parsed from its JSON, as a promise that fails with the reason when the page has none by that name. The frame asks its parent for it only then, and once: every component that reads it gets the same object, to read and never change. A component that waits for one returns the promise from render (resolving to its cleanup, if it has one): the page counts as drawn, for paper and pictures, once it settles. Meanwhile it keeps its room (a placeholder of its size), and before drawing what arrived it checks ctx.signal.aborted: true when this drawing was undone, the page drawn again.
@@ -68,6 +73,6 @@ Good components:
 - say "no data" when the rows are empty, and a clear error (ctx.showError) when an attribute names a column the data does not have;
 - read numbers with ctx.toNumber and show them with ctx.format;
 - stay readable at any width (the block may be a quarter of the page, or a phone): wrap, scroll a wide table inside the element, or shrink;
-- use classes the frame's style sheet already has where they fit (kpi, kpi-label, kpi-value, num, muted, small, chip, good, bad, warn), and inline styles with the theme's colors otherwise.
+- use classes the frame's style sheet already has where they fit (kpi, kpi-label, kpi-value, num, muted, small, chip, good, bad, warn), their own through platform.addStyle, and inline styles with the theme's colors otherwise.
 `;
 }

@@ -9,6 +9,7 @@ import { quantile } from '../shared/rows';
 const SCATTER_LIMIT = 3000;
 
 define('pt-scatter', {
+  skeleton: { height: 320 },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

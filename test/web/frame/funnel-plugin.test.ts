@@ -96,7 +96,8 @@ describe('pt-funnel', () => {
     draw('<section data-block="b"><pt-funnel data="f" stage="stage" value="n"></pt-funnel><pt-funnel data="f" stage="stage" value="n"></pt-funnel></section>', {
       data: { f: stages },
     });
-    expect(document.querySelectorAll('#pt-funnel-style')).toHaveLength(1);
+    // Through the platform's addStyle, which adds a sheet once.
+    expect(Array.from(document.head.querySelectorAll('style')).filter((st) => st.textContent?.includes('.pt-funnel {'))).toHaveLength(1);
   });
 
   it('says when it has no stages, and that later stages may be missing when the data was cut off', () => {

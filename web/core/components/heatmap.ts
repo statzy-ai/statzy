@@ -36,6 +36,7 @@ const HEAT_Y = 40;
 const HEAT_LABELS = 160;
 
 define('pt-heatmap', {
+  skeleton: { height: 220 },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

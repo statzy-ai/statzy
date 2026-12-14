@@ -17,6 +17,7 @@ function initialsOf(name) {
 }
 
 define('pt-profile', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const nameCol = ctx.attr('name');

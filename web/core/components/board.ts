@@ -12,6 +12,7 @@ const BOARD_CARDS = 8;
 const BOARD_STAGES = 12;
 
 define('pt-board', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const stageCol = ctx.attr('stage');

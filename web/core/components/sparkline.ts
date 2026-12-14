@@ -7,6 +7,7 @@ import { dateLabels, inOrder } from '../shared/rows';
 import { SVG, drawSpark } from '../shared/spark';
 
 define('pt-sparkline', {
+  skeleton: { shape: 'figure' },
   render: function (ctx) {
     const table = ctx.data();
     const x = ctx.attr('x');

@@ -10,6 +10,7 @@ const STATUS_DAYS = 30;
 const STATUS_LIMIT = 12;
 
 define('pt-status', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const nameCol = ctx.attr('name');

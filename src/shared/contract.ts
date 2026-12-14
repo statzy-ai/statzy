@@ -14,9 +14,13 @@
  *    ctx.file(name) when they draw; render may then return a promise.
  * 3.1: a component may say the figures it writes itself (figures), so that a
  *    page saying them again beside it is warned.
+ * 3.2: a component's definition may carry its own words (messages, read by
+ *    ctx.t before the frame's) and its shape while its data is on the way
+ *    (skeleton); ctx.language says the viewer's language; platform.addStyle
+ *    adds a plugin's style sheet.
  */
 export const PLATFORM_CONTRACT = 3;
-export const PLATFORM_CONTRACT_MINOR = 1;
+export const PLATFORM_CONTRACT_MINOR = 2;
 
 export interface ContractVersion {
   major: number;

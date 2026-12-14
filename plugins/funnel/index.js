@@ -34,11 +34,14 @@
   };
 
   function text(ctx, key, vars) {
-    var table = TEXT[String(ctx.locale).split('-')[0]] || TEXT.en;
+    // In the viewer's language (ctx.language, contract 3.2), not the one of the region numbers are written in.
+    var table = TEXT[ctx.language || String(ctx.locale).split('-')[0]] || TEXT.en;
     return ctx.t(key, vars, table[key] || TEXT.en[key]);
   }
 
   function ensureStyle() {
+    // Through the platform (contract 3.2), which adds it once; by hand on an older frame.
+    if (platform.addStyle) return platform.addStyle(STYLE);
     if (document.getElementById('pt-funnel-style')) return;
     var style = document.createElement('style');
     style.id = 'pt-funnel-style';

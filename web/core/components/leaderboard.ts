@@ -13,6 +13,7 @@ const LEADER_LIMIT = 10;
 const LEADER_CAP = 100;
 
 define('pt-leaderboard', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const nameCol = ctx.attr('name');

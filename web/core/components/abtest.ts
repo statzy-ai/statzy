@@ -22,6 +22,7 @@ const FEW_CASES = 10;
 const FEW_ROWS = 30;
 
 define('pt-abtest', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const variantCol = ctx.attr('variant');

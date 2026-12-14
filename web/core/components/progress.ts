@@ -107,6 +107,7 @@ function progressItem(ctx, group, o) {
 }
 
 define('pt-progress', {
+  skeleton: { shape: 'rows', rows: 2 },
   render: function (ctx) {
     const table = ctx.data();
     const target = ctx.number('target', NaN);

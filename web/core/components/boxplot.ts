@@ -11,6 +11,7 @@ const BOX_LIMIT = 12;
 const BOX_OUTLIERS = 24;
 
 define('pt-boxplot', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const valueCol = ctx.attr('value');

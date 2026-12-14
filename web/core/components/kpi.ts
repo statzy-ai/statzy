@@ -22,6 +22,7 @@ function comparedWith(ctx, change) {
 // ---- pt-kpi -------------------------------------------------------------
 
 define('pt-kpi', {
+  skeleton: { shape: 'figure' },
   render: function (ctx) {
     const table = ctx.data();
     const column = ctx.attr('value');

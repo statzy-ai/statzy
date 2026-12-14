@@ -9,6 +9,7 @@ import { DAY_MS, parseDate } from '../shared/rows';
 const TIMELINE_PEOPLE = 40;
 
 define('pt-timeline', {
+  skeleton: { height: 200 },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

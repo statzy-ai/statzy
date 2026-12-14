@@ -25,6 +25,8 @@ function weekStartOf(locale) {
 }
 
 define('pt-month', {
+  // While its data is on the way: a month of six weeks and the day picked under it.
+  skeleton: { height: 560 },
   render: function (ctx) {
     const table = ctx.data();
     const dateCol = ctx.attr('date');

@@ -1,5 +1,6 @@
 import type { ComponentImpl } from '../../src/shared/component-context';
 import { COLUMN_ATTRIBUTES } from './column-attributes';
+import { MESSAGES } from './messages';
 
 /** The frame's plugin contract: there once the frame has started, before any plugin's script runs. */
 const platform = window.platform;
@@ -25,12 +26,18 @@ export function checkColumn(ctx, known, attribute, column) {
   if (!known.has(column)) fail(ctx, 'attr.column', { attribute: attribute, column: column });
 }
 
-/** Registers a component whose column attributes are checked against its data before it draws. Without the frame's platform, nothing is. */
+/**
+ * Registers a component whose column attributes are checked against its data before it draws, with core's words
+ * (one table every core component shares) and its shape while its data is on the way. Without the frame's platform,
+ * nothing is.
+ */
 export function define(tag: string, impl: ComponentImpl) {
   if (!platform) return;
   const attributes = COLUMN_ATTRIBUTES[tag] || [];
   platform.defineComponent(tag, {
     charts: impl.charts === true,
+    messages: MESSAGES,
+    ...(impl.skeleton ? { skeleton: impl.skeleton } : {}),
     render: function (ctx) {
       const table = ctx.data();
       if (table && !table.error && attributes.length) {

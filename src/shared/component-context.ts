@@ -74,7 +74,10 @@ export interface ComponentContext {
   /** A format with its currency fixed for these rows ("money:COP"), or null when they mix currencies. */
   resolveFormat(format: string | undefined, rows: Record<string, unknown>[]): string | undefined | null;
   theme: Theme;
+  /** The region numbers and dates are written in (es-CO, en-US). */
   locale: string;
+  /** The viewer's language (en, es, pt, fr): what ctx.t answers in, which may differ from locale's. Contract 3.2. */
+  language: string;
   /** Shared libraries the frame provides. */
   libs: { echarts?: unknown };
   /** The component's width in pixels, as it is drawn now: for choices that depend on the room it has. */
@@ -129,7 +132,10 @@ export interface ComponentContext {
    * their day: empty where the page is seen through a share link or an embed, or drawn on paper.
    */
   events(): TeamEvent[];
-  /** Interface text in the page's language. Plugins pass a fallback for keys the platform does not know. */
+  /**
+   * Interface text in the viewer's language: the component's own words (its definition's messages) first, then the
+   * frame's. Plugins pass a fallback for keys neither knows.
+   */
   t(key: string, vars?: Record<string, string | number>, fallback?: string): string;
   /** Says which data a part of the component shows (a cell, a bar), so a person can select it. */
   mark(part: Element, point: SelectionPoint): void;
@@ -150,6 +156,26 @@ export interface ComponentImpl {
    * (about a megabyte to read); left out, the frame loads it before drawing a page with this component.
    */
   charts?: boolean;
+  /**
+   * Its own words, by language ({ en: { 'x.empty': 'Nothing yet' }, es: { … } }): ctx.t reads them before the
+   * frame's, in the viewer's language and then in English. {name} and {name|one|other} work as in the frame's.
+   * Contract 3.2.
+   */
+  messages?: Partial<Record<string, Record<string, string>>>;
+  /** How it looks while its data is on the way (contract 3.2); a plain area of its height when left out. */
+  skeleton?: ComponentSkeleton;
+}
+
+/**
+ * A component's shape while its data is on the way: a card with its label and a figure ('figure'), grey rows
+ * ('rows', `rows` of them, six when left out), a line chart's grid and curve ('line'), bars ('bars', lying across
+ * when the element says orientation="horizontal"), or a plain area (no shape). `height`: the drawing's height, in
+ * pixels, when the page gives none (280 when left out).
+ */
+export interface ComponentSkeleton {
+  shape?: 'figure' | 'rows' | 'line' | 'bars';
+  rows?: number;
+  height?: number;
 }
 
 /** What a component shows of a data source, to download as it is: column names, their headers, and the rows. */

@@ -8,6 +8,7 @@ import { parseDate } from '../shared/rows';
 const FEED_LIMIT = 10;
 
 define('pt-feed', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const textCol = ctx.attr('text');

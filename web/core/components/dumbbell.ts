@@ -8,6 +8,7 @@ import { fixFormat, mixedCurrencies } from '../shared/format';
 const DUMBBELL_LIMIT = 12;
 
 define('pt-dumbbell', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const nameCol = ctx.attr('name');

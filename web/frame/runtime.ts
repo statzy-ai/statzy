@@ -63,7 +63,7 @@ export function sizeOf(width: number): ComponentSize {
 
 declare global {
   interface Window {
-    platform: { version: number; minor: number; defineComponent(tag: string, impl: ComponentImpl): void };
+    platform: { version: number; minor: number; defineComponent(tag: string, impl: ComponentImpl): void; addStyle(css: string): void };
     echarts?: unknown;
   }
 }
@@ -84,9 +84,12 @@ function countOf(value: string | number | undefined): number | null {
  * A message of the frame in the page's language. {name} puts a value in; {name|one|other} picks the
  * word that agrees with the number in that value ("1 value", "3 values"), by the language's rules.
  */
-function translate(key: string, vars: Record<string, string | number> = {}, fallback?: string): string {
-  // A plugin's key is not one of the frame's: read as plain strings, with the plugin's fallback.
-  const text = (MESSAGES as Record<string, Record<string, string>>)[language]?.[key] ?? (MESSAGES.en as Record<string, string>)[key] ?? fallback ?? key;
+function translate(key: string, vars: Record<string, string | number> = {}, fallback?: string, own?: ComponentImpl['messages']): string {
+  // A component's own words first (its definition's messages), then the frame's; in the viewer's language, then in
+  // English; a key neither knows is the plugin's, with its fallback.
+  const frame = MESSAGES as Record<string, Record<string, string>>;
+  const said = (table: Record<string, string> | undefined) => (table && Object.hasOwn(table, key) && typeof table[key] === 'string' ? table[key] : undefined);
+  const text = said(own?.[language]) ?? said(frame[language]) ?? said(own?.en) ?? said(frame.en) ?? fallback ?? key;
   const rules = new Intl.PluralRules(language);
   return text
     .replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_m, name: string, one: string, other: string) => {
@@ -185,6 +188,7 @@ function makeExternal(el: HTMLElement, url: URL) {
 }
 
 const registry = new Map<string, ComponentImpl>();
+const addedStyles = new Set<string>();
 window.platform = {
   // The contract components are written for (src/shared/contract.ts): a component can test for an addition by its minor.
   version: PLATFORM_CONTRACT,
@@ -200,6 +204,14 @@ window.platform = {
     } else {
       registry.set(tag, impl);
     }
+  },
+  // A plugin's style sheet, as text (contract 3.2): added once, after the frame's, so its rules reach its components.
+  addStyle(css) {
+    if (typeof css !== 'string' || !css.trim() || addedStyles.has(css)) return;
+    addedStyles.add(css);
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
   },
 };
 
@@ -758,6 +770,7 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     },
     theme,
     locale,
+    language,
     libs: { echarts: window.echarts },
     width: () => Math.round(el.getBoundingClientRect().width),
     get size() {
@@ -803,7 +816,7 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     file: (name) => dataFile(name),
     signal: drawing.signal,
     events: () => events.map((e) => ({ ...e })),
-    t: translate,
+    t: (key, vars, fallback) => translate(key, vars, fallback, impl.messages),
     mark: (part, point) => {
       if (part instanceof Element && point && typeof point === 'object') pageState.marks.set(part, point);
     },
@@ -858,44 +871,12 @@ function disposeCharts(el: HTMLElement) {
 
 /**
  * A component while its data is on the way: what it will look like, without
- * numbers. Titles and labels are known already, so they are shown as they are.
+ * numbers, as its definition says (skeleton). Titles and labels are known
+ * already, so they are shown as they are.
  */
-/** Charts whose own height is not the usual 280 px when the page gives none (see each plugin). */
-const SKELETON_HEIGHTS: Record<string, number> = {
-  'pt-map': 360,
-  'pt-sankey': 320,
-  'pt-scatter': 320,
-  'pt-calendar': 200,
-  'pt-heatmap': 220,
-  'pt-timeline': 200,
-  // A month of six weeks and the day picked under it.
-  'pt-month': 560,
-  // Its three figures and its sentence above a chart of 220 px.
-  'pt-pace': 320,
-};
-
-/** Components drawn as rows (tables and lists): while their data is on the way, a few rows of grey. */
-const SKELETON_ROWS = new Set([
-  'pt-table',
-  'pt-tree',
-  'pt-pivot',
-  'pt-profile',
-  'pt-leaderboard',
-  'pt-breakdown',
-  'pt-dumbbell',
-  'pt-waterfall',
-  'pt-feed',
-  'pt-status',
-  'pt-cohort',
-  'pt-boxplot',
-  'pt-board',
-  'pt-metric-list',
-  'pt-diverging',
-  'pt-abtest',
-]);
-
 function drawSkeleton(el: HTMLElement) {
-  const tag = el.tagName.toLowerCase();
+  const hint = registry.get(el.tagName.toLowerCase())?.skeleton;
+  const shape = hint && typeof hint === 'object' ? hint.shape : undefined;
   const piece = (kind: string, style?: string) => {
     const s = document.createElement('span');
     s.className = `pt-skel ${kind}`;
@@ -909,7 +890,7 @@ function drawSkeleton(el: HTMLElement) {
     return d;
   };
   el.textContent = '';
-  if (tag === 'pt-kpi' || tag === 'pt-sparkline') {
+  if (shape === 'figure') {
     const card = box('kpi');
     const label = document.createElement('span');
     label.className = 'kpi-label';
@@ -924,22 +905,19 @@ function drawSkeleton(el: HTMLElement) {
     h.textContent = title;
     el.appendChild(h);
   }
-  if (SKELETON_ROWS.has(tag)) {
+  if (shape === 'rows') {
     const rows = box('pt-skel-table');
-    for (const width of [100, 94, 97, 90, 95, 88]) rows.appendChild(piece('pt-skel-row', `width: ${width}%`));
-    el.appendChild(rows);
-    return;
-  }
-  if (tag === 'pt-progress') {
-    const rows = box('pt-skel-table');
-    for (const width of [100, 100]) rows.appendChild(piece('pt-skel-row', `width: ${width}%`));
+    const count = Number.isInteger(hint?.rows) && hint!.rows! > 0 ? Math.min(hint!.rows!, 12) : 6;
+    const widths = count === 6 ? [100, 94, 97, 90, 95, 88] : Array.from({ length: count }, () => 100);
+    for (const width of widths) rows.appendChild(piece('pt-skel-row', `width: ${width}%`));
     el.appendChild(rows);
     return;
   }
   const n = Number(el.getAttribute('height'));
+  const own = Number(hint?.height);
   // The height the chart takes by itself, so the block does not jump when the data arrives.
-  const height = el.hasAttribute('height') && Number.isFinite(n) && n > 0 ? n : (SKELETON_HEIGHTS[tag] ?? 280);
-  if (tag === 'pt-line-chart' || tag === 'pt-combo-chart') {
+  const height = el.hasAttribute('height') && Number.isFinite(n) && n > 0 ? n : Number.isFinite(own) && own > 0 ? Math.min(own, 2000) : 280;
+  if (shape === 'line') {
     // A line's shape: a few grid lines and a soft curve across them.
     const lines = box('pt-skel-lines', `height: ${height}px`);
     for (let i = 0; i < 4; i++) lines.appendChild(piece('pt-skel-grid'));
@@ -955,7 +933,7 @@ function drawSkeleton(el: HTMLElement) {
     el.appendChild(lines);
     return;
   }
-  if (tag === 'pt-bar-chart') {
+  if (shape === 'bars') {
     const horizontal = el.getAttribute('orientation') === 'horizontal';
     const bars = box(`pt-skel-bars ${horizontal ? 'is-across' : 'is-up'}`, `height: ${height}px`);
     for (const size of horizontal ? [92, 80, 71, 58, 44, 31] : [56, 74, 63, 88, 47, 69, 81, 60]) {

@@ -90,7 +90,8 @@
   };
 
   function text(ctx, key, vars) {
-    var table = TEXT[String(ctx.locale).split('-')[0]] || TEXT.en;
+    // In the viewer's language (ctx.language, contract 3.2), not the one of the region numbers are written in.
+    var table = TEXT[ctx.language || String(ctx.locale).split('-')[0]] || TEXT.en;
     return ctx.t(key, vars, table[key] || TEXT.en[key]);
   }
 
@@ -405,7 +406,8 @@
     var words = map.countries
       ? { kind: text(ctx, 'map.kind'), column: text(ctx, 'map.country'), aria: 'map.aria' }
       : { kind: text(ctx, 'map.kindRegions'), column: text(ctx, 'map.region'), aria: 'map.ariaRegions' };
-    var places = lookupFor(map, ctx.locale);
+    // A country's name in the viewer's language (ctx.language, contract 3.2).
+    var places = lookupFor(map, ctx.language || ctx.locale);
     var groups = new Map();
     var unknown = [];
     table.rows.forEach(function (r) {
@@ -532,6 +534,8 @@
 
   platform.defineComponent('pt-map', {
     charts: true,
+    // While its data is on the way, the room the map takes (contract 3.2).
+    skeleton: { height: 360 },
     render: function (ctx) {
       var echarts = ctx.libs.echarts;
       var table = ctx.data();

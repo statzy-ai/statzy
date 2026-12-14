@@ -13,6 +13,7 @@ const COHORT_ROWS = 36;
 const COHORT_PERIODS = 24;
 
 define('pt-cohort', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const cohortCol = ctx.attr('cohort');

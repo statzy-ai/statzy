@@ -7,6 +7,7 @@ import { fixFormat, mixedCurrencies } from '../shared/format';
 const DIVERGING_LIMIT = 12;
 
 define('pt-diverging', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const nameCol = ctx.attr('name');

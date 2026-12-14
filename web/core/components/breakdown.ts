@@ -55,6 +55,7 @@ function ringOf(parts, total, colors) {
 }
 
 define('pt-breakdown', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const groupCol = ctx.attr('group');

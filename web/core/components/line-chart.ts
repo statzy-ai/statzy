@@ -135,6 +135,7 @@ function plus(a, b) {
 }
 
 define('pt-line-chart', {
+  skeleton: { shape: 'line' },
   charts: true,
   render: function (ctx) {
     const table = ctx.data();

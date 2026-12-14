@@ -23,6 +23,7 @@ function byName(ctx, attribute, check) {
 }
 
 define('pt-metric-list', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const metricCol = ctx.attr('metric');

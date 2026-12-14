@@ -11,6 +11,7 @@ const TREE_OPEN = 200;
 const TREE_CAP = 1000;
 
 define('pt-tree', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const levels = ctx.list('levels');

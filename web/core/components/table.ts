@@ -157,6 +157,7 @@ function splitPalette(ctx, n, scale) {
 }
 
 define('pt-table', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     let columns = ctx.list('columns');

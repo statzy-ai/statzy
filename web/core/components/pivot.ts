@@ -10,6 +10,7 @@ import { dateLabels, inOrder } from '../shared/rows';
 const PIVOT_ROWS = 500;
 
 define('pt-pivot', {
+  skeleton: { shape: 'rows' },
   render: function (ctx) {
     const table = ctx.data();
     const rowCols = ctx.list('rows');

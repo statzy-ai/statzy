@@ -23,6 +23,21 @@ window.platform.defineComponent('pt-probe', {
 
 const last = () => contexts.at(-1)!;
 
+// Shapes while the data is on the way, as definitions say them (contract 3.2); its own words, read before the frame's.
+window.platform.defineComponent('pt-x-figure', { render: () => undefined, skeleton: { shape: 'figure' } });
+window.platform.defineComponent('pt-x-rows', { render: () => undefined, skeleton: { shape: 'rows' } });
+window.platform.defineComponent('pt-x-two-rows', { render: () => undefined, skeleton: { shape: 'rows', rows: 2 } });
+window.platform.defineComponent('pt-x-bars', { render: () => undefined, skeleton: { shape: 'bars' } });
+window.platform.defineComponent('pt-x-line', { render: () => undefined, skeleton: { shape: 'line' } });
+window.platform.defineComponent('pt-x-tall', { render: () => undefined, skeleton: { height: 360 } });
+const spoken: string[] = [];
+window.platform.defineComponent('pt-x-words', {
+  messages: { en: { 'x.hello': 'Hello {name}', 'data.empty': 'Nothing here' }, es: { 'x.hello': 'Hola {name}' } },
+  render(ctx) {
+    spoken.push(ctx.language, ctx.t('x.hello', { name: 'Ana' }), ctx.t('data.empty'), ctx.t('block.note'), ctx.t('x.other', {}, 'Fallback'));
+  },
+});
+
 beforeEach(() => {
   listen();
   contexts.length = 0;
@@ -638,11 +653,13 @@ describe('components', () => {
   it('draws placeholders while the data is on its way, and no component', () => {
     draw(
       `<section data-block="a">
-        <pt-kpi label="Sales"></pt-kpi>
-        <pt-table title="By campaign"></pt-table>
-        <pt-bar-chart orientation="horizontal" height="200"></pt-bar-chart>
-        <pt-bar-chart></pt-bar-chart>
-        <pt-line-chart height="nonsense"></pt-line-chart>
+        <pt-x-figure label="Sales"></pt-x-figure>
+        <pt-x-rows title="By campaign"></pt-x-rows>
+        <pt-x-two-rows></pt-x-two-rows>
+        <pt-x-bars orientation="horizontal" height="200"></pt-x-bars>
+        <pt-x-bars></pt-x-bars>
+        <pt-x-line height="nonsense"></pt-x-line>
+        <pt-x-tall></pt-x-tall>
         <pt-probe></pt-probe>
       </section>`,
       { skeleton: true, highlight: ['a'] },
@@ -652,16 +669,39 @@ describe('components', () => {
     expect(main.getAttribute('aria-busy')).toBe('true');
     expect(contexts).toHaveLength(0);
     expect(main.querySelector('.pt-changed')).toBeNull();
-    expect(text(main.querySelector('pt-kpi .kpi-label'))).toBe('Sales');
-    expect(text(main.querySelector('pt-table .pt-component-title'))).toBe('By campaign');
-    expect(main.querySelectorAll('pt-table .pt-skel-row')).toHaveLength(6);
+    expect(text(main.querySelector('pt-x-figure .kpi-label'))).toBe('Sales');
+    expect(text(main.querySelector('pt-x-rows .pt-component-title'))).toBe('By campaign');
+    expect(main.querySelectorAll('pt-x-rows .pt-skel-row')).toHaveLength(6);
+    expect(main.querySelectorAll('pt-x-two-rows .pt-skel-row')).toHaveLength(2);
     const [across, up] = Array.from(main.querySelectorAll('.pt-skel-bars'));
     expect(across!.className).toBe('pt-skel-bars is-across');
     expect(across!.getAttribute('style')).toBe('height: 200px');
     expect(up!.className).toBe('pt-skel-bars is-up');
     // A line chart waits as grid lines and a curve, at its own height.
-    expect(main.querySelector('pt-line-chart .pt-skel-lines')!.getAttribute('style')).toBe('height: 280px');
+    expect(main.querySelector('pt-x-line .pt-skel-lines')!.getAttribute('style')).toBe('height: 280px');
+    // Its own height when the page gives none; a component that says no shape waits as a plain area.
+    expect(main.querySelector('pt-x-tall .pt-skel-area')!.getAttribute('style')).toBe('height: 360px');
+    expect(main.querySelector('pt-probe .pt-skel-area')!.getAttribute('style')).toBe('height: 280px');
     expect(sent('rendered')).toHaveLength(1);
+  });
+
+  it('gives a component its own words before the frame’s, in the viewer’s language and then in English', () => {
+    spoken.length = 0;
+    draw('<section data-block="a"><pt-x-words></pt-x-words></section>', { language: 'es', locale: 'en-US' });
+    expect(spoken).toEqual(['es', 'Hola Ana', 'No hay datos para esta selección.', 'Sobre este bloque', 'Fallback']);
+    spoken.length = 0;
+    draw('<section data-block="a"><pt-x-words></pt-x-words></section>', { language: 'en', locale: 'es-CO' });
+    expect(spoken).toEqual(['en', 'Hello Ana', 'Nothing here', 'About this block', 'Fallback']);
+  });
+
+  it('adds a plugin’s style sheet once, after the frame’s', () => {
+    const before = document.head.querySelectorAll('style').length;
+    window.platform.addStyle('.pt-x-styled { color: red; }');
+    window.platform.addStyle('.pt-x-styled { color: red; }');
+    window.platform.addStyle('');
+    const styles = Array.from(document.head.querySelectorAll('style'));
+    expect(styles).toHaveLength(before + 1);
+    expect(styles.at(-1)!.textContent).toBe('.pt-x-styled { color: red; }');
   });
 
   it('draws charts again in the light theme to print a dark page, and back afterwards', () => {
