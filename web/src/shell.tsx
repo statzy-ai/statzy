@@ -2,11 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useId, use
 import { useChatStatus, useLibrary } from './queries';
 import {
   ChevronsUpDown,
-  CircleHelp,
   Clock,
-  Database,
-  FileSpreadsheet,
-  House,
   Keyboard,
   LayoutDashboard,
   LogOut,
@@ -16,14 +12,12 @@ import {
   PanelLeft,
   Plug,
   Plus,
-  ScanSearch,
   Search,
   Settings,
   ShieldCheck,
   Sparkles,
   Sun,
   UserPlus,
-  WandSparkles,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -38,6 +32,7 @@ import { MEDIA } from './breakpoints';
 import { fold } from './lib/text';
 import { conversationHref } from './pages/chat/links';
 import { pageActions } from './palette-actions';
+import { moduleOf, sectionOf, type ModuleLook } from './routes';
 import { ORG_TAB_ICONS, orgSettingsHref, TEAM_TAB_GROUPS, teamSettingsHref } from './settings-tabs';
 import { ShortcutsDialog } from './shortcuts';
 
@@ -62,28 +57,8 @@ export interface TopBar {
 }
 export const TopBarContext = createContext<TopBar>({ slot: null, search: () => undefined });
 
-/** How a part of the app looks in the navigation and on its tabs: its icon and its colour. */
-export interface ModuleLook {
-  icon: LucideIcon;
-  hue: string;
-}
-
 /** Where the team's imported files are worked with: a tab of the Data page (/files, their old page, goes there). */
 export const FILES_HOME = '/data?tab=files';
-
-export function moduleOf(path: string): ModuleLook {
-  if (path.startsWith('/d/') || path.startsWith('/from/')) return { icon: LayoutDashboard, hue: 'var(--hue-dashboard)' };
-  if (path === '/new') return { icon: WandSparkles, hue: 'var(--hue-create)' };
-  if (path === '/assistant') return { icon: Sparkles, hue: 'var(--hue-create)' };
-  if (path === '/analysis') return { icon: ScanSearch, hue: 'var(--hue-analysis)' };
-  if (path === '/files') return { icon: FileSpreadsheet, hue: 'var(--hue-files)' };
-  if (path === '/connect') return { icon: Plug, hue: 'var(--hue-connect)' };
-  if (path === '/data' || path.startsWith('/data/')) return { icon: Database, hue: 'var(--hue-data)' };
-  if (path === '/security') return { icon: ShieldCheck, hue: 'var(--hue-settings)' };
-  if (path.startsWith('/admin')) return { icon: Settings, hue: 'var(--hue-settings)' };
-  if (path !== '/') return { icon: CircleHelp, hue: 'var(--hue-settings)' };
-  return { icon: House, hue: 'var(--hue-home)' };
-}
 
 /** An icon in its colour: the style carries the hue for the CSS. */
 export const hueStyle = (hue: string) => ({ '--hue': hue }) as CSSProperties;
@@ -418,7 +393,7 @@ export function Shell(props: {
   const known = new Set(library.map((d) => d.name));
   const recentShown = recent.filter((r) => library.length === 0 || known.has(r.name)).slice(0, 5);
   const onHome = path === '/';
-  const section = path.startsWith('/admin') ? 'admin' : path.startsWith('/analysis') ? 'analysis' : path === '/new' || path === '/assistant' ? 'new' : path === '/connect' ? 'connect' : path === '/files' || path === '/data' || path.startsWith('/data/') ? 'data' : 'home';
+  const section = sectionOf(path);
 
   const nav = (
     <nav className="sidebar" id="app-menu" aria-label={t('nav.main')} ref={menuRef} inert={!shown} {...(over ? { role: 'dialog', 'aria-modal': true } : {})}>

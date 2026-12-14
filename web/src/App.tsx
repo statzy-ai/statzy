@@ -9,33 +9,11 @@ import { EmptyState, Icon, PageErrorBoundary, PageLoading } from './ui';
 import { FILES_HOME, forgetStoredWork, setStorageUser, Shell } from './shell';
 import { Link, safeDecode, setAddress, useAddress, useNavigate, type Location } from './router';
 import { TabHost } from './tabs';
+import { pageFiles, routeAt, sectionOf } from './routes';
 import { useTheme } from './theme';
 import { pushedPlace, turnPushOff } from './push';
 
-/**
- * Each page is a file of its own, loaded the first time it is shown: the
- * sign-in page, a shared dashboard or a page of the administration do not
- * download the rest of the app. Until it arrives, the page says it is loading.
- */
-const pageFiles = {
-  login: () => import('./pages/Login'),
-  account: () => import('./pages/Account'),
-  shared: () => import('./pages/SharedView'),
-  setup: () => import('./pages/Setup'),
-  home: () => import('./pages/Home'),
-  connect: () => import('./pages/Connect'),
-  data: () => import('./pages/DataPage'),
-  datasetEditor: () => import('./pages/DatasetEditor'),
-  dashboard: () => import('./pages/DashboardView'),
-  wizard: () => import('./pages/CreateWizard'),
-  chat: () => import('./pages/ChatPanel'),
-  adminHome: () => import('./pages/AdminHome'),
-  adminOrganization: () => import('./pages/AdminOrganization'),
-  adminTeam: () => import('./pages/AdminTeam'),
-  security: () => import('./pages/TwoFactor'),
-  consent: () => import('./pages/OAuthConsent'),
-};
-
+/** Until a page's file arrives, the page says it is loading (the files: routes.ts). */
 const Login = lazy(() => pageFiles.login().then((m) => ({ default: m.Login })));
 const OAuthConsent = lazy(() => pageFiles.consent().then((m) => ({ default: m.OAuthConsent })));
 const AcceptInvitation = lazy(() => pageFiles.account().then((m) => ({ default: m.AcceptInvitation })));
@@ -57,31 +35,13 @@ const AdminHome = lazy(() => pageFiles.adminHome().then((m) => ({ default: m.Adm
 const AdminOrganization = lazy(() => pageFiles.adminOrganization().then((m) => ({ default: m.AdminOrganization })));
 const AdminTeam = lazy(() => pageFiles.adminTeam().then((m) => ({ default: m.AdminTeam })));
 
-/** The file of the page at an address, the first that matches; any other address loads home's (an unknown one shows NotFound there). */
-const pageAt: [match: (path: string) => boolean, file: () => Promise<unknown>][] = [
-  [(p) => p.startsWith('/s/') || p.startsWith('/embed/') || p.startsWith('/from/'), pageFiles.shared],
-  [(p) => p.startsWith('/invite/') || p.startsWith('/reset/') || p === '/forgot', pageFiles.account],
-  [(p) => p === '/login', pageFiles.login],
-  [(p) => p === '/oauth/consent', pageFiles.consent],
-  [(p) => p.startsWith('/d/'), pageFiles.dashboard],
-  [(p) => p.startsWith('/admin/o/'), pageFiles.adminOrganization],
-  [(p) => p.startsWith('/admin/t/'), pageFiles.adminTeam],
-  [(p) => p.startsWith('/admin'), pageFiles.adminHome],
-  [(p) => p === '/new', pageFiles.wizard],
-  [(p) => p === '/assistant' || p === '/analysis', pageFiles.chat],
-  [(p) => p === '/data', pageFiles.data],
-  [(p) => p === '/data/dataset' || p.startsWith('/data/dataset/'), pageFiles.datasetEditor],
-  [(p) => p === '/connect', pageFiles.connect],
-  [(p) => p === '/security', pageFiles.security],
-];
-
 /**
  * Starts loading the page of the address the app opens at, while the app asks
  * who is signed in, instead of after. A failure is left for the page to show.
  */
 export function preloadPage(path: string) {
-  const file = pageAt.find(([match]) => match(path))?.[1] ?? pageFiles.home;
-  file().catch(() => undefined);
+  // Any other address loads home's: an unknown one shows NotFound there.
+  (routeAt(path)?.file ?? pageFiles.home)().catch(() => undefined);
 }
 
 /** A page that may still be loading its file. */
@@ -276,7 +236,8 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       const canAdmin = me.admin.installation || me.admin.organizations.length > 0 || me.admin.teams.length > 0;
       const { path, query } = loc;
       const parts = path.split('/').filter(Boolean).map(safeDecode);
-      if (parts[0] === 'admin' && canAdmin) {
+      const route = routeAt(path)?.id;
+      if ((route === 'admin' || route === 'adminOrganization' || route === 'adminTeam') && canAdmin) {
         if (parts[1] === 'o' && parts[2]) return <AdminOrganization key={parts[2]} org={parts[2]} me={me.user.email} onChanged={load} />;
         if (parts[1] === 't' && parts[2] && parts[3]) {
           const ref = `${parts[2]}/${parts[3]}`;
@@ -285,7 +246,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
         return <AdminHome me={me} />;
       }
       // The person's own sign-in settings, with a team or without.
-      if (path === '/security') return <SecurityPage />;
+      if (route === 'security') return <SecurityPage />;
       if (!team) {
         return (
           <EmptyState
@@ -305,7 +266,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       const org = team.id.split('/')[0] ?? '';
       const assistantSetup = me.admin.organizations.some((o) => o.id === org) ? `/admin/o/${encodeURIComponent(org)}?tab=assistant` : null;
       // Two versions side by side (?compare=draft or a number; &with= the older one by number, else the published one).
-      if (path.startsWith('/d/') && query.has('compare')) {
+      if (route === 'dashboard' && query.has('compare')) {
         const to = query.get('compare') ?? '';
         const from = query.get('with') ?? '';
         return (
@@ -319,19 +280,19 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
           />
         );
       }
-      if (path.startsWith('/d/')) return <DashboardView key={`${team.id}${path}`} name={safeDecode(path.slice(3))} me={me} team={team} theme={theme.resolved} />;
+      if (route === 'dashboard') return <DashboardView key={`${team.id}${path}`} name={safeDecode(path.slice(3))} me={me} team={team} theme={theme.resolved} />;
       // A dashboard another team shared with this one, with its data: read-only.
-      if (path.startsWith('/from/')) return <SharedView key={path} source={{ kind: 'team', id: safeDecode(path.slice(6)) }} theme={theme.resolved} />;
-      if (path === '/connect') return <Connect key={team.id} team={team} mcpUrl={me.mcp_url} />;
+      if (route === 'teamShare') return <SharedView key={path} source={{ kind: 'team', id: safeDecode(path.slice(6)) }} theme={theme.resolved} />;
+      if (route === 'connect') return <Connect key={team.id} team={team} mcpUrl={me.mcp_url} />;
       // The files were a page of their own: old links and tabs open them where they are now.
-      if (path === '/files') return <Moved to={FILES_HOME} />;
-      if (path === '/data') return <DataPage key={team.id} />;
+      if (route === 'files') return <Moved to={FILES_HOME} />;
+      if (route === 'data') return <DataPage key={team.id} />;
       // A dataset written by hand: a new one, or one of the team's by name.
-      if (path === '/data/dataset' || path.startsWith('/data/dataset/')) {
+      if (route === 'dataset') {
         const name = path === '/data/dataset' ? null : safeDecode(path.slice('/data/dataset/'.length));
         return <DatasetEditor key={`${team.id}:${path}`} name={name} />;
       }
-      if (path === '/new') {
+      if (route === 'new') {
         return (
           <CreateWizard
             key={`${team.id}:${query.get('chat') ?? ''}:${query.get('q') ?? ''}:${query.get('template') ?? ''}:${query.get('from') ?? ''}`}
@@ -344,13 +305,13 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
           />
         );
       }
-      if (path === '/assistant') {
+      if (route === 'assistant') {
         return <AssistantPage key={`${team.id}:${query.get('chat') ?? ''}:${query.get('q') ?? ''}`} conversation={query.get('chat')} initial={query.get('q')} assistantSetup={assistantSetup} />;
       }
-      if (path === '/analysis') {
+      if (route === 'analysis') {
         return <AnalysisPage key={`${team.id}:${query.get('chat') ?? ''}:${query.get('q') ?? ''}`} conversation={query.get('chat')} initial={query.get('q')} locale={me.locale} me={me.user.email} assistantSetup={assistantSetup} />;
       }
-      if (path === '/') return <Home key={team.id} team={team} />;
+      if (route === 'home') return <Home key={team.id} team={team} />;
       // A mistyped or stale link says so, instead of looking like it worked.
       return <NotFound />;
     },
@@ -461,7 +422,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   };
 
   // First run: the installation admin names the organization and its first team, before any app around it.
-  if (!team && me.admin.installation && me.teams.length === 0 && me.admin.organizations.length === 0 && !path.startsWith('/admin') && path !== '/security') {
+  if (!team && me.admin.installation && me.teams.length === 0 && me.admin.organizations.length === 0 && sectionOf(path) !== 'admin' && routeAt(path)?.id !== 'security') {
     return loaded(<Setup onDone={load} onSignOut={() => void signOut()} />);
   }
 

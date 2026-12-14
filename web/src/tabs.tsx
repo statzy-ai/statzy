@@ -18,8 +18,9 @@ import {
 import { createPortal } from 'react-dom';
 import { ArrowRightToLine, ChevronDown, Copy, LoaderCircle, Pin, PinOff, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { plural, t } from './i18n';
-import { safeDecode, ScopeContext, setAddress, setNavigationHost, type Location, type Navigate, type NavigateOptions } from './router';
-import { hueStyle, moduleOf, recentDashboards, TopBarContext, userKey } from './shell';
+import { ScopeContext, setAddress, setNavigationHost, type Location, type Navigate, type NavigateOptions } from './router';
+import { hueStyle, recentDashboards, TopBarContext, userKey } from './shell';
+import { moduleOf, routeAt } from './routes';
 import { confirmAction, Icon, PageErrorBoundary, PageLoading, Popover } from './ui';
 import { fold } from './lib/text';
 import { showToast } from './toast';
@@ -109,15 +110,8 @@ function tabWidth(title: string, on: boolean, family: string): number {
 /** The part of the app an address belongs to: one tab each, and one per dashboard. */
 export function tabKey(url: string): string {
   const path = pathOf(url);
-  if (path.startsWith('/d/')) return `d:${safeDecode(path.slice(3))}`;
-  if (path.startsWith('/from/')) return `from:${safeDecode(path.slice(6))}`;
-  if (path.startsWith('/admin')) return 'admin';
-  // A dataset opened from the data page opens in its tab.
-  if (path.startsWith('/data/')) return 'data';
-  if (path === '/new' || path === '/assistant' || path === '/analysis' || path === '/files' || path === '/data' || path === '/connect' || path === '/security') return path.slice(1);
-  if (path === '/') return 'home';
   // Any other address has a tab of its own: a broken link never takes over the library's tab.
-  return `page:${path}`;
+  return routeAt(path)?.tab?.(path) ?? `page:${path}`;
 }
 
 /** What a tab shows: the conversation for the assistant's pages, the page otherwise. */
@@ -130,23 +124,10 @@ function identity(url: string): string {
 /** A tab's name before its page gives one: a dashboard's title if it was seen lately, else what the page is. Read when drawn, in the language on screen. */
 function defaultTitle(url: string, team: string): string {
   const path = pathOf(url);
-  if (path.startsWith('/d/')) {
-    const name = safeDecode(path.slice(3));
-    return recentDashboards(team).find((r) => r.name === name)?.title ?? name;
-  }
-  if (path.startsWith('/from/')) return t('teamShare.tab');
-  if (path === '/new') return t('wizard.title');
-  if (path === '/assistant') return t('chat.title');
-  if (path === '/analysis') return t('ana.title');
-  if (path === '/files') return t('nav.files');
-  if (path === '/data/dataset') return t('dsEditor.new');
-  if (path.startsWith('/data/dataset/')) return safeDecode(path.slice('/data/dataset/'.length));
-  if (path === '/data' || path.startsWith('/data/')) return t('nav.data');
-  if (path === '/connect') return t('nav.connect');
-  if (path === '/security') return t('tf.page.title');
-  if (path.startsWith('/admin')) return t('nav.settings');
-  if (path === '/') return t('home.title');
-  return t('notFound.title');
+  const route = routeAt(path);
+  const title = route?.title?.(path) ?? t('notFound.title');
+  // A dashboard's name until its page says its title, unless it was seen lately.
+  return route?.id === 'dashboard' ? (recentDashboards(team).find((r) => r.name === title)?.title ?? title) : title;
 }
 
 /** Pinned tabs first, each group in its order. */

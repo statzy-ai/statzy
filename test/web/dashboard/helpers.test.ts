@@ -7,8 +7,9 @@ import { filterSummary, filterValuesFrom, toParams, updatedText } from '../../..
 import { outlineOf } from '../../../web/src/pages/dashboard/outline';
 import { frameWrapClass, own, skeletonPayload } from '../../../web/src/pages/dashboard/payload';
 import { shownVersionOf, versionQuery } from '../../../web/src/pages/dashboard/useDashboardData';
-import { areaColor, areasOf, forgetDashboard, moduleOf, recentDashboards, rememberDashboard, typing, userKey, setStorageUser, forgetStoredWork } from '../../../web/src/shell';
+import { areaColor, areasOf, forgetDashboard, recentDashboards, rememberDashboard, typing, userKey, setStorageUser, forgetStoredWork } from '../../../web/src/shell';
 import { tabKey } from '../../../web/src/tabs';
+import { moduleOf, routeAt, sectionOf } from '../../../web/src/routes';
 import { selectionLabel } from '../../../web/src/pages/SelectionCard';
 import { dashboard, pageData } from './fixtures';
 import type { DashboardSummary } from '../../../web/src/api';
@@ -178,6 +179,41 @@ describe('the shell', () => {
     expect(moduleOf('/').hue).toBe('var(--hue-home)');
     expect(moduleOf('/security').icon).not.toBe(moduleOf('/').icon);
     expect(moduleOf('/whatever').icon).not.toBe(moduleOf('/').icon);
+  });
+
+  it('says each page once: its tab, its look and its place in the sidebar come from one table', () => {
+    // A dataset opens in the data page's tab, with its own name; another address under /data is no page.
+    expect(['/data/dataset', '/data/dataset/weekly%20sales', '/data/nope', '/from/abc', '/admin/o/acme', '/administrator'].map(tabKey)).toEqual([
+      'data',
+      'data',
+      'page:/data/nope',
+      'from:abc',
+      'admin',
+      'page:/administrator',
+    ]);
+    expect(routeAt('/data/dataset/weekly%20sales')?.title?.('/data/dataset/weekly%20sales')).toBe('weekly sales');
+    expect(['/', '/d/x', '/new', '/assistant', '/analysis', '/files', '/data/dataset', '/connect', '/admin/t/acme/sales', '/security', '/nope'].map(sectionOf)).toEqual([
+      'home',
+      'home',
+      'new',
+      'new',
+      'analysis',
+      'data',
+      'data',
+      'connect',
+      'admin',
+      'home',
+      'home',
+    ]);
+    expect(moduleOf('/from/abc')).toBe(moduleOf('/d/x'));
+    // Pages seen without the app around them have no tab or section of their own.
+    expect(['/s/token', '/embed/token', '/login', '/forgot', '/oauth/consent'].map((p) => [routeAt(p)?.id, routeAt(p)?.tab])).toEqual([
+      ['shared', undefined],
+      ['shared', undefined],
+      ['login', undefined],
+      ['account', undefined],
+      ['consent', undefined],
+    ]);
   });
 
   it('leaves shortcuts alone while someone types', () => {
