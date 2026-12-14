@@ -1,18 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
-import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
-import { ComponentControls, contextOf, useComponentSpecs } from './dashboard/ComponentControls';
-import { downloadDataUrl, exportName, printPage, usePrintShortcut } from './dashboard/exportPage';
-import { LookPicker, useDesignChoices } from './LookPicker';
-import { SelectionCard, selectionLabel } from './SelectionCard';
+import { api, dashboardBase, installationExtras, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
+import { useComponentSpecs } from './dashboard/ComponentControls';
+import { usePrintShortcut } from './dashboard/exportPage';
+import { useDesignChoices } from './LookPicker';
+import { selectionLabel } from './SelectionCard';
 import { currentLanguage, t, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
-import { useTab, useTabActive, useTabTitle } from '../tabs';
-import { forgetDashboard, useMedia, useShell } from '../shell';
-import { chooseDataFormat, confirmAction, copyText, EmptyState, ErrorText, Icon, scrollToPoint, shortcutLabel } from '../ui';
+import { useTabActive, useTabTitle } from '../tabs';
+import { useMedia, useShell } from '../shell';
+import { copyText, EmptyState, ErrorText, Icon, scrollToPoint, shortcutLabel } from '../ui';
 import { DashboardHeader, DashboardTitle } from './dashboard/DashboardHeader';
-import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
 import { dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { choiceOf, ViewsMenu } from './dashboard/ViewsMenu';
@@ -20,9 +19,9 @@ import { PresentBar, presentOptions, presentParams, usePresentation } from './da
 import { DashboardFrame, type FrameDataEdit, type FrameRequest } from './dashboard/frame';
 import { LateNotice } from './dashboard/LateNotice';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
-import { AssumptionsBody, BlockProperties, Inspector, InspectorEmpty, inspectorPanels, type Panel } from './dashboard/Inspector';
-import { ReadingPanel } from './dashboard/ReadingPanel';
-import { LanguagesPanel, TranslatedNote } from './dashboard/LanguagesPanel';
+import { Inspector, inspectorPanels, type Panel } from './dashboard/Inspector';
+import { InspectorBody } from './dashboard/InspectorBody';
+import { TranslatedNote } from './dashboard/LanguagesPanel';
 import { MoreMenu, moreItems, type MoreMenuProps } from './dashboard/MoreMenu';
 import { PaletteActions, type PaletteAction } from '../palette-actions';
 import { outlineOf } from './dashboard/outline';
@@ -40,6 +39,10 @@ import { PresenceBar } from './dashboard/PresenceBar';
 import { useFilterAddress } from './dashboard/useFilterAddress';
 import { useFrameSelection } from './dashboard/useFrameSelection';
 import { MEDIA } from '../breakpoints';
+import { PANELS, PresentDialog, SendToMe } from './dashboard/panels';
+import { useAskDock, useTitleInView } from './dashboard/scrollCues';
+import { useDashboardActions } from './dashboard/useDashboardActions';
+import { useDashboardExports } from './dashboard/useDashboardExports';
 // Two versions side by side: loaded with the dashboard, whose frame, filters and data it shares.
 export { CompareView } from './dashboard/CompareView';
 
@@ -47,36 +50,6 @@ export { CompareView } from './dashboard/CompareView';
 const loadChat = () => import('./ChatPanel');
 const ChatPanel = lazy(() => loadChat().then((m) => ({ default: m.ChatPanel })));
 
-/**
- * The side panels and dialogs a dashboard opens on request (share, versions, comments, the page, the look's copy,
- * send to me, present): each loaded the first time it opens, or once the page is idle, not to read a dashboard.
- */
-const PANELS = {
-  share: () => import('./dashboard/SharePanel'),
-  access: () => import('./dashboard/AccessPanel'),
-  reads: () => import('./dashboard/ReadsPanel'),
-  schedule: () => import('./dashboard/SchedulePanel'),
-  teamShare: () => import('./dashboard/TeamSharePanel'),
-  template: () => import('./dashboard/TemplatePanel'),
-  history: () => import('./HistoryPanel'),
-  comments: () => import('./dashboard/CommentsPanel'),
-  page: () => import('./dashboard/PagePanel'),
-  copyLook: () => import('./dashboard/CopyLook'),
-  sendToMe: () => import('./dashboard/SendToMe'),
-  present: () => import('./dashboard/PresentDialog'),
-};
-const SharePanel = lazy(() => PANELS.share().then((m) => ({ default: m.SharePanel })));
-const AccessPanel = lazy(() => PANELS.access().then((m) => ({ default: m.AccessPanel })));
-const ReadsPanel = lazy(() => PANELS.reads().then((m) => ({ default: m.ReadsPanel })));
-const SchedulePanel = lazy(() => PANELS.schedule().then((m) => ({ default: m.SchedulePanel })));
-const TeamSharePanel = lazy(() => PANELS.teamShare().then((m) => ({ default: m.TeamSharePanel })));
-const TemplatePanel = lazy(() => PANELS.template().then((m) => ({ default: m.TemplatePanel })));
-const HistoryPanel = lazy(() => PANELS.history().then((m) => ({ default: m.HistoryPanel })));
-const CommentsPanel = lazy(() => PANELS.comments().then((m) => ({ default: m.CommentsPanel })));
-const PagePanel = lazy(() => PANELS.page().then((m) => ({ default: m.PagePanel })));
-const CopyLook = lazy(() => PANELS.copyLook().then((m) => ({ default: m.CopyLook })));
-const SendToMe = lazy(() => PANELS.sendToMe().then((m) => ({ default: m.SendToMe })));
-const PresentDialog = lazy(() => PANELS.present().then((m) => ({ default: m.PresentDialog })));
 /** What a panel shows the first time it opens, while its code comes. */
 const PanelLoading = () => <p className="muted small">{t('app.loading')}</p>;
 
@@ -91,7 +64,6 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const { query } = useLocation();
   const navigate = useNavigate();
   /** In front: a page left behind in a tab neither scrolls the window nor answers keys. */
-  const workspaceTab = useTab();
   const active = useTabActive();
   const shell = useShell();
   // draft, an earlier version by number (editors), or by default the published one.
@@ -188,50 +160,8 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   /** The page in the frame could not be drawn: what the frame said. */
   const [frameError, setFrameError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  // Downloading the page as an image, and the housekeeping of the menu: duplicate, move to an area, archive.
-  const [snapshotting, setSnapshotting] = useState(false);
-  const [printing, setPrinting] = useState(false);
-  // The ask bar tucks into a corner button while the page scrolls down, so it covers no chart, and comes back on the
-  // way up, at the end of the page, or when it has the focus.
-  const askDock = useRef<HTMLDivElement | null>(null);
-  const [askTucked, setAskTucked] = useState(false);
-  // The dock as an element in state: listening starts when it is drawn and stops when it goes, not at every render
-  // (which would also forget where the last scroll was).
-  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
-  const dockRef = useCallback((el: HTMLDivElement | null) => {
-    askDock.current = el;
-    setDockEl(el);
-  }, []);
-  useEffect(() => {
-    const dock = dockEl;
-    const scroller = dock?.closest<HTMLElement>('.content');
-    if (!dock || !scroller) return;
-    let last = scroller.scrollTop;
-    const onScroll = () => {
-      const top = scroller.scrollTop;
-      const atEnd = top + scroller.clientHeight >= scroller.scrollHeight - 80;
-      if (atEnd || top < 120 || dock.contains(document.activeElement)) setAskTucked(false);
-      else if (top > last + 8) setAskTucked(true);
-      else if (top < last - 8) setAskTucked(false);
-      if (Math.abs(top - last) > 8) last = top;
-    };
-    scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
-  }, [dockEl]);
-  // The title is said once: the page's heading while it is in view, the bar's breadcrumb once it scrolls under the bar.
-  // Without IntersectionObserver the bar always says it, as before.
-  const [titleEl, setTitleEl] = useState<HTMLHeadingElement | null>(null);
-  const [titleInView, setTitleInView] = useState(typeof IntersectionObserver !== 'undefined');
-  useEffect(() => {
-    if (!titleEl || typeof IntersectionObserver === 'undefined') return;
-    const scroller = titleEl.closest<HTMLElement>('.content');
-    const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-height')) || 52;
-    const observer = new IntersectionObserver(([entry]) => setTitleInView(Boolean(entry?.isIntersecting)), { root: scroller, rootMargin: `-${bar}px 0px 0px 0px` });
-    observer.observe(titleEl);
-    return () => observer.disconnect();
-  }, [titleEl]);
-  const [moreBusy, setMoreBusy] = useState(false);
-  const [moreError, setMoreError] = useState('');
+  const { askDock, askTucked, dockRef } = useAskDock();
+  const { titleInView, titleRef } = useTitleInView();
   // The studio: the block picked to change, and a request prepared for the assistant.
   const [picked, setPicked] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ seq: number; text: string; mode?: 'build' | 'analysis' } | null>(null);
@@ -295,6 +225,19 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   });
   // A page made outside the platform gets the same data, filters and theme, and draws itself.
   const pageState = usePageState(payload, loading);
+  const exports = useDashboardExports({ name, doc: page?.doc, activeTab, dataParams, setError, tellFrame });
+  const actions = useDashboardActions({
+    name,
+    team: team.id,
+    title: page?.doc.title ?? '',
+    reloadDoc,
+    reloadDraft: () => reloadDraft(),
+    setNotice,
+    onArchived: () => {
+      setEditing(false);
+      setPanel(null);
+    },
+  });
 
   /** Saves a change of data made on the page, then reads the page's data again so every block shows it. */
   const saveDataEdit = async (change: FrameDataEdit) => {
@@ -467,102 +410,17 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
   const archived = dash.archived;
 
-  /** Runs an action of the menu or of the archived notice, and shows its error under the title. */
-  const housekeeping = async (run: () => Promise<void>) => {
-    setMoreBusy(true);
-    setMoreError('');
-    try {
-      await run();
-    } catch (err) {
-      setMoreError(errorText(err));
-    } finally {
-      setMoreBusy(false);
-    }
-  };
-
-  const duplicate = () =>
-    void housekeeping(async () => {
-      const copy = await api.duplicate(name, t('edit.copyLabel'));
-      navigate(`/d/${encodeURIComponent(copy.name)}?version=draft`);
-    });
-
-  const move = (area: string | null) =>
-    void housekeeping(async () => {
-      await api.moveDashboard(name, area);
-      reloadDoc();
-    });
-
-  const archive = async () => {
-    if (!(await confirmAction(t('dash.archive.confirm', { title: dash.doc.title }), { confirm: t('dash.archive') }))) return;
-    void housekeeping(async () => {
-      await api.archive(name);
-      setEditing(false);
-      setPanel(null);
-      reloadDraft();
-    });
-  };
-
-  const restoreArchived = () =>
-    void housekeeping(async () => {
-      await api.restore(name);
-      setNotice(t('dash.restored'));
-      reloadDraft();
-    });
-
-  const deleteForGood = async () => {
-    if (!(await confirmAction(t('dash.delete.confirm', { title: dash.doc.title }), { danger: true, confirm: t('dash.delete') }))) return;
-    void housekeeping(async () => {
-      await api.deleteDashboard(name);
-      forgetDashboard(team.id, name);
-      navigate('/?state=archived');
-      // The dashboard is gone: its tab goes with it.
-      workspaceTab?.close();
-    });
-  };
-
   const go = (kind: 'draft' | 'published') => address.open(kind === 'draft' ? 'draft' : null);
 
   /** Shows a version: the latest draft by its name, an earlier one by its number. */
   const viewVersion = (n: number, latest: boolean) => address.open(latest ? 'draft' : String(n));
-
-  /**
-   * The page as a PDF, drawn by the server as it is on screen (version, filters,
-   * tab). A server without a browser to draw with says so, and the browser
-   * prints the page instead; so too when it is busy, or the drawing took too long.
-   */
-  const pdf = async () => {
-    if (printing) return;
-    setPrinting(true);
-    try {
-      const params = dataParams();
-      if (activeTab) params.set('tab', activeTab);
-      await fetchFile(dataPaths(dashboardBase(name)).pdf(params), exportName(name, 'pdf'));
-    } catch (err) {
-      if (err instanceof ApiError && (err.code === 'pdf.unavailable' || err.code === 'render.busy' || err.code === 'render.timeout')) await printPage();
-      else setError(errorText(err, t('dash.export.pdf')));
-    } finally {
-      setPrinting(false);
-    }
-  };
-
-  const download = (source: string) => {
-    if (!own(dash.doc.data, source)) return;
-    void (async () => {
-      // CSV, or a format a plugin adds (Excel): asked only when there is more than CSV.
-      const format = await chooseDataFormat(installationExtras().formats, dash.doc.data?.[source]?.label ?? source);
-      if (!format) return;
-      const params = dataParams();
-      if (format.id !== 'csv') params.set('format', format.id);
-      await downloadFile(dataPaths(dashboardBase(name)).csv(source, params), exportName(source, format.extension));
-    })().catch((err: unknown) => setError(errorText(err)));
-  };
 
   const onFrameRequest = (r: FrameRequest) =>
     answerFrameRequest(
       r,
       { doc: dash.doc, title: dash.doc.title, locale: dash.locale, filterDeps: dash.filter_deps, values, activeTab },
       {
-        download,
+        download: exports.download,
         drill: setDrill,
         setValues: address.setValues,
         setTab: (tab) => {
@@ -618,166 +476,6 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   // The seconds spent waiting are shown beside the status, but not read out every second.
   const dataWaited = loading && waited >= 2 ? t('dash.waited', { n: waited }) : '';
 
-  // The body of the side panel open (the assistant has its own place, kept alive behind the others).
-  let body: ReactNode = null;
-  if (shown === 'selection') {
-    body = selection ? (
-      <SelectionCard
-        embedded
-        selection={selection}
-        dashboard={dash}
-        data={data}
-        canAsk={Boolean(aiUsage?.enabled)}
-        onAsk={() => setPanel('assistant')}
-        // A question about the data, not a change to the page.
-        onExplain={(question) => prepare(question, 'analysis')}
-        // Editors and leads note on the team's calendar what happened on a day of a chart; it shows at once.
-        onNoteDay={team.role !== 'viewer' && !outside ? reread : undefined}
-        onComment={
-          dash.version.kind !== 'history'
-            ? () => {
-                setCommentOn(selection.block);
-                setPanel('comments');
-              }
-            : undefined
-        }
-        onClear={clearSelection}
-        onPath={(depth) => tellFrame({ type: 'select-path', depth })}
-        onSelectAnother={startSelecting}
-      />
-    ) : (
-      <InspectorEmpty>
-        <p>{t('sel.empty')}</p>
-        <button type="button" className="btn" onClick={startSelecting} disabled={selecting}>
-          {t('sel.start')}
-        </button>
-      </InspectorEmpty>
-    );
-  } else if (shown === 'share' && dash.archived) {
-    // Archived: its links are closed until it is restored, and open again then; they can be revoked meanwhile.
-    body = <SharePanel name={name} title={dash.doc.title} filters={[]} published={dash.published} archived created={null} onCreated={setSharedLink} onDismiss={() => setSharedLink(null)} />;
-  } else if (shown === 'share') {
-    body = (
-      <SectionJump>
-        {/* By how often each is used: a link to send first, then who sees it, emails, other teams, the team's templates. */}
-        <SharePanel
-          name={name}
-          title={dash.doc.title}
-          filters={(dash.doc.filters ?? []).map((f) => f.name)}
-          published={dash.published}
-          created={sharedLink}
-          onCreated={setSharedLink}
-          onDismiss={() => setSharedLink(null)}
-        />
-        {dash.can_share && <AccessPanel name={name} readFor={`${dash.published_version ?? ''}:${dash.visibility}`} onChanged={reloadDoc} />}
-        {dash.can_edit && <ReadsPanel name={name} />}
-        <SchedulePanel name={name} published={dash.published} audience={`${dash.published_version ?? ''}:${dash.visibility}`} me={props.me.user.email} />
-        {dash.can_share && <TeamSharePanel name={name} published={dash.published} visibility={dash.visibility} />}
-        {dash.can_share && <TemplatePanel dash={dash} onChanged={reloadDoc} />}
-      </SectionJump>
-    );
-  } else if (shown === 'versions') {
-    body = <HistoryPanel name={name} shown={dash.version.number} reloadKey={dash.draft_version} busy={drafts.busy} onView={viewVersion} onRestore={drafts.restore} />;
-  } else if (shown === 'block') {
-    body = pickedBlock ? (
-      <BlockProperties
-        block={pickedBlock}
-        index={pageBlocks.indexOf(pickedBlock)}
-        blocks={pageBlocks}
-        busy={drafts.busy}
-        canAsk={Boolean(aiUsage?.enabled)}
-        onEdit={drafts.applyEdit}
-        onAsk={() => prepare(t('studio.askPrefix', { block: pickedBlock.label }))}
-      >
-        <ComponentControls
-          block={pickedBlock.name}
-          frameHtml={dash.frame_html}
-          specs={componentSpecs.specs}
-          failed={componentSpecs.failed}
-          context={{ ...contextOf(dash.doc, data), dashboard: name, assets: dash.assets }}
-          busy={drafts.busy}
-          onEdit={(edit) => drafts.applyEdit(edit, dash.version.number)}
-        />
-      </BlockProperties>
-    ) : (
-      <InspectorEmpty>
-        <p>{t('studio.none')}</p>
-        <p className="small">{t('studio.textHint')}</p>
-      </InspectorEmpty>
-    );
-  } else if (shown === 'look') {
-    body = (
-      <>
-        <p className="muted small">{t('look.title')}</p>
-        <LookPicker
-          look={dash.doc.look ?? {}}
-          onChange={(look) => drafts.applyEdit({ op: 'look', look })}
-          theme={theme}
-          designs={designChoices}
-          preview={false}
-          disabled={drafts.busy}
-        />
-        <CopyLook current={name} disabled={drafts.busy} onCopy={(look) => drafts.applyEdit({ op: 'look', look })} />
-      </>
-    );
-  } else if (shown === 'reading') {
-    body = (
-      <ReadingPanel
-        description={dash.doc.description}
-        frameHtml={dash.frame_html}
-        tabs={tabs}
-        canEdit={draftEditable}
-        onDraftElsewhere={dash.can_edit && !archived && dash.version.kind !== 'draft'}
-        busy={drafts.busy}
-        error={drafts.status?.kind === 'error' ? drafts.status.text : undefined}
-        onEdit={(edit) => drafts.applyEdit(edit, dash.version.number)}
-      />
-    );
-  } else if (shown === 'comments') {
-    body = (
-      <CommentsPanel
-        name={name}
-        blocks={outline.map((b) => ({ name: b.name, label: b.label }))}
-        startOn={commentOn}
-        onStarted={() => setCommentOn(null)}
-        focus={commentFocus}
-        onOpenCount={setOpenComments}
-        readOnly={archived}
-      />
-    );
-  } else if (shown === 'page') {
-    body = (
-      <PagePanel
-        dash={dash}
-        onUploaded={(saved) => {
-          setNotice(saved.status === 'unchanged' ? t('page.unchanged') : t('page.uploaded', { n: saved.version }));
-          reloadDraft();
-        }}
-        onAllowed={reloadDoc}
-      />
-    );
-  } else if (shown === 'languages') {
-    body = (
-      <LanguagesPanel
-        name={name}
-        draftVersion={dash.draft_version}
-        busy={drafts.busy}
-        canTranslate={Boolean(aiUsage?.enabled)}
-        preview={previewLang}
-        onPreview={(lang) => {
-          setPreviewLang(lang);
-          if (!lang) return;
-          // The draft is what is previewed, not to be touched meanwhile.
-          setEditing(false);
-          if (version !== 'draft') address.open('draft');
-        }}
-        onSaved={reloadDraft}
-      />
-    );
-  } else if (shown === 'assumptions') {
-    body = <AssumptionsBody assumptions={assumptions} busy={drafts.busy} onChecked={(keep) => drafts.applyEdit({ op: 'assumptions', keep })} />;
-  }
-
   /** A block added by hand: after the one picked (or the tab's last), then picked, its settings open beside it. */
   const insert = (block: BlockInsert) => {
     const after = picked && pageBlocks.some((b) => b.name === picked) ? picked : (pageBlocks.at(-1)?.name ?? null);
@@ -804,20 +502,20 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
   const more: MoreMenuProps = {
     dash,
-    busy: moreBusy,
+    busy: actions.busy,
     onSelect: outside ? undefined : startSelecting,
     onHistory: () => setPanel('versions'),
     onLanguages: dash.can_edit && !archived && !outside ? () => setPanel('languages') : undefined,
     onSwitch: () => go(dash.version.kind === 'published' ? 'draft' : 'published'),
     onCopyLink: copyLink,
-    onDuplicate: duplicate,
-    onMove: move,
-    onArchive: () => void archive(),
+    onDuplicate: actions.duplicate,
+    onMove: actions.move,
+    onArchive: () => void actions.archive(),
     onComments: dash.version.kind !== 'history' && !outside && !studio ? () => setPanel('comments') : undefined,
     onShare: dash.can_edit && !studio ? () => setPanel('share') : undefined,
     onPresent: dash.published && !studio ? () => setPresenting(true) : undefined,
     // The version on screen: the published one, or else the latest draft.
-    onDownloadFiles: dash.can_edit ? () => void housekeeping(() => bundles.download(name, dash.version.kind === 'published' ? 'published' : 'draft')) : undefined,
+    onDownloadFiles: dash.can_edit ? () => actions.downloadFiles(dash.version.kind === 'published') : undefined,
   };
   // The search (Ctrl+K) offers the header's buttons and the "More" menu, as they stand.
   const paletteActions: PaletteAction[] = [
@@ -875,7 +573,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
 
         <div className="dash-body">
           <p className="print-note">{t('dash.printNote')}</p>
-          <DashboardTitle dash={dash} copied={copied} titleRef={setTitleEl} onRead={panels.some((p) => p.id === 'reading') ? () => setPanel('reading') : undefined} />
+          <DashboardTitle dash={dash} copied={copied} titleRef={titleRef} onRead={panels.some((p) => p.id === 'reading') ? () => setPanel('reading') : undefined} />
           <TranslatedNote language={dash.language} preview={previewLang} asWritten={asWritten} onAsWritten={setAsWritten} onStopPreview={() => setPreviewLang(null)} />
 
           <StatusStrip
@@ -885,16 +583,16 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
             selecting={selecting}
             notice={notice}
             assumptions={assumptions.length}
-            busy={moreBusy}
-            onRestoreArchived={restoreArchived}
-            onDelete={() => void deleteForGood()}
+            busy={actions.busy}
+            onRestoreArchived={actions.restore}
+            onDelete={() => void actions.deleteForGood()}
             onRestoreVersion={drafts.restore}
             onToDraft={() => go('draft')}
             onStopSelecting={() => setSelecting(false)}
             onDismissNotice={() => setNotice('')}
             onShowAssumptions={() => setPanel('assumptions')}
           />
-          <ErrorText>{moreError}</ErrorText>
+          <ErrorText>{actions.error}</ErrorText>
           {!editing && drafts.status?.kind === 'error' && <ErrorText>{drafts.status.text}</ErrorText>}
           {docError && (
             <ErrorText
@@ -923,25 +621,12 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
             statusDetail={dataWaited}
             loading={loading}
             onRefresh={refresh}
-            onCsv={download}
-            onAllRows={(source) => {
-              if (!own(dash.doc.data, source)) return;
-              // Every row, written as the server reads it: the browser saves it as it comes.
-              const params = dataParams();
-              params.set('all', '1');
-              streamFile(dataPaths(dashboardBase(name)).csv(source, params));
-            }}
-            onPdf={() => void pdf()}
-            pdfBusy={printing}
-            onImage={
-              outside
-                ? undefined
-                : () => {
-                    setSnapshotting(true);
-                    tellFrame({ type: 'snapshot' });
-                  }
-            }
-            imageBusy={snapshotting}
+            onCsv={exports.download}
+            onAllRows={exports.allRows}
+            onPdf={() => void exports.pdf()}
+            pdfBusy={exports.printing}
+            onImage={outside ? undefined : exports.image}
+            imageBusy={exports.snapshotting}
             onSubscribe={dash.published && dash.version.kind === 'published' ? () => setSendToMe(true) : undefined}
             views={
               (dash.doc.filters ?? []).length > 0 ? (
@@ -1015,11 +700,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
                   if (studio && outline.some((b) => b.name === block)) pick(block, studioSheet);
                 },
               }}
-              onSnapshot={(url, reason) => {
-                setSnapshotting(false);
-                if (url) downloadDataUrl(url, exportName(name, 'png'));
-                else setError(reason || t('dash.export.imageFailed'));
-              }}
+              onSnapshot={exports.snapshotDone}
             />
             )}
           </div>
@@ -1076,7 +757,52 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
           ) : null
         }
       >
-        <Suspense fallback={<PanelLoading />}>{body}</Suspense>
+        <Suspense fallback={<PanelLoading />}>
+          <InspectorBody
+            shown={shown}
+            name={name}
+            dash={dash}
+            data={data}
+            me={props.me}
+            team={team}
+            theme={theme}
+            aiEnabled={Boolean(aiUsage?.enabled)}
+            drafts={drafts}
+            selection={selection}
+            selecting={selecting}
+            startSelecting={startSelecting}
+            clearSelection={clearSelection}
+            selectPath={(depth) => tellFrame({ type: 'select-path', depth })}
+            openPanel={setPanel}
+            prepare={prepare}
+            reread={reread}
+            reloadDoc={reloadDoc}
+            reloadDraft={reloadDraft}
+            setNotice={setNotice}
+            sharedLink={sharedLink}
+            setSharedLink={setSharedLink}
+            viewVersion={viewVersion}
+            pageBlocks={pageBlocks}
+            pickedBlock={pickedBlock}
+            componentSpecs={componentSpecs}
+            designChoices={designChoices}
+            outline={outline}
+            draftEditable={draftEditable}
+            commentOn={commentOn}
+            setCommentOn={setCommentOn}
+            commentFocus={commentFocus}
+            onOpenComments={setOpenComments}
+            previewLang={previewLang}
+            onPreview={(lang) => {
+              setPreviewLang(lang);
+              if (!lang) return;
+              // The draft is what is previewed, not to be touched meanwhile.
+              setEditing(false);
+              if (version !== 'draft') address.open('draft');
+            }}
+            assumptions={assumptions}
+          />
+        </Suspense>
       </Inspector>
     </div>
   );
