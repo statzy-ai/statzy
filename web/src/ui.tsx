@@ -1000,30 +1000,75 @@ export function moveInMenu(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' |
 
 /** The room a floating panel keeps from the edge that would cut it off. */
 const PANEL_EDGE = 8;
+/** The space between a button and its panel (styles.css: .pop-panel.side-below). */
+const PANEL_GAP = 6;
+/** Below this height a panel is not made shorter: it would show too little to use. */
+const PANEL_MIN_HEIGHT = 120;
+
+/** Which side of its button a panel opened on. */
+export type PanelSide = 'below' | 'above';
 
 /**
- * Moves a floating panel sideways, and narrows it if it must, so that the boxes it sits in that cut off what spills
- * out of them (the chat, a side panel) and the window show it whole: a panel opened from a button near their edge
- * would otherwise go past it.
+ * Keeps a floating panel inside the boxes around it that cut off what spills out of them (the chat, a side panel,
+ * a scrolling page) and inside the window, as it opens from its button:
+ * - sideways, moved in from the edge it would go past, and narrowed if it is wider than the room;
+ * - below its button when it fits there, else on the side with more room (`side` keeps the side chosen when it
+ *   first opened, so it does not jump while what it holds changes), and never taller than that side's room.
+ * Returns the side it is on.
  */
-function keepInside(el: HTMLElement): void {
-  el.style.translate = '';
-  el.style.maxWidth = '';
+export function keepInside(el: HTMLElement, side?: PanelSide): PanelSide {
+  const style = el.style;
+  style.translate = '';
+  style.maxWidth = '';
+  style.maxHeight = '';
+  style.overflowY = '';
+  style.top = '';
+  style.bottom = '';
   let left = 0;
+  let top = 0;
   let right = document.documentElement.clientWidth;
+  let bottom = document.documentElement.clientHeight;
   for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) {
-    if (getComputedStyle(box).overflowX === 'visible') continue;
+    const css = getComputedStyle(box);
+    const clipsX = css.overflowX !== 'visible';
+    const clipsY = css.overflowY !== 'visible';
+    if (!clipsX && !clipsY) continue;
     const r = box.getBoundingClientRect();
-    left = Math.max(left, r.left + box.clientLeft);
-    right = Math.min(right, r.left + box.clientLeft + box.clientWidth);
+    if (clipsX) {
+      left = Math.max(left, r.left + box.clientLeft);
+      right = Math.min(right, r.left + box.clientLeft + box.clientWidth);
+    }
+    if (clipsY) {
+      top = Math.max(top, r.top + box.clientTop);
+      bottom = Math.min(bottom, r.top + box.clientTop + box.clientHeight);
+    }
   }
-  const room = right - left - 2 * PANEL_EDGE;
-  if (room <= 0) return;
-  if (el.getBoundingClientRect().width > room) el.style.maxWidth = `${room}px`;
-  const r = el.getBoundingClientRect();
-  // One that already fits stays beside its button; one cut off comes in, a little away from the edge.
-  const shift = r.left < left ? left + PANEL_EDGE - r.left : r.right > right ? right - PANEL_EDGE - r.right : 0;
-  if (shift) el.style.translate = `${Math.round(shift)}px 0`;
+
+  const width = right - left - 2 * PANEL_EDGE;
+  if (width > 0) {
+    if (el.getBoundingClientRect().width > width) style.maxWidth = `${width}px`;
+    const r = el.getBoundingClientRect();
+    // One that already fits stays beside its button; one cut off comes in, a little away from the edge.
+    const shift = r.left < left ? left + PANEL_EDGE - r.left : r.right > right ? right - PANEL_EDGE - r.right : 0;
+    if (shift) style.translate = `${Math.round(shift)}px 0`;
+  }
+
+  const anchor = el.parentElement?.getBoundingClientRect();
+  if (!anchor) return side ?? 'below';
+  const height = el.getBoundingClientRect().height;
+  const below = bottom - anchor.bottom - PANEL_GAP - PANEL_EDGE;
+  const above = anchor.top - top - PANEL_GAP - PANEL_EDGE;
+  const chosen: PanelSide = side ?? (height > below && above > below ? 'above' : 'below');
+  if (chosen === 'above') {
+    style.top = 'auto';
+    style.bottom = `calc(100% + ${PANEL_GAP}px)`;
+  }
+  const room = chosen === 'above' ? above : below;
+  if (height > room && room >= PANEL_MIN_HEIGHT) {
+    style.maxHeight = `${Math.floor(room)}px`;
+    style.overflowY = 'auto';
+  }
+  return chosen;
 }
 
 /**
@@ -1057,14 +1102,25 @@ export function Popover(props: {
     button.current?.focus();
   }, []);
 
-  // The panel stays inside what would cut it off (a side panel, the chat, the window), before it is painted.
+  // The panel stays inside what would cut it off (a side panel, the chat, the window), before it is painted; and
+  // again when the window changes size, or what it holds changes (a list that came in), on the side it opened on.
   useLayoutEffect(() => {
     const el = panel.current;
     if (!open || !el) return;
-    const fit = () => keepInside(el);
-    fit();
+    const side = keepInside(el);
+    let frame = 0;
+    const fit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => keepInside(el, side));
+    };
+    const changed = new MutationObserver(fit);
+    changed.observe(el, { childList: true, subtree: true, characterData: true });
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      changed.disconnect();
+      window.removeEventListener('resize', fit);
+    };
   }, [open]);
 
   useEffect(() => {

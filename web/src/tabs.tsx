@@ -735,10 +735,7 @@ function TabIcon({ tab }: { tab: Tab }) {
 
 function TabBar({ state, actions, onNew }: { state: State; actions: Actions; onNew: () => void }) {
   const box = useRef<HTMLDivElement>(null);
-  const more = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  /** The list of all tabs opens to the left of its button when there is no room for it on the right. */
-  const [openLeft, setOpenLeft] = useState(false);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; side: 'before' | 'after' } | null>(null);
@@ -762,14 +759,6 @@ function TabBar({ state, actions, onNew }: { state: State; actions: Actions; onN
       live = false;
     };
   }, []);
-
-  // Measured after every draw: the tabs before the button move it. It only sets what changed, so it settles.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const r = more.current?.getBoundingClientRect();
-    const left = Boolean(r && r.width && r.left + 340 > window.innerWidth);
-    if (left !== openLeft) setOpenLeft(left);
-  });
 
   // The tabs that fit whole, in order; the rest wait in "+N", with the one in front always in view.
   const pinned = state.tabs.filter((x) => x.pinned);
@@ -917,7 +906,7 @@ function TabBar({ state, actions, onNew }: { state: State; actions: Actions; onN
           );
         })}
       </div>
-      <div className="tabbar-more-wrap" ref={more}>
+      <div className="tabbar-more-wrap">
         <Popover
           className={`tabbar-btn${hidden.length ? ' tabbar-more' : ''}`}
           title={hidden.length ? plural(hidden.length, 'tabs.hidden.one', 'tabs.hidden.other') : t('tabs.more')}
@@ -929,7 +918,7 @@ function TabBar({ state, actions, onNew }: { state: State; actions: Actions; onN
           }
           role="dialog"
           panelClass="menu tabs-menu"
-          align={openLeft ? 'end' : 'start'}
+          align="start"
         >
           {(close) => <AllTabs state={state} actions={actions} hidden={hidden} close={close} />}
         </Popover>
