@@ -16,6 +16,7 @@ import { Link } from './router';
 import { Check, ChevronRight, CircleCheck, Copy, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { errorText, type DataFormat, type InvitationSent } from './api';
 import { currentLanguage, LANGUAGES, localized, pickLanguage, t, type Language } from './i18n';
+import { useEscapeLayer } from './layers';
 
 /** Small pieces shared by several pages. */
 
@@ -203,16 +204,7 @@ export function Dialog({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useDialogFocus(box, active);
-  const close = useRef(onClose);
-  close.current = onClose;
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [active]);
+  useEscapeLayer(active, onClose);
   return (
     <OnTop>
       {/* A press that starts inside the dialog and ends on the backdrop (selecting text) does not close it. */}
@@ -382,17 +374,8 @@ export function ConfirmHost() {
     question?.answer(choice);
     setQuestion(null);
   };
-  useEffect(() => {
-    if (!question) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      question.answer(null);
-      setQuestion(null);
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [question]);
+  // Asked last, it is the top-most layer: Escape answers no, and leaves the menu or dialog it came from open.
+  useEscapeLayer(question !== null, () => answer(null));
   if (!question) return null;
   return (
     <div className="modal-backdrop confirm-backdrop" onMouseDown={(e) => e.target === e.currentTarget && answer(null)}>
@@ -1063,10 +1046,7 @@ export function Popover(props: {
       if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        close();
-      } else if (e.key === 'Tab' && menu && wrap.current?.contains(document.activeElement)) {
+      if (e.key === 'Tab' && menu && wrap.current?.contains(document.activeElement)) {
         // Tab leaves a menu: from its button, so the focus goes on to what follows it.
         setOpen(false);
         button.current?.focus();
@@ -1092,6 +1072,7 @@ export function Popover(props: {
       window.removeEventListener('blur', onBlur);
     };
   }, [open, close, menu]);
+  useEscapeLayer(open, close);
 
   const onPanelKey = (e: ReactKeyboardEvent) => {
     if (!menu || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;

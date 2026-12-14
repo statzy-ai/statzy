@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, MousePointerClick, PanelRightClose, Sparkles, Trash2, X } from 'lucide-react';
 import { useMedia } from '../../shell';
 import type { TouchEdit } from '../../api';
@@ -8,6 +8,7 @@ import { WIDTHS, type OutlineBlock } from './outline';
 import { DescriptionField } from './ReadingPanel';
 import { MEDIA } from '../../breakpoints';
 import { Segmented } from '../../choices';
+import { useEscapeLayer } from '../../layers';
 
 /** The panels of the side panel: one is open at a time. */
 export type Panel = 'block' | 'look' | 'assistant' | 'selection' | 'comments' | 'share' | 'versions' | 'languages' | 'assumptions' | 'reading' | 'page';
@@ -85,21 +86,16 @@ export function Inspector(props: {
   const covers = useMedia(MEDIA.covered) && !props.studio && Boolean(shown);
   const aside = useRef<HTMLElement>(null);
   useDialogFocus(aside, covers);
-  // Escape closes it, docked or not, unless something inside used the key (a thread being written, a menu), or
-  // the focus is in one of its fields: settings typed and not applied yet are not lost to a key pressed there.
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      const focused = document.activeElement;
-      const inside = Boolean(aside.current?.contains(focused));
-      if (!covers && !inside) return;
-      if (inside && typingIn(focused)) return;
-      onShow(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [shown, covers, onShow]);
+  // Escape closes it, docked or not, unless something inside used the key (a thread being written; a menu is a
+  // layer above it), or the focus is in one of its fields: settings typed and not applied yet are not lost to a
+  // key pressed there. Docked, with the focus on the page, the key is the page's.
+  useEscapeLayer(Boolean(shown), () => {
+    const focused = document.activeElement;
+    const inside = Boolean(aside.current?.contains(focused));
+    if (!covers && !inside) return false;
+    if (inside && typingIn(focused)) return false;
+    onShow(null);
+  });
   // The tabs as a tab list is used: only the selected one in the Tab order, the arrows move between them.
   const onTabsKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const ids = props.panels.map((p) => p.id);

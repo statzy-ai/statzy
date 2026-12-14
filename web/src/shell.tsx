@@ -35,6 +35,7 @@ import { pageActions } from './palette-actions';
 import { moduleOf, sectionOf, type ModuleLook } from './routes';
 import { ORG_TAB_ICONS, orgSettingsHref, TEAM_TAB_GROUPS, teamSettingsHref } from './settings-tabs';
 import { ShortcutsDialog } from './shortcuts';
+import { useEscapeLayer } from './layers';
 
 /** What pages may ask of the frame around them. */
 interface ShellApi {
@@ -356,12 +357,7 @@ export function Shell(props: {
 
   // Over the page (a phone), choosing a page closes the menu; so do Escape and a tap beside it.
   useEffect(() => setPhoneOpen(false), [path, props.area, beside]);
-  useEffect(() => {
-    if (!over) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPhoneOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [over]);
+  useEscapeLayer(over, () => setPhoneOpen(false));
   // Open over the page, the menu keeps the focus until it closes; then it goes back to where it was.
   useDialogFocus(menuRef, over);
 

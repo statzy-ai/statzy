@@ -14,6 +14,7 @@ import { ChatPanel } from '../ChatPanel';
 import { ConversationList } from './ConversationList';
 import { pageChatHref } from './links';
 import { VerifyAnswer } from './VerifyAnswer';
+import { useEscapeLayer } from '../../layers';
 
 /** The assistant's own pages: Analysis, with its conversations and evidence, and Talk freely. */
 
@@ -121,12 +122,7 @@ export function AnalysisPage({
     void refresh();
   }, [refresh]);
   const active = useTabActive();
-  useEffect(() => {
-    if (!evidence || !active) return;
-    const onKey = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && setEvidence(null);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [evidence, active]);
+  useEscapeLayer(Boolean(evidence) && active, () => setEvidence(null));
   // A conversation of the person's, or one another member shared.
   useTabTitle(list.find((c) => c.id === current)?.title ?? here?.title);
   if (usage && !usage.enabled) {

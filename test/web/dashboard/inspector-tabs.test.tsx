@@ -91,14 +91,14 @@ describe('Inspector tabs', () => {
       </Inspector>,
     );
     screen.getByRole('textbox', { name: 'Title' }).focus();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(onShow).not.toHaveBeenCalled();
     screen.getByRole('checkbox', { name: 'Show totals' }).focus();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(onShow).toHaveBeenCalledWith(null);
     onShow.mockClear();
     screen.getByRole('button', { name: 'Apply' }).focus();
-    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
     expect(onShow).toHaveBeenCalledWith(null);
   });
 

@@ -24,6 +24,7 @@ import { moduleOf, routeAt } from './routes';
 import { confirmAction, Icon, PageErrorBoundary, PageLoading, Popover } from './ui';
 import { fold } from './lib/text';
 import { showToast } from './toast';
+import { useEscapeLayer } from './layers';
 
 /**
  * Tabs of the workspace, in the top bar: each part of the app (the library,
@@ -1075,7 +1076,7 @@ function TabMenu({ state, actions, at, onClose }: { state: State; actions: Actio
       if (!panel.current?.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Tab') {
+      if (e.key === 'Tab') {
         e.preventDefault();
         onClose();
         back();
@@ -1093,6 +1094,11 @@ function TabMenu({ state, actions, at, onClose }: { state: State; actions: Actio
       window.removeEventListener('resize', away);
     };
   }, [at.id, onClose]);
+
+  useEscapeLayer(true, () => {
+    onClose();
+    document.getElementById(`tab-${at.id}`)?.focus();
+  });
 
   if (!tab) return null;
   const closable = (x: Tab) => !x.pinned && !held(x);
