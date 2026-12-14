@@ -149,10 +149,15 @@ const TYPE_TEXT: Record<ValueType, string> = {
 
 // ---------------------------------------------------------------- the store
 
+/** The name of the team's file connection; null until its first import makes it. */
+export async function filesConnectionName(db: Db, teamId: string): Promise<string | null> {
+  return (await db.query<{ name: string }>("SELECT name FROM connections WHERE team_id = $1 AND kind = 'files'", [teamId]))[0]?.name ?? null;
+}
+
 /** The team's file connection, created with its first import (or the first dataset that combines several connections). */
 export async function filesConnection(db: Db, pool: ConnectorPool, teamId: string): Promise<string> {
-  const rows = await db.query<{ name: string }>("SELECT name FROM connections WHERE team_id = $1 AND kind = 'files'", [teamId]);
-  if (rows[0]) return rows[0].name;
+  const existing = await filesConnectionName(db, teamId);
+  if (existing) return existing;
   // The name is taken by a connection of another kind; one of files made meanwhile by a request beside this one is
   // the same connection, and the insert below finds it (else both would make one, under two names).
   const taken = await db.query("SELECT 1 FROM connections WHERE team_id = $1 AND name = $2 AND kind <> 'files'", [teamId, FILES_CONNECTION]);

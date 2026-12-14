@@ -9,6 +9,7 @@ import {
   MAX_IMPORT_COLUMNS,
   MAX_IMPORT_ROWS,
   MAX_TABLES_PER_TEAM,
+  filesConnectionName,
 } from '../../imports.js';
 import type { McpServices } from '../../mcp.js';
 import { loadSample } from '../../sample.js';
@@ -36,11 +37,10 @@ export function filesRoutes(app: ApiApp, services: McpServices) {
 
   app.get('/api/files', async (c) => {
     const ctx = memberOf(c);
-    const rows = await db.query<{ name: string }>("SELECT name FROM connections WHERE team_id = $1 AND kind = 'files'", [ctx.who.teamId]);
     const sources = await fileSources(db, ctx.who.teamId);
     return c.json({
       available: Boolean(services.files),
-      connection: rows[0]?.name ?? null,
+      connection: await filesConnectionName(db, ctx.who.teamId),
       tables: (await listImports(db, ctx.who.teamId)).map((t) => ({ ...t, source: sources.get(t.name) ?? null })),
       can_import: ctx.who.role !== 'viewer',
       limits: { bytes: MAX_IMPORT_BYTES, rows: MAX_IMPORT_ROWS, columns: MAX_IMPORT_COLUMNS, tables: MAX_TABLES_PER_TEAM },

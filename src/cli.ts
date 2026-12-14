@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { audit } from './audit.js';
+import { allOrganizations, audit, organizationsOfPerson } from './audit.js';
 import type { Db } from './db.js';
 import { loadConfig, loadDotEnv, pluginSetupOf } from './config.js';
 import { isUserError, UserError } from './errors.js';
@@ -211,14 +211,9 @@ async function recorded(
     if (org) organizations = [org.id];
   } else if (where.person) {
     // The organizations the person is in, by a team or as an admin: it concerns each of them.
-    const rows = await db.query<{ id: string }>(
-      `SELECT t.organization_id AS id FROM team_members m JOIN teams t ON t.id = m.team_id JOIN users u ON u.id = m.user_id WHERE lower(u.email) = lower($1)
-       UNION SELECT a.organization_id FROM organization_admins a JOIN users u ON u.id = a.user_id WHERE lower(u.email) = lower($1)`,
-      [where.person],
-    );
-    organizations = rows.map((r) => r.id);
+    organizations = await organizationsOfPerson(db, { email: where.person });
   } else if (where.everywhere) {
-    organizations = (await db.query<{ id: string }>('SELECT id FROM organizations')).map((r) => r.id);
+    organizations = await allOrganizations(db);
   }
   for (const organizationId of organizations) await audit(db, { organizationId, teamId, action, target, details: { ...details, via: 'cli' } });
 }

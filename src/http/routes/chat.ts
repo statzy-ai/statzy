@@ -1,9 +1,8 @@
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
 import { roleOf, runTurn, type HelperModel, type ModelCall, type ToolBox } from '../../ai/agent.js';
 import { Conversations, MAX_CROSSED } from '../../ai/conversations.js';
-import { contextMessage, MAX_MENTIONS, MENTION_KINDS, mentionData, selectionData, type ChatContext, type ChatMention, type ChatSelection, type MentionKind } from '../../ai/prompt.js';
+import { contextMessage, mentionData, selectionData } from '../../ai/prompt.js';
 import { listGuides } from '../../guides.js';
-import { nodeInfo } from '../../dashboards/nodes.js';
 import { pinVisual, PinSchema } from '../../ai/pin.js';
 import { conversationUsage, teamUsage } from '../../ai/settings.js';
 import { checkChoice, helperModel, modelChoices, resolveModel, type ResolvedModel } from '../../ai/registry.js';
@@ -16,11 +15,10 @@ import { figureCandidates, namesPeriod, questionAndAnswer, setExpected } from '.
 import { UserError } from '../../errors.js';
 import type { McpServices } from '../../mcp.js';
 import { body, fail, memberOf, str, type ApiApp } from '../kit.js';
-import { STARTER_NAMES, STARTS, WIZARD_PHASES, wizardLines, type Starter, type WizardContext } from '../../ai/create.js';
+import { STARTER_NAMES, wizardLines, type WizardContext } from '../../ai/create.js';
+import { resolveContext, resolveWizard, shortText } from '../../ai/context.js';
 import { MAX_FILES_PER_MESSAGE, readUpload } from '../../files.js';
-import { cleanLook, DATE_PRESETS, isIsoDate, todayIn } from '../../shared/template.js';
-import { numberRange, parameterValue } from '../../shared/parameter.js';
-import { teamRegion, Workspace } from '../../workspace.js';
+import { Workspace } from '../../workspace.js';
 import { claimTurn, isTurnRunning, requestStop, type RunningTurn } from '../../turns.js';
 import { attachRun, runKnown, startRun, stopRun } from '../../ai/runs.js';
 import { PROPOSE_DELIVERY, PROPOSE_QUESTION, REMEMBER } from '../../ai/platform-actions.js';
@@ -34,7 +32,6 @@ import { decideAction } from '../../apps/actions.js';
 import { MAX_FILES_PER_CONVERSATION, MAX_MESSAGE_CHARS } from '../../shared/limits.js';
 import { log } from '../../log.js';
 import { investigationDetails, scheduleDetails } from './schedules.js';
-import { enabledPlugins, offeredTemplates } from '../../plugin-templates.js';
 
 /**
  * The assistant next to the dashboard. A turn streams to the browser as
@@ -62,106 +59,8 @@ export interface ChatApiOptions {
  */
 export const KEEP_ALIVE_MS = 15_000;
 
-const LANGUAGE = /^[a-z]{2}$/;
-
-/** A row of values from the browser: plain values only, short, few. */
-function rowFrom(value: unknown): Record<string, unknown> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  // Keys come from the browser: without a prototype, "__proto__" is a key like any other.
-  const out: Record<string, unknown> = Object.create(null);
-  for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 30)) {
-    if (k.length > 80) continue;
-    if (typeof v === 'string') out[k] = v.slice(0, 200);
-    else if (typeof v === 'number' || typeof v === 'boolean' || v === null) out[k] = v;
-  }
-  return out;
-}
-
-const shortText = (value: unknown, max: number) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined);
-
-/**
- * What the person selected, found in the page on screen. The element and its
- * html come from the stored page, never from the browser; the browser only
- * says which element (by number) and what it showed.
- */
-function selectionFrom(raw: unknown, html: string, latestDraft: boolean): ChatSelection | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const r = raw as Record<string, unknown>;
-  const info = typeof r['node'] === 'number' ? nodeInfo(html, r['node']) : null;
-  if (!info) return undefined;
-  const rows = Array.isArray(r['rows']) ? r['rows'] : [];
-  const p = r['point'] && typeof r['point'] === 'object' ? (r['point'] as Record<string, unknown>) : null;
-  return {
-    block: info.block,
-    tag: info.tag,
-    source: info.source,
-    loops: info.loops.map((loop, i) => ({ ...loop, row: rowFrom(rows[i]) })),
-    attributes: info.attributes,
-    text: shortText(r['text'], 300),
-    point: p ? { label: shortText(p['label'], 200), column: shortText(p['column'], 80), row: rowFrom(p['row']) } : undefined,
-    fromOlderVersion: !latestDraft,
-  };
-}
-
-function filtersFrom(value: unknown): Record<string, string | string[]> | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const out: Record<string, string | string[]> = Object.create(null);
-  for (const [k, v] of Object.entries(value as Record<string, unknown>).slice(0, 30)) {
-    if (k.length > 80) continue;
-    if (typeof v === 'string') out[k] = v.slice(0, 200);
-    else if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string').slice(0, 50).map((x) => x.slice(0, 200));
-  }
-  return out;
-}
-
-/** Columns of a mentioned dataset that go with the message; list_datasets gives the rest. */
-const MENTION_COLUMNS = 60;
-
-/** The things the browser says the person named with @: known kinds, names as the platform writes them, each once, a few. */
-function mentionsFrom(raw: unknown): { kind: MentionKind; name: string }[] {
-  if (!Array.isArray(raw)) return [];
-  const out: { kind: MentionKind; name: string }[] = [];
-  for (const m of raw.slice(0, 20)) {
-    if (!m || typeof m !== 'object') continue;
-    const { kind, name } = m as Record<string, unknown>;
-    if (!(MENTION_KINDS as readonly unknown[]).includes(kind) || typeof name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,99}$/.test(name)) continue;
-    if (out.some((x) => x.kind === kind && x.name === name)) continue;
-    out.push({ kind: kind as MentionKind, name });
-    if (out.length === MAX_MENTIONS) break;
-  }
-  return out;
-}
-
 export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiOptions = {}) {
   const db = services.db;
-
-  /**
-   * What the person named with @, found as they may see it: a dataset of the
-   * team, a dashboard they see (the version they would open), a guide of the
-   * team. The browser only names them; one the person cannot see is left out.
-   */
-  const resolveMentions = async (who: Principal, raw: unknown): Promise<ChatMention[]> => {
-    const asked = mentionsFrom(raw);
-    if (!asked.length) return [];
-    const guides = asked.some((m) => m.kind === 'guide') ? await listGuides(db, who.teamId) : [];
-    const found: ChatMention[] = [];
-    for (const m of asked) {
-      if (m.kind === 'dataset') {
-        const d = await new Workspace(services, who).datasetDetail(m.name).catch(() => null);
-        if (!d) continue;
-        const columns = d.columns.slice(0, MENTION_COLUMNS).map((c) => ({ name: c.name, type: c.type, ...('note' in c && c.note ? { note: c.note } : {}) }));
-        found.push({ kind: 'dataset', name: d.name, certified: d.certified, description: d.description, columns, more_columns: Math.max(0, d.columns.length - MENTION_COLUMNS) });
-      } else if (m.kind === 'dashboard') {
-        const d = await new Dashboards(services, who).get(m.name).catch(() => null);
-        if (!d) continue;
-        found.push({ kind: 'dashboard', name: d.name, title: d.doc.title, sources: Object.entries(d.doc.data ?? {}).map(([name, s]) => ({ name, dataset: s.dataset })) });
-      } else {
-        const g = guides.find((x) => x.name === m.name);
-        if (g) found.push({ kind: 'guide', name: g.name, description: g.description });
-      }
-    }
-    return found;
-  };
 
   /** What the person may name with @ in a message: the team's datasets (certified first), the dashboards they see, the team's guides. */
   app.get('/api/chat/mentions', async (c) => {
@@ -193,117 +92,6 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     await removeSavedQuestion(db, ctx.who, c.req.param('id'));
     return c.json({ ok: true });
   });
-
-  /** Checks the context the web app sends against what this person can see. */
-  const resolveContext = async (who: Principal, raw: unknown): Promise<ChatContext> => {
-    const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
-    const context: ChatContext = {};
-    const language = typeof r['language'] === 'string' ? r['language'] : '';
-    if (LANGUAGE.test(language)) context.language = language;
-    const guides = await listGuides(db, who.teamId);
-    if (guides.length) context.guides = guides;
-    // What the person asked the assistant to keep in mind about them.
-    const notes = await personalNotes(db, who);
-    if (notes) context.notes = notes;
-    const region = await teamRegion(services, who.teamId);
-    context.region = { today: todayIn(region.timeZone), timeZone: region.timeZone, currency: region.currency, locale: region.locale };
-    const name = typeof r['dashboard'] === 'string' ? r['dashboard'] : '';
-    if (name) {
-      const v = r['version'];
-      const kind = v === 'draft' || v === 'published' ? v : typeof v === 'number' && Number.isInteger(v) ? v : undefined;
-      try {
-        const d = await new Dashboards(services, who).get(name, kind);
-        const versions = await db.query<{ draft_version: number; published_version: number | null }>(
-          'SELECT draft_version, published_version FROM dashboards WHERE team_id = $1 AND slug = $2',
-          [who.teamId, d.name],
-        );
-        context.dashboard = {
-          name: d.name,
-          title: d.doc.title,
-          version: d.version.kind,
-          number: d.version.number,
-          draft: versions[0]?.draft_version ?? d.version.number,
-          published: versions[0]?.published_version ?? null,
-        };
-        if (typeof r['tab'] === 'string' && (d.doc.tabs ?? []).some((t) => t.id === r['tab'])) context.tab = r['tab'] as string;
-        // Only the page's own filters. Values come from the address, which anyone can write: date filters keep
-        // presets and dates the server checks; the free text chosen in list filters goes as data.
-        const raw = filtersFrom(r['filters']) ?? {};
-        const filters: Record<string, string> = {};
-        const choices: Record<string, string[]> = {};
-        for (const f of d.doc.filters ?? []) {
-          const value = Object.hasOwn(raw, f.name) ? raw[f.name] : undefined;
-          if (f.type === 'list' || f.type === 'search') {
-            // What is searched is free text too: it goes as data, cut short.
-            const values = (Array.isArray(value) ? value : typeof value === 'string' && value ? [value] : []).slice(0, f.type === 'search' ? 1 : undefined);
-            if (values.length) choices[f.name] = f.type === 'search' ? values.map((v) => v.slice(0, 200)) : values;
-            continue;
-          }
-          if (f.type === 'parameter') {
-            // A number the server reads itself: what the address says, kept between min and max.
-            filters[f.name] = String(parameterValue(f, value));
-            continue;
-          }
-          if (f.type === 'number_range') {
-            const range = numberRange(f, raw[`${f.name}.from`], raw[`${f.name}.to`]);
-            if (range.from !== null) filters[`${f.name}.from`] = String(range.from);
-            if (range.to !== null) filters[`${f.name}.to`] = String(range.to);
-            continue;
-          }
-          const preset = Array.isArray(value) ? value[0] : value;
-          if (typeof preset === 'string' && (DATE_PRESETS as readonly string[]).includes(preset)) filters[f.name] = preset;
-          for (const end of ['from', 'to']) {
-            const key = `${f.name}.${end}`;
-            const date = Object.hasOwn(raw, key) ? raw[key] : undefined;
-            if (typeof date === 'string' && isIsoDate(date)) filters[key] = date;
-          }
-        }
-        if (Object.keys(filters).length) context.filters = filters;
-        if (Object.keys(choices).length) context.choices = choices;
-        const latestDraft = d.version.kind === 'draft' || d.version.number === versions[0]?.draft_version;
-        const selection = selectionFrom(r['selection'], d.doc.html, latestDraft);
-        if (selection) context.selection = selection;
-      } catch (err) {
-        // A dashboard the person cannot see (or that is gone) is left out of the context. Anything else is
-        // logged: the turn still goes, without the dashboard, rather than failing on a page detail.
-        if (!(err instanceof UserError)) log.warn('chat', 'The dashboard of a message could not be read for its context', { error: err instanceof Error ? err.message : String(err) });
-      }
-    }
-    const mentions = await resolveMentions(who, r['mentions']);
-    if (mentions.length) context.mentions = mentions;
-    return context;
-  };
-
-  /** The creation wizard's choices for a turn, checked against what this team has and this person can see. */
-  const resolveWizard = async (who: Principal, raw: unknown): Promise<WizardContext | undefined> => {
-    const r = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-    const w = r && r['wizard'] && typeof r['wizard'] === 'object' ? (r['wizard'] as Record<string, unknown>) : null;
-    if (!w || !(WIZARD_PHASES as readonly unknown[]).includes(w['phase'])) return undefined;
-    const wizard: WizardContext = { phase: w['phase'] as WizardContext['phase'], canSaveDatasets: who.role !== 'viewer' };
-    if ((STARTS as readonly unknown[]).includes(w['start'])) wizard.start = w['start'] as WizardContext['start'];
-    const info = await new Workspace(services, who).info();
-    if (typeof w['connection'] === 'string' && info.connections.some((x) => x.name === w['connection'])) wizard.connection = w['connection'];
-    else if (info.connections.length === 1) wizard.connection = info.connections[0]!.name;
-    const t = w['template'] && typeof w['template'] === 'object' ? (w['template'] as Record<string, unknown>) : null;
-    if (t && typeof t['starter'] === 'string' && (STARTER_NAMES as string[]).includes(t['starter'])) wizard.template = { starter: t['starter'] as Starter };
-    else if (t && typeof t['dashboard'] === 'string') {
-      // Only a dashboard this person can see.
-      const d = await new Dashboards(services, who).get(t['dashboard']).catch(() => null);
-      // A template of the team says what it is good for.
-      if (d) wizard.template = { dashboard: d.name, title: d.doc.title, ...(d.template?.note ? { note: d.template.note } : {}) };
-    } else if (t && typeof t['shared'] === 'string') {
-      // Only a template another team shares with this one now.
-      const shared = await new TeamShares(services, who).template(t['shared']).catch(() => null);
-      if (shared) wizard.template = { shared: shared.id, title: shared.title, team: shared.team };
-    } else if (t && typeof t['plugin'] === 'string' && typeof t['id'] === 'string') {
-      // Only a template a plugin offers this team.
-      const offered = offeredTemplates(services.plugins, await enabledPlugins(db, who.teamId)).find((x) => x.plugin === t['plugin'] && x.id === t['id']);
-      if (offered) wizard.template = { plugin: offered.plugin, id: offered.id, title: offered.title, good_for: offered.good_for };
-    }
-    const look = cleanLook(w['look']);
-    if (Object.keys(look).length) wizard.look = look;
-    return wizard;
-  };
 
   /** What the creation wizard offers this person: the team's connections and the layouts to start from. */
   app.get('/api/create/options', async (c) => {
@@ -375,8 +163,8 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const name = c.req.query('dashboard');
     let dashboardId: string | null | undefined;
     if (name) {
-      const rows = await db.query<{ id: string }>('SELECT id FROM dashboards WHERE team_id = $1 AND slug = $2', [ctx.who.teamId, name]);
-      dashboardId = rows[0]?.id ?? null;
+      // The person's conversations about a dashboard they see; about one they do not, none.
+      dashboardId = (await new Dashboards(services, ctx.who).versionsOf(name).catch(() => null))?.id ?? null;
       if (!dashboardId) return c.json({ conversations: [], next: null });
     }
     const limit = Number(c.req.query('limit'));
@@ -414,9 +202,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     let dashboardId: string | null = null;
     if (name) {
       // Only a dashboard the person can see; the id is never taken from the browser.
-      const d = await new Dashboards(services, ctx.who).get(name);
-      const rows = await db.query<{ id: string }>('SELECT id FROM dashboards WHERE team_id = $1 AND slug = $2', [ctx.who.teamId, d.name]);
-      dashboardId = rows[0]?.id ?? null;
+      dashboardId = (await new Dashboards(services, ctx.who).versionsOf(name)).id;
     }
     const conv = await new Conversations(db, ctx.who).create({ model: creds.model, dashboardId, mode, modelId });
     return c.json({ id: conv.id });
@@ -708,7 +494,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       }
       claimed = turn;
       // The wizard's choices only count in a conversation that started in it.
-      wizard = conv.mode === 'create' ? await resolveWizard(ctx.who, b['context']) : undefined;
+      wizard = conv.mode === 'create' ? await resolveWizard(services, ctx.who, b['context']) : undefined;
       creds = await resolveModel(db, services.pool.box, {
         organizationId: ctx.who.organizationId,
         teamId: ctx.who.teamId,
@@ -720,7 +506,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       model = modelFor(creds, options.model);
       // The creation wizard does not hand questions on.
       if (conv.mode !== 'create') helper = helperFor(await helperModel(db, services.pool.box, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId }), options.model);
-      const resolved = await resolveContext(ctx.who, b['context']);
+      const resolved = await resolveContext(services, ctx.who, b['context']);
       const message = [contextMessage(resolved), ...(wizard ? wizardLines(wizard) : [])].join('\n');
       context = message !== conv.last_context ? message : undefined;
       // What goes with the message as data, before the person's words: what they selected, and what they named with @.

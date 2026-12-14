@@ -900,6 +900,44 @@ export async function organizationAdminView(db: Db, organizationId: string) {
   return { admins, teams: teams.map((t) => ({ id: t.slug, name: t.name, members: t.members, leads: t.leads ?? [] })) };
 }
 
+/** The installation's organizations: how many teams each has and who administers it. */
+export async function listOrganizations(db: Db) {
+  const rows = await db.query<{ slug: string; name: string; teams: number; admins: string[] | null }>(
+    `SELECT o.slug, o.name,
+            (SELECT count(*)::int FROM teams t WHERE t.organization_id = o.id) AS teams,
+            (SELECT array_agg(u.name ORDER BY u.name) FROM organization_admins a JOIN users u ON u.id = a.user_id
+              WHERE a.organization_id = o.id) AS admins
+       FROM organizations o ORDER BY o.name`,
+  );
+  return rows.map((o) => ({ id: o.slug, name: o.name, teams: o.teams, admins: o.admins ?? [] }));
+}
+
+/** An organization's name, by its id ('' when it is gone). */
+export async function organizationName(db: Db, organizationId: string): Promise<string> {
+  return (await db.query<{ name: string }>('SELECT name FROM organizations WHERE id = $1', [organizationId]))[0]?.name ?? '';
+}
+
+/** What a team has of what its first dashboard needs: a connection, an assistant set up in its organization, a dashboard. */
+export async function teamFirstSteps(db: Db, team: { teamId: string; organizationId: string }): Promise<{ connection: boolean; ai: boolean; dashboard: boolean }> {
+  const [row] = await db.query<{ connection: boolean; ai: boolean; dashboard: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM connections WHERE team_id = $1) AS connection,
+            EXISTS (SELECT 1 FROM ai_model_roles WHERE organization_id = $2) AS ai,
+            EXISTS (SELECT 1 FROM dashboards WHERE team_id = $1) AS dashboard`,
+    [team.teamId, team.organizationId],
+  );
+  return { connection: Boolean(row?.connection), ai: Boolean(row?.ai), dashboard: Boolean(row?.dashboard) };
+}
+
+/**
+ * Changes a member's role. It never adds anyone: people join a team by
+ * invitation (the command line's member set adds them; see setMember).
+ */
+export async function changeMemberRole(db: Db, input: { team: TeamRef; email: string; role: Role }) {
+  const member = await db.query('SELECT 1 FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND u.email = $2', [input.team.id, input.email.trim().toLowerCase()]);
+  if (!member.length) throw new UserError(`${input.email} is not a member of this team.`, 'not_found', 'member.not_in_team', { p1: input.email });
+  return setMember(db, input);
+}
+
 export async function listPeople(db: Db) {
   const rows = await db.query<{ email: string; name: string; is_admin: boolean; has_password: boolean; deactivated: boolean; teams: string[] | null; orgs: string[] | null }>(
     `SELECT u.email, u.name, u.is_admin,

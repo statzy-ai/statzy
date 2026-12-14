@@ -4,7 +4,7 @@ import { audit } from './audit.js';
 import { hashToken } from './crypto.js';
 import { UserError } from './errors.js';
 import { isServiceEmail } from './service-email.js';
-import { checkPassword, createUser, isEmail, keepOneLead, ROLES, storePasswordHash, type Role } from './admin.js';
+import { checkPassword, createOrganization, createTeam, createUser, isEmail, keepOneLead, ROLES, storePasswordHash, type Role } from './admin.js';
 import { hashPassword, SIGN_IN_BRAKES, verifyPassword } from './sessions.js';
 import { addressKey, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './limiter.js';
 import { domainOwner } from './domains.js';
@@ -125,6 +125,35 @@ async function organizationBySlug(db: Db, slug: string) {
 
 export async function findOrganization(db: Db, slug: string) {
   return organizationBySlug(db, slug);
+}
+
+/**
+ * First run: an installation admin who belongs to no team yet creates the
+ * organization and its first team in one step, as their admin and lead, and
+ * starts working in that team. All of it or nothing: a refused team name must
+ * not leave an organization behind.
+ */
+export async function setupFirstOrganization(
+  db: Db,
+  session: { userId: string; email: string; sessionId: string; teams: readonly unknown[] },
+  input: { organization: string; team: string },
+): Promise<{ organization: string; team: string }> {
+  if (!(await isInstallationAdmin(db, session.userId))) {
+    throw new UserError('Only an installation admin sets up the first organization.', 'forbidden', 'setup.not_admin');
+  }
+  if (session.teams.length) throw new UserError('You already work in a team.', 'invalid', 'setup.done');
+  const { org, team } = await db.transaction(async (tx) => {
+    const org = await createOrganization(tx, { name: input.organization });
+    await addOrganizationAdmin(tx, { organization: org.slug, email: session.email });
+    const team = await createTeam(tx, { organization: org.slug, name: input.team });
+    await tx.query('INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)', [team.id, session.userId, 'lead']);
+    await tx.query('UPDATE sessions SET active_team_id = $2 WHERE id = $1', [session.sessionId, team.id]);
+    await tx.query('UPDATE users SET last_team_id = $2 WHERE id = $1', [session.userId, team.id]);
+    return { org, team };
+  });
+  const details = { organization: org.name, team: team.name };
+  await audit(db, { organizationId: org.id, teamId: team.id, actorId: session.userId, action: 'setup', target: `${org.slug}/${team.slug}`, details });
+  return { organization: org.slug, team: `${org.slug}/${team.slug}` };
 }
 
 export async function addOrganizationAdmin(db: Db, input: { organization: string; email: string }) {
@@ -280,7 +309,8 @@ export async function renewInvitation(db: Db, id: string, where: { teamId: strin
   const inv = await pendingInvitation(db, id, where);
   const target: InvitationTarget =
     inv.kind === 'team' ? { kind: 'team', teamId: inv.team_id!, role: inv.role! } : { kind: 'organization', organizationId: inv.organization_id };
-  return createInvitation(db, { email: inv.email, invitedBy, target });
+  // A team invitation's role goes with it: the new email says what the person will be.
+  return { ...(await createInvitation(db, { email: inv.email, invitedBy, target })), role: inv.role ?? null };
 }
 
 export interface InvitationDetails {

@@ -131,6 +131,16 @@ function readsApps(sql: string, kind: string): boolean {
 }
 
 /** The team's datasets, or only the one named `only`. */
+/** What a dataset is for a reader of the team's list: its name, description, parameters, columns and whether it is certified. */
+export async function datasetShapes(db: Db, teamId: string, order: 'name' | 'certified-first' = 'name') {
+  const rows = await db.query<{ name: string; description: string; parameters: ParamDef[]; columns: { name: string; type: string }[]; certified: boolean }>(
+    `SELECT name, description, parameters, columns, certified_at IS NOT NULL AS certified FROM datasets WHERE team_id = $1
+      ORDER BY ${order === 'certified-first' ? '(certified_at IS NULL), ' : ''}name`,
+    [teamId],
+  );
+  return rows.map((d) => ({ ...d, columns: d.columns.map((col) => ({ name: col.name, type: col.type })) }));
+}
+
 export async function teamDatasets(db: Db, teamId: string, only?: string) {
   const rows = await db.query<{
     name: string;

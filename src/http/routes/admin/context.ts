@@ -1,4 +1,4 @@
-import { findTeam, type Role, type TeamRef } from '../../../admin.js';
+import { findTeam, organizationName, type Role, type TeamRef } from '../../../admin.js';
 import { canManageOrganization, canManageTeam, findOrganization, isInstallationAdmin } from '../../../access.js';
 import { checkApiKey, type ModelCall } from '../../../ai/agent.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
@@ -123,7 +123,7 @@ export function adminContext(services: McpServices, options: AdminApiOptions) {
     const organization =
       target.kind === 'organization'
         ? target.organization
-        : ((await db.query<{ name: string }>('SELECT name FROM organizations WHERE id = $1', [target.team.organizationId]))[0]?.name ?? '');
+        : await organizationName(db, target.team.organizationId);
     const mail = invitationMail(
       {
         to: inv.email,

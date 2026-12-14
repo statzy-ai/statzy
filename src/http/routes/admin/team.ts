@@ -1,15 +1,16 @@
-import { addAreaMember, createArea, deleteArea, findTeam, removeAreaMember, removeMember, renameArea, ROLES, setMember, setPluginEnabled, teamAdminView, type Role } from '../../../admin.js';
+import { addAreaMember, changeMemberRole, createArea, deleteArea, findTeam, organizationName, removeAreaMember, removeMember, renameArea, ROLES, setPluginEnabled, teamAdminView, type Role } from '../../../admin.js';
 import { canManageOrganization, createInvitation, listInvitations, renewInvitation, revokeInvitation } from '../../../access.js';
 import { channelsAllowed, createChannel, listChannels, postToChannel, removeChannel, updateChannel } from '../../../channels.js';
 import { channelTestNotice } from '../../../schedules/mail.js';
 import { removeTeamGoogleAccount, setTeamGoogleAccount, teamGoogleAccount } from '../../../google-sheets.js';
-import { removeScheduled, retimeTeamSchedules, setScheduledPaused, teamScheduled } from '../../../scheduled.js';
+import { removeScheduled, setScheduledPaused, teamScheduled } from '../../../scheduled.js';
+import { setTeamRegion, teamRegionSettings } from '../../../team-settings.js';
 import { teamRegion } from '../../../workspace.js';
 import { teamUsage } from '../../../ai/settings.js';
 import { UserError } from '../../../errors.js';
 import { decideSuggestion, listSuggestions } from '../../../assistant-memory.js';
 import { addPluginGuide, offeredGuides } from '../../../plugin-templates.js';
-import { allowRemovedFiles, deleteGuide, deleteGuideFile, GUIDE_ADMIN_MATCHES, importGuide, guideZip, listGuideFiles, listGuidesForAdmin, readGuide, removedGuideFiles, readGuideFile, saveGuide, searchGuides, searchWords } from '../../../guides.js';
+import { allowRemovedFiles, deleteGuide, deleteGuideFile, GUIDE_ADMIN_MATCHES, importGuide, guideZip, listGuideFiles, listGuides, listGuidesForAdmin, readGuide, removedGuideFiles, readGuideFile, saveGuide, searchGuides, searchWords } from '../../../guides.js';
 import { datasetRuns, deleteDataset, renameDataset, setCertified, setDatasetCache, teamDataset, teamDatasets } from '../../../catalog.js';
 import { setTeamDesignSystem, teamDesignChoices } from '../../../design-systems.js';
 import { TeamComponents } from '../../../team-components.js';
@@ -17,7 +18,7 @@ import { approveBundle, pageAddress, pageToken, pendingPageCount, pendingPages }
 import { audit, auditBatches, auditExceeds, auditFilters, listAudit, type AuditFilters } from '../../../audit.js';
 import { csvFileName, toCsv } from '../../../shared/csv.js';
 import { body, str, type ApiApp, type Ctx } from '../../kit.js';
-import { canonicalLocale, DEFAULT_CURRENCY, isCurrency, isTimeZone } from '../../../shared/template.js';
+import { DEFAULT_CURRENCY } from '../../../shared/template.js';
 import { toolsWaiting } from '../../../apps/apps.js';
 import { NOT_FOUND, type AdminContext } from './context.js';
 import { readership } from '../../../readership.js';
@@ -44,15 +45,15 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       // Read at once: none of these depends on another.
-      const [org, canManage, view, ai, guides, datasets, invitations, [region], design, ownComponents, appsWaiting, pagesWaiting] = await Promise.all([
-        db.query<{ name: string }>('SELECT name FROM organizations WHERE id = $1', [team.organizationId]),
+      const [orgName, canManage, view, ai, guides, datasets, invitations, region, design, ownComponents, appsWaiting, pagesWaiting] = await Promise.all([
+        organizationName(db, team.organizationId),
         canManageOrganization(db, s.userId, team.organizationId),
         teamAdminView(db, services.plugins, team.id),
         teamUsage(db, { teamId: team.id, timeZone: services.timeZone }),
         listGuidesForAdmin(db, team.id),
         teamDatasets(db, team.id),
         listInvitations(db, { teamId: team.id }),
-        db.query<{ currency: string | null; time_zone: string | null; locale: string | null }>('SELECT currency, time_zone, locale FROM teams WHERE id = $1', [team.id]),
+        teamRegionSettings(db, team.id),
         teamDesignChoices(db, team.id),
         new TeamComponents(db, team.id).list(),
         toolsWaiting(db, team.id),
@@ -61,7 +62,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       return c.json({
         id: teamRef(team),
         name: team.name,
-        organization: { id: team.organizationSlug, name: org[0]?.name ?? team.organizationSlug },
+        organization: { id: team.organizationSlug, name: orgName || team.organizationSlug },
         can_manage_organization: canManage,
         ...view,
         ai,
@@ -69,7 +70,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
         datasets,
         invitations,
         mail: Boolean(options.mailer),
-        region: region ?? { currency: null, time_zone: null, locale: null },
+        region,
         region_defaults: { currency: services.currency ?? DEFAULT_CURRENCY, time_zone: services.timeZone, locale: options.locale },
         // The organization's design systems, and the one the team's dashboards use unless they pick another.
         design,
@@ -169,27 +170,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('team.region'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const b = await body(c);
-      const text = (key: string) => (typeof b[key] === 'string' && (b[key] as string).trim() ? (b[key] as string).trim() : null);
-      const currency = text('currency')?.toUpperCase() ?? null;
-      const timeZone = text('time_zone');
-      const rawLocale = text('locale');
-      const locale = rawLocale === null ? null : canonicalLocale(rawLocale);
-      if (currency !== null && !isCurrency(currency)) {
-        throw new UserError('Use an ISO 4217 currency code, such as EUR, USD, COP or MXN.', 'invalid', 'team.currency_invalid');
-      }
-      if (timeZone !== null && !isTimeZone(timeZone)) {
-        throw new UserError('Use a time zone such as America/Bogota or Europe/Madrid.', 'invalid', 'team.time_zone_invalid');
-      }
-      if (rawLocale !== null && !locale) {
-        throw new UserError('Use a language and country code such as es-CO, es-ES or en-US.', 'invalid', 'team.locale_invalid');
-      }
-      const before = (await teamRegion(services, team.id)).timeZone;
-      await db.query('UPDATE teams SET currency = $2, time_zone = $3, locale = $4 WHERE id = $1', [team.id, currency, timeZone, locale]);
-      // What the team scheduled goes at its hour in the new zone from its next run on.
-      const after = (await teamRegion(services, team.id)).timeZone;
-      if (after !== before) await retimeTeamSchedules(db, team.id, after);
-      return c.json({ currency, time_zone: timeZone, locale });
+      return c.json(await setTeamRegion(services, team.id, await body(c)));
     }),
   );
 
@@ -375,7 +356,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/plugin-guides',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const names = new Set((await db.query<{ name: string }>('SELECT name FROM team_guides WHERE team_id = $1', [team.id])).map((r) => r.name));
+      const names = new Set((await listGuides(db, team.id)).map((g) => g.name));
       return c.json({ guides: offeredGuides(services.plugins, names) });
     }),
   );
@@ -546,8 +527,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const inv = await inviting(s.userId, () => renewInvitation(db, c.req.param('id') ?? '', { teamId: team.id }, s.userId));
-      const role = ((await db.query<{ role: Role }>('SELECT role FROM invitations WHERE id = $1', [inv.id]))[0]?.role ?? 'viewer') as Role;
-      return c.json(await deliver(inv, s.name, { kind: 'team', team, role }));
+      return c.json(await deliver(inv, s.name, { kind: 'team', team, role: inv.role ?? 'viewer' }));
     }),
   );
 
@@ -566,14 +546,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('member.role'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      const email = c.req.param('email') ?? '';
-      const member = await db.query('SELECT 1 FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND u.email = $2', [
-        team.id,
-        email.toLowerCase(),
-      ]);
-      // Changing a role never adds anyone: people join by invitation.
-      if (!member.length) throw new UserError(`${email} is not a member of this team.`, 'not_found', 'member.not_in_team', { p1: email });
-      await setMember(db, { team, email, role: roleOf((await body(c))['role']) });
+      await changeMemberRole(db, { team, email: c.req.param('email') ?? '', role: roleOf((await body(c))['role']) });
       return c.json({ ok: true });
     }),
   );

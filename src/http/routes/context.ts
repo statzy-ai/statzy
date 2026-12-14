@@ -3,14 +3,13 @@ import { log } from '../../log.js';
 import { UserError } from '../../errors.js';
 import { isReservedQueryName } from '../../shared/template.js';
 import { Dashboards, DRILL_PAGE, DRILL_PAGE_MAX, type VersionRef } from '../../dashboards/service.js';
-import { trySend, twoFactorAlertMail, type Mailer } from '../../mail.js';
+import { mailAddressOf, trySend, twoFactorAlertMail, type Mailer } from '../../mail.js';
 import type { Session, SessionFrom } from '../../sessions.js';
 import { clientAddress, Limiter, socketAddress } from '../../limiter.js';
 import type { checkApiKey } from '../../ai/agent.js';
 import type { checkOpenAiKey } from '../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../mcp.js';
 import type { PageRenderer } from '../../render.js';
-import { toLanguage } from '../../shared/languages.js';
 import type { ChatApiOptions } from './chat.js';
 import { memberOf, type Ctx } from '../kit.js';
 import { dataFileName, toCsv } from '../../shared/csv.js';
@@ -84,11 +83,11 @@ export function routeContext(services: McpServices, options: ApiOptions) {
     const address = addressOf(c) ?? null;
     await auditPerson(db, userId, { action: 'auth.two_factor_failed', details: { braked, address } });
     if (!braked || !options.mailer || !(await TWO_FACTOR_ALERTS.take(db, userId))) return;
-    const [person] = await db.query<{ email: string; language: string | null }>('SELECT email, language FROM users WHERE id = $1', [userId]);
+    const person = await mailAddressOf(db, userId);
     if (person) {
       await trySend(
         options.mailer,
-        twoFactorAlertMail({ to: person.email, at: new Date(), address, url: `${options.publicUrl}/security` }, { locale: options.locale, timeZone: services.timeZone, language: toLanguage(person.language) }),
+        twoFactorAlertMail({ to: person.email, at: new Date(), address, url: `${options.publicUrl}/security` }, { locale: options.locale, timeZone: services.timeZone, language: person.language }),
       );
     }
   };

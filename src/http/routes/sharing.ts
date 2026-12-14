@@ -7,8 +7,7 @@ import { addressKey, Limiter } from '../../limiter.js';
 import { body, fail, str, type ApiApp, type Ctx } from '../kit.js';
 import { numberNodes } from '../../dashboards/nodes.js';
 import { pageView } from '../pages.js';
-import type { DashboardDoc } from '../../dashboards/validate.js';
-import { countShareUse, createShareLink, embedFilters, isUnlocked, listShareLinks, openShareLink, revokeShareLink, shareLinksEnabled, unlockShareLink, type OpenedLink } from '../../shares.js';
+import { countShareUse, createShareLink, embedFilters, fixedFilters, isUnlocked, listShareLinks, openShareLink, revokeShareLink, shareLinksEnabled, unlockShareLink, type OpenedLink } from '../../shares.js';
 import { script, type RouteContext } from './context.js';
 import { toLanguage } from '../../shared/languages.js';
 
@@ -167,48 +166,13 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
     clicks?: boolean;
   }
 
-  /**
-   * What a signed view fixes: each filter its token names (a date range may
-   * come with its dates, name.from and name.to), which must be the
-   * dashboard's, and the data sources that list the choices of a fixed list
-   * filter, which the view does not give out (they would list everyone's).
-   */
-  const fixedIn = (doc: DashboardDoc, fixed: FilterValues | undefined) => {
-    if (!fixed) return null;
-    const names = new Set<string>();
-    for (const key of Object.keys(fixed)) {
-      const [name, part, ...rest] = key.split('.');
-      const f = (doc.filters ?? []).find((x) => x.name === name);
-      if (!f || rest.length || (part !== undefined && ((f.type !== 'date_range' && f.type !== 'number_range') || (part !== 'from' && part !== 'to')))) {
-        throw new UserError(`The view's token fixes "${key}", which is not a filter of this dashboard.`, 'invalid', 'share.token_filter', { p1: key });
-      }
-      names.add(name!);
-    }
-    const hidden = new Set((doc.filters ?? []).flatMap((f) => (f.type === 'list' && names.has(f.name) ? [f.options.data] : [])));
-    return { names: [...names], hidden };
-  };
-
-  /** The viewer's filters with the fixed ones over them: what the viewer sent for a fixed filter (and its dates) does not count. */
-  const withFixed = (values: Record<string, string[]>, fixed: FilterValues | undefined): FilterValues => {
-    if (!fixed) return values;
-    const out: FilterValues = { ...values };
-    for (const key of Object.keys(fixed)) {
-      const name = key.split('.')[0]!;
-      for (const k of [name, `${name}.from`, `${name}.to`]) delete out[k];
-    }
-    return { ...out, ...fixed };
-  };
-
-  /** The fixed filters of a shared page, read from its published version; null when nothing is fixed. */
-  const fixedOf = async (s: SharedPage) => (s.fixed ? fixedIn((await s.dashboards.get(s.slug, 'published')).doc, s.fixed) : null);
-
   const sharedRoutes = (prefix: string, resolve: (c: Ctx) => Promise<SharedPage | Response>) => {
     app.get(prefix, async (c) => {
       const s = await resolve(c);
       if (s instanceof Response) return s;
       try {
         const d = await s.dashboards.get(s.slug, 'published');
-        const fixed = fixedIn(d.doc, s.fixed);
+        const fixed = fixedFilters(d.doc, s.fixed);
         const region = await s.dashboards.regionOf(d.doc);
         await s.opened?.();
         // In the reader's language (?lang=) when the page has translations into it.
@@ -270,10 +234,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       if (s instanceof Response) return s;
       const q = dataQuery(c);
       try {
-        const fixed = await fixedOf(s);
-        const result = await s.dashboards.data(s.slug, 'published', withFixed(q.values, s.fixed), c.req.raw.signal, { tab: q.tab, ...(fixed ? { fixed: fixed.names } : {}) });
+        const result = await s.dashboards.data(s.slug, 'published', q.values, c.req.raw.signal, { tab: q.tab, signed: s.fixed });
         for (const [source, value] of Object.entries(result.data)) if ('error' in value) result.data[source] = { error: UNAVAILABLE };
-        for (const source of fixed?.hidden ?? []) if (Object.hasOwn(result.data, source)) result.data[source] = { columns: [], rows: [], truncated: false };
         return c.json(result);
       } catch (err) {
         return sharedFail(c, err);
@@ -285,10 +247,7 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       if (s instanceof Response) return s;
       const q = dataQuery(c);
       try {
-        const fixed = await fixedOf(s);
-        const source = c.req.param('source');
-        if (fixed?.hidden.has(source)) throw new UserError(`This dashboard has no data source "${source}".`, 'not_found', 'dashboard.no_source', { p1: source });
-        const r = await s.dashboards.sourceRows(s.slug, 'published', withFixed(q.values, s.fixed), source, c.req.raw.signal, fixed?.names);
+        const r = await s.dashboards.sourceRows(s.slug, 'published', q.values, c.req.param('source'), c.req.raw.signal, s.fixed);
         const { locale } = await s.dashboards.regionOf({});
         return await dataResponse(c, { name: [s.slug, r.label], title: r.label, columns: r.columns, rows: r.rows, truncated: r.truncated, locale });
       } catch (err) {
@@ -301,9 +260,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       if (s instanceof Response) return s;
       const q = dataQuery(c);
       try {
-        const fixed = await fixedOf(s);
-        const r = await s.dashboards.drill(s.slug, 'published', withFixed(q.values, s.fixed), c.req.param('drill'), q.inputs, c.req.raw.signal, {
-          ...(fixed ? { fixed: fixed.names } : {}),
+        const r = await s.dashboards.drill(s.slug, 'published', q.values, c.req.param('drill'), q.inputs, c.req.raw.signal, {
+          signed: s.fixed,
           lang: toLanguage(c.req.query('lang')),
         });
         return c.json(drillPage(c, r));
@@ -317,9 +275,8 @@ export function sharingRoutes(app: ApiApp, k: RouteContext) {
       if (s instanceof Response) return s;
       const q = dataQuery(c);
       try {
-        const fixed = await fixedOf(s);
-        const r = await s.dashboards.drill(s.slug, 'published', withFixed(q.values, s.fixed), c.req.param('drill'), q.inputs, c.req.raw.signal, {
-          ...(fixed ? { fixed: fixed.names } : {}),
+        const r = await s.dashboards.drill(s.slug, 'published', q.values, c.req.param('drill'), q.inputs, c.req.raw.signal, {
+          signed: s.fixed,
           lang: toLanguage(c.req.query('lang')),
         });
         const columns = r.columns.map((col) => ({ name: r.headers[col.name] ?? col.name, type: col.type }));

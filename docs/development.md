@@ -138,6 +138,7 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 ## Routes of the web API
 
 - **Guards say who may call.** A route starts with one: `sessionOf(c)` (signed in), `memberOf(c)` or the context's `withTeam(c)` (signed in, with an active team), and in the administration `managedTeam`, `managedOrganization` or `needInstallationAdmin`. They throw a `Refusal` (401, 403) with a code the web app translates.
+- **The rules live outside the routes.** A handler reads the request, calls a function of the platform (`src/*.ts`) and writes the answer; what may be done, and the SQL that does it, are in that function, so the command line, the MCP server and the read API apply the same rules. ESLint refuses `db.query` and `db.transaction` in `src/http/`.
 - **Handlers throw, they do not catch.** A person's mistake is a `UserError` with a kind and a code (`'invalid'` 400, `'forbidden'` 403, `'not_found'` 404); the app's error handler (`fail` in `kit.ts`) answers it, and anything else as a 500 with a reference in the log. A route has no try/catch of its own.
 - **Administration refuses with 404.** Something a person cannot manage answers as if it did not exist (`admin.not_found`), so the API does not reveal which organizations, teams or people there are.
 - **Every change in the administration is in the activity log.** A changing admin route has `audited('action')`, which records it once it worked, or `unaudited('why')`; `test/audit.test.ts` fails when it has neither.

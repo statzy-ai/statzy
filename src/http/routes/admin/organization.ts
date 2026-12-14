@@ -1,7 +1,6 @@
-import { beyondOrganization, createTeam, organizationAdminView, renameTeam } from '../../../admin.js';
-import { canManageOrganization, createInvitation, isInstallationAdmin, listInvitations, removeOrganizationAdmin, renewInvitation, revokeInvitation } from '../../../access.js';
+import { createTeam, organizationAdminView, renameTeam } from '../../../admin.js';
+import { createInvitation, isInstallationAdmin, listInvitations, removeOrganizationAdmin, renewInvitation, revokeInvitation } from '../../../access.js';
 import { UserError } from '../../../errors.js';
-import { parseDomains } from '../../../schedules/outside.js';
 import { deleteDesignSystem, designLogoFile, listDesignSystems, saveDesignSystem, setDesignLogo } from '../../../design-systems.js';
 import { removeSso, saveSso, SSO_CALLBACK_PATH, ssoSettings } from '../../../sso.js';
 import { addDomain, listDomains, removeDomain, verifyDomain } from '../../../domains.js';
@@ -10,12 +9,20 @@ import { serviceProvider } from '../../../saml.js';
 import { createScimToken, removeScimToken, scimStatus } from '../../../scim.js';
 import { SCIM_PATH } from '../../scim.js';
 import { body, str, type ApiApp } from '../../kit.js';
-import { clearTwoFactor } from '../../../two-factor.js';
 import { retentionOf, setRetention } from '../../../retention.js';
 import { designFromImage } from '../../../design-from-image.js';
 import { flag, type AdminContext } from './context.js';
 import { auditSinkStatus, removeAuditSink, setAuditSink } from '../../../audit-sink.js';
-import { inNetworks, parseNetworks } from '../../../networks.js';
+import {
+  organizationSettings,
+  resetMemberTwoFactor,
+  setAllowedNetworks,
+  setChannelsAllowed,
+  setDeliveryDomains,
+  setRequireTwoFactor,
+  setShareLinks,
+  setUsageNames,
+} from '../../../organization-settings.js';
 
 /**
  * Administration of an organization: its teams, administrators, invitations, domains, sign-in rules (single
@@ -30,34 +37,18 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/orgs/:org',
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      // Its settings in one row, and the rest read at once: none depends on another.
-      const [[settings], view, invitations, retention, sessions, [shareLinks], designSystems, domains, canVerifyByHand, sso, scim, [outside]] = await Promise.all([
-        db.query<{ share_links: boolean; channels_allowed: boolean; usage_names: boolean; require_two_factor: boolean; delivery_domains: string[]; allowed_networks: string[] }>(
-          'SELECT share_links, channels_allowed, usage_names, require_two_factor, delivery_domains, allowed_networks FROM organizations WHERE id = $1',
-          [org.id],
-        ),
+      // Read at once: none depends on another.
+      const [settings, view, invitations, retention, sessions, designSystems, domains, canVerifyByHand, sso, scim] = await Promise.all([
+        organizationSettings(db, org.id),
         organizationAdminView(db, org.id),
         listInvitations(db, { organizationId: org.id }),
         retentionOf(db, org.id),
         sessionLimitsOf(db, org.id),
-        db.query<{ n: number }>(
-          `SELECT count(*)::int AS n FROM share_links l JOIN teams t ON t.id = l.team_id
-            WHERE t.organization_id = $1 AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > now())`,
-          [org.id],
-        ),
         listDesignSystems(db, org.id),
         listDomains(db, org.id),
         isInstallationAdmin(db, s.userId),
         ssoSettings(db, org.id, options.publicUrl),
         scimStatus(db, org.id),
-        db.query<{ n: number }>(
-          `SELECT count(DISTINCT g.email)::int AS n FROM dashboard_schedule_guests g
-             JOIN dashboard_schedules s ON s.id = g.schedule_id
-             JOIN dashboards d ON d.id = s.dashboard_id
-             JOIN teams t ON t.id = d.team_id
-            WHERE t.organization_id = $1`,
-          [org.id],
-        ),
       ]);
       return c.json({
         id: org.slug,
@@ -65,23 +56,23 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         ...view,
         invitations,
         mail: Boolean(options.mailer),
-        share_links: settings?.share_links ?? false,
+        share_links: settings.share_links,
         // Whether its teams may post outside the platform (Slack, Teams, a webhook).
-        channels: settings?.channels_allowed ?? false,
+        channels: settings.channels_allowed,
         // Whether its teams' leads see who read each dashboard, or counts only.
-        usage_names: settings?.usage_names ?? false,
+        usage_names: settings.usage_names,
         // How long it keeps assistant conversations, the query log and the activity log.
         retention,
         // Members who sign in with a password also need a passkey or a code from an app.
-        require_two_factor: settings?.require_two_factor ?? false,
+        require_two_factor: settings.require_two_factor,
         // The networks its people may sign in from (empty: anywhere), and the address the server sees this request
         // come from: with a wrong TRUST_PROXY every visitor looks like the proxy.
-        allowed_networks: settings?.allowed_networks ?? [],
+        allowed_networks: settings.allowed_networks,
         your_address: addressOf(c) ?? null,
         // How long a session may go unused, and how long a personal token may last.
         sessions,
-        active_share_links: shareLinks?.n ?? 0,
-        delivery_domains: settings?.delivery_domains ?? [],
+        active_share_links: settings.active_share_links,
+        delivery_domains: settings.delivery_domains,
         design_systems: designSystems,
         // Themes plugins offer: an admin adds one as a design system of the organization, a copy it can then change.
         plugin_themes: services.plugins.themes().map((t) => ({
@@ -104,7 +95,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         // The directory (SCIM): where it reaches the platform, its token, and the people and groups it keeps.
         scim: { url: `${options.publicUrl.replace(/\/+$/, '')}${SCIM_PATH}`, ...scim },
         // Addresses outside the teams that deliveries go to now, in the approved domains or not.
-        outside_recipients: outside?.n ?? 0,
+        outside_recipients: settings.outside_recipients,
       });
     }),
   );
@@ -116,9 +107,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.delivery_domains'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      const domains = parseDomains((await body(c))['domains']);
-      await db.query('UPDATE organizations SET delivery_domains = $2 WHERE id = $1', [org.id, domains]);
-      return c.json({ domains });
+      return c.json({ domains: await setDeliveryDomains(db, org.id, (await body(c))['domains']) });
     }),
   );
 
@@ -280,7 +269,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const enabled = flag((await body(c))['enabled'], 'enabled');
-      await db.query('UPDATE organizations SET share_links = $2 WHERE id = $1', [org.id, enabled]);
+      await setShareLinks(db, org.id, enabled);
       return c.json({ enabled });
     }),
   );
@@ -292,7 +281,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const allowed = flag((await body(c))['allowed'], 'allowed');
-      await db.query('UPDATE organizations SET channels_allowed = $2 WHERE id = $1', [org.id, allowed]);
+      await setChannelsAllowed(db, org.id, allowed);
       return c.json({ allowed });
     }),
   );
@@ -331,7 +320,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const on = flag((await body(c))['on'], 'on');
-      await db.query('UPDATE organizations SET usage_names = $2 WHERE id = $1', [org.id, on]);
+      await setUsageNames(db, org.id, on);
       return c.json({ on });
     }),
   );
@@ -343,21 +332,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const required = flag((await body(c))['required'], 'required');
-      const [before] = await db.query<{ required: boolean }>('SELECT require_two_factor AS required FROM organizations WHERE id = $1', [org.id]);
-      await db.query('UPDATE organizations SET require_two_factor = $2 WHERE id = $1', [org.id, required]);
-      if (required && !before?.required) {
-        // Sessions opened with a password alone end when it starts to be required: the next sign-in asks for a code,
-        // or sets it up. Not the admin's own, who is setting it now and sets theirs up at their next sign-in.
-        await db.query(
-          `DELETE FROM sessions WHERE user_id IN (
-             SELECT u.id FROM users u
-              WHERE u.totp_enabled_at IS NULL AND NOT EXISTS (SELECT 1 FROM user_passkeys p WHERE p.user_id = u.id)
-                AND u.password_hash IS NOT NULL AND u.id <> $2
-                AND (EXISTS (SELECT 1 FROM team_members m JOIN teams t ON t.id = m.team_id WHERE m.user_id = u.id AND t.organization_id = $1)
-                     OR EXISTS (SELECT 1 FROM organization_admins a WHERE a.user_id = u.id AND a.organization_id = $1)))`,
-          [org.id, s.userId],
-        );
-      }
+      await setRequireTwoFactor(db, org.id, required, s.userId);
       return c.json({ required });
     }),
   );
@@ -369,17 +344,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.networks', (r) => ({ details: { networks: r['networks'] } })),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      const networks = parseNetworks((await body(c))['networks']);
-      const here = addressOf(c);
-      if (networks.length && !inNetworks(here, networks) && !(await isInstallationAdmin(db, s.userId))) {
-        throw new UserError(
-          `Your address (${here ?? 'unknown'}) is not in the list: add it, or you would be locked out yourself.`,
-          'invalid',
-          'org.networks_without_you',
-          { p1: here ?? '?' },
-        );
-      }
-      await db.query('UPDATE organizations SET allowed_networks = $2 WHERE id = $1', [org.id, networks]);
+      const networks = await setAllowedNetworks(db, org.id, (await body(c))['networks'], { userId: s.userId, address: addressOf(c) });
       return c.json({ networks });
     }),
   );
@@ -417,25 +382,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('member.two_factor_reset'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      if (!(await canManageOrganization(db, s.userId, team.organizationId))) {
-        throw new UserError('Only an admin of the organization takes two-step sign-in off someone.', 'forbidden', 'two_factor.admin_only');
-      }
-      const email = (c.req.param('email') ?? '').trim().toLowerCase();
-      const [member] = await db.query<{ id: string }>(
-        'SELECT u.id FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = $1 AND lower(u.email) = $2',
-        [team.id, email],
-      );
-      if (!member) throw new UserError(`${email} is not a member of this team.`, 'not_found', 'member.not_in_team', { p1: email });
-      // Two-step sign-in guards every organization the person works in: only an installation admin takes it off someone who is not this one's alone.
-      if (!(await isInstallationAdmin(db, s.userId)) && (await beyondOrganization(db, member.id, team.organizationId))) {
-        throw new UserError(
-          `${email} also belongs to another organization, or administers the installation: only an installation admin takes two-step sign-in off them.`,
-          'forbidden',
-          'two_factor.not_theirs',
-          { p1: email },
-        );
-      }
-      await clearTwoFactor(db, member.id);
+      await resetMemberTwoFactor(db, s.userId, team, c.req.param('email') ?? '');
       return c.json({ ok: true });
     }),
   );

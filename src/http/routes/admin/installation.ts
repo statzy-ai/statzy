@@ -1,11 +1,11 @@
 import { findOrganization } from '../../../access.js';
-import { createOrganization, listPeople } from '../../../admin.js';
+import { createOrganization, listOrganizations, listPeople } from '../../../admin.js';
 import { serverCodeRuns } from '../../../connectors/kinds.js';
 import { pluginTexts } from '../../../plugins.js';
 import { addsOf, compareVersions, installedOnDisk, installedRecords, installPlugin, readGallery, removePlugin, type Gallery } from '../../../plugin-gallery.js';
 import { createPasswordReset } from '../../../access.js';
 import { UserError } from '../../../errors.js';
-import { audit } from '../../../audit.js';
+import { auditEverywhere, organizationsOfPerson } from '../../../audit.js';
 import { body, str, type ApiApp } from '../../kit.js';
 import type { AdminContext } from './context.js';
 
@@ -14,9 +14,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
   const { services, options, db, guarded, needInstallationAdmin, audited, unaudited } = k;
 
   /** An entry in every organization's activity: what the installation admin did affects them all. */
-  const auditEverywhere = async (actorId: string, action: string, target: string, details: Record<string, unknown>) => {
-    for (const o of await db.query<{ id: string }>('SELECT id FROM organizations')) await audit(db, { organizationId: o.id, actorId, action, target, details });
-  };
+  const everywhere = (actorId: string, action: string, target: string, details: Record<string, unknown>) => auditEverywhere(db, { actorId, action, target, details });
 
   const pluginSetup = () => {
     if (!services.pluginSetup) throw new UserError('Plugins are not managed from here in this installation.', 'invalid', 'gallery.unmanaged');
@@ -102,7 +100,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
         installedDir: setup.installedDir,
         upgrade: b['upgrade'] === true,
       });
-      await auditEverywhere(s.userId, 'plugin.install', done.name, { version: done.version, ...(done.replaced ? { replaced: done.replaced } : {}), server: done.server });
+      await everywhere(s.userId, 'plugin.install', done.name, { version: done.version, ...(done.replaced ? { replaced: done.replaced } : {}), server: done.server });
       return c.json({ ...done, server_runs: done.server && setup.serverPlugins.includes(done.name) });
     }),
   );
@@ -115,7 +113,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
       const setup = pluginSetup();
       const name = c.req.param('name') ?? '';
       removePlugin({ name, installedDir: setup.installedDir });
-      await auditEverywhere(s.userId, 'plugin.remove', name, {});
+      await everywhere(s.userId, 'plugin.remove', name, {});
       return c.json({ ok: true });
     }),
   );
@@ -124,15 +122,8 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/installation',
     guarded(async (c, s) => {
       await needInstallationAdmin(s.userId);
-      const orgs = await db.query<{ slug: string; name: string; teams: number; admins: string[] | null }>(
-        `SELECT o.slug, o.name,
-                (SELECT count(*)::int FROM teams t WHERE t.organization_id = o.id) AS teams,
-                (SELECT array_agg(u.name ORDER BY u.name) FROM organization_admins a JOIN users u ON u.id = a.user_id
-                  WHERE a.organization_id = o.id) AS admins
-           FROM organizations o ORDER BY o.name`,
-      );
       return c.json({
-        organizations: orgs.map((o) => ({ id: o.slug, name: o.name, teams: o.teams, admins: o.admins ?? [] })),
+        organizations: await listOrganizations(db),
         people: await listPeople(db),
         mail: Boolean(options.mailer),
       });
@@ -161,19 +152,8 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
     // in none (another installation admin), in those of the admin who made it: the link lets them set that password.
     audited('person.reset_link', async (_r, b, actorId) => {
       if (typeof b['email'] !== 'string') return {};
-      const organizationsOf = async (where: string, value: string) =>
-        (
-          await db.query<{ id: string }>(
-            `SELECT DISTINCT o.id FROM users u
-               JOIN organizations o ON o.id IN (
-                 SELECT t.organization_id FROM team_members m JOIN teams t ON t.id = m.team_id WHERE m.user_id = u.id
-                 UNION SELECT a.organization_id FROM organization_admins a WHERE a.user_id = u.id)
-              WHERE ${where} = $1`,
-            [value],
-          )
-        ).map((o) => o.id);
-      const ofPerson = await organizationsOf('u.email', b['email'].trim().toLowerCase());
-      return { organizations: ofPerson.length ? ofPerson : await organizationsOf('u.id', actorId) };
+      const ofPerson = await organizationsOfPerson(db, { email: b['email'] });
+      return { organizations: ofPerson.length ? ofPerson : await organizationsOfPerson(db, { userId: actorId }) };
     }),
     guarded(async (c, s) => {
       await needInstallationAdmin(s.userId);

@@ -2,6 +2,7 @@ import { audit } from '../../audit.js';
 import { Limiter } from '../../limiter.js';
 import type { McpServices } from '../../mcp.js';
 import { certifyMetric, deleteMetric, listMetrics, previewMetric, saveMetric } from '../../metric-catalog.js';
+import { datasetShapes } from '../../catalog.js';
 import { body, memberOf, type ApiApp } from '../kit.js';
 
 /** Previews one person may ask for in ten minutes: each runs a dataset on its database. */
@@ -17,15 +18,12 @@ export function metricRoutes(app: ApiApp, services: McpServices) {
   /** The metrics, what the person may do with them, and the datasets (with their columns) a metric may be said on. */
   app.get('/api/metrics', async (c) => {
     const { who } = memberOf(c);
-    const datasets = await db.query<{ name: string; certified: boolean; columns: { name: string; type: string }[] }>(
-      'SELECT name, certified_at IS NOT NULL AS certified, columns FROM datasets WHERE team_id = $1 ORDER BY (certified_at IS NULL), name',
-      [who.teamId],
-    );
+    const datasets = await datasetShapes(db, who.teamId, 'certified-first');
     return c.json({
       metrics: await listMetrics(db, who.teamId),
       can_edit: who.role !== 'viewer',
       can_certify: who.role === 'lead',
-      datasets: datasets.map((d) => ({ name: d.name, certified: d.certified, columns: d.columns.map((col) => ({ name: col.name, type: col.type })) })),
+      datasets: datasets.map((d) => ({ name: d.name, certified: d.certified, columns: d.columns })),
     });
   });
 

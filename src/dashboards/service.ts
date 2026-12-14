@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { fixedFilters, withFixed } from '../shares.js';
 import { DRILL_ROW_LIMIT, MAX_TEMPLATE_NOTE } from '../shared/limits.js';
 import { log } from '../log.js';
 import type { Role } from '../admin.js';
@@ -573,6 +574,12 @@ export class Dashboards {
 
   async get(slug: string, ref?: VersionRef) {
     return (await this.#load(slug, ref)).dashboard;
+  }
+
+  /** A dashboard the person sees: its id (for what is kept with it, such as conversations) and its draft and published version numbers. */
+  async versionsOf(slug: string): Promise<{ id: string; draft: number; published: number | null }> {
+    const d = await this.#visible(slug);
+    return { id: d.id, draft: d.draft_version, published: d.published_version };
   }
 
   /**
@@ -1982,12 +1989,14 @@ export class Dashboards {
     signal?: AbortSignal,
     /**
      * only: these sources and no others; also: these besides the tab's (an alert's, wherever they are);
-     * fixed: filters a signed view fixes (see #filtersOf).
+     * signed: the filters a signed view's token fixes (shares.ts fixedFilters): over the viewer's, and the
+     * sources that list a fixed filter's choices come back empty.
      */
-    options: { fresh?: boolean; tab?: string | undefined; only?: string[]; also?: string[]; fixed?: string[] } = {},
+    options: { fresh?: boolean; tab?: string | undefined; only?: string[]; also?: string[]; signed?: FilterValues | undefined } = {},
   ) {
     const { dashboard, pins } = await this.#load(name, kind);
-    const { filters, run } = await this.#filtersOf(dashboard.doc, pins, values, signal, Boolean(options.fresh), options.fixed);
+    const signed = fixedFilters(dashboard.doc, options.signed);
+    const { filters, run } = await this.#filtersOf(dashboard.doc, pins, withFixed(values, options.signed), signal, Boolean(options.fresh), signed?.names);
     // With tabs, only the data the active tab reads is loaded. Every installed component counts:
     // which attributes name a data source does not depend on the team.
     // The team's own components name data sources too: their manifests are read only when tabs need them, in the
@@ -2000,9 +2009,12 @@ export class Dashboards {
       needed = sourcesForTab(dashboard.doc, options.tab, everything);
     }
     if (needed) for (const source of options.also ?? []) needed.add(source);
-    const entries = Object.entries(dashboard.doc.data ?? {}).filter(([source]) => !needed || needed.has(source));
+    const wanted = Object.entries(dashboard.doc.data ?? {}).filter(([source]) => !needed || needed.has(source));
+    // What a signed view does not give out is not read at all.
+    const entries = wanted.filter(([source]) => !signed?.hidden.has(source));
     const results = await Promise.allSettled(entries.map(([source, entry]) => run(source, entry)));
     const data: Record<string, { columns: { name: string; type: string }[]; rows: unknown[][]; truncated: boolean } | { error: string }> = Object.create(null);
+    for (const [source] of wanted) if (signed?.hidden.has(source)) data[source] = { columns: [], rows: [], truncated: false };
     // The page shows when its data is from: the oldest fetch among the sources, which may come from the cache.
     let loadedAt = Date.now();
     // A source whose rows are kept a minute or less (a live one) makes the page read its data again by itself.
@@ -2109,11 +2121,13 @@ export class Dashboards {
   }
 
   /** The rows of one data source with the current filters, for downloads. */
-  async sourceRows(name: string, kind: VersionRef | undefined, values: FilterValues, source: string, signal?: AbortSignal, fixed?: string[]) {
+  async sourceRows(name: string, kind: VersionRef | undefined, values: FilterValues, source: string, signal?: AbortSignal, signedBy?: FilterValues) {
     const { dashboard, pins } = await this.#load(name, kind);
+    const signed = fixedFilters(dashboard.doc, signedBy);
     const entry = ownEntry(dashboard.doc.data, source);
-    if (!entry) throw new UserError(`This dashboard has no data source "${source}".`, 'not_found', 'dashboard.no_source', { p1: source });
-    const { filters } = await this.#filtersOf(dashboard.doc, pins, values, signal, false, fixed);
+    // A signed view does not give out the choices of a filter it fixes: as if the source were not there.
+    if (!entry || signed?.hidden.has(source)) throw new UserError(`This dashboard has no data source "${source}".`, 'not_found', 'dashboard.no_source', { p1: source });
+    const { filters } = await this.#filtersOf(dashboard.doc, pins, withFixed(values, signedBy), signal, false, signed?.names);
     const result = await this.#ws.datasetRows(entry.dataset, await this.#bind(entry.dataset, entry.params, filters), signal, { pin: pinOf(pins, entry.dataset), pins });
     return { label: entry.label ?? source, ...result };
   }
@@ -2146,12 +2160,14 @@ export class Dashboards {
     drillName: string,
     inputs: Record<string, string>,
     signal?: AbortSignal,
-    options: { limit?: number; fixed?: string[]; lang?: Language | null } = {},
+    /** signed: the filters a signed view's token fixes, over the viewer's. */
+    options: { limit?: number; signed?: FilterValues | undefined; lang?: Language | null } = {},
   ) {
     const { dashboard, pins } = await this.#load(name, kind);
     const entry = ownEntry(dashboard.doc.drill, drillName);
     if (!entry) throw new UserError(`This dashboard has no detail list "${drillName}".`, 'not_found', 'dashboard.no_drill', { p1: drillName });
-    const fixed = options.fixed ?? [];
+    const fixed = fixedFilters(dashboard.doc, options.signed)?.names ?? [];
+    values = withFixed(values, options.signed);
     // The parameters whose value reads a fixed filter: {{filters.region}}, {{ filters.period.from }}, {{filters.region|…}}.
     const reads = (value: string, f: string) => {
       const compact = value.replace(/\s+/g, '');

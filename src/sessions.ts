@@ -344,6 +344,11 @@ export async function openSessions(db: Db, userId: string, currentId: string): P
 }
 
 /** Ends one of the person's sessions, or all but the one asking ('others'). How many ended. */
+/** Ends every session of a person but the one of this token: a new way in (two-step sign-in) applies to every other browser from now on. */
+export async function endSessionsBut(db: Db, userId: string, token: string): Promise<void> {
+  await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, hashToken(token)]);
+}
+
 export async function endSessions(db: Db, userId: string, currentId: string, which: string): Promise<number> {
   const rows =
     which === 'others'

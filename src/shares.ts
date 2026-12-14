@@ -3,6 +3,7 @@ import { jwtVerify } from 'jose';
 import { principalFor, type Principal } from './auth.js';
 import { hashToken, type SecretBox } from './crypto.js';
 import type { FilterValues } from './dashboards/service.js';
+import type { DashboardDoc } from './dashboards/validate.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { hashPassword, verifyPassword } from './sessions.js';
@@ -140,6 +141,39 @@ function embedSites(sites: string[]): string[] {
     );
   }
   return [...new Set(sites.map((s) => parseSite(s)!))];
+}
+
+/**
+ * What a signed view fixes: each filter its token names (a date or number
+ * range may come with its ends, name.from and name.to), which must be the
+ * dashboard's, and the data sources that list the choices of a fixed list
+ * filter, which the view does not give out (they would list everyone's).
+ * Null when the token fixes nothing.
+ */
+export function fixedFilters(doc: Pick<DashboardDoc, 'filters'>, fixed: FilterValues | undefined): { names: string[]; hidden: Set<string> } | null {
+  if (!fixed) return null;
+  const names = new Set<string>();
+  for (const key of Object.keys(fixed)) {
+    const [name, part, ...rest] = key.split('.');
+    const f = (doc.filters ?? []).find((x) => x.name === name);
+    if (!f || rest.length || (part !== undefined && ((f.type !== 'date_range' && f.type !== 'number_range') || (part !== 'from' && part !== 'to')))) {
+      throw new UserError(`The view's token fixes "${key}", which is not a filter of this dashboard.`, 'invalid', 'share.token_filter', { p1: key });
+    }
+    names.add(name!);
+  }
+  const hidden = new Set((doc.filters ?? []).flatMap((f) => (f.type === 'list' && names.has(f.name) ? [f.options.data] : [])));
+  return { names: [...names], hidden };
+}
+
+/** The viewer's filters with the fixed ones over them: what the viewer sent for a fixed filter (or its ends) does not count. */
+export function withFixed(values: FilterValues, fixed: FilterValues | undefined): FilterValues {
+  if (!fixed) return values;
+  const out: FilterValues = { ...values };
+  for (const key of Object.keys(fixed)) {
+    const name = key.split('.')[0]!;
+    for (const k of [name, `${name}.from`, `${name}.to`]) delete out[k];
+  }
+  return { ...out, ...fixed };
 }
 
 export async function shareLinksEnabled(db: Db, organizationId: string): Promise<boolean> {

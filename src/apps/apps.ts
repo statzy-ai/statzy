@@ -339,6 +339,11 @@ export async function refreshApp(
 }
 
 /** An application of the team by name: its row. */
+/** Whether the tools of an application were ever read. */
+export async function hasTools(db: Db, appId: string): Promise<boolean> {
+  return (await db.query('SELECT 1 FROM app_tools WHERE app_id = $1 LIMIT 1', [appId])).length > 0;
+}
+
 export async function appNamed(db: Db, teamId: string, name: string): Promise<AppRow> {
   return findApp(db, teamId, name);
 }

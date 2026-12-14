@@ -129,6 +129,24 @@ export default defineConfig(
     },
   },
   {
+    // A route reads the request, calls one of the platform's functions and writes the answer: what the database
+    // holds is read and written by those functions, so the command line, MCP and the API apply the same rules.
+    files: ['src/http/**/*.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name=/^(query|transaction)$/][callee.object.name=/^(db|tx)$/]",
+          message: 'No SQL in src/http: call a function of the platform (src/*.ts) that reads or writes it.',
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^(query|transaction)$/][callee.object.property.name='db']",
+          message: 'No SQL in src/http: call a function of the platform (src/*.ts) that reads or writes it.',
+        },
+      ],
+    },
+  },
+  {
     files: ['src/shared/**/*.ts'],
     rules: {
       'no-restricted-imports': [

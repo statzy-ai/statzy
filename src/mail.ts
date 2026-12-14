@@ -56,6 +56,12 @@ export async function chosenLanguages(db: Db, emails: string[]): Promise<Map<str
   return new Map(rows.flatMap((r) => (toLanguage(r.language) ? [[r.email, toLanguage(r.language)!] as const] : [])));
 }
 
+/** A person's address and the language they chose (null: none), to write to them. */
+export async function mailAddressOf(db: Db, userId: string): Promise<{ email: string; language: Language | null } | null> {
+  const [row] = await db.query<{ email: string; language: string | null }>('SELECT email, language FROM users WHERE id = $1', [userId]);
+  return row ? { email: row.email, language: toLanguage(row.language) } : null;
+}
+
 /** The locale dates and numbers are written in: the region's, unless the reader reads another language. */
 export const dateLocale = (l: MailLocale): string => (l.language && l.language !== toLanguage(l.locale) ? l.language : l.locale);
 

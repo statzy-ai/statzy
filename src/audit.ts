@@ -56,6 +56,39 @@ export async function auditPerson(db: Db, userId: string, e: { action: string; d
   }
 }
 
+/**
+ * The organizations a person is in, by a team or as an admin, found by their
+ * email or their id: what concerns the person concerns each of them.
+ */
+export async function organizationsOfPerson(db: Db, who: { email: string } | { userId: string }): Promise<string[]> {
+  const [where, value] = 'email' in who ? ['lower(u.email) = lower($1)', who.email.trim()] : ['u.id = $1', who.userId];
+  const rows = await db.query<{ id: string }>(
+    `SELECT DISTINCT o.id FROM users u
+       JOIN organizations o ON o.id IN (
+         SELECT t.organization_id FROM team_members m JOIN teams t ON t.id = m.team_id WHERE m.user_id = u.id
+         UNION SELECT a.organization_id FROM organization_admins a WHERE a.user_id = u.id)
+      WHERE ${where}`,
+    [value],
+  );
+  return rows.map((r) => r.id);
+}
+
+/** Every organization of the installation. */
+export async function allOrganizations(db: Db): Promise<string[]> {
+  return (await db.query<{ id: string }>('SELECT id FROM organizations')).map((r) => r.id);
+}
+
+/** Records an entry in every organization: what an installation admin did concerns them all. */
+export async function auditEverywhere(db: Db, e: Omit<AuditEntry, 'organizationId'>): Promise<void> {
+  for (const organizationId of await allOrganizations(db)) await audit(db, { ...e, organizationId });
+}
+
+/** Records an entry of a team, in its organization's log; a team that is gone leaves none. */
+export async function auditTeam(db: Db, teamId: string, e: Omit<AuditEntry, 'organizationId' | 'teamId'>): Promise<void> {
+  const [team] = await db.query<{ organization_id: string }>('SELECT organization_id FROM teams WHERE id = $1', [teamId]);
+  if (team) await audit(db, { ...e, organizationId: team.organization_id, teamId });
+}
+
 const SECRET = /pass|secret|token|api_?key|^key$|credential/i;
 
 /** A request body as it may be kept: no secrets, short strings, small lists. */

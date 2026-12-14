@@ -1,4 +1,5 @@
 import type { Context, Hono } from 'hono';
+import { datasetShapes } from '../catalog.js';
 import { authenticate, type Principal } from '../auth.js';
 import { Dashboards, type FilterValues } from '../dashboards/service.js';
 import { printDashboard } from '../dashboards/print.js';
@@ -89,17 +90,14 @@ export function v1Routes(app: Hono, services: McpServices, options: { locale: st
   app.get(
     '/api/v1/datasets',
     route(async (c, who) => {
-      const rows = await db.query<{ name: string; description: string; parameters: ParamDef[]; columns: { name: string; type: string }[]; certified: boolean }>(
-        `SELECT name, description, parameters, columns, certified_at IS NOT NULL AS certified FROM datasets WHERE team_id = $1 ORDER BY name`,
-        [who.teamId],
-      );
+      const rows = await datasetShapes(db, who.teamId);
       return c.json({
         datasets: rows.map((d) => ({
           name: d.name,
           description: d.description,
           certified: d.certified,
           parameters: d.parameters.map((p) => ({ name: p.name, type: p.type, ...(p.default !== undefined ? { default: p.default } : {}), ...(p.description ? { description: p.description } : {}) })),
-          columns: d.columns.map((col) => ({ name: col.name, type: col.type })),
+          columns: d.columns,
         })),
       });
     }),

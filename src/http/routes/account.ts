@@ -1,16 +1,15 @@
-import { audit } from '../../audit.js';
+import { audit, auditTeam } from '../../audit.js';
 import { log } from '../../log.js';
 import { accountsOf, disconnect, endpointFor, finishSignIn, SIGN_IN_CALLBACK, startSignIn } from '../../apps/accounts.js';
-import { appNamed, refreshApp } from '../../apps/apps.js';
+import { appNamed, hasTools, refreshApp } from '../../apps/apps.js';
 import { UserError } from '../../errors.js';
 import { getCookie } from 'hono/cookie';
-import { createOrganization, createTeam, issueToken, listTokens, revokeToken } from '../../admin.js';
+import { issueToken, listTokens, revokeToken, teamFirstSteps } from '../../admin.js';
 import { EMAIL_KINDS, listNotifications, markRead, NOTIFICATION_KINDS, notificationPrefs, PUSH_KINDS, setNotificationPref, unreadCount, type NotificationKind } from '../../notifications.js';
 import { pushDevices, removePushSubscription, savePushSubscription, vapidKeys } from '../../push.js';
 import { tokenMaxDays } from '../../session-limits.js';
-import { addOrganizationAdmin, adminScope, canManageOrganization, canManageTeam, isInstallationAdmin, changePassword, hasPassword } from '../../access.js';
-import { endSessions, openSession, openSessions, SESSION_COOKIE, setLanguage, switchTeam, type Session } from '../../sessions.js';
-import { hashToken } from '../../crypto.js';
+import { adminScope, canManageOrganization, canManageTeam, changePassword, hasPassword, setupFirstOrganization } from '../../access.js';
+import { endSessions, endSessionsBut, openSession, openSessions, SESSION_COOKIE, setLanguage, switchTeam, type Session } from '../../sessions.js';
 import { addPasskey, confirmOptions, confirmSetup, newRecovery, passkeyOptions, removePasskeyOf, startSetup, turnOff, twoFactorStatus } from '../../two-factor.js';
 import { passwordAllowed } from '../../sso.js';
 import { body, sessionOf, setSessionCookie, str, type ApiApp, type Ctx } from '../kit.js';
@@ -22,47 +21,20 @@ import type { GettingStartedStatus, Me } from '../../shared/api/session.js';
 export function accountRoutes(app: ApiApp, k: RouteContext) {
   const { services, options, db, secure, addressOf, from, codeRefused, needSession, withTeam, codeOf, confirmOf, passkeySite, dataFormats } = k;
 
-  /**
-   * First run: an installation admin who belongs to no team yet creates the
-   * organization and its first team in one step, as their admin and lead, and
-   * starts working in that team.
-   */
+  /** First run: an installation admin with no team creates the organization and its first team (setupFirstOrganization). */
   app.post('/api/setup', async (c) => {
-    const s = sessionOf(c);
-    if (!(await isInstallationAdmin(db, s.userId))) {
-      throw new UserError('Only an installation admin sets up the first organization.', 'forbidden', 'setup.not_admin');
-    }
-    if (s.teams.length) throw new UserError('You already work in a team.', 'invalid', 'setup.done');
     const b = await body(c);
-    // All of it or nothing: a refused team name must not leave an organization behind.
-    const { org, team, organizationId, teamId } = await db.transaction(async (tx) => {
-      const org = await createOrganization(tx, { name: str(b, 'organization') ?? '' });
-      await addOrganizationAdmin(tx, { organization: org.slug, email: s.email });
-      const team = await createTeam(tx, { organization: org.slug, name: str(b, 'team') ?? '' });
-      await tx.query('INSERT INTO team_members (team_id, user_id, role) VALUES ($1, $2, $3)', [team.id, s.userId, 'lead']);
-      await tx.query('UPDATE sessions SET active_team_id = $2 WHERE id = $1', [s.sessionId, team.id]);
-      await tx.query('UPDATE users SET last_team_id = $2 WHERE id = $1', [s.userId, team.id]);
-      return { org, team, organizationId: org.id, teamId: team.id };
-    });
-    await audit(db, { organizationId, teamId, actorId: s.userId, action: 'setup', target: `${org.slug}/${team.slug}`, details: { organization: org.name, team: team.name } });
-    return c.json({ organization: org.slug, team: `${org.slug}/${team.slug}` });
+    return c.json(await setupFirstOrganization(db, sessionOf(c), { organization: str(b, 'organization') ?? '', team: str(b, 'team') ?? '' }));
   });
 
   /** What is left before the active team can make its first dashboard, and who can do each step. */
   app.get('/api/getting-started', async (c) => {
     const ctx = withTeam(c);
     const who = ctx.session.principal!;
-    const [connections, ai, dashboards] = await Promise.all([
-      db.query<{ n: number }>('SELECT count(*)::int AS n FROM connections WHERE team_id = $1', [who.teamId]),
-      db.query<{ n: number }>('SELECT count(*)::int AS n FROM ai_model_roles WHERE organization_id = $1', [who.organizationId]),
-      db.query<{ n: number }>('SELECT count(*)::int AS n FROM dashboards WHERE team_id = $1', [who.teamId]),
-    ]);
     return c.json({
       team: `${who.organizationSlug}/${who.teamSlug}`,
       organization: who.organizationSlug,
-      connection: connections[0]!.n > 0,
-      ai: ai[0]!.n > 0,
-      dashboard: dashboards[0]!.n > 0,
+      ...(await teamFirstSteps(db, who)),
       can_connect: await canManageTeam(db, who.userId, who.teamId),
       can_set_ai: await canManageOrganization(db, who.userId, who.organizationId),
       can_import: Boolean(services.files) && who.role !== 'viewer',
@@ -222,12 +194,10 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
     try {
       const row = await finishSignIn(accountServices(), { state: q['state'] ?? '', code: q['code'] ?? '', userId: s.userId });
       // In the application's team, whichever team the person switched to during the round trip.
-      const [team] = await db.query<{ organization_id: string }>('SELECT organization_id FROM teams WHERE id = $1', [row.team_id]);
-      if (team) await audit(db, { organizationId: team.organization_id, teamId: row.team_id, actorId: s.userId, action: 'app.account_connect', target: row.name });
+      await auditTeam(db, row.team_id, { actorId: s.userId, action: 'app.account_connect', target: row.name });
       const p = s.principal;
       if (p && p.teamId === row.team_id) {
-        const tools = await db.query('SELECT 1 FROM app_tools WHERE app_id = $1 LIMIT 1', [row.id]);
-        if (p.role === 'lead' && !tools.length) {
+        if (p.role === 'lead' && !(await hasTools(db, row.id))) {
           await refreshApp(db, services.pool.box, p.teamId, row.name, (r) => endpointFor(accountServices(), r, p.userId)).catch((err: unknown) =>
             log.error('apps', 'Reading tools with a lead account failed', err),
           );
@@ -254,8 +224,7 @@ export function accountRoutes(app: ApiApp, k: RouteContext) {
   });
 
   /** Closes the person's other sessions: two-step sign-in just came on, so every browser signs in with it from now on. */
-  const endOtherSessions = (c: Ctx, userId: string) =>
-    db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [userId, hashToken(getCookie(c, SESSION_COOKIE) ?? '')]);
+  const endOtherSessions = (c: Ctx, userId: string) => endSessionsBut(db, userId, getCookie(c, SESSION_COOKIE) ?? '');
 
   /** Runs something that asks for a code or a passkey: a wrong code goes to the person's activity log and brakes. */
   const confirmed = async <T>(c: Ctx, s: Session, run: () => Promise<T>): Promise<T> => {
