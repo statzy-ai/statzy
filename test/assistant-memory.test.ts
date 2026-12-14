@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import type { ModelCall } from '../src/ai/agent.js';
 import { notesContext } from '../src/ai/prompt.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { saveGuide } from '../src/guides.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Memory with consent (FEAT-17): a person's notes for the assistant, written by them or confirmed from a proposal,
@@ -23,7 +23,8 @@ const replies: { content: unknown[]; stop_reason: string }[] = [];
 const sent: string[] = [];
 const model: ModelCall = async (params) => {
   sent.push(JSON.stringify(params.messages));
-  return { id: 'm', type: 'message', role: 'assistant', model: params.model, ...replies.shift()!, stop_sequence: null, stop_details: null, usage: { input_tokens: 10, output_tokens: 2 } } as unknown as BetaMessage;
+  const { content, stop_reason } = replies.shift()!;
+  return message(content, stop_reason, { model: params.model, usage: { input_tokens: 10, output_tokens: 2 } });
 };
 
 class Browser extends TestClient {
@@ -41,10 +42,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team: 'demo/spain' })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 let ana: Browser;

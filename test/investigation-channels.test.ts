@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 
 /** What leaves for a channel: caught here instead of the network. */
 const posted: { url: string; body: string }[] = [];
@@ -22,6 +21,7 @@ import type { ModelCall } from '../src/ai/agent.js';
 import type { AnalysisAnswer } from '../src/ai/analysis.js';
 import type { Principal } from '../src/auth.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
+import { message } from './support/model.js';
 
 /**
  * A scheduled question's answer posted to the team's channels: picked by editors and leads (never viewers), with
@@ -41,16 +41,7 @@ const model = (): ModelCall => async (params, on) => {
   const content = replies.shift();
   if (!content) throw new Error('No scripted reply left');
   for (const b of content as { type: string; id?: string; name?: string }[]) if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
-  return {
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content,
-    stop_reason: 'tool_use',
-    stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(content, 'tool_use', { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 const ai = { model };
 const answers = (a: Partial<AnalysisAnswer> = {}) =>

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -8,8 +7,9 @@ import { runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { conversationUsage, organizationSpending, recordUsage } from '../src/ai/settings.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * What the assistant costs: each call recorded with its model, task, time and
@@ -26,17 +26,7 @@ let eva: Principal;
 const scripted: ModelCall = async (params, on) => {
   on.onBlock('text', {});
   on.onText('Done.');
-  return {
-    id: 'msg_1',
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: [{ type: 'text', text: 'Done.' }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 1200, output_tokens: 100, cache_read_input_tokens: 3000, cache_creation_input_tokens: 800 },
-  } as unknown as BetaMessage;
+  return message([{ type: 'text', text: 'Done.' }], 'end_turn', { model: params.model, usage: { input_tokens: 1200, output_tokens: 100, cache_read_input_tokens: 3000, cache_creation_input_tokens: 800 } });
 };
 
 class Browser extends TestClient {
@@ -46,9 +36,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email);
 }
 
 beforeAll(async () => {

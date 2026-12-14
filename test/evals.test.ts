@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -14,8 +13,9 @@ import { questionAndAnswer } from '../src/verified-answers.js';
 import { recordUsage } from '../src/ai/settings.js';
 import { SELECTION_HEADER } from '../src/ai/prompt.js';
 import { readUpload } from '../src/files.js';
-import { buildWorld, DATASET, PASSWORD, type World } from './helpers.js';
+import { buildWorld, DATASET, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /** A team's reference questions asked again with a model, each answer checked without a second model. */
 
@@ -44,8 +44,7 @@ let world: World;
 let app: Hono;
 let ana: Principal;
 const QUERY = 'SELECT campaign, count() AS sales FROM orders GROUP BY campaign';
-const reply = (content: unknown[], stop: string) =>
-  ({ id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content, stop_reason: stop, stop_sequence: null, stop_details: null, usage: { input_tokens: 100, output_tokens: 20 } }) as unknown as BetaMessage;
+const reply = (content: unknown[], stop: string) => message(content, stop, { usage: { input_tokens: 100, output_tokens: 20 } });
 const answer = { conclusion: 'campaign_6 sells the most, 60 sales.', findings: [{ text: 'campaign_6 has 60 sales.', confidence: 'confirmed', evidence: ['E1'] }], ruled_out: [], unverified: [], next_step: '', visuals: [] };
 
 /** The first message of each request, the tools it offered, and something to do on the next call. */
@@ -86,9 +85,7 @@ afterAll(async () => {
 });
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email);
 }
 
 describe('evaluating a model', () => {

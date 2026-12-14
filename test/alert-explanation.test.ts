@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ModelCall } from '../src/ai/agent.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -11,6 +10,7 @@ import { explainQuestion } from '../src/schedules/explain.js';
 import { runDueSchedules, Schedules } from '../src/schedules/service.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * The assistant's explanation of an alert that fired (FEAT-5): one analysis as whoever set the alert, at most once a
@@ -25,8 +25,7 @@ const outbox: MailMessage[] = [];
 const mailer: Mailer = { send: async (m) => void outbox.push(m) };
 /** The questions the model was asked, one per analysis. */
 const asked: string[] = [];
-const reply = (content: unknown[], stop: string) =>
-  ({ id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content, stop_reason: stop, stop_sequence: null, stop_details: null, usage: { input_tokens: 100, output_tokens: 20 } }) as unknown as BetaMessage;
+const reply = (content: unknown[], stop: string) => message(content, stop, { usage: { input_tokens: 100, output_tokens: 20 } });
 const answer = {
   conclusion: 'Orders jumped on 2026-10-31 because of the Black Friday campaign.',
   findings: [{ text: 'Most of the rise came from one day: 190 orders on 2026-10-31.', confidence: 'confirmed', evidence: ['E1'] }],

@@ -10,10 +10,10 @@ import { createApp } from '../src/app.js';
 import { backPath, forgetProviders, personOf, teamsFor } from '../src/sso.js';
 import { addDomain, useTxtLookup, verifyDomain } from '../src/domains.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { TestClient } from './support/http.js';
 
 /** Single sign-on with OpenID Connect, against a provider run here that signs its own ID tokens. */
 
-const ORIGIN = 'http://localhost';
 const CALLBACK = 'http://127.0.0.1:4000/api/auth/sso/callback';
 const SECRET = 'client-secret-0123456789';
 
@@ -85,34 +85,9 @@ let app: Hono;
 let provider: Awaited<ReturnType<typeof startProvider>>;
 
 /** A browser: its cookies kept between requests. */
-class Browser {
-  cookies = new Map<string, string>();
-  async req(method: string, path: string, body?: unknown) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      redirect: 'manual',
-      headers: {
-        host: 'localhost',
-        ...(this.cookies.size ? { cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } : {}),
-        ...(method !== 'GET' ? { origin: ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    for (const set of res.headers.getSetCookie()) {
-      const [pair] = set.split(';');
-      const [k, ...v] = pair!.split('=');
-      if (/max-age=0|expires=thu, 01 jan 1970/i.test(set)) this.cookies.delete(k!);
-      else this.cookies.set(k!, v.join('='));
-    }
-    const text = await res.text();
-    let json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = undefined;
-    }
-    return { status: res.status, json, location: res.headers.get('location') ?? '' };
+class Browser extends TestClient {
+  constructor() {
+    super(() => app);
   }
 }
 

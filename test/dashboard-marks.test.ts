@@ -8,7 +8,7 @@ import { printDashboard } from '../src/dashboards/print.js';
 import { MAX_VIEWS, viewQuery } from '../src/dashboards/views.js';
 import type { PageRenderer } from '../src/render.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /** What a person keeps of the dashboards they read: favourites, and the ones opened last, with their account. */
@@ -17,11 +17,6 @@ let world: World;
 let app: Hono;
 const ana = new TestClient(() => app);
 const luis = new TestClient(() => app);
-
-const signIn = async (client: TestClient, email: string) => {
-  await client.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await client.req('POST', '/api/me/team', { team: 'demo/spain' });
-};
 
 beforeAll(async () => {
   world = await buildWorld();
@@ -33,8 +28,8 @@ beforeAll(async () => {
     await dashboards.save({ name, doc: { ...sampleDashboard(), title: name }, source: 'mcp' });
   }
   for (const name of ['sales', 'costs']) await dashboards.publish(name, 'team', (await dashboards.get(name, 'draft')).draft_version);
-  await signIn(ana, 'ana@demo.com');
-  await signIn(luis, 'luis@demo.com');
+  await ana.signIn('ana@demo.com', 'demo/spain');
+  await luis.signIn('luis@demo.com', 'demo/spain');
 });
 
 afterAll(async () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { click, draw, listen, page, send, source, text } from './harness';
+import { click, listen, send, show, source, text } from './harness';
 
 /*
  * Charts and tables that must not misstate their data: categories in the order
@@ -22,11 +22,6 @@ afterEach(() => {
   send({ type: 'select-mode', on: false });
   vi.restoreAllMocks();
 });
-
-function show(html: string, data: Record<string, unknown>) {
-  draw(`<section data-block="b">${html}</section>`, { data });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 describe('categories in their order', () => {
   it('a line chart in long format draws its dates in order, whatever order the rows came in', () => {

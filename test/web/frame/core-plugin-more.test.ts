@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { draw, listen, page, send, source, text } from './harness';
+import { listen, send, show, source, text } from './harness';
 
 /*
  * The core plugin's newer components (pt-combo-chart, pt-sparkline,
@@ -24,11 +24,6 @@ afterEach(() => {
   send({ type: 'select-mode', on: false });
   vi.restoreAllMocks();
 });
-
-function show(html: string, data: Record<string, unknown>) {
-  draw(`<section data-block="b">${html}</section>`, { data });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 const FAILED = 'This component failed to draw: ';
 const rowsOf = (el: Element, selector: string) => Array.from(el.querySelectorAll(selector)).map((tr) => Array.from(tr.children).map(text));

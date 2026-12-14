@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { click, draw, listen, page, send, source, text } from './harness';
+import { click, listen, send, show, source, text } from './harness';
 
 /*
  * The team's calendar on time charts (FEAT-13): events="on" marks the days the team wrote down, as a dotted line on
@@ -33,11 +33,6 @@ const EVENTS = [
   { day: '2026-12-03', end_day: null, label: 'App launch', kind: 'launch' },
   { day: '2027-02-01', end_day: null, label: 'Later on', kind: 'note' },
 ];
-
-function show(html: string, data: Record<string, unknown>, more: Record<string, unknown> = {}) {
-  draw(`<section data-block="b">${html}</section>`, { data, ...more });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 type Mark = { xAxis?: number; yAxis?: number; name?: string; label?: { formatter: string; show: boolean } };
 

@@ -8,7 +8,7 @@ import { Dashboards } from '../src/dashboards/service.js';
 import type { PageRenderer, ShotPage } from '../src/render.js';
 import { bundleOf, customTagsIn, TeamComponents } from '../src/team-components.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /** A team's own components: proposed by the assistant, used by drafts, reviewed by a lead before a page with one is published. */
@@ -52,10 +52,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  await b.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await b.req('POST', '/api/me/team', { team: 'demo/spain' });
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 const sha = (text: string) => createHash('sha256').update(text).digest('base64');

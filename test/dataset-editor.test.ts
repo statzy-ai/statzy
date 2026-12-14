@@ -3,7 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /** Datasets written and fixed by hand in the web app: the same checks and versions as the assistant's tools. */
@@ -13,16 +13,11 @@ let app: Hono;
 const ana = new TestClient(() => app);
 const luis = new TestClient(() => app);
 
-const signIn = async (client: TestClient, email: string, team: string) => {
-  expect((await client.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await client.req('POST', '/api/me/team', { team })).status).toBe(200);
-};
-
 beforeAll(async () => {
   world = await buildWorld();
   app = createApp(world.services, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
-  await signIn(ana, 'ana@demo.com', 'demo/spain');
-  await signIn(luis, 'luis@demo.com', 'demo/spain');
+  await ana.signIn('ana@demo.com', 'demo/spain');
+  await luis.signIn('luis@demo.com', 'demo/spain');
 });
 
 afterAll(async () => {

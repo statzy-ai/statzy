@@ -13,6 +13,7 @@ import { createToken } from '../src/admin.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { startFakeApp, type FakeAppState } from './support/fake-app.js';
+import { TestClient } from './support/http.js';
 
 /**
  * Each person's own account in an application (MCP-10): the application's
@@ -24,40 +25,20 @@ import { startFakeApp, type FakeAppState } from './support/fake-app.js';
  * team's key sees all three.
  */
 
-const ORIGIN = 'http://localhost';
 let world: World;
 let app: Hono;
 let fake: { url: string; state: FakeAppState; close: () => Promise<void> };
 const who: Record<string, Principal> = {};
 const APPS = '/api/admin/teams/demo/spain/apps';
 
-class Browser {
-  cookie = '';
-  async req(method: string, path: string, body?: unknown) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      redirect: 'manual',
-      headers: { host: 'localhost', ...(this.cookie ? { cookie: this.cookie } : {}), ...(method !== 'GET' ? { origin: ORIGIN } : {}), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    const set = res.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0]!;
-    const text = await res.text();
-    let json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = undefined;
-    }
-    return { status: res.status, json, location: res.headers.get('location') };
+class Browser extends TestClient {
+  constructor() {
+    super(() => app);
   }
 }
 const browsers: Record<string, Browser> = {};
 async function signIn(email: string) {
-  const b = new Browser();
-  await b.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await b.req('POST', '/api/me/team', { team: 'demo/spain' });
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 /** A person signs in to the CRM as themselves: the platform's start, the CRM's sign-in page, and back to the platform. */

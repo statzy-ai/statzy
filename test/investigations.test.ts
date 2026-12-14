@@ -15,6 +15,7 @@ import { Investigations, runDueInvestigations, RUNS_NOW_PER_DAY } from '../src/i
 import { claimTurn } from '../src/turns.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * Scheduled investigations: a question the analysis assistant asks again on
@@ -45,16 +46,7 @@ const model = (): ModelCall => async (params, on) => {
       on.onText(b.text ?? '');
     } else if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
   }
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason,
-    stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 const ai = { model };
 

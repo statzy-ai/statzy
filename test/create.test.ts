@@ -12,11 +12,12 @@ import type { ModelCall } from '../src/ai/agent.js';
 import { CREATE_SYSTEM_PROMPT } from '../src/ai/create.js';
 import { readUpload } from '../src/files.js';
 import { todayIn } from '../src/shared/template.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World, zip } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World, zip } from './helpers.js';
+import { message } from './support/model.js';
+import { TestClient } from './support/http.js';
 
 /** The creation wizard: start, plan the data in plain words, pick a look, and a draft built from the plan. */
 
-const ORIGIN = 'http://localhost';
 const KEY = 'sk-ant-test-0123456789abcdef';
 let world: World;
 let app: Hono;
@@ -45,43 +46,12 @@ const fakeModel = (): ModelCall => async (params, on) => {
       on.onText(b.text ?? '');
     } else if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
   }
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason,
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 
-class Browser {
-  cookie = '';
-  async req(method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      headers: {
-        host: 'localhost',
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        ...(method !== 'GET' ? { origin: ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(raw ? { 'content-type': raw.type } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : raw ? { body: raw.bytes } : {}),
-    });
-    const set = res.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0]!;
-    const text = await res.text();
-    let json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = undefined;
-    }
-    return { status: res.status, json, text };
+class Browser extends TestClient {
+  constructor() {
+    super(() => app);
   }
   async say(conversation: string, text: string, context: Record<string, unknown> = {}, files?: string[]) {
     const r = await this.req('POST', `/api/chat/${conversation}/messages`, { text, context, ...(files ? { files } : {}) });
@@ -95,10 +65,7 @@ class Browser {
 }
 
 async function signIn(email: string, team = 'demo/spain') {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, team);
 }
 
 const WORKBOOK = zip({
@@ -280,7 +247,7 @@ describe('the creation wizard', () => {
   });
 
   it('plans with an attached report: the file reaches the model, the plan comes back checked', async () => {
-    const up = await ana.req('POST', `/api/chat/${conv}/files?name=leads.xlsx`, undefined, { bytes: WORKBOOK, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const up = await ana.req('POST', `/api/chat/${conv}/files?name=leads.xlsx`, undefined, { raw: { bytes: WORKBOOK, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } });
     expect(up.status).toBe(200);
     expect(up.json).toMatchObject({ name: 'leads.xlsx', kind: 'text' });
     fileId = up.json.id;
@@ -380,21 +347,23 @@ describe('the creation wizard', () => {
     const bad = await ana.say(other, 'Read it', {}, [fileId]);
     expect(bad.status).toBe(400);
     expect(bad.json.code).toBe('file.unknown');
-    const unsupported = await ana.req('POST', `/api/chat/${other}/files?name=a.exe`, undefined, { bytes: Uint8Array.from([0x4d, 0x5a, 0, 0]), type: 'application/octet-stream' });
+    const unsupported = await ana.req('POST', `/api/chat/${other}/files?name=a.exe`, undefined, { raw: { bytes: Uint8Array.from([0x4d, 0x5a, 0, 0]), type: 'application/octet-stream' } });
     expect(unsupported).toMatchObject({ status: 400, json: { code: 'file.unsupported' } });
-    const huge = await ana.req('POST', `/api/chat/${other}/files?name=a.pdf`, undefined, { bytes: new Uint8Array(11 * 1024 * 1024), type: 'application/pdf' });
+    const huge = await ana.req('POST', `/api/chat/${other}/files?name=a.pdf`, undefined, { raw: { bytes: new Uint8Array(11 * 1024 * 1024), type: 'application/pdf' } });
     expect(huge.status).toBe(413);
     // A report that is a web page is kept as its text; one with no text of its own is refused.
     const page = await ana.req('POST', `/api/chat/${other}/files?name=${encodeURIComponent('weekly report.html')}`, undefined, {
-      bytes: new TextEncoder().encode('<h1>Weekly report</h1><table><tr><th>Campaign</th><th>Leads</th></tr><tr><td>Home Fiber</td><td>120</td></tr></table>'),
-      type: 'text/html',
+      raw: {
+        bytes: new TextEncoder().encode('<h1>Weekly report</h1><table><tr><th>Campaign</th><th>Leads</th></tr><tr><td>Home Fiber</td><td>120</td></tr></table>'),
+        type: 'text/html',
+      },
     });
     expect(page).toMatchObject({ status: 200, json: { name: 'weekly report.html', kind: 'text' } });
-    const shell = await ana.req('POST', `/api/chat/${other}/files?name=app.html`, undefined, { bytes: new TextEncoder().encode('<div id="root"></div><script src="app.js"></script>'), type: 'text/html' });
+    const shell = await ana.req('POST', `/api/chat/${other}/files?name=app.html`, undefined, { raw: { bytes: new TextEncoder().encode('<div id="root"></div><script src="app.js"></script>'), type: 'text/html' } });
     expect(shell).toMatchObject({ status: 400, json: { code: 'file.page_no_text' } });
     // Someone else's conversation looks missing.
     const luis = await signIn('luis@demo.com');
-    expect((await luis.req('POST', `/api/chat/${conv}/files?name=a.png`, undefined, { bytes: PNG, type: 'image/png' })).status).toBe(404);
+    expect((await luis.req('POST', `/api/chat/${conv}/files?name=a.png`, undefined, { raw: { bytes: PNG, type: 'image/png' } })).status).toBe(404);
   });
 
   it('rebuilds a template a plugin brings: the assistant is told to read it, and an unknown one is not passed on', async () => {

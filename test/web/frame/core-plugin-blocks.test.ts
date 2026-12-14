@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { click, draw, listen, page, send, sent, source, text } from './harness';
+import { click, listen, send, sent, show, source, text } from './harness';
 
 /*
  * The core plugin's components drawn as lists and rows rather than charts:
@@ -25,11 +25,6 @@ afterEach(() => {
   send({ type: 'select-mode', on: false });
   vi.restoreAllMocks();
 });
-
-function show(html: string, data: Record<string, unknown>, more: Record<string, unknown> = {}) {
-  draw(`<section data-block="b">${html}</section>`, { data, ...more });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 const all = (el: Element, selector: string) => Array.from(el.querySelectorAll<HTMLElement>(selector));
 const part = (el: Element, selector: string) => text(el.querySelector(selector));

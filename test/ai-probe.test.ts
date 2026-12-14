@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -10,6 +10,7 @@ import { openAiCompatibleModel, toChatRequest } from '../src/ai/providers/openai
 import { addModel, addProvider, readAiSettings, resolveModel, saveAiSettings, setRoles, updateModel, updateProvider } from '../src/ai/registry.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * What an OpenAI-compatible server takes, as data, and a model's test: a few
@@ -61,8 +62,7 @@ describe('kinds of server', () => {
 /** A model that answers each check as a good one would; `fail` names checks it gets wrong; `most`, the output it takes at most. */
 function fakeModel(fail: string[] = [], most = Infinity): ModelCall & { calls: BetaMessageStreamParams[] } {
   const calls: BetaMessageStreamParams[] = [];
-  const reply = (content: unknown[]) =>
-    ({ id: 'msg', type: 'message', role: 'assistant', model: 'm', content, stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 2 } }) as unknown as BetaMessage;
+  const reply = (content: unknown[]) => message(content, 'end_turn', { model: 'm', usage: { input_tokens: 10, output_tokens: 2 } });
   const call = (async (p: BetaMessageStreamParams) => {
     calls.push(p);
     if (p.max_tokens > most) throw new Error(`max_tokens is too large: ${p.max_tokens}. This model supports at most ${most} completion tokens.`);

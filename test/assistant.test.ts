@@ -8,6 +8,7 @@ import { openToolBox, runTurn, TOOL_TIMEOUT_MS, worthRetrying, type ChatEvent, t
 import { Dashboards } from '../src/dashboards/service.js';
 import { toOutput, Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * The assistant's loop, driven directly with a scripted model: how the tools
@@ -27,17 +28,7 @@ const model: ModelCall = async (params) => {
   if (!reply) throw new Error('No scripted reply left');
   if ('throws' in reply) throw reply.throws;
   seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason ?? (reply.content.some((b) => (b as { type: string }).type === 'tool_use') ? 'tool_use' : 'end_turn'),
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason ?? (reply.content.some((b) => (b as { type: string }).type === 'tool_use') ? 'tool_use' : 'end_turn'), { model: params.model, usage: { input_tokens: 10, output_tokens: 10 } });
 };
 
 /** The real tools, with some calls slowed down so they finish out of order. */

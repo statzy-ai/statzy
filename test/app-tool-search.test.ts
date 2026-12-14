@@ -10,6 +10,7 @@ import { appToolsFor, catalogNote, DEFER_FROM, fitToTools, TOOL_SEARCH, TOOL_SEA
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { startFakeApp, type FakeAppState } from './support/fake-app.js';
 import { capabilitiesOf } from '../src/ai/providers/capabilities.js';
+import { message } from './support/model.js';
 
 /**
  * The assistant loads only the application tools it needs (MCP-8): past a
@@ -43,16 +44,7 @@ const model = (): ModelCall => async (params, on) => {
     if (b.type === 'tool_use' || b.type === 'server_tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
     if (b.type === 'tool_search_tool_result') on.onBlock('tool_done', { id: b.tool_use_id!, ok: true });
   }
-  return {
-    id: `msg_${Date.now()}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason,
-    stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 
 async function req(method: string, path: string, body?: unknown) {

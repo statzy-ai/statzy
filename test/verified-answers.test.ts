@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import type { ModelCall } from '../src/ai/agent.js';
@@ -10,6 +9,7 @@ import { compareFigures, namesPeriod, numberOf } from '../src/verified-answers.j
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Verified answers (FEAT-16): a lead names the figures a reference question's answer must give again, read from the
@@ -21,8 +21,7 @@ let world: World;
 let app: Hono;
 let ana: Principal;
 const QUERY = 'SELECT campaign, count() AS sales FROM orders GROUP BY campaign';
-const reply = (content: unknown[], stop: string) =>
-  ({ id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content, stop_reason: stop, stop_sequence: null, stop_details: null, usage: { input_tokens: 100, output_tokens: 20 } }) as unknown as BetaMessage;
+const reply = (content: unknown[], stop: string) => message(content, stop, { usage: { input_tokens: 100, output_tokens: 20 } });
 const answer = { conclusion: 'campaign_6 sold the most in October 2026: 60 sales.', findings: [{ text: 'campaign_6 has 60 sales.', confidence: 'confirmed', evidence: ['E1'] }], ruled_out: [], unverified: [], next_step: '', visuals: [] };
 
 /** Reads the data, then answers citing it. */

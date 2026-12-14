@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { click, draw, key, listen, page, send, sent, source, text } from './harness';
+import { click, key, listen, send, sent, show, source, text } from './harness';
 
 /*
  * The core plugin (pt-kpi, pt-bar-chart, pt-line-chart, pt-table, pt-tree),
@@ -21,12 +21,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
-
-/** Draws one component in a block, with its data sources. */
-function show(html: string, data: Record<string, unknown>, more: Record<string, unknown> = {}) {
-  draw(`<section data-block="b">${html}</section>`, { data, ...more });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 /** What the frame puts before the message of a component that threw: the plugin's own words follow. */
 const FAILED = 'This component failed to draw: ';

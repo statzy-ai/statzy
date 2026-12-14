@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import type { ChatEvent, ModelCall } from '../src/ai/agent.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { attachRun, runsHere, startRun, stopRun } from '../src/ai/runs.js';
 import { claimTurn, requestStop, type RunningTurn } from '../src/turns.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Answers run apart from the request that started them: whoever comes back
@@ -120,17 +120,7 @@ const model: ModelCall = async (params, on, signal) => {
   }
   on.onBlock('text', {});
   on.onText('Done.');
-  return {
-    id: 'msg',
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: [{ type: 'text', text: 'Done.' }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 10, output_tokens: 2 },
-  } as unknown as BetaMessage;
+  return message([{ type: 'text', text: 'Done.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 2 } });
 };
 
 class Browser extends TestClient {
@@ -158,10 +148,7 @@ afterAll(async () => {
 });
 
 async function signIn() {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email: 'ana@demo.com', password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team: 'demo/spain' })).status).toBe(200);
-  return b;
+  return new Browser().signIn('ana@demo.com', 'demo/spain');
 }
 
 describe('following and stopping an answer', () => {

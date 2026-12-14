@@ -9,10 +9,10 @@ import { createApp } from '../src/app.js';
 import { claimedIssuer, readCertificates, readIdpMetadata, samlPersonOf } from '../src/saml.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { SamlIdp, selfSigned, type Answer } from './support/saml-idp.js';
+import { TestClient } from './support/http.js';
 
 /** Single sign-on with SAML 2.0 (AUT-4), against a provider made here that signs its own answers. */
 
-const ORIGIN = 'http://localhost';
 const PUBLIC = 'http://127.0.0.1:4000';
 const SP_ENTITY = `${PUBLIC}/api/auth/sso/saml/metadata`;
 const ACS = `${PUBLIC}/api/auth/sso/saml/acs`;
@@ -24,36 +24,9 @@ let metadataServer: Server;
 let metadataUrl = '';
 
 /** A browser: its cookies kept between requests. */
-class Browser {
-  cookies = new Map<string, string>();
-  async req(method: string, path: string, body?: unknown, o: { form?: Record<string, string>; origin?: string } = {}) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      redirect: 'manual',
-      headers: {
-        host: 'localhost',
-        ...(this.cookies.size ? { cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } : {}),
-        ...(method !== 'GET' ? { origin: o.origin ?? ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-        ...(o.form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-      ...(o.form ? { body: new URLSearchParams(o.form).toString() } : {}),
-    });
-    for (const set of res.headers.getSetCookie()) {
-      const [pair] = set.split(';');
-      const [k, ...v] = pair!.split('=');
-      if (/max-age=0|expires=thu, 01 jan 1970/i.test(set)) this.cookies.delete(k!);
-      else this.cookies.set(k!, v.join('='));
-    }
-    const text = await res.text();
-    let json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = undefined;
-    }
-    return { status: res.status, json, text, location: res.headers.get('location') ?? '', type: res.headers.get('content-type') ?? '' };
+class Browser extends TestClient {
+  constructor() {
+    super(() => app);
   }
 }
 

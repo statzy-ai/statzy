@@ -7,7 +7,7 @@ import { authenticate, type Principal } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { createShareLink } from '../src/shares.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 import { message } from './support/model.js';
 
@@ -43,10 +43,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team: 'demo/spain' })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 beforeAll(async () => {

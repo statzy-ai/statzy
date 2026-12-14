@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createUser, setPassword } from '../src/admin.js';
 import { allowResetRequest } from '../src/access.js';
 import type { ModelCall } from '../src/ai/agent.js';
@@ -17,6 +16,7 @@ import { createShareLink, openShareLink, UNLOCK_BRAKES, unlockShareLink } from '
 import { claimTurn, isTurnRunning, PROCESS_ID, releaseProcessTurns, type RunningTurn } from '../src/turns.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * State that several server processes, and restarts, share through the
@@ -40,17 +40,7 @@ const closeGate = () => {
 };
 const model: ModelCall = async (params) => {
   await gate;
-  return {
-    id: 'msg_state',
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: [{ type: 'text', text: 'Done.' }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message([{ type: 'text', text: 'Done.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 10 } });
 };
 
 // ---- server processes on one database ---------------------------------------

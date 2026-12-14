@@ -6,6 +6,7 @@ import { createOrganization, createTeam, createUser, listPeople, setMember, setP
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { TestClient } from './support/http.js';
 
 /** SCIM 2.0: the organization's directory creates, groups and deactivates its people. */
 
@@ -16,27 +17,9 @@ let world: World;
 let app: Hono;
 
 /** A browser: its cookies kept between requests. */
-class Browser {
-  cookies = new Map<string, string>();
-  async req(method: string, path: string, body?: unknown) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      redirect: 'manual',
-      headers: {
-        host: 'localhost',
-        ...(this.cookies.size ? { cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } : {}),
-        ...(method !== 'GET' ? { origin: ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    for (const set of res.headers.getSetCookie()) {
-      const [pair] = set.split(';');
-      const [k, ...v] = pair!.split('=');
-      this.cookies.set(k!, v.join('='));
-    }
-    const text = await res.text();
-    return { status: res.status, json: text ? JSON.parse(text) : undefined };
+class Browser extends TestClient {
+  constructor() {
+    super(() => app);
   }
 }
 

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -26,8 +26,9 @@ import {
   updateModel,
 } from '../src/ai/registry.js';
 import { checkBaseUrl, costOf, keyHint } from '../src/ai/settings.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Several providers and models per organization: each task done by the model
@@ -125,17 +126,7 @@ const scripted: ModelCall = async (params, on) => {
   const text = replies.shift() ?? 'Done.';
   on.onBlock('text', {});
   on.onText(text);
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: [{ type: 'text', text }],
-    stop_reason: 'end_turn',
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message([{ type: 'text', text }], 'end_turn', { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 
 class Browser extends TestClient {
@@ -145,10 +136,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string, team = 'demo/spain') {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, team);
 }
 
 beforeAll(async () => {

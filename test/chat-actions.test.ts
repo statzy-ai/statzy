@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
@@ -8,8 +7,9 @@ import type { ModelCall } from '../src/ai/agent.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { parseProposal, PROPOSE_DELIVERY_TOOL, PROPOSE_QUESTION_TOOL } from '../src/ai/platform-actions.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Schedules the assistant proposes: nothing is set up until the person
@@ -20,8 +20,10 @@ import { TestClient } from './support/http.js';
 let world: World;
 let app: Hono;
 const replies: { content: unknown[]; stop_reason: string }[] = [];
-const model: ModelCall = async (params) =>
-  ({ id: 'm', type: 'message', role: 'assistant', model: params.model, ...replies.shift()!, stop_sequence: null, stop_details: null, usage: { input_tokens: 10, output_tokens: 2 } }) as unknown as BetaMessage;
+const model: ModelCall = async (params) => {
+  const { content, stop_reason } = replies.shift()!;
+  return message(content, stop_reason, { model: params.model, usage: { input_tokens: 10, output_tokens: 2 } });
+};
 
 class Browser extends TestClient {
   constructor() {
@@ -38,10 +40,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team: 'demo/spain' })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 beforeAll(async () => {
@@ -68,7 +67,6 @@ describe('a schedule the assistant proposes', () => {
     expect(parseProposal('propose_delivery', { dashboard: 'sales', frequency: 'hourly', hour: 8, recipients: ['ana@demo.com'] })).toHaveProperty('error');
     expect(parseProposal('propose_question', { question: 'Sales?', frequency: 'hourly', hour: 8 })).toHaveProperty('error');
   });
-
 
   it('is set up only when the person confirms it, as they would in the form', async () => {
     const ana = await signIn('ana@demo.com');

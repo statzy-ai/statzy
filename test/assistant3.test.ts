@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
 import { featureKey, refusesContextManagement, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { buildWorld, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * Clearing old tool results and summarizing long conversations are beta
@@ -47,22 +48,10 @@ describe('when the API refuses the context-management options', () => {
 
   it('asks again without them, keeps answering, and stops sending them', async () => {
     const seen: BetaMessageStreamParams[] = [];
-    let calls = 0;
     const model: ModelCall = async (params) => {
-      calls += 1;
       seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
       if (params.context_management) throw refusal("context_management: Extra inputs are not permitted");
-      return {
-        id: `msg_${calls}`,
-        type: 'message',
-        role: 'assistant',
-        model: params.model,
-        content: [{ type: 'text', text: 'Hello.' }],
-        stop_reason: 'end_turn',
-        stop_sequence: null,
-        context_management: null,
-        usage: { input_tokens: 10, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-      } as unknown as BetaMessage;
+      return message([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
     };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const conversations = new Conversations(world.db, ana);

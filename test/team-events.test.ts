@@ -8,7 +8,7 @@ import { importTable } from '../src/imports.js';
 import { MemoryResults } from '../src/results.js';
 import { dashboardScope, dayOf, spanOf } from '../src/team-events.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /**
@@ -25,19 +25,14 @@ const viewer = new TestClient(() => app);
 const other = new TestClient(() => app);
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 
-const signIn = async (client: TestClient, email: string, team: string) => {
-  await client.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await client.req('POST', '/api/me/team', { team });
-};
-
 beforeAll(async () => {
   world = await buildWorld();
   world.services = { ...world.services, results: new MemoryResults() };
   app = createApp(world.services, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
   ana = (await authenticate(world.db, world.tokens.anaSpain))!;
-  await signIn(lead, 'ana@demo.com', 'demo/spain');
-  await signIn(viewer, 'luis@demo.com', 'demo/spain');
-  await signIn(other, 'eva@demo.com', 'demo/colombia');
+  await lead.signIn('ana@demo.com', 'demo/spain');
+  await viewer.signIn('luis@demo.com', 'demo/spain');
+  await other.signIn('eva@demo.com', 'demo/colombia');
 });
 
 afterAll(async () => {
@@ -151,7 +146,7 @@ describe('the events of an area', () => {
     await createArea(world.db, { team: 'demo/spain', name: 'Support', slug: 'support' });
     await addAreaMember(world.db, { team: 'demo/spain', area: 'sales', email: 'eva@demo.com' });
     await addAreaMember(world.db, { team: 'demo/spain', area: 'support', email: 'luis@demo.com' });
-    await signIn(eva, 'eva@demo.com', 'demo/spain');
+    await eva.signIn('eva@demo.com', 'demo/spain');
   });
 
   it('are noted by its members and the team’s leads, and read by them only', async () => {

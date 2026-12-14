@@ -11,6 +11,7 @@ import { toChatRequest } from '../src/ai/providers/openai-compatible.js';
 import type { PageRenderer, Shot, ShotPage } from '../src/render.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /** The assistant looks at a dashboard: pictures drawn on the server, what they show, and how they are kept. */
 
@@ -191,17 +192,7 @@ describe('the assistant looking at the dashboard', () => {
       if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
       else if (b.type === 'text') on.onText(b.text ?? '');
     }
-    return {
-      id: `msg_${seen.length}`,
-      type: 'message',
-      role: 'assistant',
-      model: params.model,
-      content: reply.content,
-      stop_reason: reply.stop_reason,
-      stop_sequence: null,
-      stop_details: null,
-      usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-    } as unknown as BetaMessage;
+    return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
   };
   let app: Hono;
   const req = async (method: string, path: string, body?: unknown, cookie = '') => {

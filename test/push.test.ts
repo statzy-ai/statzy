@@ -8,7 +8,7 @@ import { runNextJob } from '../src/jobs.js';
 import { notify, setNotificationPref } from '../src/notifications.js';
 import { encryptPush, pushEndpoint, pushJob, pushMessage, vapidAuthorization, vapidKeys } from '../src/push.js';
 import { PUSH_JOB } from '../src/push-queue.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /** Web push: a browser a person allows gets the bell's mentions, replies and alerts, encrypted for it and signed. */
@@ -32,10 +32,7 @@ class Browser extends TestClient {
   }
 }
 async function signIn(email: string) {
-  const b = new Browser();
-  await b.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await b.req('POST', '/api/me/team', { team: 'demo/spain' });
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 /** A browser's side of a subscription: its key pair and secret, and what it reads from a push. */

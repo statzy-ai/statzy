@@ -6,10 +6,10 @@ import { setInstallationAdmin } from '../src/access.js';
 import { INVITATIONS } from '../src/http/routes/admin/context.js';
 import type { MailMessage, Mailer } from '../src/mail.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { TestClient } from './support/http.js';
 
 /** Administration screens' API: scope, invitations, members, areas, connections, plugins, organizations, recovery. */
 
-const ORIGIN = 'http://localhost';
 let world: World;
 let withMail: Hono;
 let withoutMail: Hono;
@@ -20,31 +20,7 @@ const mailer: Mailer = {
   },
 };
 
-class Browser {
-  cookie = '';
-  constructor(readonly app: () => Hono) {}
-  async req(method: string, path: string, body?: unknown) {
-    const res = await this.app().request(`${ORIGIN}${path}`, {
-      method,
-      headers: {
-        host: 'localhost',
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        ...(method !== 'GET' ? { origin: ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    const set = res.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0]!;
-    const text = await res.text();
-    let json: any; // eslint-disable-line @typescript-eslint/no-explicit-any
-    try {
-      json = JSON.parse(text);
-    } catch {
-      json = undefined;
-    }
-    return { status: res.status, json, text };
-  }
+class Browser extends TestClient {
   login(email: string, password = PASSWORD) {
     return this.req('POST', '/api/auth/login', { email, password });
   }

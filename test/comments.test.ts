@@ -7,7 +7,7 @@ import { runDueJobs } from '../src/jobs.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
 import { MAIL_RETRY_JOB, mailRetryJob } from '../src/mail-retry.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /**
@@ -44,10 +44,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string, team: string) {
-  const b = new Browser();
-  await b.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await b.req('POST', '/api/me/team', { team });
-  return b;
+  return new Browser().signIn(email, team);
 }
 
 const C = '/api/dashboards/sales/comments';

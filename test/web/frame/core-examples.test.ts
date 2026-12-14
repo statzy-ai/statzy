@@ -4,7 +4,7 @@ import '../../../plugins/core/index.js';
 import coreManifest from '../../../plugins/core/plugin.json';
 import coreSample from '../../../plugins/core/sample-data.json';
 import { charts, fakeEcharts } from './fake-echarts';
-import { draw, listen, page, send, text } from './harness';
+import { draw, listen, page, send, show, text } from './harness';
 
 /*
  * Every example of the core plugin, drawn with the plugin's own sample data
@@ -38,12 +38,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** The example's component element, drawn on a page. */
-function show(html: string, sources: Record<string, unknown> = data) {
-  draw(`<section data-block="b">${html}</section>`, { data: sources });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
-
 /** The example's own component element (the sparkline's sits in a row of figures). */
 function component(example: string, tag: string) {
   const doc = new DOMParser().parseFromString(example, 'text/html');
@@ -58,7 +52,7 @@ const columnAttributes = (c: Component) =>
 
 describe('the core plugin’s examples', () => {
   it.each(manifest.components.map((c) => [c.tag, c] as const))('%s draws its example with the sample data', (_tag, c) => {
-    const el = show(c.example);
+    const el = show(c.example, data);
     expect(text(el.querySelector('.pt-error'))).toBe('');
     expect(el.querySelector('.pt-missing')).toBeNull();
     expect(el.querySelector('.pt-empty')).toBeNull();
@@ -73,7 +67,7 @@ describe('the core plugin’s examples', () => {
 
 describe('a component whose data is not what the page says', () => {
   it('says quietly, under its title, that a data source is not loaded', () => {
-    const el = show('<pt-bar-chart data="nope" x="campaign" y="sales" title="Sales by campaign"></pt-bar-chart>');
+    const el = show('<pt-bar-chart data="nope" x="campaign" y="sales" title="Sales by campaign"></pt-bar-chart>', data);
     expect(text(el.querySelector('.pt-component-title'))).toBe('Sales by campaign');
     const box = el.querySelector('.pt-missing');
     expect(box?.getAttribute('role')).toBe('status');
@@ -93,7 +87,7 @@ describe('a component whose data is not what the page says', () => {
     (tag, attribute, c) => {
       const { doc, el } = component(c.example, tag);
       el.setAttribute(attribute, 'no_such_column');
-      const drawn = show(doc.body.innerHTML);
+      const drawn = show(doc.body.innerHTML, data);
       expect(text(drawn.querySelector('.pt-error'))).toContain(`${attribute}: "no_such_column" is not a column of the data source.`);
     },
   );

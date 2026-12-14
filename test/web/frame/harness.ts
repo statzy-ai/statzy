@@ -41,6 +41,12 @@ export function draw(html: string, more: Record<string, unknown> = {}) {
 /** The drawn page. */
 export const page = () => document.querySelector<HTMLElement>('main.pt-page');
 
+/** Draws markup in a block of its own with the data given, and returns the first component drawn. */
+export function show(html: string, data: Record<string, unknown> = {}, more: Record<string, unknown> = {}) {
+  draw(`<section data-block="b">${html}</section>`, { data, ...more });
+  return page()!.querySelector<HTMLElement>('.pt-component')!;
+}
+
 /** What a person sees in an element: its text with its spaces made single, without what is only read out to screen readers (.pt-sr-only). */
 export const text = (el: Element | null | undefined) => {
   if (!el) return '';

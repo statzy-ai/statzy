@@ -6,7 +6,7 @@ import { Conversations } from '../src/ai/conversations.js';
 import { claimTurn, type RunningTurn } from '../src/turns.js';
 import { readUpload } from '../src/files.js';
 import { SELECTION_HEADER } from '../src/ai/prompt.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /**
@@ -28,10 +28,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string) {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team: 'demo/spain' })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, 'demo/spain');
 }
 
 beforeAll(async () => {

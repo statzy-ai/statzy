@@ -5,6 +5,7 @@ import { runTurn, type ChatEvent, type HelperModel, type ModelCall, type ToolBox
 import { Conversations, type ConversationRow } from '../src/ai/conversations.js';
 import { DELEGATE, EXPLORE_BUDGET, helperBudget, helperEvidence, helperResult, parseDelegate } from '../src/ai/delegate.js';
 import { buildWorld, type World } from './helpers.js';
+import { message as answer } from './support/model.js';
 
 /**
  * Helpers for side questions: the assistant hands a question to a helper that
@@ -40,20 +41,12 @@ function toolBox(calls: { name: string; input: unknown }[]): () => Promise<ToolB
   });
 }
 
+/** Answers so far: the scripted tool calls take their ids from it. */
 let ids = 0;
+/** An answer to a call, in the model it asked for. */
 function message(params: BetaMessageStreamParams, content: unknown[], stop: string): BetaMessage {
   ids += 1;
-  return {
-    id: `msg_${ids}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content,
-    stop_reason: stop,
-    stop_sequence: null,
-    context_management: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return answer(content, stop, { id: `msg_${ids}`, model: params.model, usage: { input_tokens: 1000, output_tokens: 100 }, context_management: null });
 }
 
 const isHelper = (params: BetaMessageStreamParams) => JSON.stringify(params.system).includes('You are a helper of a data assistant');

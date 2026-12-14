@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts } from './fake-echarts';
-import { click, draw, listen, page, send, source, text } from './harness';
+import { click, listen, send, show, source, text } from './harness';
 
 /*
  * Tables, pivots and trees wider than their block: one box that scrolls
@@ -35,11 +35,6 @@ afterEach(() => {
   send({ type: 'select-mode', on: false });
   vi.restoreAllMocks();
 });
-
-function show(html: string, data: Record<string, unknown>) {
-  draw(`<section data-block="b">${html}</section>`, { data });
-  return page()!.querySelector<HTMLElement>('.pt-component')!;
-}
 
 const wide = source({ store: 'String', a: 'Int32', b: 'Int32', c: 'Int32' }, [
   ['North', 1, 2, 3],

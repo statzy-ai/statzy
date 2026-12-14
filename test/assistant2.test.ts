@@ -7,6 +7,7 @@ import { Conversations } from '../src/ai/conversations.js';
 import { readUpload } from '../src/files.js';
 import { readSheets } from '../src/xlsx.js';
 import { buildWorld, zip, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * The assistant, continued: attachments read with the hardened workbook
@@ -224,19 +225,7 @@ const scripted: ModelCall = async (params, on) => {
   if (!reply) throw new Error('No scripted reply left');
   seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
   for (const b of reply.content) if (b.type === 'tool_use') on.onBlock('tool', { id: b['id'] as string, name: b['name'] as string });
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason ?? (reply.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn'),
-    stop_sequence: null,
-    stop_details: null,
-    context_management: reply.context_management ?? null,
-    usage: reply.usage ?? { input_tokens: 10, output_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-    ...(reply.input_transformations ? { input_transformations: reply.input_transformations } : {}),
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason ?? (reply.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn'), { model: params.model, usage: reply.usage ?? { input_tokens: 10, output_tokens: 10 }, context_management: reply.context_management ?? null, ...(reply.input_transformations ? { input_transformations: reply.input_transformations } : {}) });
 };
 
 afterEach(() => {

@@ -4,6 +4,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { deviceOf, verifyPassword } from '../src/sessions.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { TestClient } from './support/http.js';
 
 /**
  * A person's open sessions: where each was opened (browser, address), when it
@@ -13,31 +14,17 @@ import { buildWorld, PASSWORD, type World } from './helpers.js';
  * Team demo/spain: Ana (lead).
  */
 
-const ORIGIN = 'http://localhost';
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const FIREFOX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 let world: World;
 let app: Hono;
 
-class Browser {
-  cookie = '';
-  constructor(readonly userAgent: string) {}
-  async req(method: string, path: string, body?: unknown) {
-    const res = await app.request(`${ORIGIN}${path}`, {
-      method,
-      headers: {
-        host: 'localhost',
-        'user-agent': this.userAgent,
-        ...(this.cookie ? { cookie: this.cookie } : {}),
-        ...(method !== 'GET' ? { origin: ORIGIN } : {}),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    });
-    const set = res.headers.get('set-cookie');
-    if (set) this.cookie = set.split(';')[0]!;
-    const text = await res.text();
-    return { status: res.status, json: text ? JSON.parse(text) : undefined };
+class Browser extends TestClient {
+  constructor(readonly userAgent: string) {
+    super(() => app);
+  }
+  override req(method: string, path: string, body?: unknown) {
+    return super.req(method, path, body, { headers: { 'user-agent': this.userAgent } });
   }
   login(email: string) {
     return this.req('POST', '/api/auth/login', { email, password: PASSWORD });

@@ -14,8 +14,9 @@ import { CHAT_SYSTEM_PROMPT, MENTIONS_HEADER, selectionData } from '../src/ai/pr
 import { deleteGuide, saveGuide } from '../src/guides.js';
 import { ANALYSIS_BUDGET, ANALYSIS_SYSTEM_PROMPT, BUDGET_NOTE } from '../src/ai/analysis.js';
 import { paramTypeOf, wrapQuery } from '../src/ai/pin.js';
-import { buildWorld, DATASET, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /** The assistant next to the dashboard, with a scripted model instead of the API. */
 
@@ -59,17 +60,7 @@ const fakeModel = (): ModelCall => async (params, on) => {
       on.onThinking(b.thinking ?? '');
     } else if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
   }
-  return {
-    id: `msg_${seen.length}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason,
-    stop_sequence: null,
-    stop_details: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, ...reply.usage },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100, ...reply.usage } });
 };
 
 class Browser extends TestClient {
@@ -89,10 +80,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string, team = 'demo/spain') {
-  const b = new Browser();
-  expect((await b.req('POST', '/api/auth/login', { email, password: PASSWORD })).status).toBe(200);
-  expect((await b.req('POST', '/api/me/team', { team })).status).toBe(200);
-  return b;
+  return new Browser().signIn(email, team);
 }
 
 const draft = async () => {

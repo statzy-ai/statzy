@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { addOrganizationAdmin } from '../src/access.js';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
@@ -10,6 +10,7 @@ import { saveAiSettings } from '../src/ai/registry.js';
 import { readableAccent, tokensFrom } from '../src/design-from-image.js';
 import { accentProblem, PLATFORM_DESIGN } from '../src/shared/design.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { message } from './support/model.js';
 
 /**
  * A design system from a picture (CRE-14): the model reads the style of a
@@ -32,16 +33,7 @@ const model = (): ModelCall => async (params) => {
   sent.push(params);
   const next = before.shift();
   if (next === 'refused') throw Anthropic.APIError.generate(400, { type: 'error', error: { type: 'invalid_request_error', message: 'not supported' } }, 'not supported', new Headers());
-  return {
-    id: 'msg_design',
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: next === 'words' ? [{ type: 'text', text: 'A red and navy report.' }] : [{ type: 'tool_use', id: 'toolu_design', name: 'submit_design', input: answer }],
-    stop_reason: next === 'words' ? 'end_turn' : 'tool_use',
-    stop_sequence: null,
-    usage: { input_tokens: 1800, output_tokens: 200, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(next === 'words' ? [{ type: 'text', text: 'A red and navy report.' }] : [{ type: 'tool_use', id: 'toolu_design', name: 'submit_design', input: answer }], next === 'words' ? 'end_turn' : 'tool_use', { model: params.model, usage: { input_tokens: 1800, output_tokens: 200 } });
 };
 
 const post = (body: Uint8Array, type = 'image/png', who = cookie) =>

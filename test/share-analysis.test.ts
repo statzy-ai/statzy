@@ -5,8 +5,9 @@ import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import type { ModelCall } from '../src/ai/agent.js';
 import { saveAiSettings } from '../src/ai/registry.js';
-import { buildWorld, PASSWORD, type World } from './helpers.js';
+import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
+import { message } from './support/model.js';
 
 /**
  * Investigations shared with the team: read only by its members, rated by
@@ -23,16 +24,7 @@ const model = (): ModelCall => async (params, on) => {
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   for (const b of reply.content as { type: string; id?: string; name?: string }[]) if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });
-  return {
-    id: `msg_${Date.now()}`,
-    type: 'message',
-    role: 'assistant',
-    model: params.model,
-    content: reply.content,
-    stop_reason: reply.stop_reason,
-    stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 100, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
-  } as unknown as BetaMessage;
+  return message(reply.content, reply.stop_reason, { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 
 class Browser extends TestClient {
@@ -42,10 +34,7 @@ class Browser extends TestClient {
 }
 
 async function signIn(email: string, team: string) {
-  const b = new Browser();
-  await b.req('POST', '/api/auth/login', { email, password: PASSWORD });
-  await b.req('POST', '/api/me/team', { team });
-  return b;
+  return new Browser().signIn(email, team);
 }
 
 const ana = new Browser();
