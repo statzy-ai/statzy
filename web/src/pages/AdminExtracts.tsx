@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
 import { currentLanguage, plural, relativeTime, t, translateError } from '../i18n';
-import { confirmAction, ErrorText, formatEvery, Icon, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
+import { confirmAction, ErrorText, formatEvery, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
 import { useForm } from '../forms';
 
 /**
@@ -30,7 +30,7 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
     const again = setTimeout(() => void reload(), POLL_MS);
     return () => clearTimeout(again);
   }, [pending, data, reload]);
-  if (!data) return error ? <LoadFailed error={error} retry={reload} /> : null;
+  if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;
   const lang = currentLanguage();
   const act = (work: () => Promise<unknown>) =>
     void action.run(async () => {
@@ -64,207 +64,225 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
         </div>
       )}
       {data.extracts.length > 0 && (
-        <div className="table-wrap">
-          <table className="admin-table">
-            <caption className="sr-only">{t('ext.title')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('ext.col.what')}</th>
-                <th scope="col">{t('ext.col.how')}</th>
-                <th scope="col">{t('ext.col.last')}</th>
-                <th scope="col">
-                  <span className="sr-only">{t('ext.col.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.extracts.map((e: DatasetExtract) => (
-                <Fragment key={e.id}>
-                <tr>
-                  <td>
+        <ListTable
+          label={t('ext.title')}
+          className="ext-list"
+          rows={data.extracts}
+          rowKey={(e: DatasetExtract) => e.id}
+          columns={[
+            {
+              key: 'what',
+              title: t('ext.col.what'),
+              kind: 'name',
+              width: 'minmax(0, 1.2fr)',
+              cell: (e: DatasetExtract) => (
+                <div className="stack-tight">
+                  <span>
+                    <code>{e.dataset}</code> → <code>{e.table}</code>
+                  </span>
+                  <span className="muted small">{t('ext.by', { who: e.created_by ?? '—' })}</span>
+                </div>
+              ),
+            },
+            {
+              key: 'how',
+              title: t('ext.col.how'),
+              kind: 'text',
+              width: 'minmax(0, 1.4fr)',
+              cell: (e: DatasetExtract) => (
+                <div className="small">
+                  {t(e.mode === 'append' ? 'ext.mode.append' : e.mode === 'incremental' ? 'ext.mode.incremental' : 'ext.mode.replace')} · {formatEvery(e.every_minutes)}
+                  {e.keep_days ? ` · ${t('ext.keeps', { n: e.keep_days })}` : ''}
+                  {e.incremental && (
+                    <div className="muted">
+                      {e.incremental.watermark
+                        ? t('ext.inc.upTo', { column: e.incremental.column, value: e.incremental.watermark })
+                        : t('ext.inc.from', { column: e.incremental.column, value: e.incremental.start_from ?? '' })}
+                      {e.incremental.keys.length ? ` · ${t('ext.inc.keyed', { keys: e.incremental.keys.join(', ') })}` : ''}
+                      {e.incremental.behind && (
+                        <>
+                          {' '}
+                          <span className="tag">{t('ext.inc.behind')}</span>
+                        </>
+                      )}
+                    </div>
+                  )}
+                  {e.paused ? (
+                    <>
+                      {' '}
+                      <span className="tag">{t('ext.paused')}</span>
+                    </>
+                  ) : e.next_run_at ? (
+                    <div className="muted">{t('ext.next', { when: new Date(e.next_run_at).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) })}</div>
+                  ) : null}
+                </div>
+              ),
+            },
+            {
+              key: 'last',
+              title: t('ext.col.last'),
+              kind: 'text',
+              width: 'minmax(0, 1.2fr)',
+              cell: (e: DatasetExtract) => (
+                <div className="small">
+                  {(e.recent?.length ?? 0) > 1 && (
+                    <span className="run-marks" role="img" aria-label={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })} title={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })}>
+                      {e.recent!.map((r, i) => (
+                        <i key={i} className={r.ok ? 'is-ok' : 'is-failed'} />
+                      ))}
+                    </span>
+                  )}
+                  {e.run_state ? (
+                    <span className="tag" role="status">
+                      {t(e.run_state === 'running' ? 'ext.running' : 'ext.queued')}
+                    </span>
+                  ) : e.last_status === null ? (
+                    <span className="muted">{t('ext.never')}</span>
+                  ) : e.last_status === 'ok' ? (
+                    <span>
+                      <span className="tag good">{t('ext.ok')}</span> {relativeTime(e.last_run_at!)} ·{' '}
+                      {plural(e.last_rows ?? 0, 'ext.rows.one', 'ext.rows.other', { n: (e.last_rows ?? 0).toLocaleString(lang) })}
+                    </span>
+                  ) : (
                     <div className="stack-tight">
                       <span>
-                        <code>{e.dataset}</code> → <code>{e.table}</code>
+                        <WarnTag>{t('ext.failed')}</WarnTag> {relativeTime(e.last_run_at!)}
                       </span>
-                      <span className="muted small">{t('ext.by', { who: e.created_by ?? '—' })}</span>
+                      <span className="muted app-call-error">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
                     </div>
-                  </td>
-                  <td className="small">
-                    {t(e.mode === 'append' ? 'ext.mode.append' : e.mode === 'incremental' ? 'ext.mode.incremental' : 'ext.mode.replace')} · {formatEvery(e.every_minutes)}
-                    {e.keep_days ? ` · ${t('ext.keeps', { n: e.keep_days })}` : ''}
-                    {e.incremental && (
-                      <div className="muted">
-                        {e.incremental.watermark
-                          ? t('ext.inc.upTo', { column: e.incremental.column, value: e.incremental.watermark })
-                          : t('ext.inc.from', { column: e.incremental.column, value: e.incremental.start_from ?? '' })}
-                        {e.incremental.keys.length ? ` · ${t('ext.inc.keyed', { keys: e.incremental.keys.join(', ') })}` : ''}
-                        {e.incremental.behind && (
-                          <>
-                            {' '}
-                            <span className="tag">{t('ext.inc.behind')}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
-                    {e.paused ? (
-                      <>
-                        {' '}
-                        <span className="tag">{t('ext.paused')}</span>
-                      </>
-                    ) : e.next_run_at ? (
-                      <div className="muted">{t('ext.next', { when: new Date(e.next_run_at).toLocaleString(lang, { dateStyle: 'short', timeStyle: 'short' }) })}</div>
-                    ) : null}
-                  </td>
-                  <td className="small">
-                    {(e.recent?.length ?? 0) > 1 && (
-                      <span className="run-marks" role="img" aria-label={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })} title={plural(e.recent!.length, 'ext.recent.one', 'ext.recent.other', { ok: e.recent!.filter((r) => r.ok).length })}>
-                        {e.recent!.map((r, i) => (
-                          <i key={i} className={r.ok ? 'is-ok' : 'is-failed'} />
-                        ))}
-                      </span>
-                    )}
-                    {e.run_state ? (
-                      <span className="tag" role="status">
-                        {t(e.run_state === 'running' ? 'ext.running' : 'ext.queued')}
-                      </span>
-                    ) : e.last_status === null ? (
-                      <span className="muted">{t('ext.never')}</span>
-                    ) : e.last_status === 'ok' ? (
-                      <span>
-                        <span className="tag good">{t('ext.ok')}</span> {relativeTime(e.last_run_at!)} ·{' '}
-                        {plural(e.last_rows ?? 0, 'ext.rows.one', 'ext.rows.other', { n: (e.last_rows ?? 0).toLocaleString(lang) })}
-                      </span>
-                    ) : (
-                      <div className="stack-tight">
-                        <span>
-                          <WarnTag>{t('ext.failed')}</WarnTag> {relativeTime(e.last_run_at!)}
-                        </span>
-                        <span className="muted app-call-error">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
-                      </div>
-                    )}
-                  </td>
-                  <td className={e.incremental ? 'actions ext-actions' : 'actions'}>
-                    <button type="button" className="btn btn-small" disabled={action.busy || !!e.run_state} onClick={() => act(() => admin.runExtract(team, e.id))}>
-                      <Icon icon={RefreshCw} />
-                      {t('ext.run')}
-                      <span className="sr-only"> {e.table}</span>
-                    </button>
-                    {e.incremental && (
-                      <button
-                        type="button"
-                        className="btn btn-small btn-ghost"
-                        disabled={action.busy}
-                        aria-expanded={rereading?.id === e.id}
-                        onClick={() => setRereading(rereading?.id === e.id ? null : { id: e.id, from: (e.incremental!.watermark ?? e.incremental!.start_from ?? '').slice(0, e.incremental!.type === 'datetime' ? 19 : undefined) })}
-                      >
-                        <Icon icon={History} />
-                        {t('ext.inc.reread')}
-                        <span className="sr-only"> {e.table}</span>
-                      </button>
-                    )}
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: 'actions',
+              title: t('ext.col.actions'),
+              kind: 'controls',
+              quietTitle: true,
+              width: 'minmax(15rem, max-content)',
+              cell: (e: DatasetExtract) => (
+                <>
+                  <button type="button" className="btn btn-small" disabled={action.busy || !!e.run_state} onClick={() => act(() => admin.runExtract(team, e.id))}>
+                    <Icon icon={RefreshCw} />
+                    {t('ext.run')}
+                    <span className="sr-only"> {e.table}</span>
+                  </button>
+                  {e.incremental && (
                     <button
                       type="button"
                       className="btn btn-small btn-ghost"
                       disabled={action.busy}
-                      aria-expanded={changing?.id === e.id}
-                      onClick={() => setChanging(changing?.id === e.id ? null : { id: e.id, every: e.every_minutes, keep: e.keep_days })}
+                      aria-expanded={rereading?.id === e.id}
+                      onClick={() => setRereading(rereading?.id === e.id ? null : { id: e.id, from: (e.incremental!.watermark ?? e.incremental!.start_from ?? '').slice(0, e.incremental!.type === 'datetime' ? 19 : undefined) })}
                     >
-                      <Icon icon={Pencil} />
-                      {t('ext.change')}
+                      <Icon icon={History} />
+                      {t('ext.inc.reread')}
                       <span className="sr-only"> {e.table}</span>
                     </button>
-                    <button type="button" className="btn btn-small btn-ghost" disabled={action.busy} onClick={() => act(() => admin.updateExtract(team, e.id, { paused: !e.paused }))}>
-                      <Icon icon={e.paused ? Play : Pause} />
-                      {t(e.paused ? 'ext.resume' : 'ext.pause')}
-                      <span className="sr-only"> {e.table}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-small btn-ghost btn-danger-quiet"
-                      disabled={action.busy}
-                      onClick={async () => {
-                        if (!(await confirmAction(t('ext.confirmDelete', { table: e.table }), { danger: true, confirm: t('common.delete') }))) return;
-                        act(() => admin.deleteExtract(team, e.id));
-                      }}
-                    >
-                      <Icon icon={Trash2} />
-                      {t('common.delete')}
-                      <span className="sr-only"> {e.table}</span>
-                    </button>
-                  </td>
-                </tr>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    disabled={action.busy}
+                    aria-expanded={changing?.id === e.id}
+                    onClick={() => setChanging(changing?.id === e.id ? null : { id: e.id, every: e.every_minutes, keep: e.keep_days })}
+                  >
+                    <Icon icon={Pencil} />
+                    {t('ext.change')}
+                    <span className="sr-only"> {e.table}</span>
+                  </button>
+                  <button type="button" className="btn btn-small btn-ghost" disabled={action.busy} onClick={() => act(() => admin.updateExtract(team, e.id, { paused: !e.paused }))}>
+                    <Icon icon={e.paused ? Play : Pause} />
+                    {t(e.paused ? 'ext.resume' : 'ext.pause')}
+                    <span className="sr-only"> {e.table}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost btn-danger-quiet"
+                    disabled={action.busy}
+                    onClick={async () => {
+                      if (!(await confirmAction(t('ext.confirmDelete', { table: e.table }), { danger: true, confirm: t('common.delete') }))) return;
+                      act(() => admin.deleteExtract(team, e.id));
+                    }}
+                  >
+                    <Icon icon={Trash2} />
+                    {t('common.delete')}
+                    <span className="sr-only"> {e.table}</span>
+                  </button>
+                </>
+              ),
+            },
+          ]}
+          detail={(e: DatasetExtract) =>
+            changing?.id !== e.id && !(rereading?.id === e.id && e.incremental) ? null : (
+              <>
                 {changing?.id === e.id && (
-                  <tr className="ext-reread">
-                    <td colSpan={4}>
-                      <form
-                        className="row"
-                        aria-label={t('ext.changeOf', { table: e.table })}
-                        onSubmit={(ev) => {
-                          ev.preventDefault();
-                          act(async () => {
-                            await admin.updateExtract(team, e.id, { every_minutes: changing.every, ...(changing.keep !== null ? { keep_days: changing.keep } : {}) });
-                            setChanging(null);
-                          });
-                        }}
-                      >
-                        <label className="field">
-                          <span>{t('ext.every')}</span>
-                          <select value={changing.every} onChange={(ev) => setChanging({ ...changing, every: Number(ev.target.value) })}>
-                            {EXTRACT_EVERY.map((m) => (
-                              <option key={m} value={m}>
-                                {formatEvery(m)}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        {changing.keep !== null && (
-                          <label className="field">
-                            <span>{t('ext.keep')}</span>
-                            <select value={changing.keep} onChange={(ev) => setChanging({ ...changing, keep: Number(ev.target.value) })}>
-                              {EXTRACT_KEEP.map((d) => (
-                                <option key={d} value={d}>
-                                  {t('ext.days', { n: d })}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        )}
-                        <button type="submit" className="btn btn-primary field-button" disabled={action.busy}>
-                          {t('common.save')}
-                        </button>
-                        <button type="button" className="btn btn-ghost field-button" onClick={() => setChanging(null)}>
-                          {t('common.cancel')}
-                        </button>
-                      </form>
-                    </td>
-                  </tr>
+              <div className="ext-reread">
+                <form
+                  className="row"
+                  aria-label={t('ext.changeOf', { table: e.table })}
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    act(async () => {
+                      await admin.updateExtract(team, e.id, { every_minutes: changing.every, ...(changing.keep !== null ? { keep_days: changing.keep } : {}) });
+                      setChanging(null);
+                    });
+                  }}
+                >
+                  <label className="field">
+                    <span>{t('ext.every')}</span>
+                    <select value={changing.every} onChange={(ev) => setChanging({ ...changing, every: Number(ev.target.value) })}>
+                      {EXTRACT_EVERY.map((m) => (
+                        <option key={m} value={m}>
+                          {formatEvery(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {changing.keep !== null && (
+                    <label className="field">
+                      <span>{t('ext.keep')}</span>
+                      <select value={changing.keep} onChange={(ev) => setChanging({ ...changing, keep: Number(ev.target.value) })}>
+                        {EXTRACT_KEEP.map((d) => (
+                          <option key={d} value={d}>
+                            {t('ext.days', { n: d })}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button type="submit" className="btn btn-primary field-button" disabled={action.busy}>
+                    {t('common.save')}
+                  </button>
+                  <button type="button" className="btn btn-ghost field-button" onClick={() => setChanging(null)}>
+                    {t('common.cancel')}
+                  </button>
+                </form>
+              </div>
                 )}
                 {rereading?.id === e.id && e.incremental && (
-                  <tr className="ext-reread">
-                    <td colSpan={4}>
-                      <ReadAgain
-                        table={e.table}
-                        column={e.incremental.column}
-                        from={rereading.from}
-                        busy={action.busy}
-                        onChange={(from) => setRereading({ id: e.id, from })}
-                        onCancel={() => setRereading(null)}
-                        onGo={() =>
-                          act(async () => {
-                            await admin.updateExtract(team, e.id, { read_from: rereading.from });
-                            setRereading(null);
-                            await admin.runExtract(team, e.id);
-                          })
-                        }
-                      />
-                    </td>
-                  </tr>
+              <div className="ext-reread">
+                <ReadAgain
+                  table={e.table}
+                  column={e.incremental.column}
+                  from={rereading.from}
+                  busy={action.busy}
+                  onChange={(from) => setRereading({ id: e.id, from })}
+                  onCancel={() => setRereading(null)}
+                  onGo={() =>
+                    act(async () => {
+                      await admin.updateExtract(team, e.id, { read_from: rereading.from });
+                      setRereading(null);
+                      await admin.runExtract(team, e.id);
+                    })
+                  }
+                />
+              </div>
                 )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </>
+            )
+          }
+        />
       )}
       {adding && (
         <div className="set-row">

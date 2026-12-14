@@ -571,6 +571,8 @@ export function ListTable<T>(props: {
   detail?: (row: T) => ReactNode;
   /** Narrower than this (px), its rows stack: as wide as its columns need side by side, more with more columns. */
   stackBelow?: number;
+  /** A class of its own, for what only this list needs (controls that wrap). */
+  className?: string;
 }) {
   const template = props.columns.map((c) => c.width ?? 'minmax(0, 1fr)').join(' ');
   // Rows that can be picked keep their heading's box where rows stack: it picks them all.
@@ -592,7 +594,7 @@ export function ListTable<T>(props: {
   return (
     <div
       ref={ref}
-      className={`list-table${selectable ? ' has-select' : ''}${stacked ? ' stacked' : ''}`}
+      className={`list-table${selectable ? ' has-select' : ''}${stacked ? ' stacked' : ''}${props.className ? ` ${props.className}` : ''}`}
       role="table"
       aria-label={props.label}
       style={{ ['--lt-cols' as string]: template }}

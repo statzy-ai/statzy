@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CircleCheck, ExternalLink, ShieldCheck } from 'lucide-react';
 import { admin, type PendingPage } from '../api';
 import { plural, relativeTime, t } from '../i18n';
-import { ErrorText, Icon, SettingsSection, useAction, useLoad, LoadFailed, StaleNotice } from '../ui';
+import { ErrorText, Icon, SettingsSection, useAction, useLoad, LoadFailed, StaleNotice, PageLoading } from '../ui';
 
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -25,7 +25,7 @@ export function AdminPages({ team, reload }: { team: string; reload: () => Promi
     });
   };
 
-  if (!data) return error ? <LoadFailed error={error} retry={again} /> : <p className="muted">{t('app.loading')}</p>;
+  if (!data) return error ? <LoadFailed error={error} retry={again} /> : <PageLoading />;
   const fileUrl = (p: PendingPage, path: string) => `${p.folder}${path.split('/').map(encodeURIComponent).join('/')}`;
 
   return (

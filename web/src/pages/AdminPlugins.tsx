@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { admin, type PluginAdds, type PluginsAdmin } from '../api';
 import { localized, type MessageKey, plural, t } from '../i18n';
-import { confirmAction, ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice } from '../ui';
+import { confirmAction, ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice, PageLoading } from '../ui';
 
 const ADDS: Record<PluginAdds, MessageKey> = {
   components: 'plugins.adds.components',
@@ -26,7 +26,7 @@ export function PluginsSetting() {
   const action = useAction();
   const [done, setDone] = useState<string | null>(null);
 
-  if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <div className="panel muted">{t('app.loading')}</div>;
+  if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;
 
   const restart = [
     ...data.pending.filter((p) => !p.skipped).map((p) => t('plugins.restart.installed', { name: p.name, version: p.version })),

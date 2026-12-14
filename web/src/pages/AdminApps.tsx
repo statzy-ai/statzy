@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { admin, api, type AppCall, type AppInput, type AppSignIn, type AppTool, type AppToolChanges, type AppToolClass, type TeamApp } from '../api';
 import { currentLanguage, plural, relativeTime, t, type MessageKey } from '../i18n';
-import { ErrorText, Icon, Notice, SettingsSection, useAction, useLoad, WarnTag, PageLoading, LoadFailed, StaleNotice } from '../ui';
+import { ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, PageLoading, LoadFailed, StaleNotice } from '../ui';
 import { FormActions, useForm } from '../forms';
 import { Segmented } from '../choices';
 
@@ -481,42 +481,52 @@ function Calls({ calls }: { calls: AppCall[] }) {
   const lang = currentLanguage();
   return (
     <SettingsSection wide title={t('apps.calls')}>
-      <div className="table-wrap">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th scope="col">{t('apps.calls.when')}</th>
-              <th scope="col">{t('apps.calls.tool')}</th>
-              <th scope="col">{t('apps.calls.who')}</th>
-              <th scope="col">{t('apps.calls.outcome')}</th>
-              <th scope="col">{t('apps.calls.args')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {calls.map((c, i) => (
-              <tr key={i}>
-                <td className="small">{relativeTime(c.at)}</td>
-                <td>
-                  <code>
-                    {c.app} · {c.tool}
-                  </code>{' '}
-                  <span className="tag">{t(`apps.source.${c.source ?? 'assistant'}` as MessageKey)}</span>
-                </td>
-                <td className="small">{c.by ?? '—'}</td>
-                <td className="small">
-                  {c.outcome === 'ok' ? <span className="tag good">{t('apps.outcome.ok')}</span> : <WarnTag>{t(`apps.outcome.${c.outcome}` as MessageKey)}</WarnTag>}{' '}
-                  <span className="muted">
-                    {t('apps.calls.ms', { ms: c.duration_ms.toLocaleString(lang) })}
-                    {c.bytes > 0 ? ` · ${t('apps.calls.kb', { kb: (c.bytes / 1024).toLocaleString(lang, { maximumFractionDigits: 1 }) })}` : ''}
-                  </span>
-                  {c.error && <div className="muted small app-call-error">{c.error}</div>}
-                </td>
-                <td className="small">{c.args === null ? <span className="muted">{t('apps.calls.argsHidden')}</span> : <code>{JSON.stringify(c.args)}</code>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ListTable
+        label={t('apps.calls')}
+        rows={calls.map((c, i) => ({ ...c, key: String(i) }))}
+        rowKey={(c) => c.key}
+        columns={[
+          { key: 'when', title: t('apps.calls.when'), kind: 'text', width: 'max-content', cell: (c) => <span className="small">{relativeTime(c.at)}</span> },
+          {
+            key: 'tool',
+            title: t('apps.calls.tool'),
+            kind: 'name',
+            width: 'minmax(0, 1.2fr)',
+            cell: (c) => (
+              <>
+                <code>
+                  {c.app} · {c.tool}
+                </code>{' '}
+                <span className="tag">{t(`apps.source.${c.source ?? 'assistant'}` as MessageKey)}</span>
+              </>
+            ),
+          },
+          { key: 'who', title: t('apps.calls.who'), kind: 'text', width: 'minmax(0, 0.8fr)', cell: (c) => <span className="small">{c.by ?? '—'}</span> },
+          {
+            key: 'outcome',
+            title: t('apps.calls.outcome'),
+            kind: 'text',
+            width: 'minmax(0, 1.2fr)',
+            cell: (c) => (
+              <div className="small">
+                {c.outcome === 'ok' ? <span className="tag good">{t('apps.outcome.ok')}</span> : <WarnTag>{t(`apps.outcome.${c.outcome}` as MessageKey)}</WarnTag>}{' '}
+                <span className="muted">
+                  {t('apps.calls.ms', { ms: c.duration_ms.toLocaleString(lang) })}
+                  {c.bytes > 0 ? ` · ${t('apps.calls.kb', { kb: (c.bytes / 1024).toLocaleString(lang, { maximumFractionDigits: 1 }) })}` : ''}
+                </span>
+                {c.error && <div className="muted small app-call-error">{c.error}</div>}
+              </div>
+            ),
+          },
+          {
+            key: 'args',
+            title: t('apps.calls.args'),
+            kind: 'text',
+            width: 'minmax(0, 1.4fr)',
+            cell: (c) => <span className="small">{c.args === null ? <span className="muted">{t('apps.calls.argsHidden')}</span> : <code className="app-call-args">{JSON.stringify(c.args)}</code>}</span>,
+          },
+        ]}
+      />
     </SettingsSection>
   );
 }

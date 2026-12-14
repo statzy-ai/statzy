@@ -520,6 +520,7 @@ input[type='checkbox'], input[type='radio'] { min-height: 0; accent-color: var(-
 .app-tools input[type='number'] { width: 76px; }
 .app-tools pre { max-height: 240px; overflow: auto; font-size: var(--text-sm); margin: var(--space-1) 0 0; }
 .app-call-error { max-width: 420px; overflow-wrap: anywhere; }
+.app-call-args { overflow-wrap: anywhere; }
 .person-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent); font-size: var(--text-md); font-weight: 500; }
 .person-chip button { border: 0; background: transparent; color: inherit; font: inherit; font-size: var(--text-lg); line-height: 1; width: 24px; height: 24px; border-radius: var(--radius-sm); cursor: pointer; }
 .person-chip button:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
@@ -2432,11 +2433,9 @@ body:has(.ask-dock) .app-toast { bottom: 88px; }
 /* An incremental extract: its key columns side by side, and reading it again from a value under its row. */
 .ext-inc { border-left: 2px solid var(--line); padding-left: 12px; }
 .ext-inc-keys { flex-wrap: wrap; gap: 4px 14px; }
-.admin-table tr.ext-reread > td { background: var(--sunken); }
-/* Four actions: two lines of two rather than one row that squeezes the others. */
-.admin-table td.actions.ext-actions { white-space: normal; }
-@media (width >= 900px) { .admin-table td.actions.ext-actions { min-width: 15rem; } }
-.admin-table td.actions.ext-actions .btn { margin: 2px 0 2px 4px; }
+.ext-list .ext-reread { background: var(--sunken); border-radius: var(--radius-md); padding: var(--space-3); }
+/* Up to five actions: lines of a few rather than one row that squeezes the other columns. */
+.ext-list .lt-controls { flex-wrap: wrap; white-space: normal; row-gap: 4px; }
 /* A table read from an address: where from, and how often (a choice for editors and leads). */
 .files-source { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
 .files-source-from { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
