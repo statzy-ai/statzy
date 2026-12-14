@@ -2104,7 +2104,7 @@ li.md-task { list-style: none; }
 .lt-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; row-gap: var(--space-2); padding: 12px var(--space-4); border-top: 1px solid var(--line); min-width: 0; }
 .lt-head { padding-block: 8px; border-top: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: color-mix(in srgb, var(--sunken) 45%, var(--surface)); color: var(--muted); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
 .set-box > :not(.list-table) + .list-table > .lt-head { border-radius: 0; }
-.set-box > .set-row + .list-table > .lt-head, .list-table + .set-row { border-top: 1px solid var(--line); }
+.set-box > .set-row + .list-table > .lt-head, .list-table + .set-row, .list-table + form > .set-row:first-child { border-top: 1px solid var(--line); }
 .lt-cell { min-width: 0; }
 .lt-text, .lt-name { overflow-wrap: anywhere; }
 .lt-text { font-size: var(--text-md); color: var(--muted); }

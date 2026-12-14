@@ -1,6 +1,6 @@
 import { useEffect, useState, useId } from 'react';
 import { admin, type MonthlyChecks, type TeamEvalRun } from '../api';
-import { formatDate, formatUsd, ErrorText, Icon, LoadFailed, SettingRow, SettingsSection, Switch, useAction, useLoad, WarnTag } from '../ui';
+import { formatDate, formatUsd, ErrorText, Icon, ListTable, LoadFailed, SettingRow, SettingsSection, Switch, useAction, useLoad, WarnTag } from '../ui';
 import { currentLanguage, plural, t } from '../i18n';
 import { TriangleAlert } from 'lucide-react';
 import { Link } from '../router';
@@ -133,26 +133,30 @@ export function TeamEvals({ team, active = true }: { team: string; active?: bool
 
       {data.runs.length > 0 && (
         <SettingsSection wide title={t('eval.runs')}>
-          <div className="table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>{t('eval.model')}</th>
-                  <th>{t('eval.when')}</th>
-                  <th>{t('eval.passed')}</th>
-                  <th>{t('eval.spent')}</th>
-                  <th>
-                    <span className="sr-only">{t('eval.details')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.runs.map((r) => (
-                  <RunRows key={r.id} run={r} active={active} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ListTable
+            label={t('eval.runs')}
+            rows={data.runs}
+            rowKey={(r) => r.id}
+            detail={(r) => (open === r.id ? <RunDetail run={r} active={active} /> : null)}
+            columns={[
+              { key: 'model', title: t('eval.model'), kind: 'name', cell: (r) => r.label },
+              { key: 'when', title: t('eval.when'), kind: 'text', cell: (r) => formatDate(r.started_at) },
+              { key: 'passed', title: t('eval.passed'), kind: 'text', width: 'minmax(0, 2.4fr)', cell: (r) => <RunPassed run={r} /> },
+              { key: 'spent', title: t('eval.spent'), kind: 'text', width: 'max-content', cell: (r) => formatUsd(r.usd) },
+              {
+                key: 'details',
+                title: t('eval.details'),
+                kind: 'controls',
+                width: 'max-content',
+                quietTitle: true,
+                cell: (r) => (
+                  <button type="button" className="btn btn-small btn-ghost" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                    {t('eval.details')}
+                  </button>
+                ),
+              },
+            ]}
+          />
         </SettingsSection>
       )}
     </>
@@ -197,88 +201,77 @@ function MonthlyRow(props: { team: string; monthly: MonthlyChecks; verified: num
   );
 }
 
-function RunRows({ run, active, open, onToggle }: { run: TeamEvalRun; active: boolean; open: boolean; onToggle: () => void }) {
-  // An answer is a conversation of whoever started the run, read in this team: the link only where it opens.
-  const canOpen = run.mine !== false && active;
+/** How a run went: its verified answers given again, the questions passed, how many figures were found. */
+function RunPassed({ run }: { run: TeamEvalRun }) {
   const total = run.cases * run.repeats;
   const figures = run.results.filter((x) => x.figures !== null);
   const found = figures.length ? figures.reduce((n, x) => n + x.figures!, 0) / figures.length : null;
   return (
     <>
-      <tr>
-        <td>{run.label}</td>
-        <td>{formatDate(run.started_at)}</td>
-        <td>
-          {run.reason === 'guide' && <span className="tag">{t('eval.afterGuide')}</span>}
-          {run.reason === 'monthly' && <span className="tag">{t('eval.monthlyTag')}</span>}
-          {run.delegation && <span className="tag">{t('eval.helpersTag')}</span>}{' '}
-          {run.verified ? (
-            // Verified answers first: the figures the team approved, given again or not.
-            <span className={run.unchanged === run.verified ? '' : 'warn-text'}>
-              {run.unchanged !== run.verified && <Icon icon={TriangleAlert} />}
-              {t('eval.unchanged', { n: run.unchanged ?? 0, total: run.verified })}
+      {run.reason === 'guide' && <span className="tag">{t('eval.afterGuide')}</span>}
+      {run.reason === 'monthly' && <span className="tag">{t('eval.monthlyTag')}</span>}
+      {run.delegation && <span className="tag">{t('eval.helpersTag')}</span>}{' '}
+      {run.verified ? (
+        // Verified answers first: the figures the team approved, given again or not.
+        <span className={run.unchanged === run.verified ? '' : 'warn-text'}>
+          {run.unchanged !== run.verified && <Icon icon={TriangleAlert} />}
+          {t('eval.unchanged', { n: run.unchanged ?? 0, total: run.verified })}
+          {' · '}
+        </span>
+      ) : null}
+      {run.finished_at ? t('eval.passedOf', { passed: run.passed, total }) : t('eval.running', { done: run.results.length, total })}
+      {run.stopped && <span className="muted"> · {t('eval.stopped', { done: run.results.length })}</span>}
+      {found !== null && <span className="muted"> · {t('eval.figures', { pct: percent(found) })}</span>}
+    </>
+  );
+}
+
+/** Each question of a run: passed or not, the checks it missed, what it cost, and its answer when it opens here. */
+function RunDetail({ run, active }: { run: TeamEvalRun; active: boolean }) {
+  // An answer is a conversation of whoever started the run, read in this team: the link only where it opens.
+  const canOpen = run.mine !== false && active;
+  return (
+    <ul className="eval-results">
+      {run.results.map((x) => (
+        <li key={`${x.question}:${x.attempt}`} className={x.passed ? 'is-pass' : 'is-fail'}>
+          <strong>{x.passed ? '✓' : '✗'}</strong> {x.question}
+          {run.repeats > 1 && <span className="muted"> ({x.attempt})</span>}
+          <span className="muted small">
+            {' '}
+            · {CHECKS.filter((c) => !x.checks[c]).map((c) => t(`eval.check.${c}`)).join(', ') || t('eval.allChecks')} ·{' '}
+            {plural(x.steps, 'eval.steps.one', 'eval.steps.other')} · {seconds(x.seconds)} · {formatUsd(x.usd)}
+            {x.figures !== null && ` · ${t('eval.figures', { pct: percent(x.figures) })}`}
+          </span>
+          {x.verdict && (
+            <>
+              {' '}
+              {x.verdict === 'same' ? <span className="tag good">{t('eval.verdict.same')}</span> : <WarnTag>{t(`eval.verdict.${x.verdict}`)}</WarnTag>}
+            </>
+          )}
+          {x.conversation_id && canOpen && (
+            <>
+              {' '}
+              <Link href={pageChatHref('analysis', x.conversation_id)}>{t('eval.open')}</Link>
+            </>
+          )}
+          {x.case_id && x.verdict && (
+            <>
               {' · '}
-            </span>
-          ) : null}
-          {run.finished_at ? t('eval.passedOf', { passed: run.passed, total }) : t('eval.running', { done: run.results.length, total })}
-          {run.stopped && <span className="muted"> · {t('eval.stopped', { done: run.results.length })}</span>}
-          {found !== null && <span className="muted"> · {t('eval.figures', { pct: percent(found) })}</span>}
-        </td>
-        <td>{formatUsd(run.usd)}</td>
-        <td>
-          <button type="button" className="btn btn-small btn-ghost" aria-expanded={open} onClick={onToggle}>
-            {t('eval.details')}
-          </button>
-        </td>
-      </tr>
-      {open && (
-        <tr>
-          <td colSpan={5}>
-            <ul className="eval-results">
-              {run.results.map((x) => (
-                <li key={`${x.question}:${x.attempt}`} className={x.passed ? 'is-pass' : 'is-fail'}>
-                  <strong>{x.passed ? '✓' : '✗'}</strong> {x.question}
-                  {run.repeats > 1 && <span className="muted"> ({x.attempt})</span>}
-                  <span className="muted small">
-                    {' '}
-                    · {CHECKS.filter((c) => !x.checks[c]).map((c) => t(`eval.check.${c}`)).join(', ') || t('eval.allChecks')} ·{' '}
-                    {plural(x.steps, 'eval.steps.one', 'eval.steps.other')} · {seconds(x.seconds)} · {formatUsd(x.usd)}
-                    {x.figures !== null && ` · ${t('eval.figures', { pct: percent(x.figures) })}`}
-                  </span>
-                  {x.verdict && (
-                    <>
-                      {' '}
-                      {x.verdict === 'same' ? <span className="tag good">{t('eval.verdict.same')}</span> : <WarnTag>{t(`eval.verdict.${x.verdict}`)}</WarnTag>}
-                    </>
-                  )}
-                  {x.conversation_id && canOpen && (
-                    <>
-                      {' '}
-                      <Link href={pageChatHref('analysis', x.conversation_id)}>{t('eval.open')}</Link>
-                    </>
-                  )}
-                  {x.case_id && x.verdict && (
-                    <>
-                      {' · '}
-                      <Link href={pageChatHref('analysis', x.case_id)}>{t('eval.reference')}</Link>
-                    </>
-                  )}
-                  {x.compared && x.compared.length > 0 && (
-                    <ul className="eval-figures small">
-                      {x.compared.map((f) => (
-                        <li key={f.label} className={f.found === null ? 'warn-text' : undefined}>
-                          {f.label}: {t('eval.expected', { value: number(f.expected), tolerance: number(f.tolerance) })} →{' '}
-                          {f.found === null ? t('eval.notFound') : number(f.found)}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+              <Link href={pageChatHref('analysis', x.case_id)}>{t('eval.reference')}</Link>
+            </>
+          )}
+          {x.compared && x.compared.length > 0 && (
+            <ul className="eval-figures small">
+              {x.compared.map((f) => (
+                <li key={f.label} className={f.found === null ? 'warn-text' : undefined}>
+                  {f.label}: {t('eval.expected', { value: number(f.expected), tolerance: number(f.tolerance) })} →{' '}
+                  {f.found === null ? t('eval.notFound') : number(f.found)}
                 </li>
               ))}
             </ul>
-          </td>
-        </tr>
-      )}
-    </>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

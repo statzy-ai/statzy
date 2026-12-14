@@ -1,7 +1,7 @@
 import { useState, type FormEvent, useId } from 'react';
 import { admin, type AiProvider } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, formatUsd, LoadFailed, Notice, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, ListTable, LoadFailed, Notice, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
 import { Segmented } from '../choices';
@@ -307,50 +307,46 @@ export function AssistantSettings({ org }: { org: string }) {
 
       {data.configured && (
         <SettingsSection wide title={t('ai.usageTitle')} description={t('ai.limitHint')}>
-          <div className="table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>{t('ai.team')}</th>
-                  <th>{t('ai.used')}</th>
-                  <th>{t('ai.limit')}</th>
-                  <th>
-                    <span className="sr-only">{t('common.save')}</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.teams.map((team) => (
-                  <tr key={team.team}>
-                    <td>{team.name}</td>
-                    <td>{formatUsd(team.used_usd)}</td>
-                    <td>
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        aria-label={t('ai.limitFor', { team: team.name })}
-                        placeholder={t('ai.limitDefault', { limit: formatUsd(data.team_monthly_limit_usd) })}
-                        value={teamLimits[team.team] ?? (team.limit_usd === null ? '' : String(team.limit_usd))}
-                        onChange={(e) => setTeamLimits({ ...teamLimits, [team.team]: e.target.value })}
-                      />
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn btn-small"
-                        disabled={action.busy || teamLimits[team.team] === undefined}
-                        onClick={() => saveTeam(team.team)}
-                      >
-                        {t('common.save')}
-                      </button>
-                      <SavedMark show={saved.saved === team.team} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ListTable
+            label={t('ai.usageTitle')}
+            rows={data.teams}
+            rowKey={(team) => team.team}
+            columns={[
+              { key: 'team', title: t('ai.team'), kind: 'name', cell: (team) => team.name },
+              { key: 'used', title: t('ai.used'), kind: 'text', cell: (team) => formatUsd(team.used_usd) },
+              {
+                key: 'limit',
+                title: t('ai.limit'),
+                kind: 'text',
+                cell: (team) => (
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    aria-label={t('ai.limitFor', { team: team.name })}
+                    placeholder={t('ai.limitDefault', { limit: formatUsd(data.team_monthly_limit_usd) })}
+                    value={teamLimits[team.team] ?? (team.limit_usd === null ? '' : String(team.limit_usd))}
+                    onChange={(e) => setTeamLimits({ ...teamLimits, [team.team]: e.target.value })}
+                  />
+                ),
+              },
+              {
+                key: 'save',
+                title: t('common.save'),
+                kind: 'controls',
+                width: 'max-content',
+                quietTitle: true,
+                cell: (team) => (
+                  <>
+                    <button type="button" className="btn btn-small" disabled={action.busy || teamLimits[team.team] === undefined} onClick={() => saveTeam(team.team)}>
+                      {t('common.save')}
+                    </button>
+                    <SavedMark show={saved.saved === team.team} />
+                  </>
+                ),
+              },
+            ]}
+          />
         </SettingsSection>
       )}
 

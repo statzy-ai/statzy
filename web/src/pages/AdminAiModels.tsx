@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent, useId } from 'react';
+import { useState, type FormEvent, useId } from 'react';
 import {
   admin,
   AI_ROLES,
@@ -12,7 +12,7 @@ import {
   type ServerKind,
 } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, SavedMark, SettingRow, SettingsSection, Switch, useAction, useSavedMark } from '../ui';
+import { confirmAction, ErrorText, formatDate, ListTable, SavedMark, SettingRow, SettingsSection, Switch, useAction, useSavedMark, type ListColumn } from '../ui';
 import { Segmented } from '../choices';
 
 /** A model with the provider it runs at. */
@@ -197,140 +197,141 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
   return (
     <>
       <SettingsSection wide title={t('ai.models.title')} description={t('ai.models.desc')}>
-        <div className="table-wrap">
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>{t('ai.models.model')}</th>
-                <th>{t('ai.models.provider')}</th>
-                <th>{t('ai.models.price')}</th>
-                <th>{t('ai.models.offered')}</th>
-                <th>{t('ai.probe.last')}</th>
-                <th>
-                  <span className="sr-only">{t('common.remove')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {models.map((m) => (
-                <Fragment key={m.id}>
-                <tr>
-                  <td>
-                    {m.name}
-                    {m.name !== m.model && <span className="muted"> · {m.model}</span>}
-                    {m.retired && <span className="muted"> · {t('ai.models.retired')}</span>}
-                  </td>
-                  <td>{m.provider.name}</td>
-                  <td>{price(m)}</td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      aria-label={t('ai.models.offeredFor', { model: m.name })}
-                      checked={m.offered}
-                      disabled={action.busy || (m.retired && !m.offered)}
-                      onChange={(e) => run(() => admin.updateAiModel(org, m.id, { offered: e.target.checked }), `offered:${m.id}`)}
-                    />
-                    <SavedMark show={saved.saved === `offered:${m.id}`} />
-                  </td>
-                  <td>
-                    <ProbeResult probe={m.probe} at={m.probed_at} />
-                  </td>
-                  <td className="row">
-                    {!m.retired && (
-                      <button type="button" className="btn btn-small" disabled={action.busy} onClick={() => void test(m)} aria-label={t('ai.probe.testModel', { model: m.name })}>
-                        {t('ai.probe.test')}
-                      </button>
-                    )}
-                    <button type="button" className="btn btn-small btn-ghost" aria-expanded={editing === m.id} onClick={() => setEditing(editing === m.id ? null : m.id)} aria-label={t('ai.models.editOf', { name: m.name })}>
-                      {t('ai.models.edit')}
+        <ListTable
+          label={t('ai.models.title')}
+          rows={models}
+          rowKey={(m) => m.id}
+          detail={(m) => (editing === m.id ? <EditModel org={org} m={m} onDone={edited} onCancel={() => setEditing(null)} /> : null)}
+          columns={[
+            {
+              key: 'model',
+              title: t('ai.models.model'),
+              kind: 'name',
+              width: 'minmax(0, 1.4fr)',
+              cell: (m) => (
+                <span>
+                  {m.name}
+                  {m.name !== m.model && <span className="muted"> · {m.model}</span>}
+                  {m.retired && <span className="muted"> · {t('ai.models.retired')}</span>}
+                </span>
+              ),
+            },
+            { key: 'provider', title: t('ai.models.provider'), kind: 'text', cell: (m) => m.provider.name },
+            { key: 'price', title: t('ai.models.price'), kind: 'text', cell: (m) => price(m) },
+            {
+              key: 'offered',
+              title: t('ai.models.offered'),
+              kind: 'text',
+              width: 'max-content',
+              cell: (m) => (
+                <>
+                  <input
+                    type="checkbox"
+                    aria-label={t('ai.models.offeredFor', { model: m.name })}
+                    checked={m.offered}
+                    disabled={action.busy || (m.retired && !m.offered)}
+                    onChange={(e) => run(() => admin.updateAiModel(org, m.id, { offered: e.target.checked }), `offered:${m.id}`)}
+                  />
+                  <SavedMark show={saved.saved === `offered:${m.id}`} />
+                </>
+              ),
+            },
+            { key: 'probe', title: t('ai.probe.last'), kind: 'text', cell: (m) => <ProbeResult probe={m.probe} at={m.probed_at} /> },
+            {
+              key: 'actions',
+              title: t('common.actions'),
+              kind: 'controls',
+              width: 'max-content',
+              quietTitle: true,
+              cell: (m) => (
+                <>
+                  {!m.retired && (
+                    <button type="button" className="btn btn-small" disabled={action.busy} onClick={() => void test(m)} aria-label={t('ai.probe.testModel', { model: m.name })}>
+                      {t('ai.probe.test')}
                     </button>
-                    {!inUse.has(m.id) && (
-                      <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void remove(m)}>
-                        {t('common.remove')}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-                {editing === m.id && (
-                  <tr>
-                    <td colSpan={6}>
-                      <EditModel org={org} m={m} onDone={edited} onCancel={() => setEditing(null)} />
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="table-wrap">
-          <table className="admin-table">
-            <caption className="sr-only">{t('ai.providers.caption')}</caption>
-            <thead>
-              <tr>
-                <th>{t('ai.models.provider')}</th>
-                <th>{t('ai.providers.address')}</th>
-                <th>{t('ai.server')}</th>
-                <th>
-                  <span className="sr-only">{t('common.remove')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.providers.map((p) => (
-                <Fragment key={p.id}>
-                <tr>
-                  <td>
-                    {p.name}
-                    {p.key_hint && <span className="muted"> · {p.key_hint}</span>}
-                  </td>
-                  <td>{p.kind === 'anthropic' ? t('ai.provider.anthropic') : p.base_url}</td>
-                  <td>
-                    {p.kind === 'openai' && (
-                      <select
-                        aria-label={t('ai.serverOf', { name: p.name })}
-                        value={p.server}
-                        disabled={action.busy}
-                        onChange={(e) => run(() => admin.updateAiProvider(org, p.id, { server: e.target.value as ServerKind }), `server:${p.id}`)}
-                      >
-                        {SERVERS.map((k) => (
-                          <option key={k} value={k}>
-                            {t(`ai.server.${k}`)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    <SavedMark show={saved.saved === `server:${p.id}`} />
-                  </td>
-                  <td className="row">
-                    <button
-                      type="button"
-                      className="btn btn-small btn-ghost"
-                      aria-expanded={editing === `provider:${p.id}`}
-                      onClick={() => setEditing(editing === `provider:${p.id}` ? null : `provider:${p.id}`)}
-                      aria-label={t('ai.models.editOf', { name: p.name })}
+                  )}
+                  <button type="button" className="btn btn-small btn-ghost" aria-expanded={editing === m.id} onClick={() => setEditing(editing === m.id ? null : m.id)} aria-label={t('ai.models.editOf', { name: m.name })}>
+                    {t('ai.models.edit')}
+                  </button>
+                  {!inUse.has(m.id) && (
+                    <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void remove(m)}>
+                      {t('common.remove')}
+                    </button>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
+        <ListTable
+          label={t('ai.providers.caption')}
+          rows={data.providers}
+          rowKey={(p) => p.id}
+          detail={(p) => (editing === `provider:${p.id}` ? <EditProvider org={org} p={p} onDone={edited} onCancel={() => setEditing(null)} /> : null)}
+          columns={[
+            {
+              key: 'provider',
+              title: t('ai.models.provider'),
+              kind: 'name',
+              cell: (p) => (
+                <span>
+                  {p.name}
+                  {p.key_hint && <span className="muted"> · {p.key_hint}</span>}
+                </span>
+              ),
+            },
+            { key: 'address', title: t('ai.providers.address'), kind: 'text', width: 'minmax(0, 1.4fr)', cell: (p) => (p.kind === 'anthropic' ? t('ai.provider.anthropic') : p.base_url) },
+            {
+              key: 'server',
+              title: t('ai.server'),
+              kind: 'text',
+              // Only an OpenAI-compatible server has a kind to choose: Anthropic's cell stays empty (and unlabeled where rows stack).
+              cell: (p) =>
+                p.kind === 'openai' ? (
+                  <>
+                    <select
+                      aria-label={t('ai.serverOf', { name: p.name })}
+                      value={p.server}
+                      disabled={action.busy}
+                      onChange={(e) => run(() => admin.updateAiProvider(org, p.id, { server: e.target.value as ServerKind }), `server:${p.id}`)}
                     >
-                      {t('ai.models.edit')}
+                      {SERVERS.map((k) => (
+                        <option key={k} value={k}>
+                          {t(`ai.server.${k}`)}
+                        </option>
+                      ))}
+                    </select>
+                    <SavedMark show={saved.saved === `server:${p.id}`} />
+                  </>
+                ) : null,
+            },
+            {
+              key: 'actions',
+              title: t('common.actions'),
+              kind: 'controls',
+              width: 'max-content',
+              quietTitle: true,
+              cell: (p) => (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-small btn-ghost"
+                    aria-expanded={editing === `provider:${p.id}`}
+                    onClick={() => setEditing(editing === `provider:${p.id}` ? null : `provider:${p.id}`)}
+                    aria-label={t('ai.models.editOf', { name: p.name })}
+                  >
+                    {t('ai.models.edit')}
+                  </button>
+                  {!p.models.some((m) => inUse.has(m.id)) && (
+                    <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void removeProvider(p)}>
+                      {t('ai.models.removeProvider', { name: p.name })}
                     </button>
-                    {!p.models.some((m) => inUse.has(m.id)) && (
-                      <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" disabled={action.busy} onClick={() => void removeProvider(p)}>
-                        {t('ai.models.removeProvider', { name: p.name })}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-                {editing === `provider:${p.id}` && (
-                  <tr>
-                    <td colSpan={4}>
-                      <EditProvider org={org} p={p} onDone={edited} onCancel={() => setEditing(null)} />
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
         <AddModel org={org} data={data} onAdded={reload} />
         <div className="set-row">
           <ErrorText>{action.error}</ErrorText>
@@ -386,50 +387,51 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
 
       {offered.length > 0 && (
         <SettingsSection wide title={t('ai.teamModels.title')} description={t('ai.teamModels.desc')}>
-          <div className="table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr>
-                  <th>{t('ai.team')}</th>
-                  {offered.map((m) => (
-                    <th key={m.id}>{m.name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.teams.map((team) => {
-                  const list = data.team_models[team.team] ?? [];
-                  // No list: every offered model.
-                  const allowed = (id: string) => list.length === 0 || list.includes(id);
-                  // The server reads no list as every model: the last one ticked stays, or unticking it would allow them all.
-                  const ticked = offered.filter((o) => allowed(o.id)).length;
-                  return (
-                    <tr key={team.team}>
-                      <td>
-                        {team.name} <SavedMark show={saved.saved === `team:${team.team}`} />
-                      </td>
-                      {offered.map((m) => (
-                        <td key={m.id}>
-                          <input
-                            type="checkbox"
-                            aria-label={t('ai.teamModels.for', { team: team.name, model: m.name })}
-                            checked={allowed(m.id)}
-                            disabled={action.busy || (allowed(m.id) && ticked === 1)}
-                            title={allowed(m.id) && ticked === 1 ? t('ai.teamModels.last') : undefined}
-                            onChange={(e) => {
-                              const next = offered.filter((o) => (o.id === m.id ? e.target.checked : allowed(o.id))).map((o) => o.id);
-                              // Every offered model ticked is the same as no list.
-                              run(() => admin.setTeamAiModels(org, team.team, next.length === offered.length ? [] : next), `team:${team.team}`);
-                            }}
-                          />
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <ListTable
+            label={t('ai.teamModels.title')}
+            rows={data.teams}
+            rowKey={(team) => team.team}
+            columns={[
+              {
+                key: 'team',
+                title: t('ai.team'),
+                kind: 'name',
+                cell: (team) => (
+                  <span>
+                    {team.name} <SavedMark show={saved.saved === `team:${team.team}`} />
+                  </span>
+                ),
+              },
+              ...offered.map(
+                (m): ListColumn<(typeof data.teams)[number]> => ({
+                  key: m.id,
+                  title: m.name,
+                  kind: 'text',
+                  cell: (team) => {
+                    const list = data.team_models[team.team] ?? [];
+                    // No list: every offered model.
+                    const allowed = (id: string) => list.length === 0 || list.includes(id);
+                    // The server reads no list as every model: the last one ticked stays, or unticking it would allow them all.
+                    const last = allowed(m.id) && offered.filter((o) => allowed(o.id)).length === 1;
+                    return (
+                      <input
+                        type="checkbox"
+                        aria-label={t('ai.teamModels.for', { team: team.name, model: m.name })}
+                        checked={allowed(m.id)}
+                        disabled={action.busy || last}
+                        title={last ? t('ai.teamModels.last') : undefined}
+                        onChange={(e) => {
+                          const next = offered.filter((o) => (o.id === m.id ? e.target.checked : allowed(o.id))).map((o) => o.id);
+                          // Every offered model ticked is the same as no list.
+                          run(() => admin.setTeamAiModels(org, team.team, next.length === offered.length ? [] : next), `team:${team.team}`);
+                        }}
+                      />
+                    );
+                  },
+                }),
+              ),
+            ]}
+          />
         </SettingsSection>
       )}
     </>
