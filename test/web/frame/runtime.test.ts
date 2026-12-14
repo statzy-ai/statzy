@@ -23,6 +23,9 @@ window.platform.defineComponent('pt-probe', {
 
 const last = () => contexts.at(-1)!;
 
+/** The page's style sheets in the order the frame adds them: its own, then the core plugin's. */
+const pageStyles = () => readFileSync('web/frame/frame.css', 'utf8') + '\n' + readFileSync('web/core/styles.css', 'utf8');
+
 // Shapes while the data is on the way, as definitions say them (contract 3.2); its own words, read before the frame's.
 window.platform.defineComponent('pt-x-figure', { render: () => undefined, skeleton: { shape: 'figure' } });
 window.platform.defineComponent('pt-x-rows', { render: () => undefined, skeleton: { shape: 'rows' } });
@@ -172,7 +175,7 @@ describe('messages from the parent', () => {
 
   it('scrolls a page past its cap without restyling the tables in it as a scroll box', () => {
     const style = document.createElement('style');
-    style.textContent = readFileSync('web/frame/frame.css', 'utf8');
+    style.textContent = pageStyles();
     document.head.append(style);
     try {
       vi.spyOn(document.body, 'getBoundingClientRect').mockImplementation(() => ({ height: 40_000 }) as DOMRect);
@@ -188,7 +191,7 @@ describe('messages from the parent', () => {
   });
 
   it('prints no controls: they do nothing on paper', () => {
-    const css = readFileSync('web/frame/frame.css', 'utf8');
+    const css = pageStyles();
     // The rules inside each @media print, with their braces balanced.
     let print = '';
     for (const m of css.matchAll(/@media print\s*\{/g)) {

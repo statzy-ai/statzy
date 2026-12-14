@@ -13,6 +13,9 @@ export default defineConfig({
     // The folder holds the plugin's manifest and sample data too.
     emptyOutDir: false,
     target: 'es2020',
+    // Its style sheet is built for the browsers the frame's is (Vite's default), not for es2020's: for those it would add
+    // :-webkit-any() copies of :is() rules, which Chromium weighs as a class, and they would win where the frame's do not.
+    cssTarget: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
     minify: true,
     reportCompressedSize: false,
     rollupOptions: {

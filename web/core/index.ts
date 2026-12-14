@@ -9,6 +9,8 @@
  * contract as any other plugin: window.platform.defineComponent(tag, { render(ctx) }).
  */
 
+// Its style sheet first, so its components are drawn styled.
+import './style';
 import './components/kpi';
 import './components/bar-chart';
 import './components/line-chart';
