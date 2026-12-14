@@ -11,7 +11,7 @@ import { authenticate } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 import type { Ctx } from '../src/http/kit.js';
 import { log } from '../src/log.js';
-import { connectionProblem } from '../src/http/routes/admin/data.js';
+import { connectionProblem } from '../src/connections.js';
 import { toCsv } from '../src/shared/csv.js';
 import { readUpload } from '../src/files.js';
 import { readTable } from '../src/imports.js';

@@ -11,11 +11,9 @@ import { openRuntime, type Runtime } from './runtime.js';
 import { resealAll } from './secret-key.js';
 import {
   addAreaMember,
-  CONNECTION_DEFAULTS,
   connectionKind,
   connectionUrl,
   createArea,
-  createConnection,
   createOrganization,
   createTeam,
   renameTeam,
@@ -28,7 +26,6 @@ import {
   removeMember,
   revokeToken,
   ROLES,
-  setConnectionDatabases,
   setMember,
   setPassword,
   setPluginEnabled,
@@ -37,6 +34,7 @@ import {
 } from './admin.js';
 import { componentGuide } from './plugin-contract.js';
 import { usesCredentials } from './connectors/kinds.js';
+import { createCheckedConnection, testConnection, updateCheckedConnection } from './connections.js';
 import { checkPlugin, newPlugin, previewPlugin } from './plugin-kit.js';
 import { installedRecords, installPlugin, packPlugin, readGallery, removePlugin } from './plugin-gallery.js';
 import { clearTwoFactor } from './two-factor.js';
@@ -294,12 +292,12 @@ async function askHidden(question: string): Promise<string> {
   });
 }
 
-/** Compares what the credential reaches with what the team will use. */
-function reportDatabases(reachable: string[], chosen: string[]) {
-  console.log(`The credential reaches ${reachable.length} database(s): ${reachable.join(', ') || '(none)'}`);
-  const missing = chosen.filter((d) => !reachable.includes(d));
-  if (missing.length) throw new UserError(`The credential does not reach: ${missing.join(', ')}.`);
-  const extra = reachable.filter((d) => !chosen.includes(d));
+const reached = (found: string[]) => `The credential reaches ${found.length} database(s): ${found.join(', ') || '(none)'}`;
+
+/** What the credential reaches, checked already against what the team will use, and a warning when it reaches more. */
+function reportDatabases(found: string[], chosen: string[]) {
+  console.log(reached(found));
+  const extra = found.filter((d) => !chosen.includes(d));
   if (chosen.length && extra.length) {
     console.log(
       `Warning: the credential also reaches ${extra.join(', ')}. The platform will only use ${chosen.join(', ')}, ` +
@@ -483,7 +481,8 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       return;
     }
     case 'connection create': {
-      const team = need(flags, 'team');
+      const teamName = need(flags, 'team');
+      const team = await findTeam(rt.db, teamName);
       const name = need(flags, 'name');
       const url = need(flags, 'url');
       // The kind of database comes from the address: http(s) for ClickHouse, postgres:// or mysql://, or a plugin's scheme.
@@ -493,47 +492,32 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       const username = withCredentials ? need(flags, 'user') : '';
       const databases = list(flags.databases);
       const timeoutS = positiveInt(flags.timeout, 'timeout');
-      const maxRows = positiveInt(flags.rows, 'rows');
       const atOnce = queriesAtOnce(flags['at-once']);
       const password = withCredentials ? (process.env['CONNECTION_PASSWORD'] ?? (await askHidden(`Password for ${username}: `))) : '';
-      const probe = rt.pool.probe(kind, { url, username, timeoutMs: 30_000, maxRows: CONNECTION_DEFAULTS.maxRows, maxConcurrent: 1 }, password);
-      let reachable: string[];
-      try {
-        reachable = await probe.listDatabases();
-      } catch (err) {
-        throw new UserError(`Could not connect to ${url} as ${username}. ${err instanceof Error ? err.message : err}`);
-      } finally {
-        await probe.close();
-      }
-      reportDatabases(reachable, databases);
-      await createConnection(rt.db, rt.box, {
+      // The same checks as the administration's; an operator reads the driver's own words and may choose the databases after.
+      const { found } = await createCheckedConnection(
+        rt,
         team,
-        name,
-        kind,
-        url,
-        username,
-        password,
-        databases,
-        ...(timeoutS ? { timeoutMs: timeoutS * 1000 } : {}),
-        ...(maxRows ? { maxRows } : {}),
-        ...(atOnce ? { maxConcurrent: atOnce } : {}),
-      });
-      await recorded(rt.db, 'connection.create', name, { team }, { kind, databases });
-      console.log(`Connection "${name}" saved in ${team}. The password is stored encrypted.`);
+        { name, url, username, password, databases, timeoutMs: timeoutS ? timeoutS * 1000 : undefined, maxRows: positiveInt(flags.rows, 'rows'), maxConcurrent: atOnce },
+        { operator: true },
+      );
+      reportDatabases(found, databases);
+      await recorded(rt.db, 'connection.create', name, { team: teamName }, { kind, databases });
+      console.log(`Connection "${name}" saved in ${teamName}. The password is stored encrypted.`);
       if (!databases.length) {
-        console.log(`Choose the databases the team will use: pnpm run cli connection databases --team ${team} --name ${name} --databases <db1,db2>`);
+        console.log(`Choose the databases the team will use: pnpm run cli connection databases --team ${teamName} --name ${name} --databases <db1,db2>`);
       }
       return;
     }
     case 'connection databases': {
-      const team = need(flags, 'team');
+      const teamName = need(flags, 'team');
+      const team = await findTeam(rt.db, teamName);
       const name = need(flags, 'name');
       const databases = list(need(flags, 'databases'));
-      const conn = await getConnection(rt.db, team, name);
-      reportDatabases(await rt.pool.get(conn).listDatabases(), databases);
-      await setConnectionDatabases(rt.db, { team, name, databases });
-      await recorded(rt.db, 'connection.update', name, { team }, { databases });
-      console.log(`Team ${team} will use: ${databases.join(', ')}.`);
+      const { found } = await updateCheckedConnection(rt, team, name, { databases }, { operator: true });
+      reportDatabases(found, databases);
+      await recorded(rt.db, 'connection.update', name, { team: teamName }, { databases });
+      console.log(`Team ${teamName} will use: ${databases.join(', ')}.`);
       return;
     }
     case 'connection limits': {
@@ -556,10 +540,13 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       return;
     }
     case 'connection test': {
-      const conn = await getConnection(rt.db, need(flags, 'team'), need(flags, 'name'));
-      const connector = rt.pool.get(conn);
-      reportDatabases(await connector.listDatabases(), conn.databases);
-      const tables = await connector.listTables(conn.databases);
+      const team = await findTeam(rt.db, need(flags, 'team'));
+      const name = need(flags, 'name');
+      const { found, missing } = await testConnection(rt, team, name, { operator: true });
+      console.log(reached(found));
+      if (missing.length) throw new UserError(`The credential does not reach: ${missing.join(', ')}.`, 'invalid', 'connection.missing_dbs', { p1: missing.join(', ') });
+      const conn = await getConnection(rt.db, team, name);
+      const tables = await rt.pool.get(conn).listTables(conn.databases);
       console.log(`Connection works. Tables visible to the team: ${tables.length}.`);
       return;
     }

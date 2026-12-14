@@ -469,7 +469,8 @@ export interface ConnectionRow {
 /** The limits a connection may have, whoever sets them: the web app, the command line or the API. */
 export const CONNECTION_LIMITS = { timeoutMs: [1_000, 600_000], maxRows: [1, 1_000_000], maxConcurrent: [1, MAX_QUERIES_AT_ONCE] } as const;
 
-function checkLimits(input: { timeoutMs?: number | undefined; maxRows?: number | undefined; maxConcurrent?: number | undefined }): void {
+/** A connection's limits, each a whole number within CONNECTION_LIMITS: time in milliseconds, rows, queries at once. */
+export function checkConnectionLimits(input: { timeoutMs?: number | undefined; maxRows?: number | undefined; maxConcurrent?: number | undefined }): void {
   const named = [
     ['timeoutMs', 'The time limit in seconds', 1000],
     ['maxRows', 'The row limit', 1],
@@ -493,7 +494,7 @@ export function checkConnectionName(name: string): void {
 
 export async function createConnection(db: Db, box: SecretBox, input: ConnectionInput) {
   const team = await findTeam(db, input.team);
-  checkLimits(input);
+  checkConnectionLimits(input);
   checkConnectionName(input.name);
   if (usesCredentials(input.kind) && !input.username.trim()) throw new UserError('The connection needs a database user.', 'invalid', 'connection.user_required');
   const settings = {
@@ -523,11 +524,6 @@ export async function getConnection(db: Db, teamRef: TeamName, name: string): Pr
   const rows = await db.query<ConnectionRow>('SELECT * FROM connections WHERE team_id = $1 AND name = $2', [team.id, name]);
   if (!rows[0]) throw new UserError(`Team "${teamText(teamRef)}" has no connection named "${name}".`, 'invalid', 'connection.not_found', { p1: teamText(teamRef), p2: name });
   return rows[0];
-}
-
-export async function setConnectionDatabases(db: Db, input: { team: TeamName; name: string; databases: string[] }) {
-  const conn = await getConnection(db, input.team, input.name);
-  await db.query('UPDATE connections SET databases = $1, updated_at = now() WHERE id = $2', [input.databases, conn.id]);
 }
 
 export async function overview(db: Db) {
@@ -660,7 +656,7 @@ export async function updateConnection(
     if (usesCredentials(conn.kind) && !input.username.trim()) throw new UserError('The connection needs a database user.', 'invalid', 'connection.user_required');
     settings.username = input.username.trim();
   }
-  checkLimits(input);
+  checkConnectionLimits(input);
   if (input.timeoutMs !== undefined) settings.timeoutMs = input.timeoutMs;
   if (input.maxRows !== undefined) settings.maxRows = input.maxRows;
   if (input.maxConcurrent !== undefined) settings.maxConcurrent = input.maxConcurrent;
