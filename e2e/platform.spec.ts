@@ -17,7 +17,10 @@ import { parseAllow, runAgent } from '../src/agents/run.js';
  * reads the test that arrives, asks the (scripted) assistant,
  * selects part of the page, edits it by touching and undoes, switches the
  * language, imports a guide and reads it, and signs out. Each test goes on
- * from the one before.
+ * from the one before, in order, in one worker. A failure does not stop the
+ * run: Playwright starts a new worker for the tests after it, which signs the
+ * admin back in (signBackIn), so each of them still reports; those that needed
+ * what the failed one left fail on their own, with their own error.
  */
 
 const BASE_URL = process.env['E2E_BASE_URL'] ?? '';
@@ -29,7 +32,7 @@ const PASSWORD = 'e2e correct horse battery';
 const SHARE_PASSWORD = 'share e2e password';
 const DASHBOARD = 'sample-sales';
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'default' });
 
 let context: BrowserContext;
 let page: Page;
@@ -75,11 +78,29 @@ const isDataRequest = (url: string, period?: string) => {
   return u.pathname === `/api/dashboards/${DASHBOARD}/data` && (period === undefined || u.searchParams.get('period') === period);
 };
 
-test.beforeAll(async ({ browser }) => {
+/**
+ * After a failed test, the tests left run in a new worker, on a new page that is signed out. It goes back to
+ * where most tests start: the admin signed in again with the password the first test chose, the interface in
+ * English (a failure halfway through the language test would leave it in Spanish), on the sample dashboard.
+ * Without a password yet, or with two-step sign-in on (its codes were the failed worker's), it stays signed out.
+ */
+async function signBackIn() {
+  const call = (method: 'POST' | 'PUT', path: string, data: unknown) => context.request.fetch(`${BASE_URL}${path}`, { method, data, headers: { origin: BASE_URL } });
+  const answer = await call('POST', '/api/auth/login', { email: ADMIN_EMAIL, password: PASSWORD });
+  if (!answer.ok() || ((await answer.json()) as { ok?: boolean }).ok !== true) return;
+  await call('PUT', '/api/me/language', { language: 'en' });
+  await page.goto(`/d/${DASHBOARD}`);
+  // Drawn and settled before a test measures it; a failure before the sample loaded leaves nothing to draw.
+  await expectSampleDrawn(page).then(() => settled(page), () => undefined);
+}
+
+test.beforeAll(async ({ browser }, testInfo) => {
   expect(BASE_URL, 'the global setup starts the server').not.toBe('');
   context = await newContext(browser);
   context.on('request', (r) => r.resourceType() === 'script' && scripts.push(r.url()));
   page = await context.newPage();
+  // The first worker starts the installation; a later one comes after a failure.
+  if (testInfo.workerIndex > 0) await signBackIn();
 });
 
 test.afterAll(async () => {

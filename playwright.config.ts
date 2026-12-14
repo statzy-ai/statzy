@@ -4,14 +4,16 @@ import { defineConfig, devices } from '@playwright/test';
  * The end-to-end suite: a real browser (Chromium) against the platform started
  * by e2e/global-setup.ts on a fresh data folder and a free port. The tests run
  * in order, one after another, as one person setting up an installation would.
- * Build the web app first (pnpm run test:e2e does).
+ * A failure does not hide the tests after it: they go on in a new worker,
+ * signed in again (e2e/platform.spec.ts). Build the web app first (pnpm run
+ * test:e2e does).
  */
 export default defineConfig({
   testDir: 'e2e',
   globalSetup: './e2e/global-setup.ts',
   fullyParallel: false,
   workers: 1,
-  // Each test builds on the one before it (the installation they set up): a retry would start halfway.
+  // Each test builds on the one before it (the installation they set up): a retry would run it alone, halfway.
   retries: 0,
   forbidOnly: Boolean(process.env['CI']),
   timeout: 60_000,
