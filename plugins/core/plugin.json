@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "title": "Core components",
   "description": "Key figures and trends, lists of metrics, bar, line and combined charts with target lines, forecasts and scenarios, progress toward goals as bars or rings, pace toward a target, tables with bars, split bars and status lights, pivot tables with subtotals, hierarchical breakdowns, treemaps, flows between stages, scatter charts, histograms with percentiles and limits, heat maps, calendars, months of events, timelines and Gantt charts, profile cards, rankings and podiums, parts of a whole, before-and-after comparisons, changes either side of zero, bridges between totals, event lists, status by day, cohort tables, spread by group, boards by stage, A/B tests and images. Built in and available to every team.",
   "entry": "index.js",
@@ -569,7 +569,7 @@
       "tag": "pt-combo-chart",
       "kind": "chart",
       "title": "Bars and lines",
-      "description": "Bars and lines on one chart over the same categories or dates: an amount as bars and a rate or average as a line (spend and cost per order, orders and conversion). When the lines are measured another way (line-format differs from format) they get their own axis at the right. Dates and numbers are drawn in their order; other categories in the order of the rows.",
+      "description": "Bars and lines on one chart over the same categories or dates: an amount as bars and a rate or average as a line (spend and cost per order, orders and conversion). When the lines are measured another way (line-format differs from format) they get their own axis at the right. Dates and numbers are drawn in their order; other categories in the order of the rows, or sorted by the first bars. target draws a line across at a goal or a limit.",
       "attributes": {
         "data": {
           "type": "data",
@@ -612,11 +612,26 @@
           "type": "format",
           "description": "How to show the lines' values. When it differs from format, the lines get their own axis at the right."
         },
+        "stacked": {
+          "type": "boolean",
+          "default": false,
+          "description": "With several bars columns: stack the bars instead of grouping them. The lines stay as they are."
+        },
+        "sort": {
+          "type": "enum",
+          "values": [
+            "none",
+            "asc",
+            "desc"
+          ],
+          "default": "none",
+          "description": "Order the categories by the first bars column. For categories, not dates: dates read best in their order."
+        },
         "limit": {
           "type": "number",
           "min": 1,
           "max": 200,
-          "description": "Show only the first N categories. Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers, the first 50 otherwise."
+          "description": "Show only the first N categories (after sorting). Without it the chart draws 50 and says how many there are: the last 50 of dates or numbers in their order (no sort), the first 50 otherwise."
         },
         "title": {
           "type": "string",
@@ -629,6 +644,23 @@
           "max": 800,
           "default": 280,
           "description": "Height in pixels."
+        },
+        "click-filters": {
+          "type": "filters",
+          "description": "Filters a click on a category (its bars or its points) sets, from its row: filter:column pairs, e.g. \"person:ext\". With click-tab, a view of the category clicked."
+        },
+        "click-tab": {
+          "type": "tab",
+          "description": "Tab a click on a category opens, with click-filters set."
+        },
+        "target": {
+          "type": "number",
+          "description": "A line across the chart at this value on the bars' axis (a goal, a budget, a limit), dashed, with its name and value at its end. The axis reaches it when the bars stay short of it."
+        },
+        "target-label": {
+          "type": "string",
+          "text": "words",
+          "description": "Name of the line drawn at target. Default: Target."
         },
         "events": {
           "type": "string",

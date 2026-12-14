@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../../../web/frame/runtime';
 import '../../../plugins/core/index.js';
 import { charts, fakeEcharts, lastChart } from './fake-echarts';
-import { listen, send, show, source, text } from './harness';
+import { listen, send, sent, show, source, text } from './harness';
 
 /*
  * The core plugin's newer components (pt-combo-chart, pt-sparkline,
@@ -70,6 +70,50 @@ describe('pt-combo-chart', () => {
     expect(text(el.querySelector('.pt-chart-note'))).toMatch(/50.*60/);
     const none = show('<pt-combo-chart data="empty" x="k" bars="v" lines="r"></pt-combo-chart>', { empty: source({ k: 'String', v: 'Int32', r: 'Float64' }, []) });
     expect(none.querySelector('.pt-empty')).not.toBeNull();
+  });
+  // What a bar chart has: sort, stacked bars, a target line and a click that filters the page.
+  const byChannel = source({ channel: 'String', paid: 'Int32', organic: 'Int32', rate: 'Float64' }, [
+    ['Mail', 10, 5, 0.2],
+    ['Search', 30, 10, 0.4],
+    ['Social', 20, 2, 0.1],
+  ]);
+
+  it('sorts by the first bars and stacks the bars, the lines staying as they are', () => {
+    show('<pt-combo-chart data="by" x="channel" bars="paid, organic" lines="rate" line-format="pct" sort="desc" stacked="true"></pt-combo-chart>', { by: byChannel });
+    const o = lastChart().option;
+    expect(o.xAxis.data).toEqual(['Search', 'Social', 'Mail']);
+    expect(o.series.map((s: { stack?: string }) => s.stack)).toEqual(['bars', 'bars', undefined]);
+    expect(o.series[0].data).toEqual([30, 20, 10]);
+    // Only the top bar is rounded.
+    expect(o.series[0].itemStyle.borderRadius).toBe(0);
+    expect(o.series[1].itemStyle.borderRadius).toEqual([2, 2, 0, 0]);
+    show('<pt-combo-chart data="by" x="channel" bars="paid" lines="rate" stacked="true" sort="asc"></pt-combo-chart>', { by: byChannel });
+    expect(lastChart().option.xAxis.data).toEqual(['Mail', 'Social', 'Search']);
+    // One bars column has nothing to stack on.
+    expect(lastChart().option.series[0].stack).toBeUndefined();
+  });
+
+  it('draws a target on the bars’ axis, reached by the axis and said in words', () => {
+    show('<pt-combo-chart data="by" x="channel" bars="paid, organic" lines="rate" line-format="pct" stacked="true" target="60" target-label="Goal" title="Leads"></pt-combo-chart>', { by: byChannel });
+    const chart = lastChart();
+    const option = chart.option;
+    expect(option.series[0].markLine.data[0].yAxis).toBe(60);
+    // The stacked bars reach 40 at most: the left axis goes up to the line.
+    expect(option.yAxis[0].max).toBeGreaterThanOrEqual(60);
+    expect(chart.getDom().getAttribute('aria-label')).toMatch(/Goal/);
+    show('<pt-combo-chart data="by" x="channel" bars="paid" lines="rate"></pt-combo-chart>', { by: byChannel });
+    expect(lastChart().option.series[0].markLine).toBeUndefined();
+  });
+
+  it('sets the filters of the page from the category clicked, by its bars, its points or the keyboard', () => {
+    const el = show('<pt-combo-chart data="by" x="channel" bars="paid" lines="rate" sort="desc" click-filters="source:channel" click-tab="source"></pt-combo-chart>', { by: byChannel });
+    const before = sent('filter').length;
+    lastChart().fire('click', { dataIndex: 0, seriesIndex: 1 });
+    expect(sent('filter').slice(before)).toEqual([{ type: 'filter', values: { source: 'Search' }, tab: 'source' }]);
+    const host = el.querySelector<HTMLElement>('.pt-chart')!;
+    for (let i = 0; i < 3; i++) host.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(sent('filter').slice(before)[1]).toEqual({ type: 'filter', values: { source: 'Mail' }, tab: 'source' });
   });
 });
 

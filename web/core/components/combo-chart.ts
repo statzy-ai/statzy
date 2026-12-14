@@ -1,8 +1,10 @@
-import { define } from '../define';
-import { baseOption, chartText, describe, legend, limitCategories, pointsOnHover, startChart } from '../shared/chart';
+import { columnSet, define } from '../define';
+import { baseOption, chartText, describe, legend, limitCategories, onChoose, pointsOnHover, startChart } from '../shared/chart';
 import { seriesColors } from '../shared/colour';
+import { chartTarget, saidTarget } from '../shared/compare';
 import { addTitle, empty, note, truncatedNote } from '../shared/dom';
 import { axisFormat, fixFormat, mixedCurrencies } from '../shared/format';
+import { clickOf } from '../shared/interact';
 import { eventPlaces, eventsWanted, markEvents } from '../shared/events';
 import { categoryLabels, inOrder } from '../shared/rows';
 
@@ -18,9 +20,18 @@ define('pt-combo-chart', {
     const lines = ctx.list('lines');
     const barLabels = ctx.list('bar-labels');
     const lineLabels = ctx.list('line-labels');
+    const stacked = ctx.bool('stacked', false) && bars.length > 1;
     addTitle(ctx);
-    // Dates and numbers in their order; other categories as the rows come.
-    const limited = limitCategories(ctx, x, inOrder(ctx, x, table.rows), false);
+    // Without a sort, dates and numbers in their order; other categories as the rows come. A sort goes by the first bars.
+    const ordered = inOrder(ctx, x, table.rows);
+    const sort = ctx.attr('sort');
+    if (sort === 'asc' || sort === 'desc') {
+      ordered.sort(function (a, b) {
+        const d = (ctx.toNumber(a[bars[0]]) || 0) - (ctx.toNumber(b[bars[0]]) || 0);
+        return sort === 'asc' ? d : -d;
+      });
+    }
+    const limited = limitCategories(ctx, x, ordered, sort === 'asc' || sort === 'desc');
     const rows = limited.rows;
     if (!rows.length) return empty(ctx);
     const format = fixFormat(ctx, ctx.attr('format'), rows);
@@ -43,12 +54,18 @@ define('pt-combo-chart', {
         name: chartText(barLabels[i] || col),
         type: 'bar',
         yAxisIndex: 0,
+        stack: stacked ? 'bars' : undefined,
         color: colors[i],
         barMaxWidth: 28,
         barGap: '12%',
         barCategoryGap: '38%',
         data: data,
-        itemStyle: { borderRadius: [2, 2, 0, 0] },
+        // Stacked, only the top bar is rounded, and a thin line of the ground parts the others.
+        itemStyle: {
+          borderRadius: stacked && i < bars.length - 1 ? 0 : [2, 2, 0, 0],
+          borderColor: stacked ? c.surface : undefined,
+          borderWidth: stacked ? 1 : 0,
+        },
         emphasis: { focus: 'series' },
         tooltip: { valueFormatter: function (v) { return ctx.format(v, format); } },
       });
@@ -88,7 +105,19 @@ define('pt-combo-chart', {
       axisLabel: { color: c.muted, hideOverlap: true },
     };
     // The right axis draws no grid of its own: two grids on one chart read as one wrong scale.
-    option.yAxis = dual ? [axis(format, 'left', true), axis(lineFormat, 'right', false)] : axis(format, 'left', true);
+    const left = axis(format, 'left', true);
+    option.yAxis = dual ? [left, axis(lineFormat, 'right', false)] : left;
+    // target="…": a line across at a goal or a limit, on the bars' axis; the axis reaches it when the bars stay short.
+    if (bars.length) {
+      const barSeries = series.slice(0, bars.length);
+      const reached = stacked
+        ? rows.map(function (_, ri) { return barSeries.reduce(function (acc, s) { return acc + Math.max(0, s.data[ri] || 0); }, 0); })
+        : [].concat(...barSeries.map(function (s) { return s.data; }));
+      // Lines on the same axis count too: the axis must hold them and the line.
+      const onLeft = dual ? [] : [].concat(...series.slice(bars.length).map(function (s) { return s.data; }));
+      const mark = chartTarget(ctx, left, format, false, reached.concat(onLeft));
+      if (mark) series[0].markLine = mark;
+    }
     option.series = series;
     option.legend = legend(ctx);
     option.grid.top = 36;
@@ -98,6 +127,18 @@ define('pt-combo-chart', {
     markEvents(ctx, chart, option, eventPlaces(ctx, x, rows.map(function (r) { return r[x]; }), eventsWanted(ctx)), false);
     chart.setOption(option);
     describe(ctx, chart, 'chart.combo', categories, described, format);
+    saidTarget(ctx, chart, format);
+    // click-filters and click-tab: a click on a category (its bars or its points) sets filters, or opens a tab.
+    const clickCategory = clickOf(ctx, columnSet(table));
+    if (clickCategory) {
+      chart.on('click', function (p) {
+        if (p && rows[p.dataIndex]) clickCategory(rows[p.dataIndex]);
+      });
+      // From the keyboard too: the category the arrow keys reached.
+      onChoose(chart, function (i) {
+        if (rows[i]) clickCategory(rows[i]);
+      });
+    }
     pointsOnHover(ctx, chart, 'x', function (i) {
       return rows[i] ? { label: categories[i], column: bars.concat(lines).join(','), row: rows[i] } : null;
     });

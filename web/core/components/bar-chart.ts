@@ -5,7 +5,7 @@ import { addTitle, empty, esc, note, truncatedNote } from '../shared/dom';
 import { axisFormat, fixFormat, mixedCurrencies } from '../shared/format';
 import { clickOf } from '../shared/interact';
 import { eventPlaces, eventsWanted, markEvents } from '../shared/events';
-import { dateLabels, inOrder } from '../shared/rows';
+import { categoryLabels, inOrder } from '../shared/rows';
 
 /** The chart's width as last drawn, rounded, to tell a real change of room from a tremor. */
 function width0(chart) {
@@ -44,12 +44,7 @@ define('pt-bar-chart', {
     const chart = startChart(ctx);
     if (!chart) return;
     const c = ctx.theme.color;
-    const dateLabel = dateLabels(ctx, x, rows.map(function (r) { return r[x]; }));
-    const categories = rows.map(function (r) {
-      const v = r[x];
-      if (v === null || v === undefined || v === '') return '–';
-      return dateLabel ? dateLabel(v) : String(v);
-    });
+    const categories = categoryLabels(ctx, x, rows);
     const showLabels = horizontal && ys.length === 1 && categories.length <= 15;
     const radius = horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0];
     if (percent) {
@@ -100,14 +95,14 @@ define('pt-bar-chart', {
       inverse: horizontal,
       axisLine: { lineStyle: { color: c.line } },
       axisTick: { show: false },
-      axisLabel: categoryLabels(),
+      axisLabel: fittedLabels(),
     };
     /**
      * Names under (or beside) the bars, fitted to the room there is. Across: a column of a third of the
      * width (80 to 180 px). Upright: every name in its band, cut to fit; long names in narrow bands
      * slant instead, so each bar keeps a readable name.
      */
-    function categoryLabels() {
+    function fittedLabels() {
       const width = widthOf(chart);
       if (horizontal) return { color: c.muted, hideOverlap: true, width: Math.round(Math.max(80, Math.min(180, width * 0.32))), overflow: 'truncate' };
       const band = (width - 56) / Math.max(1, categories.length);
@@ -164,7 +159,7 @@ define('pt-bar-chart', {
       const now = width0(chart);
       if (Math.abs(now - labelsFor) < 24) return;
       labelsFor = now;
-      const axis = { axisLabel: categoryLabels() };
+      const axis = { axisLabel: fittedLabels() };
       const grid = horizontal ? {} : { left: axis.axisLabel.rotate ? 64 : 4 };
       chart.setOption(horizontal ? { yAxis: axis, xAxis: { splitNumber: now < 360 ? 3 : undefined } } : { xAxis: axis, yAxis: { splitNumber: now < 360 ? 3 : undefined }, grid: grid });
     });
