@@ -174,6 +174,8 @@ describe('the shell', () => {
       // An address that is no page has a tab of its own: it never takes over the library's.
       'page:/nope',
     ]);
+    // A place in the page (#apps) is no part of which page it is: coming back from connecting an account opens the security page.
+    expect(['/security#apps', '/security?app=crm#apps', '/d/x?tab=2#top'].map(tabKey)).toEqual(['security', 'security', 'd:x']);
     expect(moduleOf('/d/x').hue).toBe('var(--hue-dashboard)');
     expect(moduleOf('/admin/x').hue).toBe('var(--hue-settings)');
     expect(moduleOf('/').hue).toBe('var(--hue-home)');

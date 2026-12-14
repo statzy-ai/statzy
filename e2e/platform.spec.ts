@@ -425,8 +425,9 @@ test('the assistant answers a turn (a scripted model, without the API)', async (
   const input = page.getByPlaceholder('Ask for a change or a figure…');
   await input.fill('Is there anything to change on this page?');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText(SCRIPTED.first)).toBeVisible();
-  await expect(page.getByText(SCRIPTED.answer)).toBeVisible();
+  // Exactly: the hidden live region also says the start of the answer to screen readers.
+  await expect(page.getByText(SCRIPTED.first, { exact: true })).toBeVisible();
+  await expect(page.getByText(SCRIPTED.answer, { exact: true })).toBeVisible();
   // The turn is over: a new message can be sent.
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();
   // The side panel closes; the conversation stays alive behind it.
@@ -924,8 +925,9 @@ test('a team lead connects another application and decides which of its tools th
     await page.getByRole('button', { name: 'Assistant' }).click();
     await page.getByPlaceholder('Ask for a change or a figure…').fill(`Please ${SCRIPTED.actionWords}`);
     await page.getByRole('button', { name: 'Send' }).click();
-    const card = page.getByRole('region', { name: 'crm: delete_customer' });
-    await expect(card.getByText('The assistant wants to do this in crm: Delete a customer')).toBeVisible();
+    // Named by its headline in words, which says it waits for a decision; once decided the headline changes, so the card is followed by what it holds.
+    await expect(page.getByRole('region', { name: 'The assistant wants to do this in crm: Delete a customer' })).toBeVisible();
+    const card = page.locator('.chat-action').filter({ hasText: 'C-3' });
     await expect(card.getByText('C-3')).toBeVisible();
     await expect(page.getByText(SCRIPTED.answer).last()).toBeVisible();
     expect(fake.state.calls.some((c) => c.tool === 'delete_customer')).toBe(false);
@@ -1479,7 +1481,8 @@ test('a dataset is written by hand: a mistake shows its error, the fixed query i
   await expect(preview.locator('th', { hasText: 'orders' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Create dataset' }).click();
-  await expect(page).toHaveURL(/\/data\/dataset\/orders_by_channel\?created/);
+  // It says so once: the flag that brought it here leaves the address, so a reload does not say it again.
+  await expect(page).toHaveURL(/\/data\/dataset\/orders_by_channel$/);
   await expect(page.getByText('Dataset orders_by_channel created.')).toBeVisible();
   await expect(page.getByText('Version 1', { exact: false })).toBeVisible();
 
@@ -1624,8 +1627,11 @@ test('a passkey is added in Security, signs in after the password instead of a c
 test('a reader’s own: a star keeps the dashboard in Favourites, a view opens it with its filters, and it is sent to them by email', async () => {
   await page.goto(`/d/${DASHBOARD}`);
   await expect(page.getByRole('heading', { name: 'Sample shop sales', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'Add Sample shop sales to favourites' }).click();
-  await expect(page.getByRole('button', { name: 'Remove Sample shop sales from favourites' })).toHaveAttribute('aria-pressed', 'true');
+  // A toggle: its name stays, pressed says whether it is a favourite.
+  const star = page.getByRole('button', { name: 'Favourite: Sample shop sales' });
+  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await star.click();
+  await expect(star).toHaveAttribute('aria-pressed', 'true');
 
   // The filters on screen, saved as the view the dashboard opens with.
   await page.getByLabel('Period').selectOption('last_7_days');

@@ -91,10 +91,13 @@ interface State {
 
 const here = () => location.pathname + location.search;
 const newId = () => Math.random().toString(36).slice(2, 10);
-const pathOf = (url: string) => url.split('?')[0] ?? url;
+/** What a page reads of an address: its path and its query, never the part after # (a place in the page, as /security#apps). */
+const withoutHash = (url: string) => url.split('#')[0] ?? url;
+const pathOf = (url: string) => withoutHash(url).split('?')[0] ?? url;
 const searchOf = (url: string) => {
-  const i = url.indexOf('?');
-  return i < 0 ? '' : url.slice(i + 1);
+  const rest = withoutHash(url);
+  const i = rest.indexOf('?');
+  return i < 0 ? '' : rest.slice(i + 1);
 };
 const scroller = () => document.getElementById('main');
 
