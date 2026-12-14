@@ -18,12 +18,12 @@ import {
   exprRefs,
   WIDTHS,
   aggregate,
-  compare,
   compactValue,
   formatValue,
   isAggregate,
   parseBinding,
   parseCondition,
+  testCondition,
   ACCENTS,
   cleanLook,
   currencyCodes,
@@ -498,9 +498,7 @@ function componentFormat(value: unknown, format: string | undefined, rows?: Row 
 function test(condition: string | null, scope: Scope): boolean {
   if (condition === null) return true;
   const c = parseCondition(condition);
-  if (!c) return false;
-  const right = c.right.kind === 'path' ? lookup(c.right.value, scope) : c.right.value;
-  return compare(lookup(c.left, scope), c.op, right);
+  return c ? testCondition(c, (path) => lookup(path, scope)) : false;
 }
 
 // ---- what each drawn element came from, for selections -----------------------
@@ -755,9 +753,7 @@ function drawComponent(el: HTMLElement, theme: Theme) {
     },
     test: (condition, row) => {
       const c = typeof condition === 'string' ? parseCondition(condition) : null;
-      if (!c) return false;
-      const right = c.right.kind === 'path' ? own(row, c.right.value[0] ?? '') : c.right.value;
-      return compare(own(row, c.left[0] ?? ''), c.op, right);
+      return c ? testCondition(c, (path) => own(row, path[0] ?? '')) : false;
     },
     theme,
     locale,

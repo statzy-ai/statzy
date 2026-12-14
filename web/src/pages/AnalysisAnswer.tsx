@@ -7,7 +7,7 @@ import { useNavigate } from '../router';
 import { useTabActive } from '../tabs';
 import { type MessageKey, plural, relativeTime, t, useLanguage, usualLocale } from '../i18n';
 import { useShownTheme } from '../theme';
-import { compare, parseCondition } from '../../../src/shared/template';
+import { parseCondition, testCondition } from '../../../src/shared/template';
 import { CopyButton, Dialog, ErrorText, Icon } from '../ui';
 import { appToolOf } from './chat/steps';
 import { answerToMarkdown, downloadText, fileName, toCsv } from './chat/export';
@@ -50,9 +50,7 @@ export function shape(evidence: Evidence, visual: Answer['visuals'][number]): Pi
   const index = new Map(evidence.columns.map((c, i) => [c.name, i]));
   const at = (row: unknown[], col: string) => row[index.get(col) ?? -1];
   const conditions = (visual.where ?? []).map(parseCondition).filter((c): c is NonNullable<ReturnType<typeof parseCondition>> => c !== null);
-  let rows = evidence.rows.filter((r) =>
-    conditions.every((c) => compare(at(r, c.left[0] ?? ''), c.op, c.right.kind === 'path' ? at(r, c.right.value[0] ?? '') : c.right.value)),
-  );
+  let rows = evidence.rows.filter((r) => conditions.every((c) => testCondition(c, (path) => at(r, path[0] ?? ''))));
   if (visual.sort_by && index.has(visual.sort_by)) {
     const col = visual.sort_by;
     const sign = visual.order === 'asc' ? 1 : -1;

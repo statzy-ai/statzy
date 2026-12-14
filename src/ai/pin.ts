@@ -5,7 +5,7 @@ import { Dashboards, type PlatformServices } from '../dashboards/service.js';
 import { splitBlocks, validateDashboard } from '../dashboards/validate.js';
 import { UserError } from '../errors.js';
 import { PARAM_TYPES, type ParamDef, type ParamType } from '../params.js';
-import { parseCondition } from '../shared/template.js';
+import { parseCondition, type Condition, type Operand } from '../shared/template.js';
 import { asSubquery, findDatasetRefs, findNameParameters, findPlaceholders, type SqlDialect } from '../sql-guard.js';
 import { dialectOf, Workspace } from '../workspace.js';
 import { visualProblems, VisualSchema } from './analysis.js';
@@ -95,9 +95,7 @@ export function wrapQuery(sql: string, v: PinInput['visual'], dialect: Dialect =
   const conditions = v.where.map((w) => {
     const c = parseCondition(w);
     if (!c) throw new UserError(`"${w}" is not a condition.`, 'invalid', 'pin.bad_condition', { p1: w });
-    const op = c.op === '==' ? '=' : c.op;
-    const right = c.right.kind === 'path' ? q(c.right.value[0] ?? '') : c.right.kind === 'number' ? String(c.right.value) : literal(String(c.right.value), dialect);
-    return `${q(c.left[0] ?? '')} ${op} ${right}`;
+    return conditionSql(c, q, dialect);
   });
   const body = asSubquery(sql.trim().replace(/;\s*$/, ''), dialect);
   // SQL Server has no LIMIT: SELECT TOP (n).
@@ -111,6 +109,24 @@ export function wrapQuery(sql: string, v: PinInput['visual'], dialect: Dialect =
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+/**
+ * A condition in the connection's SQL. A missing value is unknown in SQL as in the frame (template.ts), so the
+ * pinned query keeps the rows the answer showed.
+ */
+function conditionSql(c: Condition, q: (name: string) => string, dialect: Dialect): string {
+  const value = (o: Operand) => (o.kind === 'path' ? q(o.value[0] ?? '') : o.kind === 'number' ? String(o.value) : literal(o.value, dialect));
+  switch (c.kind) {
+    case 'compare':
+      return `${q(c.left[0] ?? '')} ${c.op === '==' ? '=' : c.op} ${value(c.right)}`;
+    case 'in':
+      return `${q(c.left[0] ?? '')} IN (${c.list.map(value).join(', ')})`;
+    case 'not':
+      return `NOT (${conditionSql(c.part, q, dialect)})`;
+    default:
+      return `(${c.parts.map((p) => conditionSql(p, q, dialect)).join(c.kind === 'and' ? ' AND ' : ' OR ')})`;
+  }
 }
 
 function slug(text: string): string {

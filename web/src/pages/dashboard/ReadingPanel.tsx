@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { TouchEdit } from '../../api';
+import { readCondition, type CompareOp, type Condition, type Operand } from '../../../../src/shared/template';
 import { t, type MessageKey } from '../../i18n';
 import { ErrorText } from '../../ui';
 import { kindOf } from '../SelectionCard';
@@ -73,14 +74,31 @@ export function readingOf(frameHtml: string): ReadingBlock[] {
   return out;
 }
 
-const OPERATORS: Record<string, string> = { '==': '=', '!=': '≠', '>=': '≥', '<=': '≤', '>': '>', '<': '<' };
+const OPERATORS: Record<CompareOp, string> = { '==': '=', '!=': '≠', '>=': '≥', '<=': '≤', '>': '>', '<': '<' };
+/** The comparison that holds exactly when another does not (a missing value is unknown in both). */
+const OPPOSITE: Record<CompareOp, CompareOp> = { '==': '!=', '!=': '==', '>=': '<', '<=': '>', '>': '<=', '<': '>=' };
 
-/** A condition as people read it: columns without their source, ≥ instead of >=. */
+/** A condition as people read it: columns without their source, ≥ instead of >=, and, or and not in the person's language. */
 export function conditionWords(condition: string): string {
-  const m = /^\s*(\S+?)\s*(==|!=|>=|<=|>|<)\s*(.+?)\s*$/.exec(condition);
-  if (!m) return condition;
-  const side = (s: string) => (/^[A-Za-z_][\w.]*$/.test(s) ? s.split('.').pop()! : s);
-  return `${side(m[1]!)} ${OPERATORS[m[2]!]} ${side(m[3]!)}`;
+  const c = readCondition(condition);
+  return typeof c === 'string' ? condition : wordsOf(c);
+}
+
+function wordsOf(c: Condition, negated = false): string {
+  const side = (path: string[]) => path[path.length - 1] ?? '';
+  const value = (o: Operand) => (o.kind === 'path' ? side(o.value) : o.kind === 'string' ? `'${o.value}'` : String(o.value));
+  switch (c.kind) {
+    case 'compare':
+      return `${side(c.left)} ${OPERATORS[negated ? OPPOSITE[c.op] : c.op]} ${value(c.right)}`;
+    case 'in':
+      return t(negated ? 'read.cond.notIn' : 'read.cond.in', { left: side(c.left), list: c.list.map(value).join(', ') });
+    case 'not':
+      return wordsOf(c.part, !negated);
+    default: {
+      const joined = c.parts.map((p) => (p.kind === 'and' || p.kind === 'or' ? `(${wordsOf(p)})` : wordsOf(p))).join(` ${t(c.kind === 'and' ? 'read.cond.and' : 'read.cond.or')} `);
+      return negated ? `${t('read.cond.not')} (${joined})` : joined;
+    }
+  }
 }
 
 const TONES = ['good', 'bad', 'warn', 'accent'] as const;

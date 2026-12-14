@@ -5,7 +5,7 @@
  *   Blocks      <section data-block="Sales" data-width="half">…</section>
  *   Bindings    {{sales.total}}  {{sales.total|sum|num}}  {{r.campaign}}  {{filters.period.from|date}}
  *   Loops       <tr data-each="r in sales">…</tr>
- *   Rules       data-if="r.sales > 200"   data-when="r.rate < 7" data-when-style="color: var(--bad)"
+ *   Rules       data-if="r.sales > 200"   data-when="r.rate < 7 and r.leads > 0" data-when-style="color: var(--bad)"
  *   Components  <pt-bar-chart data="sales" x="campaign" y="total"></pt-bar-chart>
  */
 
@@ -288,29 +288,190 @@ export function parseBinding(expression: string, pipes: string): Binding | strin
 
 export const EACH = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([A-Za-z_][A-Za-z0-9_]*)\s*$/;
 
-const CONDITION =
-  /^\s*([A-Za-z_][\w.]*)\s*(<=|>=|==|!=|<|>)\s*(-?\d+(?:\.\d+)?|'[^']{0,60}'|[A-Za-z_][\w.]*)\s*$/;
-
+export type CompareOp = '<' | '<=' | '>' | '>=' | '==' | '!=';
 export type Operand = { kind: 'number'; value: number } | { kind: 'string'; value: string } | { kind: 'path'; value: string[] };
-export interface Condition {
-  left: string[];
-  op: '<' | '<=' | '>' | '>=' | '==' | '!=';
-  right: Operand;
+
+/**
+ * A condition: comparisons of a reference with a number, a 'text' or another
+ * reference (r.sales > 200, r.status == 'won'), a reference in a list
+ * (r.status in ('won', 'lost')), joined with and, or, not and parentheses.
+ * A missing value is unknown, as in SQL: a comparison with it is neither true
+ * nor false, and so is its not; and/or decide without it when they can.
+ */
+export type Condition =
+  | { kind: 'compare'; left: string[]; op: CompareOp; right: Operand }
+  | { kind: 'in'; left: string[]; list: Operand[] }
+  | { kind: 'and' | 'or'; parts: Condition[] }
+  | { kind: 'not'; part: Condition };
+
+/** Longest condition, most comparisons in one, and longest text compared with: a rule, not a program. */
+const MAX_CONDITION = 300;
+const MAX_COMPARISONS = 8;
+const MAX_CONDITION_TEXT = 60;
+const COMPARE_OPS: readonly string[] = ['<', '<=', '>', '>=', '==', '!='];
+const WORDS = ['and', 'or', 'not', 'in'];
+
+/** Reads a condition, or says in a few words what is wrong with it (callers say where, and show an example). */
+export function readCondition(text: string): Condition | string {
+  if (!text.trim()) return 'it is empty';
+  if (text.length > MAX_CONDITION) return `it is longer than ${MAX_CONDITION} characters`;
+  const list = (text.match(/\s+|-?\d+(?:\.\d+)?|'[^']*'?|"[^"]*"?|[A-Za-z_][\w.]*|<=|>=|==|!=|&&|\|\||[<>=!(),]|./g) ?? []).filter((t) => !/^\s+$/.test(t));
+  let at = 0;
+  let comparisons = 0;
+  const fail = (why: string): never => {
+    throw new Error(why);
+  };
+  const word = (t: string | undefined) => (t !== undefined && WORDS.includes(t.toLowerCase()) ? t.toLowerCase() : null);
+  const peek = () => list[at];
+  const take = () => list[at++];
+  /** What a token is not, when it stands where it cannot. */
+  const misplaced = (t: string | undefined): never => {
+    if (t === undefined) return fail('it ends too soon');
+    if (t === '=') return fail('compare with ==, not =');
+    if (t === '&&' || t === '||' || t === '!') return fail('join comparisons with and, or and not, not && || !');
+    if (t.startsWith('"')) return fail("put text in single quotes: 'won'");
+    return fail(`"${t}" cannot go there`);
+  };
+  function operand(): Operand {
+    const t = take();
+    if (t === undefined) return fail('a value is missing at the end');
+    if (/^-?\d/.test(t)) return { kind: 'number', value: Number(t) };
+    if (t.startsWith("'")) {
+      if (t.length < 2 || !t.endsWith("'")) return fail("a 'text' is not closed");
+      if (t.length - 2 > MAX_CONDITION_TEXT) return fail(`a text to compare with is at most ${MAX_CONDITION_TEXT} characters`);
+      return { kind: 'string', value: t.slice(1, -1) };
+    }
+    if (/^[A-Za-z_]/.test(t) && !word(t)) return { kind: 'path', value: t.split('.') };
+    return misplaced(t);
+  }
+  function comparison(): Condition {
+    const t = take();
+    if (t === undefined) return fail('a comparison is missing at the end');
+    if (!/^[A-Za-z_]/.test(t) || word(t)) {
+      if (/^-?\d|^'/.test(t)) return fail(`a comparison starts with what it reads, e.g. r.sales > ${t}`);
+      return misplaced(t);
+    }
+    if (++comparisons > MAX_COMPARISONS) fail(`it has more than ${MAX_COMPARISONS} comparisons`);
+    const left = t.split('.');
+    const op = peek();
+    const negated = word(op) === 'not';
+    if (negated) take();
+    if (word(peek()) === 'in') {
+      take();
+      if (take() !== '(') fail(`write ${t} in ('a', 'b')`);
+      const items = [operand()];
+      while (peek() === ',') {
+        take();
+        items.push(operand());
+      }
+      if (take() !== ')') fail(`write ${t} in ('a', 'b'), with a comma between the values`);
+      const inList: Condition = { kind: 'in', left, list: items };
+      return negated ? { kind: 'not', part: inList } : inList;
+    }
+    if (negated) fail(`write not before the comparison: not ${t} == 'x', or ${t} not in ('x')`);
+    if (op === undefined || !COMPARE_OPS.includes(op)) {
+      if (op === '=') fail('compare with ==, not =');
+      fail(`"${t}" needs an operator (<, <=, >, >=, ==, !=) and a value after it`);
+    }
+    take();
+    return { kind: 'compare', left, op: op as CompareOp, right: operand() };
+  }
+  function unary(): Condition {
+    if (word(peek()) === 'not') {
+      take();
+      return { kind: 'not', part: unary() };
+    }
+    if (peek() === '(') {
+      take();
+      const inside = any();
+      if (take() !== ')') fail('a "(" is not closed');
+      return inside;
+    }
+    return comparison();
+  }
+  function joined(kind: 'and' | 'or', part: () => Condition): Condition {
+    const parts = [part()];
+    while (word(peek()) === kind) {
+      take();
+      parts.push(part());
+    }
+    return parts.length === 1 ? parts[0]! : { kind, parts };
+  }
+  const all = () => joined('and', unary);
+  const any = () => joined('or', all);
+  try {
+    const condition = any();
+    if (at < list.length) misplaced(list[at]);
+    return condition;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
-/** A condition is a reference, an operator and a number, a 'text' or another reference. */
+/** A condition, or null when it cannot be read: the validators said why when the page was saved. */
 export function parseCondition(text: string): Condition | null {
-  const m = CONDITION.exec(text);
-  if (!m) return null;
-  const [, left, op, right] = m as unknown as [string, string, Condition['op'], string];
-  let operand: Operand;
-  if (/^-?\d/.test(right)) operand = { kind: 'number', value: Number(right) };
-  else if (right.startsWith("'")) operand = { kind: 'string', value: right.slice(1, -1) };
-  else operand = { kind: 'path', value: right.split('.') };
-  return { left: left.split('.'), op, right: operand };
+  const c = readCondition(text);
+  return typeof c === 'string' ? null : c;
 }
 
-export function compare(a: unknown, op: Condition['op'], b: unknown): boolean {
+/** The references a condition reads, on either side of each comparison. */
+export function conditionRefs(c: Condition): string[][] {
+  const paths = (o: Operand) => (o.kind === 'path' ? [o.value] : []);
+  switch (c.kind) {
+    case 'compare':
+      return [c.left, ...paths(c.right)];
+    case 'in':
+      return [c.left, ...c.list.flatMap(paths)];
+    case 'not':
+      return conditionRefs(c.part);
+    default:
+      return c.parts.flatMap(conditionRefs);
+  }
+}
+
+/** Whether a condition holds, each reference read with valueOf; unknown (a missing value) does not. */
+export function testCondition(c: Condition, valueOf: (path: string[]) => unknown): boolean {
+  return truth(c, valueOf) === true;
+}
+
+function truth(c: Condition, valueOf: (path: string[]) => unknown): boolean | null {
+  const value = (o: Operand) => (o.kind === 'path' ? valueOf(o.value) : o.value);
+  switch (c.kind) {
+    case 'compare': {
+      const a = valueOf(c.left);
+      const b = value(c.right);
+      return a === undefined || a === null || b === undefined || b === null ? null : compare(a, c.op, b);
+    }
+    case 'in': {
+      const a = valueOf(c.left);
+      if (a === undefined || a === null) return null;
+      let unknown = false;
+      for (const item of c.list) {
+        const b = value(item);
+        if (b === undefined || b === null) unknown = true;
+        else if (compare(a, '==', b)) return true;
+      }
+      return unknown ? null : false;
+    }
+    case 'not': {
+      const v = truth(c.part, valueOf);
+      return v === null ? null : !v;
+    }
+    default: {
+      // and: false decides it; or: true does. Otherwise unknown when a part was.
+      const decides = c.kind === 'or';
+      let unknown = false;
+      for (const part of c.parts) {
+        const v = truth(part, valueOf);
+        if (v === decides) return decides;
+        if (v === null) unknown = true;
+      }
+      return unknown ? null : !decides;
+    }
+  }
+}
+
+export function compare(a: unknown, op: CompareOp, b: unknown): boolean {
   if (a === undefined || a === null || b === undefined || b === null) return false;
   const numeric = a !== '' && b !== '' && Number.isFinite(Number(a)) && Number.isFinite(Number(b));
   const x = numeric ? Number(a) : String(a);
@@ -346,7 +507,7 @@ export function rowFilter(where: string): (row: Record<string, unknown>) => bool
   const c = parseCondition(where);
   if (!c) return () => false;
   const value = (row: Record<string, unknown>, column: string | undefined) => (column !== undefined && Object.hasOwn(row, column) ? row[column] : undefined);
-  return (row) => compare(value(row, c.left[0]), c.op, c.right.kind === 'path' ? value(row, c.right.value[0]) : c.right.value);
+  return (row) => testCondition(c, (path) => value(row, path[0]));
 }
 
 // ---- Styles -----------------------------------------------------------------
@@ -570,11 +731,10 @@ export function kindOfType(type: string): 'number' | 'date' | 'datetime' | null 
   return null;
 }
 
-/** The columns a where condition reads: its left side, and its right side when that names a column too. */
+/** The columns a where condition reads: each comparison's left side, and its values that name a column too. */
 export function conditionColumns(where: string): string[] {
   const c = parseCondition(where);
-  if (!c) return [];
-  return [c.left[0]!, ...(c.right.kind === 'path' ? [c.right.value[0]!] : [])];
+  return c ? [...new Set(conditionRefs(c).map((path) => path[0]!))] : [];
 }
 
 export function toNumber(value: unknown): number | null {

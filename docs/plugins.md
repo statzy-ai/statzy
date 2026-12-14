@@ -272,7 +272,7 @@ A component is a manifest (what it is, its attributes, an example) and code that
 - title, description: what it shows and when to use it, for whoever writes pages (the assistant reads them to choose).
 - attributes: by name (lowercase, hyphens), each { type, description, required?, values?, of?, min?, max?, default?, syntax?, text?, files? }. Types: string, number, boolean, enum, data, column, columns, format, condition, drill, edit, filters, tab, asset.
   - data: the name of one of the page's data sources. Most components have a required "data". A component that reads data names its main source "data" (where, money formats, filters and edit read that one); it may read more sources under other names.
-  - column / columns / condition: a column (columns: a comma-separated list; condition: like "leads == 0") of the data source that the attribute named in "of" holds.
+  - column / columns / condition: a column (columns: a comma-separated list; condition: like "leads == 0" or "leads == 0 and status != 'won'") of the data source that the attribute named in "of" holds.
   - enum: one of "values". format: a number format (num, int, pct, money, money:EUR…). drill: a detail list of the page. edit: a table of the page's "edits", whose cells people may change.
   - files: for an enum whose choices are the data files of that kind the team's plugins carry ("map": the maps, such as world or a map of regions), without "values" of its own: each team gets the names of its own.
   - filters: filter:column pairs, comma separated (person:ext): a click sets each filter to that column's value in the row clicked. tab: one of the page's tabs.
@@ -304,7 +304,7 @@ What render(ctx) gets:
 - ctx.el: the element to draw in (empty). Build with document.createElement and textContent; never innerHTML with values from the data.
 - ctx.attr(name), ctx.number(name, fallback), ctx.bool(name, fallback), ctx.list(name): the attributes as written (bindings already filled in).
 - ctx.data(attribute = 'data'): the data source an attribute names. When the page gives the component where="condition" (is_total == 0), ctx.data() has only the rows that match: the frame filters them, so the component needs no attribute of its own for it. ctx.kind(column): 'number', 'date', 'datetime' or 'text'.
-- ctx.toNumber(value), ctx.aggregate(values, 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last'), ctx.test(condition, row).
+- ctx.toNumber(value), ctx.aggregate(values, 'sum' | 'avg' | 'min' | 'max' | 'count' | 'first' | 'last'), ctx.test(condition, row): whether a row meets a condition as pages write them (comparisons such as leads == 0 or status in ('won', 'lost'), joined with and, or, not and parentheses; a missing value meets neither a comparison nor its not, as in SQL).
 - ctx.format(value, format, rows?): a value as the page shows it, in its language and currency. ctx.isFormat(format) to refuse a wrong one. ctx.currencies(format, rows) and ctx.resolveFormat(format, rows): the currencies a money format uses over those rows, and the format with its currency fixed (money:COP), or null when they mix currencies.
 - ctx.compact(value, format, rows?): the same value in its short form ($1.2M, 12.3K), for a figure too wide for its box.
 - ctx.theme: { mode, color: { ink, muted, line, surface, sunken, accent, accentSoft, good, bad, warn, bg }, series: [colors in order], single, font }. Draw in these colors, never fixed ones: the page may be dark, or in another design system.

@@ -95,7 +95,7 @@ money and money0 show amounts in the page's currency ("currency" in the document
 data-each="r in source"                                   repeats the element for every row (up to 500; with data-if, 500 of the rows it keeps)
 data-if="r.sales > 200"                                   shows the element only when true
 data-when="r.rate < 7" data-when-style="color: var(--bad)"  adds a style when true
-A condition is a reference, an operator (<, <=, >, >=, ==, !=) and a number, a 'text' in single quotes or another reference.
+A condition is a reference, an operator (<, <=, >, >=, ==, !=) and a number, a 'text' in single quotes or another reference, or a reference in a list: r.status in ('won', 'lost'). Join comparisons with and, or, not and parentheses: r.sales > 200 and (r.region == 'North' or r.region == 'South'). A missing value meets neither a comparison nor its not, as in SQL.
 People see the page's rules in words and can switch one off: it becomes data-if-off or data-when-off and stays in the page. Leave a rule switched off as it is unless the person asks for it again.
 
 ## Theme
@@ -138,7 +138,7 @@ A dashboard whose document has "page" is drawn by a page made outside the platfo
 
 Charts, tables and figures are components: <pt-...> tags. Call list_components to see the ones this team has, with their attributes and an example. Use only those. Components draw themselves: leave them empty.
 Some components write their own figures and sentences: pt-pace (so far, projection, target, what is needed a day), pt-abtest (rates, change, interval, p value, a verdict), pt-diverging (net change, biggest gain and drop), pt-breakdown and pt-leaderboard (each part's or row's value and share). Do not repeat those numbers in pt-kpi cards, a table or a sentence of your own on the same page: the page would say each thing twice, and two ways of working one out (a projection over every day and one over working days) give two numbers that disagree. When the component cannot work it out the way the page needs, set its attributes (days, holidays, forecast-by…) rather than adding figures beside it. And when one fits what is asked, use it rather than working its figures out in a dataset and writing them by hand: it also draws them and says what they mean. A dataset that already has them worked out is no reason to write them by hand; give the component the plain counts it needs instead.
-Every component that reads a data source also takes where="condition": it reads only the rows that match, e.g. where="is_total == 0" to leave a total row out of a chart, or where="leads > 0". One column, an operator (== != < <= > >=) and a number, a 'text' or another column.
+Every component that reads a data source also takes where="condition": it reads only the rows that match, e.g. where="is_total == 0" to leave a total row out of a chart, or where="leads > 0". One column, an operator (== != < <= > >=) and a number, a 'text' or another column, or a column in a list (status in ('won', 'lost')); and, or, not and parentheses join comparisons (where="is_total == 0 and leads > 0").
 When none can show what is needed, the team can have a component of its own (pt-x-…): read get_component_guide and write it with propose_component. Drafts use it at once; a dashboard using it is published only once a team lead has approved it.
 
 ## Workflow

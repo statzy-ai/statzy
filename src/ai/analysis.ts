@@ -1,6 +1,6 @@
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { z } from 'zod';
-import { parseCondition } from '../shared/template.js';
+import { conditionRefs, readCondition } from '../shared/template.js';
 
 /**
  * The analysis assistant: investigates a question about the team's data in
@@ -32,7 +32,7 @@ export const VisualSchema = z.object({
   where: z
     .array(z.string().max(160))
     .max(3)
-    .describe('Only rows that meet every condition, each like "valid_sales == 0", "spend > 100" or "brand == \'Acme\'". Empty: all rows.'),
+    .describe('Only rows that meet every condition, each like "valid_sales == 0", "spend > 100", "brand == \'Acme\'" or "status in (\'won\', \'lost\') and spend > 0" (and, or, not and parentheses join comparisons). Empty: all rows.'),
   sort_by: z.string().max(120).describe('Column to sort the rows by. Empty: as the query returned them.'),
   order: z.enum(['desc', 'asc']),
   limit: z.number().int().min(0).max(200).describe('Rows to show at most, after filtering and sorting; 0: all. Keep charts to about 15 bars.'),
@@ -204,13 +204,12 @@ export function visualProblems(v: Visual, evidence: Map<string, string[]>, label
     );
   }
   for (const w of v.where) {
-    const c = parseCondition(w);
-    if (!c) {
-      problems.push(`${label}: "${w}" is not a condition. Write it like "valid_sales == 0" or "spend > 100".`);
+    const c = readCondition(w);
+    if (typeof c === 'string') {
+      problems.push(`${label}: "${w}" is not a condition (${c}). Write it like "valid_sales == 0", "spend > 100" or "status in ('won', 'lost') and spend > 0".`);
       continue;
     }
-    need(c.left[0] ?? '');
-    if (c.right.kind === 'path') need(c.right.value[0] ?? '');
+    for (const path of conditionRefs(c)) need(path[0] ?? '');
   }
   return problems;
 }

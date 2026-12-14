@@ -215,6 +215,10 @@ describe('validateDashboard', () => {
     expect(errorsOf(block('<p data-if="r.sales > 3">x</p>'))[0]).toMatch(/"r" is not a data source or loop variable/);
     expect(errorsOf(block('<p data-when="sales.sales > 3">x</p>'))[0]).toMatch(/needs data-when-style/);
     expect(errorsOf(block('<p data-if="alert(1)">x</p>'))[0]).toMatch(/not a valid condition/);
+    // With the reason, as a binding says why it cannot be read.
+    expect(errorsOf(block('<p data-each="r in sales" data-if="r.sales = 3">x</p>'))[0]).toMatch(/not a valid condition \(compare with ==, not =\)/);
+    expect(errorsOf(block('<p data-each="r in sales" data-if="r.sales > 3 and r.nope == 1">x</p>'))[0]).toMatch(/Column "nope" is not in data source "sales"/);
+    expect(errorsOf(block(`<p data-each="r in sales" data-if="r.sales > 3 and (r.campaign in ('a', 'b') or not r.sales < 1)">x</p>`))).toEqual([]);
   });
 
   it('checks components and their attributes', () => {

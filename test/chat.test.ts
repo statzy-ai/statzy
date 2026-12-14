@@ -593,6 +593,11 @@ describe('the analysis assistant', () => {
       evidence: 'E1', kind: 'table', title: 'x', x: '', y: [], columns: ['brand'], where: ["brand == 'Acme'", 'leads >= 3'], sort_by: '', order: 'desc', limit: 0,
     });
     expect(sql).toBe("SELECT `brand`\nFROM (\nSELECT brand, leads FROM t\n) AS pinned\nWHERE `brand` = 'Acme' AND `leads` >= 3");
+    // and, or, not and lists in the connection's SQL, each group in parentheses.
+    const joined = wrapQuery('SELECT brand, leads FROM t', {
+      evidence: 'E1', kind: 'table', title: 'x', x: '', y: [], columns: [], where: ["brand in ('Acme', 'Beta') and not (leads < 3 or leads > 9)"], sort_by: '', order: 'desc', limit: 0,
+    }, 'postgres');
+    expect(joined).toContain(`WHERE ("brand" IN ('Acme', 'Beta') AND NOT (("leads" < 3 OR "leads" > 9)))`);
   });
 
   it('sends back an answer that cites evidence that does not exist, or columns it does not have', async () => {
@@ -612,7 +617,7 @@ describe('the analysis assistant', () => {
     expect(refused).toContain('cites E5, which does not exist');
     expect(refused).toContain('which E1 does not have');
     expect(refused).toContain('uses column \\"revenue\\"');
-    expect(refused).toContain('is not a condition');
+    expect(refused).toContain('is not a condition (\\"nonsense\\" needs an operator');
     expect(r.events.filter((e) => e.type === 'analysis')).toHaveLength(1);
   });
 

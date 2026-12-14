@@ -48,6 +48,14 @@ describe('reading a page', () => {
     expect(conditionWords('r.sales >= 30')).toBe('sales ≥ 30');
     expect(conditionWords("r.status != 'won'")).toBe("status ≠ 'won'");
     expect(conditionWords('r.cost > r.budget')).toBe('cost > budget');
+    // and, or and not in the person's language; the opposite comparison for a not, which holds exactly when it does not.
+    expect(conditionWords("r.sales >= 30 and r.status in ('won', 'lost')")).toBe(`sales ≥ 30 ${t('read.cond.and')} ${t('read.cond.in', { left: 'status', list: "'won', 'lost'" })}`);
+    expect(conditionWords('not (r.cost > r.budget)')).toBe('cost ≤ budget');
+    expect(conditionWords("r.status not in ('lost')")).toBe(t('read.cond.notIn', { left: 'status', list: "'lost'" }));
+    expect(conditionWords('r.a == 1 and (r.b == 2 or r.c == 3)')).toBe(`a = 1 ${t('read.cond.and')} (b = 2 ${t('read.cond.or')} c = 3)`);
+    expect(conditionWords('not (r.a == 1 or r.b == 2)')).toBe(`${t('read.cond.not')} (a = 1 ${t('read.cond.or')} b = 2)`);
+    // One that cannot be read, as written.
+    expect(conditionWords('r.a = 1')).toBe('r.a = 1');
     expect(styleWords('color: var(--good); font-weight: 600')).toBe(`${t('read.style.color.good')}, ${t('read.style.bold')}`);
     expect(styleWords('background: var(--bad-soft)')).toBe(t('read.style.bg.bad'));
     expect(styleWords('border: 1px solid red')).toBe(t('read.style.other', { css: 'border: 1px solid red' }));

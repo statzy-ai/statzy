@@ -91,6 +91,24 @@ describe('where on any component', () => {
     expect(filtered.aggregate(filtered.data()!.rows.map((r) => r['leads']), 'sum')).toBe(120);
   });
 
+  it('joins comparisons with and, or and not, and reads a column in a list, in where, data-if and ctx.test alike', () => {
+    draw(
+      `<section data-block="a">
+        <pt-rows id="and" data="b" where="is_total == 0 and leads > 50"></pt-rows>
+        <pt-rows id="in" data="b" where="brand in ('Acme', 'Globex')"></pt-rows>
+        <pt-rows id="or" data="b" where="is_total == 1 or not (brand != 'Globex')"></pt-rows>
+        <p data-each="r in b" data-if="r.is_total == 0 and (r.sales > 4 or r.brand == 'Globex')" class="kept">{{r.brand}}</p>
+      </section>`,
+      { data: { b: brands } },
+    );
+    expect(['and', 'in', 'or'].map((id) => text(page()!.querySelector(`#${id}`)))).toEqual(['1', '2', '2']);
+    expect(Array.from(page()!.querySelectorAll('.kept')).map((p) => text(p))).toEqual(['Acme', 'Globex']);
+    const ctx = seen[0]!;
+    expect(ctx.test("brand not in ('Acme') and leads >= 40", { brand: 'Globex', leads: 40 })).toBe(true);
+    // A missing value is unknown: neither the comparison nor its not holds.
+    expect(ctx.test('not missing == 1', { leads: 40 })).toBe(false);
+  });
+
   it('filters the core components’ charts and figures too', () => {
     window.echarts = fakeEcharts;
     draw(

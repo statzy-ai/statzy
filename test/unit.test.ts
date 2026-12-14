@@ -15,6 +15,8 @@ import {
   parseBinding,
   rowMatches,
   parseCondition,
+  readCondition,
+  conditionColumns,
   previousRange,
   resolveDateRange,
   todayIn,
@@ -275,12 +277,67 @@ describe('template language', () => {
 
   it('parses and evaluates conditions', () => {
     const c = parseCondition("r.status == 'won'");
-    expect(c).toEqual({ left: ['r', 'status'], op: '==', right: { kind: 'string', value: 'won' } });
-    expect(parseCondition('r.sales > 200')?.right).toEqual({ kind: 'number', value: 200 });
+    expect(c).toEqual({ kind: 'compare', left: ['r', 'status'], op: '==', right: { kind: 'string', value: 'won' } });
+    expect(parseCondition('r.sales > 200')).toMatchObject({ right: { kind: 'number', value: 200 } });
     expect(parseCondition('alert(1)')).toBeNull();
     expect(compare('9', '<', 10)).toBe(true);
     expect(compare('b', '>', 'a')).toBe(true);
     expect(compare(null, '==', 0)).toBe(false);
+  });
+
+  it('joins comparisons with and, or, not and parentheses, and reads a column in a list', () => {
+    const row = { brand: 'Acme', leads: 12, status: 'won', empty: null };
+    expect(rowMatches("status in ('won', 'lost')", row)).toBe(true);
+    expect(rowMatches("status not in ('won')", row)).toBe(false);
+    expect(rowMatches('leads in (1, 12)', row)).toBe(true);
+    expect(rowMatches("leads > 10 and brand == 'Acme'", row)).toBe(true);
+    expect(rowMatches("leads > 20 or brand == 'Acme'", row)).toBe(true);
+    expect(rowMatches('not (leads > 20)', row)).toBe(true);
+    expect(rowMatches("leads > 10 AND status == 'won'", row)).toBe(true);
+    // and before or, as in SQL; parentheses change it.
+    expect(rowMatches("leads > 20 and brand == 'x' or status == 'won'", row)).toBe(true);
+    expect(rowMatches("leads > 20 and (brand == 'x' or status == 'won')", row)).toBe(false);
+    expect(parseCondition("r.a == 1 or r.b == 2 and r.c == 3")).toMatchObject({ kind: 'or', parts: [{ kind: 'compare' }, { kind: 'and' }] });
+  });
+
+  it('treats a missing value as unknown, as SQL does, so a pinned query keeps the rows the frame kept', () => {
+    const row = { leads: 12, empty: null };
+    // Neither a comparison with it nor its not holds.
+    expect(rowMatches('empty == 1', row)).toBe(false);
+    expect(rowMatches('not empty == 1', row)).toBe(false);
+    expect(rowMatches('missing != 1', row)).toBe(false);
+    expect(rowMatches("empty not in ('a')", row)).toBe(false);
+    // and / or decide without it when they can.
+    expect(rowMatches('empty == 1 or leads > 10', row)).toBe(true);
+    expect(rowMatches('empty == 1 and leads > 10', row)).toBe(false);
+    expect(rowMatches('not (empty == 1 and leads > 20)', row)).toBe(true);
+    expect(rowMatches('not (empty == 1 or leads > 20)', row)).toBe(false);
+    // A list with a missing value: unknown unless another value matches.
+    expect(rowMatches('leads in (empty, 12)', row)).toBe(true);
+    expect(rowMatches('not leads in (empty, 3)', row)).toBe(false);
+  });
+
+  it('says why a condition cannot be read', () => {
+    expect(readCondition('')).toBe('it is empty');
+    expect(readCondition('r.sales = 200')).toBe('compare with ==, not =');
+    expect(readCondition('r.a > 1 && r.b > 2')).toMatch(/with and, or and not, not && \|\| !/);
+    expect(readCondition('r.status == "won"')).toMatch(/single quotes/);
+    expect(readCondition("r.status == 'won")).toMatch(/not closed/);
+    expect(readCondition('r.sales >')).toMatch(/value is missing/);
+    expect(readCondition('r.sales')).toMatch(/"r.sales" needs an operator/);
+    expect(readCondition('200 < r.sales')).toMatch(/starts with what it reads, e.g. r.sales > 200/);
+    expect(readCondition('(r.a > 1 or r.b > 2')).toMatch(/"\(" is not closed/);
+    expect(readCondition("r.s in ('a' 'b')")).toMatch(/with a comma between the values/);
+    expect(readCondition("r.s not == 'a'")).toMatch(/write not before the comparison/);
+    expect(readCondition('r.a > 1 r.b')).toBe('"r.b" cannot go there');
+    expect(readCondition(`r.s == '${'x'.repeat(61)}'`)).toMatch(/at most 60 characters/);
+    expect(readCondition(Array.from({ length: 9 }, (_, i) => `r.c${i} > 0`).join(' and '))).toMatch(/more than 8 comparisons/);
+    expect(readCondition(`r.s == '${'x'.repeat(50)}' or `.repeat(6))).toMatch(/longer than 300/);
+  });
+
+  it('lists the columns a where reads, each once', () => {
+    expect(conditionColumns("a == 1 and (b in ('x', c) or not d > e) and a > 0")).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(conditionColumns('a =')).toEqual([]);
   });
 
   it('checks styles', () => {

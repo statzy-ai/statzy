@@ -58,7 +58,7 @@ export interface ComponentContext {
   aggregate(values: unknown[], fn?: string): unknown;
   /** Whether a format is one the platform knows ("num", "money:EUR", "money:currency"…), to refuse a wrong one clearly. */
   isFormat(format: string): boolean;
-  /** Evaluates a condition such as "leads == 0" against one row of data. */
+  /** Evaluates a condition such as "leads == 0" or "leads == 0 and status != 'won'" against one row of data. */
   test(condition: string, row: Record<string, unknown>): boolean;
   /**
    * Formats a value. money and money0 may name their currency: "money:EUR", or

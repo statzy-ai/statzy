@@ -24,7 +24,8 @@ import {
   checkStyle,
   parseBinding,
   parseFormatSpec,
-  parseCondition,
+  conditionRefs,
+  readCondition,
   exprRefs,
 } from '../shared/template.js';
 import { ALLOWED_TAGS } from '../shared/blocks.js';
@@ -376,13 +377,12 @@ class Checker {
   }
 
   checkCondition(value: string, scope: Scope, where: string) {
-    const cond = parseCondition(value);
-    if (!cond) {
-      this.error(where, `"${q(value)}" is not a valid condition. Write reference operator value, e.g. r.sales > 200 or r.status == 'won'.`);
+    const cond = readCondition(value);
+    if (typeof cond === 'string') {
+      this.error(where, `"${q(value)}" is not a valid condition (${cond}). Write reference operator value, e.g. r.sales > 200 or r.status == 'won'; join comparisons with and, or, not.`);
       return;
     }
-    this.checkPath(cond.left, scope, where);
-    if (cond.right.kind === 'path') this.checkPath(cond.right.value, scope, where);
+    for (const path of conditionRefs(cond)) this.checkPath(path, scope, where);
   }
 
   checkStyleAttr(value: string, scope: Scope, where: string) {
@@ -631,14 +631,14 @@ class Checker {
 
   /** A component's where: a condition on the columns of its data source. */
   checkRowFilter(label: string, value: string, source: string | undefined, where: string) {
-    const cond = parseCondition(value);
-    if (!cond) {
-      this.error(where, `${label} is not a valid condition. Write column operator value, e.g. is_total == 0 or brand != ''.`);
+    const cond = readCondition(value);
+    if (typeof cond === 'string') {
+      this.error(where, `${label} is not a valid condition (${cond}). Write column operator value, e.g. is_total == 0 or brand != ''; join comparisons with and, or, not.`);
       return;
     }
     const columns = source ? this.sources.get(source) : undefined;
     if (!columns) return;
-    for (const ref of [cond.left, ...(cond.right.kind === 'path' ? [cond.right.value] : [])]) {
+    for (const ref of conditionRefs(cond)) {
       if (ref.length !== 1 || !columns.includes(ref[0]!)) {
         this.error(where, `${label}: "${q(ref.join('.'))}" is not a column of data source "${source}". Columns: ${columns.join(', ')}.`);
       }
@@ -782,16 +782,15 @@ class Checker {
           break;
         }
         case 'condition': {
-          const cond = parseCondition(value);
+          const cond = readCondition(value);
           const source = attr.of ? attrs[attr.of] : undefined;
           const columns = source ? this.sources.get(source) : undefined;
-          if (!cond) {
-            this.error(where, `${label} is not a valid condition. Write column operator value, e.g. leads == 0 or status != 'won'.`);
+          if (typeof cond === 'string') {
+            this.error(where, `${label} is not a valid condition (${cond}). Write column operator value, e.g. leads == 0 or status != 'won'; join comparisons with and, or, not.`);
             break;
           }
           if (!columns) break;
-          const refs = [cond.left, ...(cond.right.kind === 'path' ? [cond.right.value] : [])];
-          for (const ref of refs) {
+          for (const ref of conditionRefs(cond)) {
             if (ref.length !== 1 || !columns.includes(ref[0]!)) {
               this.error(where, `${label}: "${q(ref.join('.'))}" is not a column of data source "${source}". Columns: ${columns.join(', ')}.`);
             }
