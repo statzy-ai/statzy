@@ -40,6 +40,7 @@ import { AttachmentTray, useAttachments } from './chat/attachments';
 import { ACCEPTED_FILES, MAX_MESSAGE_CHARS } from '../../../src/shared/limits';
 import { draftChatHref, pageChatHref } from './chat/links';
 import { commandOptions, ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type Command, type MenuOption } from './chat/composer';
+import { useSuggestions } from '../suggestions';
 import { Segmented } from '../choices';
 
 /** Reads of it in a row that may fail before the panel stops waiting and says why. */
@@ -566,7 +567,6 @@ export function ChatPanel(props: ChatPanelProps) {
       () => setSaved([]),
     );
   }, []);
-  const [menuAt, setMenuAt] = useState(0);
   /** The @ whose menu was closed with Escape: it stays closed until another is typed. */
   const [dismissed, setDismissed] = useState<number | null>(null);
   /** Where to put the caret once the box shows a pick. */
@@ -1059,7 +1059,6 @@ export function ChatPanel(props: ChatPanelProps) {
   ];
   const options: MenuOption[] = !menuOpen || !trigger ? [] : trigger.char === '/' ? commandOptions(commands, saved, trigger.query) : known ? mentionOptions(known, trigger.query) : [];
   const query = trigger ? trigger.char + trigger.query : undefined;
-  useEffect(() => setMenuAt(0), [query]);
   useLayoutEffect(() => {
     if (caretAfter.current === null || !input.current) return;
     input.current.setSelectionRange(caretAfter.current, caretAfter.current);
@@ -1083,6 +1082,7 @@ export function ChatPanel(props: ChatPanelProps) {
     if (option.mode && !conv && !props.mode) setNewMode(option.mode);
     option.run?.();
   };
+  const menu = useSuggestions(options, { open: menuOpen, onPick: pickOption, query, tab: true });
 
   // Saved questions: a star on a message of the person's keeps it, or lets it go.
   const savedTexts = useMemo(() => new Set(saved.map((q) => q.text)), [saved]);
@@ -1107,28 +1107,15 @@ export function ChatPanel(props: ChatPanelProps) {
       (err: unknown) => setError(errorText(err)),
     );
   }, []);
-  const menuId = `${uid}-chat-menu`;
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The menu, while it is open, takes the arrows, Enter, Tab and Escape.
-    if (menuOpen && trigger && !e.nativeEvent.isComposing) {
-      const option = options[menuAt];
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
-        e.preventDefault();
-        setMenuAt((at) => (at + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
-        return;
-      }
-      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && option) {
-        e.preventDefault();
-        pickOption(option);
-        return;
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        setDismissed(trigger.start);
-        return;
-      }
+    if (menu.onKeyDown(e)) return;
+    if (menuOpen && trigger && e.key === 'Escape' && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      e.stopPropagation();
+      setDismissed(trigger.start);
+      return;
     }
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -1373,15 +1360,7 @@ export function ChatPanel(props: ChatPanelProps) {
         </label>
         <div className="chat-input">
           {menuOpen && (
-            <ComposerMenu
-              id={menuId}
-              char={trigger?.char ?? '@'}
-              options={options}
-              active={menuAt}
-              loading={mentioning && known === null}
-              onPick={pickOption}
-              onActive={setMenuAt}
-            />
+            <ComposerMenu suggest={menu} char={trigger?.char ?? '@'} options={options} loading={mentioning && known === null} />
           )}
           <textarea
             id={`${uid}-chat-input`}
@@ -1390,9 +1369,7 @@ export function ChatPanel(props: ChatPanelProps) {
             value={text}
             placeholder={placeholder}
             aria-describedby={`${uid}-chat-hint`}
-            aria-autocomplete="list"
-            aria-controls={menuOpen ? menuId : undefined}
-            aria-activedescendant={menuOpen && options.length ? `${menuId}-${menuAt}` : undefined}
+            {...menu.box}
             onChange={(e) => {
               setText(e.target.value);
               setCaret(e.target.selectionStart);

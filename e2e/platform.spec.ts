@@ -879,13 +879,13 @@ test('a block gets a comment and a reply in the side panel, and the thread is re
   await page.goto(`/d/${DASHBOARD}`);
   await page.getByRole('button', { name: 'Comments', exact: true }).click();
   await page.getByRole('button', { name: 'New comment' }).click();
-  await page.getByRole('combobox', { name: 'New comment' }).fill('Is this the whole month?');
+  await page.getByRole('textbox', { name: 'New comment' }).fill('Is this the whole month?');
   await page.getByRole('button', { name: 'Send' }).click();
   const thread = page.getByRole('article', { name: /^Thread started by/ });
   await expect(thread.getByText('Is this the whole month?')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Comments: 1 open' })).toBeVisible();
   await thread.getByRole('button', { name: 'Reply' }).click();
-  await page.getByRole('combobox', { name: 'Reply' }).fill('Yes, up to yesterday.');
+  await page.getByRole('textbox', { name: 'Reply' }).fill('Yes, up to yesterday.');
   await thread.getByRole('button', { name: 'Send' }).click();
   await expect(thread.getByText('Yes, up to yesterday.')).toBeVisible();
   for (const theme of ['light', 'dark'] as const) {

@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useRef } from 'react';
+import { Fragment } from 'react';
 import { BookOpen, Database, LayoutDashboard, Star, type LucideIcon } from 'lucide-react';
 import { MAX_MENTIONS } from '../../../../src/shared/chat';
 import type { Mention, Mentionables, SavedQuestion } from '../../api/chat';
 import { t } from '../../i18n';
 import { Icon } from '../../ui';
+import type { Suggestions } from '../../suggestions';
 
 /**
  * The chat box's menu (CHAT-12): typing @ offers the team's datasets,
@@ -163,30 +164,10 @@ export function mentionsIn(text: string, picked: Mention[], known: Mentionables 
 }
 
 /** The list of options, above the box; the box keeps the focus and points at the option chosen (aria-activedescendant). */
-export function ComposerMenu({
-  id,
-  char,
-  options,
-  active,
-  loading,
-  onPick,
-  onActive,
-}: {
-  id: string;
-  char: MenuTrigger['char'];
-  options: MenuOption[];
-  active: number;
-  loading: boolean;
-  onPick: (option: MenuOption) => void;
-  onActive: (index: number) => void;
-}) {
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => {
-    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [active, options]);
+export function ComposerMenu({ suggest, char, options, loading }: { suggest: Suggestions; char: MenuTrigger['char']; options: MenuOption[]; loading: boolean }) {
   let group = '';
   return (
-    <ul className="composer-menu" id={id} role="listbox" aria-label={t(char === '/' ? 'chat.cmd.label' : 'chat.mention.label')} ref={list}>
+    <ul className="composer-menu" {...suggest.list} aria-label={t(char === '/' ? 'chat.cmd.label' : 'chat.mention.label')}>
       {options.length === 0 && (
         <li className="composer-menu-empty" role="presentation">
           {t(loading ? 'chat.mention.loading' : char === '/' ? 'chat.cmd.none' : 'chat.mention.none')}
@@ -202,18 +183,7 @@ export function ComposerMenu({
                 {o.group}
               </li>
             )}
-            <li
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className="composer-menu-item"
-              onMouseMove={() => onActive(i)}
-              // Picked before the box loses the focus, so the caret stays where it was.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                onPick(o);
-              }}
-            >
+            <li {...suggest.option(i)} className="composer-menu-item">
               <Icon icon={o.icon} />
               <span className="ellipsis">{o.label}</span>
               {o.hint && <span className="composer-menu-hint ellipsis">{o.hint}</span>}

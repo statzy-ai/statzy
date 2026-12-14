@@ -1,10 +1,11 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, MessageSquarePlus, RotateCcw } from 'lucide-react';
 import { api, errorText, type CommentInput, type CommentList, type CommentPerson, type CommentThread, type DashboardComment } from '../../api';
 import { relativeTime, t } from '../../i18n';
 import { confirmAction, ErrorText, Icon } from '../../ui';
 import { matches } from '../../lib/text';
 import { Segmented } from '../../choices';
+import { useSuggestions } from '../../suggestions';
 
 /**
  * Comments on the blocks of a dashboard (CRE-15): threads grouped by the
@@ -55,11 +56,9 @@ export function CommentBox(props: {
     () => new Map((props.initial?.mentions ?? []).flatMap((id) => props.people.filter((p) => p.id === id).map((p) => [p.id, p.name] as const))),
   );
   const [query, setQuery] = useState<string | null>(null);
-  const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const area = useRef<HTMLTextAreaElement>(null);
-  const listId = useId();
   // Where the caret goes after a mention is put in: right after the text is drawn, before any other key.
   const [caret, setCaret] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -74,10 +73,7 @@ export function CommentBox(props: {
   const suggestions = useMemo(() => matching(query), [query, props.people]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = suggestions.length > 0;
 
-  const look = (value: string, caret: number) => {
-    setQuery(queryAt(value, caret));
-    setActive(0);
-  };
+  const look = (value: string, caret: number) => setQuery(queryAt(value, caret));
   const take = (p: CommentPerson) => {
     const el = area.current;
     // What the text area holds now: a key may come before the last letter typed was drawn.
@@ -108,16 +104,10 @@ export function CommentBox(props: {
       },
     );
   };
+  const suggest = useSuggestions(suggestions, { open, onPick: take, query, tab: true });
   const keys = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // The suggestions for the text as it is now, not as last drawn.
-    const now = matching(queryAt(e.currentTarget.value, e.currentTarget.selectionStart));
-    if (now.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      setActive((i) => (i + (e.key === 'ArrowDown' ? 1 : now.length - 1)) % now.length);
-    } else if (now.length && (e.key === 'Enter' || e.key === 'Tab')) {
-      e.preventDefault();
-      take(now[active] ?? now[0]!);
-    } else if (open && e.key === 'Escape') {
+    if (suggest.onKeyDown(e)) return;
+    if (open && e.key === 'Escape') {
       e.preventDefault();
       setQuery(null);
     } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -137,11 +127,7 @@ export function CommentBox(props: {
           aria-label={props.label}
           placeholder={t('cm.placeholder')}
           autoFocus={props.autoFocus}
-          role="combobox"
-          aria-autocomplete="list"
-          aria-expanded={open}
-          aria-controls={listId}
-          {...(open ? { 'aria-activedescendant': `${listId}-${active}` } : {})}
+          {...suggest.box}
           onChange={(e) => {
             setText(e.target.value);
             look(e.target.value, e.target.selectionStart);
@@ -149,19 +135,9 @@ export function CommentBox(props: {
           onKeyDown={keys}
           onBlur={() => setTimeout(() => setQuery(null), 150)}
         />
-        <ul id={listId} role="listbox" className="menu mention-menu" aria-label={t('cm.mention')} hidden={!open}>
+        <ul {...suggest.list} className="menu mention-menu" aria-label={t('cm.mention')} hidden={!open}>
           {suggestions.map((p, i) => (
-            <li
-              key={p.id}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className={i === active ? 'active' : undefined}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                take(p);
-              }}
-            >
+            <li key={p.id} {...suggest.option(i)} className={i === suggest.active ? 'active' : undefined}>
               {p.name}
             </li>
           ))}

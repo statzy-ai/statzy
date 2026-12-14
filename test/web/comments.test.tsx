@@ -61,7 +61,7 @@ describe('the comments of a dashboard', () => {
     });
     const started = vi.fn();
     render(<CommentsPanel name="sales" blocks={BLOCKS} startOn="By campaign" onStarted={started} focus={null} onOpenCount={() => undefined} readOnly={false} />);
-    const box = await screen.findByRole('combobox', { name: t('cm.new') });
+    const box = await screen.findByRole('textbox', { name: t('cm.new') });
     expect(started).toHaveBeenCalled();
     expect((screen.getByRole('combobox', { name: t('cm.on') }) as HTMLSelectElement).value).toBe('By campaign');
     const user = userEvent.setup({ delay: null });
@@ -72,6 +72,9 @@ describe('the comments of a dashboard', () => {
     await waitFor(() => expect(shown()).toEqual(['Ana', 'Andrea']));
     await user.keyboard('{ArrowDown}');
     await waitFor(() => expect(screen.getByRole('option', { name: 'Andrea' }).getAttribute('aria-selected')).toBe('true'));
+    // The box points at it, and stays a text box: a textarea may not be a combobox.
+    expect(box.getAttribute('aria-activedescendant')).toBe(screen.getByRole('option', { name: 'Andrea' }).id);
+    expect(box.getAttribute('role')).toBeNull();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(value()).toBe('Look @Andrea '));
     await user.type(box, 'and @Ana', { initialSelectionStart: value().length, initialSelectionEnd: value().length });
@@ -127,14 +130,14 @@ describe('the comments of a dashboard', () => {
     render(<CommentsPanel name="sales" blocks={BLOCKS} startOn={null} onStarted={() => undefined} focus={null} onOpenCount={() => undefined} readOnly={false} />);
     const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole('button', { name: t('cm.reply') }));
-    const box = screen.getByRole('combobox', { name: t('cm.reply') });
+    const box = screen.getByRole('textbox', { name: t('cm.reply') });
     await user.type(box, 'Agreed, the North fell');
     await user.click(screen.getByRole('button', { name: t('cm.send') }));
     await screen.findByText('The server is busy.');
-    expect((screen.getByRole('combobox', { name: t('cm.reply') }) as HTMLTextAreaElement).value).toBe('Agreed, the North fell');
+    expect((screen.getByRole('textbox', { name: t('cm.reply') }) as HTMLTextAreaElement).value).toBe('Agreed, the North fell');
     down = false;
     await user.click(screen.getByRole('button', { name: t('cm.send') }));
-    await waitFor(() => expect(screen.queryByRole('combobox', { name: t('cm.reply') })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: t('cm.reply') })).toBeNull());
     expect(screen.queryByText('The server is busy.')).toBeNull();
   });
 });

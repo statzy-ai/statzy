@@ -1,4 +1,4 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useChatStatus, useLibrary } from './queries';
 import {
   ChevronsUpDown,
@@ -37,6 +37,7 @@ import { ORG_TAB_ICONS, orgSettingsHref, TEAM_TAB_GROUPS, teamSettingsHref } fro
 import { ShortcutsDialog } from './shortcuts';
 import { useEscapeLayer } from './layers';
 import { entries, Menu } from './menu';
+import { useSuggestions } from './suggestions';
 
 /** What pages may ask of the frame around them. */
 interface ShellApi {
@@ -760,8 +761,6 @@ function CommandPalette(props: {
   onShortcuts: () => void;
 }) {
   const [q, setQ] = useState('');
-  const [at, setAt] = useState(0);
-  const list = useRef<HTMLUListElement>(null);
   const { onClose } = props;
 
   const norm = fold;
@@ -841,7 +840,6 @@ function CommandPalette(props: {
   const shownPages = pages.filter((p) => p.key === 'ask' || !needle || found(p));
   const shownSettings = needle ? settings.filter(found).slice(0, MAX_SETTINGS) : [];
   const items = [...shownActions, ...dashboards, ...talks, ...shownPages, ...shownSettings];
-  const current = Math.min(at, Math.max(items.length - 1, 0));
 
   const go = useCallback(
     (item: PaletteItem | undefined) => {
@@ -852,19 +850,8 @@ function CommandPalette(props: {
     },
     [onClose, props.newTab],
   );
-
-  useEffect(() => {
-    list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
-  }, [current]);
-
-  // Escape is the dialog's: it closes it as the top-most layer.
-  const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'ArrowDown') setAt((current + 1) % Math.max(items.length, 1));
-    else if (e.key === 'ArrowUp') setAt((current - 1 + items.length) % Math.max(items.length, 1));
-    else if (e.key === 'Enter') go(items[current]);
-    else return;
-    e.preventDefault();
-  };
+  // The search box suggests; Escape is the dialog's, which closes as the top-most layer.
+  const suggest = useSuggestions(items, { open: true, onPick: go, query: q, input: true });
 
   // The groups in the order of the list, each item at its place in it (the arrow keys go through them all).
   const groups: { key: string; title: string; items: PaletteItem[]; start: number }[] = [];
@@ -881,15 +868,7 @@ function CommandPalette(props: {
   }
 
   const row = (item: PaletteItem, index: number) => (
-    <li
-      key={item.key}
-      id={`pal-${index}`}
-      role="option"
-      aria-selected={index === current}
-      className="palette-item"
-      onMouseMove={() => setAt(index)}
-      onClick={() => go(item)}
-    >
+    <li key={item.key} {...suggest.option(index)} className="palette-item">
       <span className="palette-ico" style={hueStyle(item.hue)} aria-hidden="true">
         <Icon icon={item.icon} />
       </span>
@@ -900,26 +879,20 @@ function CommandPalette(props: {
 
   return (
     // The search box takes the focus (data-autofocus), Tab stays in the dialog, and closing it gives the focus back.
-    <Dialog kind="palette" label={t('palette.title')} onClose={onClose} onKeyDown={onKey}>
+    <Dialog kind="palette" label={t('palette.title')} onClose={onClose} onKeyDown={suggest.onKeyDown}>
       <div className="palette-input">
         <Icon icon={Search} />
         <input
           data-autofocus
           value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setAt(0);
-          }}
+          onChange={(e) => setQ(e.target.value)}
           placeholder={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
           aria-label={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={items.length ? `pal-${current}` : undefined}
+          {...suggest.box}
         />
         <span className="kbd">Esc</span>
       </div>
-      <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
+      <ul className="palette-list" {...suggest.list} aria-label={t('palette.title')}>
         {groups.map((g) => (
           <Fragment key={g.key}>
             <li className="palette-group" role="presentation">

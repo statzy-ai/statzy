@@ -12,8 +12,8 @@ import { describe, expect, it } from 'vitest';
  * fixed ids.
  */
 
-/** There once, whatever the tabs: the shell's skip-link target, its menu and search list; #apps is an address's anchor. */
-const ONCE = new Set(['main', 'app-menu', 'palette-list', 'apps']);
+/** There once, whatever the tabs: the shell's skip-link target, its menu; #apps is an address's anchor. */
+const ONCE = new Set(['main', 'app-menu', 'apps']);
 
 const TIES = ['id', 'htmlFor', 'list', 'aria-describedby', 'aria-labelledby', 'aria-controls', 'labelledBy', 'describedBy', 'idPrefix'];
 
