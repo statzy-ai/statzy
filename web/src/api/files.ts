@@ -4,6 +4,7 @@ import { currentLanguage } from '../i18n';
 import { enc, request } from './client';
 import type { FileSourceView, ImportedTable, ImportWarning } from '../../../src/shared/api/admin';
 export type { FileSourceView, ImportedTable, ImportWarning } from '../../../src/shared/api/admin';
+export type { UploadedFile } from '../../../src/shared/api/chat';
 
 /** What an import gives back: the table, and what the reading of the file had to say. */
 export type ImportResult = ImportedTable & { connection: string; warnings?: ImportWarning[]; formulas_calculated?: number; formulas_without_result?: number };
@@ -40,10 +41,3 @@ export const files = {
   /** Loads the sample data: tables, their datasets and a dashboard on them, in the person's language. */
   sample: () => request<{ connection: string; tables: string[]; datasets: string[]; dashboard: string; created: boolean }>('POST', '/api/files/sample', { language: currentLanguage() }),
 };
-
-export interface UploadedFile {
-  id: string;
-  name: string;
-  kind: 'image' | 'pdf' | 'text';
-  size: number;
-}

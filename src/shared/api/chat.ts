@@ -3,7 +3,12 @@
  * events of an answer as it streams, and analyses.
  */
 
-import type { NoticeCode } from '../chat.js';
+import type { AiRole } from '../ai.js';
+import type { MentionKind, NoticeCode } from '../chat.js';
+import type { FrameSelection } from '../frame-protocol.js';
+import type { Look } from '../template.js';
+import type { FilterValues } from './dashboards.js';
+import type { ExpectedFigure, FigureCandidate } from './evals.js';
 
 export const CONVERSATION_MODES = ['build', 'analysis', 'create'] as const;
 /** build: next to a dashboard. analysis: questions about the data. create: started in the creation wizard. */
@@ -210,4 +215,158 @@ export interface ConversationListItem {
   running: boolean;
   /** Branched from another conversation. */
   forked: boolean;
+}
+
+/** A team's assistant spending this month, in US dollars. */
+export interface AiUsage {
+  enabled: boolean;
+  used_usd: number;
+  limit_usd: number;
+  default_limit: boolean;
+}
+
+/** The creation wizard's choices, sent with each of its messages. */
+export interface WizardChoices {
+  phase: 'propose' | 'plan' | 'build';
+  start?: 'describe' | 'report' | 'template' | 'explore';
+  connection?: string;
+  template?: { dashboard: string } | { shared: string } | { plugin: string; id: string } | { starter: string };
+  look?: Look;
+}
+
+export interface CreateOptions {
+  connections: { name: string; kind: string; databases: string[] }[];
+  datasets: number;
+  certified: number;
+  can_save_datasets: boolean;
+  starters: string[];
+  /** Templates other teams of the organization share with this one. */
+  shared_templates: { id: string; title: string; team: string }[];
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  mode: ConversationMode;
+  /** The model the person chose; null follows its task's. */
+  model_id?: string | null;
+  /** What it has cost so far and how many tokens its last request held: for its owner. */
+  usage?: ConversationUsage;
+  /** The conversation it was branched from, while its owner has it. */
+  forked_from?: { id: string; title: string } | null;
+  dashboard: string | null;
+  running: boolean;
+  items: ChatItem[];
+  /** The person's own; false: an investigation another member shared with the team, read only. */
+  mine?: boolean;
+  owner?: string;
+  shared?: boolean;
+  /** A shared one a team lead offers as a reference question. */
+  reference?: boolean;
+  can_reference?: boolean;
+  /** How many figures a lead verified its answer must give again (a reference question). */
+  verified?: number;
+  /** The earlier investigations it builds on. */
+  crossed?: Crossed[];
+  /** It read a sensitive tool of the team's applications: it is not shared with the team. */
+  sensitive?: boolean;
+}
+
+/** A conversation without its transcript: its first question, and whether it shows anything (GET …?items=none). */
+export type ConversationBrief = Omit<Conversation, 'items'> & { question: string; has_items: boolean };
+
+/** An investigation shared in the team. */
+export interface SharedInvestigation {
+  id: string;
+  title: string;
+  owner: string;
+  mine: boolean;
+  shared_at: string;
+  reference: boolean;
+  /** The question it asked, whole, to ask it again. */
+  question: string;
+  up: number;
+  down: number;
+}
+
+export interface ConversationUsage {
+  usd: number;
+  context_tokens: number;
+}
+
+export interface ModelChoices {
+  /** The models people may choose; the picker shows only when there is a choice. */
+  models: ModelChoice[];
+  /** The model each task uses when nobody chooses. */
+  defaults: Partial<Record<AiRole, ModelChoice>>;
+}
+
+/** Where the person is, so the assistant knows what "this chart" means. */
+export interface ChatContext {
+  dashboard?: string;
+  version?: 'draft' | 'published' | number;
+  tab?: string;
+  filters?: FilterValues;
+  language?: string;
+  /** What is selected: which element and what it showed. The server reads the element from the page. */
+  selection?: Pick<FrameSelection, 'node' | 'text' | 'rows' | 'point'>;
+  /** The creation wizard's step and choices. */
+  wizard?: WizardChoices;
+  /** What the message names with @: the server finds each as the person may see it. */
+  mentions?: Mention[];
+}
+
+/** A thing a message names with @. */
+export interface Mention {
+  kind: MentionKind;
+  name: string;
+}
+
+/** What a person may name with @: the team's datasets, the dashboards they see, the team's guides. */
+export interface Mentionables {
+  datasets: { name: string; certified: boolean; description: string }[];
+  dashboards: { name: string; title: string }[];
+  guides: { name: string; description: string }[];
+}
+
+export interface UploadedFile {
+  id: string;
+  name: string;
+  kind: 'image' | 'pdf' | 'text';
+  size: number;
+}
+
+/** The person's conversations, newest first, a page at a time: next is where the following page starts (null: none). */
+export interface ConversationPage {
+  conversations: ConversationListItem[];
+  next: string | null;
+}
+
+/** The investigations shared in the team, reference questions first, a page at a time. */
+export interface SharedInvestigationPage {
+  investigations: SharedInvestigation[];
+  next: string | null;
+}
+
+/** A table or chart of an answer pinned to a dashboard: the draft it made, the version it came from, its block and dataset. */
+export interface Pinned {
+  dashboard: string;
+  version: number;
+  from: number;
+  block: string;
+  dataset: string;
+}
+
+/** What a lead may verify of an answer: the figures it gave, the ones already expected, its question and whether it names a period. */
+export interface AnswerFigures {
+  candidates: FigureCandidate[];
+  expected: ExpectedFigure[];
+  question: string;
+  names_period: boolean;
+}
+
+/** A dashboard change of a turn undone: the draft saved without it. */
+export interface TurnUndone {
+  dashboard: string;
+  version: number;
 }

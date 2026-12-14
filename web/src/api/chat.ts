@@ -1,137 +1,74 @@
 /** The assistant: conversations, their streamed answers, analyses and the creation wizard. */
-import type { ExpectedFigure, FigureCandidate } from '../../../src/shared/api/evals';
+import type { ExpectedFigure } from '../../../src/shared/api/evals';
 import type { PersonalNotes } from '../../../src/shared/api/memory';
 export type { GuideSuggestion, PersonalNotes } from '../../../src/shared/api/memory';
 export type { ComparedFigure, ExpectedFigure, FigureCandidate, Verdict } from '../../../src/shared/api/evals';
-import type { AiRole } from '../../../src/shared/ai';
-import type { MentionKind } from '../../../src/shared/chat';
 export type { MentionKind } from '../../../src/shared/chat';
-import type { Look } from '../../../src/shared/template';
 
 import { t } from '../i18n';
 import { announceChange, call, enc, request } from './client';
-import { type FilterValues, type FrameSelection } from './dashboards';
-import { type UploadedFile } from './files';
-import type { ConversationMode, AnalysisAnswer, Evidence, Crossed, RatingSummary, ModelChoice, AppAction, ChatEvent, ChatItem, ConversationListItem, SavedQuestion } from '../../../src/shared/api/chat';
-export type { SavedQuestion } from '../../../src/shared/api/chat';
-export type { ConversationMode, AnalysisAnswer, Evidence, Crossed, RatingSummary, ModelChoice, BlockChanges, ChatChange, Plan, Proposal, AppAction, ChatEvent, ChatItem, ConversationListItem } from '../../../src/shared/api/chat';
-
-/** A team's assistant spending this month, in US dollars. */
-export interface AiUsage {
-  enabled: boolean;
-  used_usd: number;
-  limit_usd: number;
-  default_limit: boolean;
-}
-
-/** The creation wizard's choices, sent with each of its messages. */
-export interface WizardChoices {
-  phase: 'propose' | 'plan' | 'build';
-  start?: 'describe' | 'report' | 'template' | 'explore';
-  connection?: string;
-  template?: { dashboard: string } | { shared: string } | { plugin: string; id: string } | { starter: string };
-  look?: Look;
-}
-
-export interface CreateOptions {
-  connections: { name: string; kind: string; databases: string[] }[];
-  datasets: number;
-  certified: number;
-  can_save_datasets: boolean;
-  starters: string[];
-  /** Templates other teams of the organization share with this one. */
-  shared_templates: { id: string; title: string; team: string }[];
-}
-
-export interface Conversation {
-  id: string;
-  title: string;
-  mode: ConversationMode;
-  /** The model the person chose; null follows its task's. */
-  model_id?: string | null;
-  /** What it has cost so far and how many tokens its last request held: for its owner. */
-  usage?: ConversationUsage;
-  /** The conversation it was branched from, while its owner has it. */
-  forked_from?: { id: string; title: string } | null;
-  dashboard: string | null;
-  running: boolean;
-  items: ChatItem[];
-  /** The person's own; false: an investigation another member shared with the team, read only. */
-  mine?: boolean;
-  owner?: string;
-  shared?: boolean;
-  /** A shared one a team lead offers as a reference question. */
-  reference?: boolean;
-  can_reference?: boolean;
-  /** How many figures a lead verified its answer must give again (a reference question). */
-  verified?: number;
-  /** The earlier investigations it builds on. */
-  crossed?: Crossed[];
-  /** It read a sensitive tool of the team's applications: it is not shared with the team. */
-  sensitive?: boolean;
-}
-
-/** A conversation without its transcript: its first question, and whether it shows anything (GET …?items=none). */
-export type ConversationBrief = Omit<Conversation, 'items'> & { question: string; has_items: boolean };
+import type {
+  AiUsage,
+  AnalysisAnswer,
+  AnswerFigures,
+  AppAction,
+  ChatContext,
+  ChatEvent,
+  Conversation,
+  ConversationBrief,
+  ConversationMode,
+  ConversationPage,
+  CreateOptions,
+  Crossed,
+  Evidence,
+  Mentionables,
+  ModelChoices,
+  Pinned,
+  RatingSummary,
+  SavedQuestion,
+  SharedInvestigationPage,
+  TurnUndone,
+  UploadedFile,
+} from '../../../src/shared/api/chat';
+export type {
+  AiUsage,
+  AnalysisAnswer,
+  AnswerFigures,
+  AppAction,
+  BlockChanges,
+  ChatChange,
+  ChatContext,
+  ChatEvent,
+  ChatItem,
+  Conversation,
+  ConversationBrief,
+  ConversationListItem,
+  ConversationMode,
+  ConversationPage,
+  ConversationUsage,
+  CreateOptions,
+  Crossed,
+  Evidence,
+  Mention,
+  Mentionables,
+  ModelChoice,
+  ModelChoices,
+  Pinned,
+  Plan,
+  Proposal,
+  RatingSummary,
+  SavedQuestion,
+  SharedInvestigation,
+  SharedInvestigationPage,
+  TurnUndone,
+  UploadedFile,
+  WizardChoices,
+} from '../../../src/shared/api/chat';
 
 /** The same, from a conversation read whole. */
 export function briefOf({ items, ...rest }: Conversation): ConversationBrief {
   const first = items.find((i) => i.kind === 'user');
   return { ...rest, question: first && first.kind === 'user' ? first.text : '', has_items: items.length > 0 };
-}
-
-/** An investigation shared in the team. */
-export interface SharedInvestigation {
-  id: string;
-  title: string;
-  owner: string;
-  mine: boolean;
-  shared_at: string;
-  reference: boolean;
-  /** The question it asked, whole, to ask it again. */
-  question: string;
-  up: number;
-  down: number;
-}
-
-export interface ConversationUsage {
-  usd: number;
-  context_tokens: number;
-}
-
-export interface ModelChoices {
-  /** The models people may choose; the picker shows only when there is a choice. */
-  models: ModelChoice[];
-  /** The model each task uses when nobody chooses. */
-  defaults: Partial<Record<AiRole, ModelChoice>>;
-}
-
-/** Where the person is, so the assistant knows what "this chart" means. */
-export interface ChatContext {
-  dashboard?: string;
-  version?: 'draft' | 'published' | number;
-  tab?: string;
-  filters?: FilterValues;
-  language?: string;
-  /** What is selected: which element and what it showed. The server reads the element from the page. */
-  selection?: Pick<FrameSelection, 'node' | 'text' | 'rows' | 'point'>;
-  /** The creation wizard's step and choices. */
-  wizard?: WizardChoices;
-  /** What the message names with @: the server finds each as the person may see it. */
-  mentions?: Mention[];
-}
-
-/** A thing a message names with @. */
-export interface Mention {
-  kind: MentionKind;
-  name: string;
-}
-
-/** What a person may name with @: the team's datasets, the dashboards they see, the team's guides. */
-export interface Mentionables {
-  datasets: { name: string; certified: boolean; description: string }[];
-  dashboards: { name: string; title: string }[];
-  guides: { name: string; description: string }[];
 }
 
 /** The stream of an answer ended before the server said it was done: what arrived is only part of it. */
@@ -190,7 +127,7 @@ export const chat = {
       .filter(([, v]) => v !== undefined && v !== '')
       .map(([k, v]) => `${k}=${enc(String(v))}`)
       .join('&');
-    return request<{ conversations: ConversationListItem[]; next: string | null }>('GET', `/api/chat${qs ? `?${qs}` : ''}`, undefined, signal ? { signal } : undefined);
+    return request<ConversationPage>('GET', `/api/chat${qs ? `?${qs}` : ''}`, undefined, signal ? { signal } : undefined);
   },
   rename: (id: string, title: string) => request<{ ok: true; title: string }>('PATCH', `/api/chat/${enc(id)}`, { title }),
   /** A copy of an analysis up to a turn (not included), to ask again or ask otherwise. */
@@ -207,7 +144,7 @@ export const chat = {
   pictureUrl: (id: string, file: string) => `/api/chat/${enc(id)}/files/${enc(file)}`,
   /** Pins a table or chart of an answer to a dashboard: a new dataset and a block in its draft. */
   pin: (id: string, input: { dashboard: string; tab?: string; visual: AnalysisAnswer['visuals'][number] }) =>
-    request<{ dashboard: string; version: number; from: number; block: string; dataset: string }>('POST', `/api/chat/${enc(id)}/pin`, input),
+    request<Pinned>('POST', `/api/chat/${enc(id)}/pin`, input),
   get: (id: string) => request<Conversation>('GET', `/api/chat/${enc(id)}`),
   /** All but the transcript: for a page that reads it again after each turn. */
   brief: (id: string) => request<ConversationBrief>('GET', `/api/chat/${enc(id)}?items=none`),
@@ -217,7 +154,7 @@ export const chat = {
       .filter(([, v]) => v !== undefined && v !== '')
       .map(([k, v]) => `${k}=${enc(String(v))}`)
       .join('&');
-    return request<{ investigations: SharedInvestigation[]; next: string | null }>('GET', `/api/chat/shared${qs ? `?${qs}` : ''}`);
+    return request<SharedInvestigationPage>('GET', `/api/chat/shared${qs ? `?${qs}` : ''}`);
   },
   share: (id: string, shared: boolean) => request<{ shared: boolean }>('POST', `/api/chat/${enc(id)}/share`, { shared }),
   /** Builds an analysis on earlier investigations: their evidence comes into it. */
@@ -229,7 +166,7 @@ export const chat = {
   setNotes: (text: string) => request<{ notes: PersonalNotes | null }>('PUT', '/api/assistant/notes', { text }),
   /** A reference answer to verify: the numbers of the evidence it cites, the figures chosen, its question. */
   figures: (id: string) =>
-    request<{ candidates: FigureCandidate[]; expected: ExpectedFigure[]; question: string; names_period: boolean }>('GET', `/api/chat/${enc(id)}/figures`),
+    request<AnswerFigures>('GET', `/api/chat/${enc(id)}/figures`),
   /** The figures a reference answer must give again; none takes them off. fixed_period: its question names one. */
   setExpected: (id: string, figures: ExpectedFigure[], fixedPeriod: boolean) =>
     request<{ expected: ExpectedFigure[] }>('PUT', `/api/chat/${enc(id)}/expected`, { figures, fixed_period: fixedPeriod }),
@@ -242,7 +179,7 @@ export const chat = {
   remove: (id: string) => request<{ ok: true }>('DELETE', `/api/chat/${enc(id)}`),
   /** Takes back a file uploaded to a conversation and not sent with a message. */
   removeFile: (id: string, file: string) => request<{ ok: true }>('DELETE', `/api/chat/${enc(id)}/files/${enc(file)}`),
-  undo: (id: string, turn: number, dashboard: string) => request<{ dashboard: string; version: number }>('POST', `/api/chat/${enc(id)}/undo`, { turn, dashboard }),
+  undo: (id: string, turn: number, dashboard: string) => request<TurnUndone>('POST', `/api/chat/${enc(id)}/undo`, { turn, dashboard }),
   /** Confirms (runs) or rejects an action the assistant proposed. */
   decideAction: (id: string, action: string, decision: 'confirm' | 'reject') =>
     request<{ action: AppAction }>('POST', `/api/chat/${enc(id)}/actions/${enc(action)}`, { decision }),

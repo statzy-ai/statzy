@@ -32,6 +32,27 @@ import { decideAction } from '../../apps/actions.js';
 import { MAX_FILES_PER_CONVERSATION, MAX_MESSAGE_CHARS } from '../../shared/limits.js';
 import { log } from '../../log.js';
 import { investigationDetails, scheduleDetails } from './schedules.js';
+import type {
+  AiUsage,
+  AnswerFigures,
+  AppAction,
+  Conversation,
+  ConversationBrief,
+  ConversationPage,
+  CreateOptions,
+  Crossed,
+  Evidence,
+  Mentionables,
+  ModelChoices,
+  Pinned,
+  RatingSummary,
+  SavedQuestion,
+  SharedInvestigationPage,
+  TurnUndone,
+  UploadedFile,
+} from '../../shared/api/chat.js';
+import type { ExpectedFigure } from '../../shared/api/evals.js';
+import type { PersonalNotes } from '../../shared/api/memory.js';
 
 /**
  * The assistant next to the dashboard. A turn streams to the browser as
@@ -71,20 +92,20 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       datasets: datasets.map((d) => ({ name: d.name, certified: d.certified, description: d.description })),
       dashboards: dashboards.map((d) => ({ name: d.name, title: d.title })),
       guides: guides.map((g) => ({ name: g.name, description: g.description })),
-    });
+    } satisfies Mentionables);
   });
 
   /** The questions the person keeps to ask again, in this team: theirs alone. */
   app.get('/api/chat/saved', async (c) => {
     const ctx = memberOf(c);
-    return c.json({ questions: await savedQuestions(db, ctx.who) });
+    return c.json({ questions: (await savedQuestions(db, ctx.who)) satisfies SavedQuestion[] });
   });
 
   /** Keeps one of the person's questions: { text, mode }. The same words again are the same question. */
   app.post('/api/chat/saved', async (c) => {
     const ctx = memberOf(c);
     const b = await body(c);
-    return c.json(await saveQuestion(db, ctx.who, { text: b['text'], mode: b['mode'] }));
+    return c.json((await saveQuestion(db, ctx.who, { text: b['text'], mode: b['mode'] })) satisfies SavedQuestion);
   });
 
   app.delete('/api/chat/saved/:id', async (c) => {
@@ -105,7 +126,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       starters: STARTER_NAMES,
       // Templates other teams of the organization share with this one.
       shared_templates: (await new TeamShares(services, ctx.who).received()).filter((s) => s.mode === 'template').map(({ id, title, team }) => ({ id, title, team })),
-    });
+    } satisfies CreateOptions);
   });
 
   /** A file for the assistant to read with the next message, such as a report to rebuild. The body is the file itself. */
@@ -118,19 +139,19 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const file = readUpload(c.req.query('name') ?? 'file', bytes);
-    return c.json(await conversations.addFile(conv.id, file));
+    return c.json((await conversations.addFile(conv.id, file)) satisfies UploadedFile);
   });
 
   app.get('/api/ai/status', async (c) => {
     const ctx = memberOf(c);
     const usage = await teamUsage(db, { teamId: ctx.who.teamId, timeZone: services.timeZone });
-    return c.json(usage);
+    return c.json(usage satisfies AiUsage);
   });
 
   /** The models the team's people may choose for a conversation, and the one each task uses otherwise. */
   app.get('/api/ai/models', async (c) => {
     const ctx = memberOf(c);
-    return c.json(await modelChoices(db, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId }));
+    return c.json((await modelChoices(db, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId })) satisfies ModelChoices);
   });
 
   /**
@@ -165,7 +186,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     if (name) {
       // The person's conversations about a dashboard they see; about one they do not, none.
       dashboardId = (await new Dashboards(services, ctx.who).versionsOf(name).catch(() => null))?.id ?? null;
-      if (!dashboardId) return c.json({ conversations: [], next: null });
+      if (!dashboardId) return c.json({ conversations: [], next: null } satisfies ConversationPage);
     }
     const limit = Number(c.req.query('limit'));
     return c.json(
@@ -175,7 +196,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
         mode: c.req.query('mode'),
         before: c.req.query('before'),
         ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-      }),
+      }) satisfies ConversationPage,
     );
   });
 
@@ -183,7 +204,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
   app.get('/api/chat/shared', async (c) => {
     const ctx = memberOf(c);
     const limit = Number(c.req.query('limit'));
-    return c.json(await new Conversations(db, ctx.who).shared({ before: c.req.query('before'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) }));
+    return c.json((await new Conversations(db, ctx.who).shared({ before: c.req.query('before'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) })) satisfies SharedInvestigationPage);
   });
 
   app.post('/api/chat', async (c) => {
@@ -252,7 +273,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       crossed: conv.crossed,
       // It read a sensitive tool of the team's applications: it is not shared.
       sensitive: Boolean(conv.sensitive_at),
-    });
+    } satisfies Conversation | ConversationBrief);
   });
 
   /** Pins a table or chart of an analysis answer to a dashboard: a new dataset and a block in the draft. */
@@ -262,7 +283,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     if (!parsed.success) return c.json({ error: 'Send the dashboard and the table or chart to pin.', code: 'pin.bad_request', params: {} }, 400);
     const conversations = new Conversations(db, ctx.who);
     const conv = await conversations.get(c.req.param('id'));
-    return c.json(await pinVisual(services, ctx.who, conversations, conv.id, parsed.data));
+    return c.json((await pinVisual(services, ctx.who, conversations, conv.id, parsed.data)) satisfies Pinned);
   });
 
   /** Branches one of the person's analyses before a turn: a copy up to there, to ask again or ask otherwise. */
@@ -301,7 +322,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const ctx = memberOf(c);
     const conversations = new Conversations(db, ctx.who);
     const conv = await conversations.readable(c.req.param('id'));
-    return c.json(await conversations.evidence(conv.id, c.req.param('evidence')));
+    return c.json((await conversations.evidence(conv.id, c.req.param('evidence'))) satisfies Evidence);
   });
 
   /** Builds an analysis on earlier investigations: their evidence comes here, and the assistant hears what they found. */
@@ -310,7 +331,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const raw = (await body(c))['investigations'];
     const ids = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, MAX_CROSSED + 1) : [];
     if (!ids.length) return c.json({ error: 'Send the investigations to build on.', code: 'chat.cross_none' }, 400);
-    return c.json({ crossed: await new Conversations(db, ctx.who).cross(c.req.param('id'), ids) });
+    return c.json({ crossed: (await new Conversations(db, ctx.who).cross(c.req.param('id'), ids)) satisfies Crossed[] });
   });
 
   /** Shares an investigation of the person's with the team, read only, or stops sharing it. Recorded in the activity log. */
@@ -340,7 +361,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     if (ctx.who.role !== 'lead') throw new UserError('Only a team lead verifies answers.', 'forbidden', 'chat.lead_only');
     const conv = await new Conversations(db, ctx.who).readable(c.req.param('id'));
     const { question } = await questionAndAnswer(db, conv.id);
-    return c.json({ candidates: await figureCandidates(db, conv.id), expected: conv.expected_figures ?? [], question, names_period: namesPeriod(question) });
+    return c.json({ candidates: await figureCandidates(db, conv.id), expected: conv.expected_figures ?? [], question, names_period: namesPeriod(question) } satisfies AnswerFigures);
   });
 
   /** The figures a reference question's answer must give again ({ figures, fixed_period }); none takes them off. */
@@ -350,13 +371,13 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const conv = await new Conversations(db, ctx.who).readable(c.req.param('id'));
     const expected = await setExpected(db, ctx.who, conv.id, { figures: b['figures'], fixed_period: b['fixed_period'] });
     await audit(db, { organizationId: ctx.who.organizationId, teamId: ctx.who.teamId, actorId: ctx.who.userId, action: 'analysis.verify', target: conv.title, details: { figures: expected?.length ?? 0 } });
-    return c.json({ expected: expected ?? [] });
+    return c.json({ expected: (expected ?? []) satisfies ExpectedFigure[] });
   });
 
   /** What the person asked the assistant to keep in mind about them, in this team. */
   app.get('/api/assistant/notes', async (c) => {
     const { who } = memberOf(c);
-    return c.json({ notes: await personalNotes(db, who), max: 2_000 });
+    return c.json({ notes: (await personalNotes(db, who)) satisfies PersonalNotes | null, max: 2_000 });
   });
 
   /** Writes the person's notes for the assistant ({ text }); empty takes them away. */
@@ -365,7 +386,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const notes = await setPersonalNotes(db, who, (await body(c))['text']);
     // That they changed, never what they wrote: the notes are theirs.
     await audit(db, { organizationId: who.organizationId, teamId: who.teamId, actorId: who.userId, action: 'assistant.notes', target: who.userName, details: { from: 'person', cleared: notes === null } });
-    return c.json({ notes });
+    return c.json({ notes: notes satisfies PersonalNotes | null });
   });
 
   /** Whoever reads an answer says whether it was useful, and why if they want. */
@@ -376,7 +397,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     const rating = b['rating'] === 1 || b['rating'] === -1 ? b['rating'] : b['rating'] === null ? null : undefined;
     const note = typeof b['note'] === 'string' && b['note'].trim() ? b['note'].trim().slice(0, 1_000) : null;
     if (!Number.isInteger(turn) || rating === undefined) throw new UserError('Send the turn and a rating of 1, -1 or null.', 'invalid', 'chat.bad_rating');
-    return c.json(await new Conversations(db, ctx.who).rate(c.req.param('id'), turn, rating, note));
+    return c.json((await new Conversations(db, ctx.who).rate(c.req.param('id'), turn, rating, note)) satisfies RatingSummary);
   });
 
   app.delete('/api/chat/:id', async (c) => {
@@ -430,7 +451,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       throw new UserError(`Unknown proposal ${tool}.`);
     };
     const action = await decideAction(services, ctx.who, { conversationId: conv.id, actionId: c.req.param('action'), confirm: decision === 'confirm' }, platform);
-    return c.json({ action });
+    return c.json({ action: action satisfies AppAction });
   });
 
   /** Puts the dashboard back as it was before the assistant's changes in one turn, as a new draft. */
@@ -453,7 +474,7 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
       conv.id,
       `- The person undid the changes you made to the dashboard "${name}" in turn ${turn}: its draft is back to the content of version ${change.from}, saved as version ${saved.version}. Read the draft again before changing it.`,
     );
-    return c.json({ dashboard: name, version: saved.version });
+    return c.json({ dashboard: name, version: saved.version } satisfies TurnUndone);
   });
 
   /** Sends a message and streams the assistant's turn. */
