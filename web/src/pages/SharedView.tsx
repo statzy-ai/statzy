@@ -15,7 +15,7 @@ import { TranslatedNote } from './dashboard/LanguagesPanel';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
 import { frameWrapClass, own, useFramePayload, type PageData } from './dashboard/payload';
-import { downloadDataUrl, downloadShown, exportName } from './exportPage';
+import { downloadDataUrl, downloadShown, exportName } from './dashboard/exportPage';
 import { ChoiceGroup } from '../choices';
 
 /**

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { account, activeTeamId, api, chat, type ComponentSpec, type DashboardSummary } from './api';
+import { account, activeTeamId, api, chat, isApiError, sharing, teamSharing, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
 import { invalidate, invalidateOn, setQueryData, useQuery, type Query } from './lib/query';
 import type { DashboardScope } from '../../src/shared/api/dashboards';
 
@@ -56,6 +56,54 @@ export function useTemplates(on: boolean) {
 /** The components the active team's dashboards can use, with their attributes: they change only with plugins and the team's own components. */
 export function useComponents(on: boolean): Query<ComponentSpec[]> {
   return useQuery(on ? ['components', activeTeamId()] : null, () => api.components().then((r) => r.components), { staleMs: 5 * 60_000 });
+}
+
+/*
+ * A dashboard's share tab: each panel reads its part under the dashboard's name, and reads it again itself after a
+ * change it makes. `version` (who the published version is for: its number and visibility) is part of the keys:
+ * published again, or for other people, who a delivery can go to, who sees it and whether it can be shared may have
+ * moved, and the panels read again.
+ */
+
+/** A read the person may not be allowed: refused (403), it is null, and the panel showing it hides. */
+function unlessRefused<T>(read: Promise<T>): Promise<T | null> {
+  return read.catch((err: unknown) => {
+    if (isApiError(err, 403)) return null;
+    throw err;
+  });
+}
+
+/** A dashboard's deliveries and alerts, with who they can go to; null for someone who may not schedule it. */
+export function useSchedules(name: string, version: string) {
+  return useQuery(['schedules', activeTeamId(), name, version], () => unlessRefused(api.schedules(name)));
+}
+
+/** Who sees and edits a dashboard, and why; `set` keeps what a change answered, without reading it again. */
+export function useDashboardAccess(name: string, version: string) {
+  const key = ['access', activeTeamId(), name, version];
+  return { ...useQuery(key, () => api.access(name)), set: (access: DashboardAccess) => setQueryData(key, () => access) };
+}
+
+/**
+ * The other teams a dashboard is shared with, and those it can be; null for someone who may not share it. `set`
+ * keeps what a change answered.
+ */
+export function useTeamShares(name: string, version: string) {
+  const key = ['teamShares', activeTeamId(), name, version];
+  return { ...useQuery(key, () => unlessRefused(teamSharing.forDashboard(name))), set: (page: DashboardTeams) => setQueryData(key, () => page) };
+}
+
+/** A published dashboard's links and embeds; unpublished, it has none to read. */
+export function useShareLinks(name: string, published: boolean) {
+  return useQuery(published ? ['shareLinks', activeTeamId(), name] : null, () => sharing.links(name));
+}
+
+// "Send it to me" on a dashboard adds to the person's own deliveries, listed on their security page.
+invalidateOn(/^\/api\/dashboards\/[^/]+\/subscriptions$/, ['myDeliveries']);
+
+/** Every delivery the person sends to themselves, of the active team's dashboards; without a team, none. */
+export function useMyDeliveries() {
+  return useQuery(['myDeliveries', activeTeamId()], () => unlessRefused(api.myDeliveries()).then((r) => r?.deliveries ?? []));
 }
 
 type InstallationOptions = Awaited<ReturnType<typeof account.options>>;

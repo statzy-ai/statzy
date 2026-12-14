@@ -1,9 +1,10 @@
-import { useEffect, useState, useId } from 'react';
+import { useId } from 'react';
 import { Mail } from 'lucide-react';
-import { api, errorText, isApiError, type Schedule } from '../api';
+import { api } from '../api';
 import { t } from '../i18n';
 import { Link } from '../router';
-import { ErrorText, Icon } from '../ui';
+import { useMyDeliveries } from '../queries';
+import { ErrorText, Icon, useAction } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
 import { pausedWhy } from './dashboard/SendToMe';
 
@@ -14,29 +15,18 @@ import { pausedWhy } from './dashboard/SendToMe';
  */
 export function MyDeliveries() {
   const uid = useId();
-  const [list, setList] = useState<(Schedule & { dashboard: string; title: string })[] | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const load = () =>
-    api.myDeliveries().then(
-      (r) => setList(r.deliveries),
-      // Without a team there is nothing of a team to list.
-      (err: unknown) => (isApiError(err, 403) ? setList([]) : setError(errorText(err))),
-    );
-  useEffect(() => {
-    void load();
-  }, []);
+  const read = useMyDeliveries();
+  const list = read.data;
+  const action = useAction();
+  const { busy } = action;
+  const error = action.error || read.error;
 
   if (!error && (!list || list.length === 0)) return null;
-  const change = (work: () => Promise<unknown>) => {
-    setBusy(true);
-    setError('');
-    work()
-      .then(load)
-      .catch((err: unknown) => setError(errorText(err)))
-      .finally(() => setBusy(false));
-  };
+  const change = (work: () => Promise<unknown>) =>
+    void action.run(async () => {
+      await work();
+      await read.reload();
+    });
   return (
     <section className="panel stack" aria-labelledby={`${uid}-my-deliveries`}>
       <h2 className="row" id={`${uid}-my-deliveries`}>

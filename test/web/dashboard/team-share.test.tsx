@@ -5,6 +5,7 @@ import type { DashboardTeams } from '../../../web/src/api';
 import { t } from '../../../web/src/i18n';
 import { TeamSharePanel } from '../../../web/src/pages/dashboard/TeamSharePanel';
 import { Fail, fakeServer } from '../fake-server';
+import { clearQueries } from '../../../web/src/lib/query';
 
 /** Sharing a dashboard with other teams of the organization, in the share tab. */
 
@@ -35,6 +36,8 @@ describe('TeamSharePanel', () => {
     await waitFor(() => expect(container.innerHTML).toBe(''));
     unmount();
     vi.unstubAllGlobals();
+    // Another visit, after the answer kept for the panel is forgotten.
+    clearQueries();
     const alone = fakeServer({ 'GET /api/dashboards/sales/teams': () => page({ teams: [] }) });
     const second = show();
     await waitFor(() => expect(alone.to('GET /api/dashboards/sales/teams')).toHaveLength(1));

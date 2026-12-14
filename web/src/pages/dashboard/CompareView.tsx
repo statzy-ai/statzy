@@ -4,7 +4,7 @@ import { relativeTime, t } from '../../i18n';
 import { Link } from '../../router';
 import { useTabTitle } from '../../tabs';
 import { EmptyState, ErrorText } from '../../ui';
-import { exportName } from '../exportPage';
+import { exportName } from './exportPage';
 import { DashboardFrame } from './frame';
 import { dataValues, FilterBar, parameterValues, toParams, updatedText } from './filters';
 import { frameWrapClass, own, useFramePayload } from './payload';

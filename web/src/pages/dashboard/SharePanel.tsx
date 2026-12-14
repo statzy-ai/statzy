@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent, useId } from 'react';
+import { useState, type FormEvent, useId } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
-import { errorText, sharing, type CreatedLink, type ShareLink } from '../api';
-import { confirmAction, copyText, ErrorText, formatDate, Icon, Notice } from '../ui';
-import { plural, relativeTime, t, type MessageKey } from '../i18n';
+import { sharing, type CreatedLink } from '../../api';
+import { useShareLinks } from '../../queries';
+import { copyText, ErrorText, formatDate, Icon, Notice, useAction } from '../../ui';
+import { plural, relativeTime, t, type MessageKey } from '../../i18n';
 
 const EXPIRIES = [7, 30, 90, 0] as const;
 
@@ -72,8 +73,10 @@ export function SharePanel({
   onDismiss: () => void;
 }) {
   const uid = useId();
-  const [links, setLinks] = useState<ShareLink[] | null>(null);
-  const [enabled, setEnabled] = useState(true);
+  // Its links, once it is published: whether the organization allows them, and those made so far.
+  const read = useShareLinks(name, published);
+  const links = read.data?.links ?? null;
+  const enabled = read.data?.enabled ?? true;
   const [expires, setExpires] = useState<number>(30);
   const [password, setPassword] = useState('');
   // The password is for passing on, so it shows as it is typed; it can be hidden from someone looking.
@@ -84,34 +87,17 @@ export function SharePanel({
   const [signed, setSigned] = useState(false);
   const [clicks, setClicks] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  const load = useCallback(
-    () =>
-      sharing.links(name).then(
-        (r) => {
-          setLinks(r.links);
-          setEnabled(r.enabled);
-        },
-        (err: unknown) => setError(errorText(err)),
-      ),
-    [name],
-  );
-
-  useEffect(() => {
-    if (published) void load();
-  }, [published, load]);
+  const action = useAction();
+  const busy = action.busy;
+  const error = action.error || read.error;
 
   // A signed link has no password: each view's token lets it in.
   const withPassword = !(embed && signed);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
-    setError('');
     setCopied(null);
-    try {
+    await action.run(async () => {
       const r = await sharing.create(name, {
         expires_days: expires,
         ...(password && withPassword ? { password } : {}),
@@ -125,27 +111,15 @@ export function SharePanel({
       setEmbed(false);
       setSigned(false);
       setClicks(false);
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
+      await read.reload();
+    });
   };
 
-  const revoke = async (prefix: string) => {
-    if (!(await confirmAction(t('share.revokeConfirm'), { danger: true, confirm: t('share.revoke') }))) return;
-    setBusy(true);
-    setError('');
-    try {
+  const revoke = (prefix: string) =>
+    action.confirmRun(t('share.revokeConfirm'), { danger: true, confirm: t('share.revoke') }, async () => {
       await sharing.revoke(name, prefix);
-      await load();
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+      await read.reload();
+    });
 
   /** Copies one of the new link's texts; without a clipboard, the field is selected for the person to copy it. */
   const copy = async (what: string, text: string) => {

@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Bell, Mail, Radar, TriangleAlert } from 'lucide-react';
-import { api, errorText, installationExtras, isApiError, type DashboardSchedules, type Frequency, type Schedule, type ScheduleInput } from '../../api';
+import { api, errorText, installationExtras, type DashboardSchedules, type Frequency, type Schedule, type ScheduleInput } from '../../api';
 import { currentLanguage, localized, relativeTime, t, type MessageKey } from '../../i18n';
+import { useSchedules } from '../../queries';
 import { confirmAction, ErrorText, Icon, Notice } from '../../ui';
 import { AlertFields, checkText, conditionOf, conditionText, draftOf, hasPrevious, type AlertKind } from './AlertFields';
 
@@ -110,39 +111,17 @@ export function SchedulePanel({
   audience?: string | undefined;
   me: string;
 }) {
-  const [page, setPage] = useState<DashboardSchedules | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState('');
+  // Published again, or for other people: who it can go to may have changed.
+  const read = useSchedules(name, `${published}:${audience ?? ''}`);
+  const page = read.data;
+  const [failed, setFailed] = useState('');
+  const error = failed || read.error;
   const [editing, setEditing] = useState<Schedule | 'new' | 'alert' | 'watch' | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; tone: 'good' | 'warn' } | null>(null);
+  const load = read.reload;
 
-  /** Reads the deliveries; one that no longer answers (the page left) changes nothing. */
-  const load = (alive: () => boolean = () => true) =>
-    api
-      .schedules(name)
-      .then((p) => {
-        if (!alive()) return;
-        setPage(p);
-        setHidden(false);
-      })
-      .catch((err: unknown) => {
-        if (!alive()) return;
-        if (isApiError(err, 403)) setHidden(true);
-        else setError(errorText(err));
-      });
-
-  useEffect(() => {
-    let alive = true;
-    void load(() => alive);
-    return () => {
-      alive = false;
-    };
-    // Published again, or for other people: who it can go to may have changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name, published, audience]);
-
-  if (hidden) return null;
+  if (page === null) return null;
   if (!page) {
     return (
       <section className="schedule-panel stack">
@@ -155,14 +134,14 @@ export function SchedulePanel({
   /** Runs an action on a delivery; what it returns, if anything, is said to the person. */
   const act = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id);
-    setError('');
+    setFailed('');
     setNotice(null);
     try {
       const said = await work();
       if (said && typeof said === 'object' && 'text' in said) setNotice(said as { text: string; tone: 'good' | 'warn' });
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setFailed(errorText(err));
     } finally {
       setBusy(null);
     }

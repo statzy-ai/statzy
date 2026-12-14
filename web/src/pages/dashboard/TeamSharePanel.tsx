@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { errorText, isApiError, teamSharing, type DashboardTeams, type TeamShareMode, type Visibility } from '../../api';
+import { teamSharing, type DashboardTeams, type TeamShareMode, type Visibility } from '../../api';
+import { useTeamShares } from '../../queries';
 import { relativeTime, t } from '../../i18n';
-import { confirmAction, ErrorText, Icon } from '../../ui';
+import { confirmAction, ErrorText, Icon, useAction } from '../../ui';
 
 /**
  * Other teams of the organization, in the share tab: which ones the dashboard
@@ -12,30 +13,16 @@ import { confirmAction, ErrorText, Icon } from '../../ui';
  * where the organization has no other team.
  */
 export function TeamSharePanel({ name, published, visibility }: { name: string; published: boolean; visibility: Visibility }) {
-  const [page, setPage] = useState<DashboardTeams | null>(null);
-  const [hidden, setHidden] = useState(false);
-  const [error, setError] = useState('');
+  // Published again, for someone else: whether it can be shared may have changed.
+  const read = useTeamShares(name, `${published}:${visibility}`);
+  const page = read.data;
   const [team, setTeam] = useState('');
   const [mode, setMode] = useState<TeamShareMode>('data');
-  const [busy, setBusy] = useState(false);
+  const action = useAction();
+  const { busy } = action;
+  const error = action.error || read.error;
 
-  useEffect(() => {
-    let alive = true;
-    teamSharing.forDashboard(name).then(
-      (p) => alive && setPage(p),
-      (err: unknown) => {
-        if (!alive) return;
-        if (isApiError(err, 403)) setHidden(true);
-        else setError(errorText(err));
-      },
-    );
-    return () => {
-      alive = false;
-    };
-    // Published again, for someone else: whether it can be shared may have changed.
-  }, [name, published, visibility]);
-
-  if (hidden || (page && page.teams.length === 0)) return null;
+  if (page === null || (page && page.teams.length === 0)) return null;
   if (!page) {
     return (
       <section className="team-share-panel stack">
@@ -48,17 +35,7 @@ export function TeamSharePanel({ name, published, visibility }: { name: string; 
   const free = page.teams.filter((x) => !page.shares.some((s) => s.team === x.ref));
   const chosen = free.some((x) => x.ref === team) ? team : (free[0]?.ref ?? '');
 
-  const run = async (work: () => Promise<DashboardTeams>) => {
-    setBusy(true);
-    setError('');
-    try {
-      setPage(await work());
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const run = (work: () => Promise<DashboardTeams>) => action.run(async () => read.set(await work()));
 
   const share = async (e: FormEvent) => {
     e.preventDefault();

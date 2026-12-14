@@ -5,6 +5,7 @@ import type { AlertCondition, DashboardSchedules, FigureRef, Schedule } from '..
 import { t } from '../../../web/src/i18n';
 import { SchedulePanel, scheduleText } from '../../../web/src/pages/dashboard/SchedulePanel';
 import { Fail, fakeServer } from '../fake-server';
+import { clearQueries } from '../../../web/src/lib/query';
 
 /** Deliveries by email in the share tab: scheduling one, alerts, and what each says about itself. */
 
@@ -78,6 +79,16 @@ describe('SchedulePanel', () => {
     const { container } = show();
     await waitFor(() => expect(server.to('GET /api/dashboards/sales/schedules')).toHaveLength(1));
     await waitFor(() => expect(container.innerHTML).toBe(''));
+  });
+
+  it('shows again once published for people it can go to: hidden by a refusal, it is read again with the new version', async () => {
+    const server = fakeServer({ 'GET /api/dashboards/sales/schedules': () => new Fail(403, 'Only people who edit "sales" schedule its delivery.', 'schedule.forbidden') });
+    const { container, rerender } = render(<SchedulePanel name="sales" published audience="1:private" me="ana@demo.com" />);
+    await waitFor(() => expect(container.innerHTML).toBe(''));
+    server.routes['GET /api/dashboards/sales/schedules'] = () => page();
+    rerender(<SchedulePanel name="sales" published audience="2:team" me="ana@demo.com" />);
+    expect(await screen.findByRole('button', { name: t('schedule.add') })).toBeTruthy();
+    expect(server.to('GET /api/dashboards/sales/schedules')).toHaveLength(2);
   });
 
   it('says email is not set up, and offers nothing to schedule', async () => {
@@ -542,6 +553,8 @@ describe('SchedulePanel', () => {
     expect(screen.queryByRole('checkbox', { name: t('alert.explain') })).toBeNull();
     first.unmount();
 
+    // Another visit, after the answer kept for the panel is forgotten.
+    clearQueries();
     summaries = true;
     show();
     await user.click(await screen.findByRole('button', { name: t('alert.add') }));

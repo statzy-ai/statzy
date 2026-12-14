@@ -6,7 +6,7 @@ import { numberRange, parameterValue, stepDecimals } from '../../../../src/share
 import { t, type MessageKey } from '../../i18n';
 import { matches } from '../../lib/text';
 import { Icon, Popover } from '../../ui';
-import { ExportMenu } from '../exportPage';
+import { ExportMenu } from './exportPage';
 import { own } from './payload';
 
 const PRESETS = DATE_PRESETS;

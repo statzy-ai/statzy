@@ -7,6 +7,7 @@ import { AccessPanel } from '../../../web/src/pages/dashboard/AccessPanel';
 import { PublishPopover } from '../../../web/src/pages/dashboard/PublishPopover';
 import { Fail, fakeServer } from '../fake-server';
 import { dashboard } from './fixtures';
+import { clearQueries } from '../../../web/src/lib/query';
 
 /** Who sees and edits a dashboard, and publishing it for an area. */
 
@@ -40,6 +41,8 @@ describe('AccessPanel', () => {
     await screen.findByText(t('access.audience.privateOf', { owner: 'Marta' }));
     expect(screen.queryByText(t('access.audience.private'))).toBeNull();
     unmount();
+    // Another visit, after the answer kept for the panel is forgotten.
+    clearQueries();
     server.routes['GET /api/dashboards/campaigns/access'] = () => access({ visibility: 'private', area: null, published: false });
     render(<AccessPanel name="campaigns" onChanged={() => {}} />);
     await screen.findByText(t('access.audience.unpublished'));

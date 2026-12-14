@@ -3,7 +3,7 @@ import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
 import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
 import { ComponentControls, contextOf, useComponentSpecs } from './dashboard/ComponentControls';
-import { downloadDataUrl, downloadShown, exportName, printPage, usePrintShortcut } from './exportPage';
+import { downloadDataUrl, downloadShown, exportName, printPage, usePrintShortcut } from './dashboard/exportPage';
 import { LookPicker, useDesignChoices } from './LookPicker';
 import { SelectionCard, selectionLabel } from './SelectionCard';
 import { currentLanguage, t, type Language } from '../i18n';
@@ -52,7 +52,7 @@ const ChatPanel = lazy(() => loadChat().then((m) => ({ default: m.ChatPanel })))
  * send to me, present): each loaded the first time it opens, or once the page is idle, not to read a dashboard.
  */
 const PANELS = {
-  share: () => import('./SharePanel'),
+  share: () => import('./dashboard/SharePanel'),
   access: () => import('./dashboard/AccessPanel'),
   reads: () => import('./dashboard/ReadsPanel'),
   schedule: () => import('./dashboard/SchedulePanel'),

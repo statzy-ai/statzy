@@ -3,7 +3,7 @@ import { dataPaths, downloadFile, errorText, getJson, type DataFormat, type Dril
 import { plural, t } from '../../i18n';
 import { useTabActive } from '../../tabs';
 import { Dialog, ErrorText } from '../../ui';
-import { exportName } from '../exportPage';
+import { exportName } from './exportPage';
 import type { FrameRequest } from './frame';
 
 /** Rows of a detail list on one page. */

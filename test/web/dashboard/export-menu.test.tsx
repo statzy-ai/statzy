@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { t } from '../../../web/src/i18n';
-import { ExportMenu, exportName, usePrintShortcut } from '../../../web/src/pages/exportPage';
+import { ExportMenu, exportName, usePrintShortcut } from '../../../web/src/pages/dashboard/exportPage';
 
 afterEach(() => {
   vi.restoreAllMocks();

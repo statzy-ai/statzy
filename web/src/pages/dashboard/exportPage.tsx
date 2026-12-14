@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { Download, FileDown, FileImage, FileSpreadsheet, FileText, LoaderCircle, Mail } from 'lucide-react';
-import { t } from '../i18n';
-import { dataFileName, toCsv } from '../../../src/shared/csv';
-import type { DownloadView } from './dashboard/frame';
-import { Icon, Popover } from '../ui';
+import { t } from '../../i18n';
+import { dataFileName, toCsv } from '../../../../src/shared/csv';
+import type { DownloadView } from './frame';
+import { Icon, Popover } from '../../ui';
 
 /**
  * The printable width of a landscape sheet, in CSS pixels: Letter's, the narrower

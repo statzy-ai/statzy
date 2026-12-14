@@ -4,7 +4,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CreatedLink } from '../../web/src/api';
 import { t } from '../../web/src/i18n';
-import { embedCode, SharePanel } from '../../web/src/pages/SharePanel';
+import { embedCode, SharePanel } from '../../web/src/pages/dashboard/SharePanel';
 import { ConfirmHost } from '../../web/src/ui';
 import { SharedView } from '../../web/src/pages/SharedView';
 import { Fail, fakeServer } from './fake-server';

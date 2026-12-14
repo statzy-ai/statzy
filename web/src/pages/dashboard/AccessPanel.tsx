@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api, errorText, isApiError, type DashboardAccess } from '../../api';
+import { useDashboardAccess } from '../../queries';
 import { t, type MessageKey } from '../../i18n';
 import { ErrorText, Notice } from '../../ui';
 
@@ -31,29 +32,22 @@ export function AccessPanel({
   readFor?: string | undefined;
   onChanged: () => void;
 }) {
-  const [access, setAccess] = useState<DashboardAccess | null>(null);
+  const read = useDashboardAccess(name, readFor ?? '');
+  const access = read.data;
   const [policy, setPolicy] = useState<'role' | 'listed'>('role');
   const [grants, setGrants] = useState<Record<string, Grant>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState('');
   const [saved, setSaved] = useState(false);
+  const error = failed || read.error;
 
-  const take = (a: DashboardAccess) => {
-    setAccess(a);
-    setPolicy(a.edit_policy);
-    setGrants(Object.fromEntries(a.members.map((m) => [m.email, (m.grant ?? 'none') as Grant])));
-  };
-
-  useEffect(() => {
-    let alive = true;
-    api
-      .access(name)
-      .then((a) => alive && take(a))
-      .catch((err: unknown) => alive && setError(errorText(err)));
-    return () => {
-      alive = false;
-    };
-  }, [name, readFor]);
+  // The choices start from what was read: at first, again when published for others, and after a change.
+  const [seeded, setSeeded] = useState<DashboardAccess>();
+  if (access && access !== seeded) {
+    setSeeded(access);
+    setPolicy(access.edit_policy);
+    setGrants(Object.fromEntries(access.members.map((m) => [m.email, (m.grant ?? 'none') as Grant])));
+  }
 
   if (!access) {
     return (
@@ -68,7 +62,7 @@ export function AccessPanel({
 
   const save = async () => {
     setBusy(true);
-    setError('');
+    setFailed('');
     setSaved(false);
     try {
       const next = await api.setAccess(name, {
@@ -82,13 +76,13 @@ export function AccessPanel({
           grants: access.members.filter((m) => m.grant).map((m) => ({ email: m.email, can_edit: m.grant === 'edit' })),
         },
       });
-      take(next);
+      read.set(next);
       setSaved(true);
       onChanged();
     } catch (err) {
-      setError(errorText(err));
+      setFailed(errorText(err));
       // Changed by someone else: what they set is shown, for the person to choose again.
-      if (isApiError(err, 400, 'dashboard.access_stale')) await api.access(name).then(take, () => undefined);
+      if (isApiError(err, 400, 'dashboard.access_stale')) await read.reload();
     } finally {
       setBusy(false);
     }
