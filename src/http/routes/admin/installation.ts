@@ -8,6 +8,7 @@ import { UserError } from '../../../errors.js';
 import { auditEverywhere, organizationsOfPerson } from '../../../audit.js';
 import { body, str, type ApiApp } from '../../kit.js';
 import type { AdminContext } from './context.js';
+import type { InstallationAdmin, PeoplePage, PluginInstalled, PluginsAdmin, ResetLink } from '../../../shared/api/admin.js';
 
 /** Administration of the installation: its administrators, organizations, mail, plugins from the gallery and settings that apply to everyone. */
 export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
@@ -80,7 +81,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
             }
           : null,
         server_plugins: setup.serverPlugins,
-      });
+      } satisfies PluginsAdmin);
     }),
   );
 
@@ -101,7 +102,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
         upgrade: b['upgrade'] === true,
       });
       await everywhere(s.userId, 'plugin.install', done.name, { version: done.version, ...(done.replaced ? { replaced: done.replaced } : {}), server: done.server });
-      return c.json({ ...done, server_runs: done.server && setup.serverPlugins.includes(done.name) });
+      return c.json({ ...done, server_runs: done.server && setup.serverPlugins.includes(done.name) } satisfies PluginInstalled);
     }),
   );
 
@@ -122,7 +123,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/installation',
     guarded(async (c, s) => {
       await needInstallationAdmin(s.userId);
-      return c.json({ organizations: await listOrganizations(db), mail: Boolean(options.mailer) });
+      return c.json({ organizations: await listOrganizations(db), mail: Boolean(options.mailer) } satisfies InstallationAdmin);
     }),
   );
 
@@ -132,7 +133,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       await needInstallationAdmin(s.userId);
       const limit = Number(c.req.query('limit'));
-      return c.json(await listPeople(db, { q: c.req.query('q'), after: c.req.query('after'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) }));
+      return c.json((await listPeople(db, { q: c.req.query('q'), after: c.req.query('after'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) })) satisfies PeoplePage);
     }),
   );
 
@@ -166,7 +167,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
       const email = str(await body(c), 'email') ?? '';
       const reset = await createPasswordReset(db, email);
       if (!reset) throw new UserError(`Nobody has the email ${email}.`, 'not_found', 'person.not_found', { p1: email });
-      return c.json({ email: reset.email, url: `${options.publicUrl}/reset/${reset.token}`, expires_at: reset.expiresAt.toISOString() });
+      return c.json({ email: reset.email, url: `${options.publicUrl}/reset/${reset.token}`, expires_at: reset.expiresAt.toISOString() } satisfies ResetLink);
     }),
   );
 }

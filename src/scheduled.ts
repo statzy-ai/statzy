@@ -250,7 +250,7 @@ export async function teamScheduled(db: Db, teamId: string) {
     title: string;
     alert: boolean;
     personal: boolean;
-    frequency: string;
+    frequency: When['frequency'];
     weekday: number | null;
     month_day: number | null;
     hour: number;
@@ -282,7 +282,7 @@ export async function teamScheduled(db: Db, teamId: string) {
   const investigations = await db.query<{
     id: string;
     question: string;
-    frequency: string;
+    frequency: When['frequency'];
     weekday: number | null;
     month_day: number | null;
     hour: number;
@@ -335,7 +335,8 @@ export async function teamScheduled(db: Db, teamId: string) {
     [teamId],
   );
   // The team's service accounts, which a lead may hand any of them over to (run-as.ts).
-  const service = await db.query<{ id: string; name: string; role: string }>(
+  // A service account is an editor or a viewer, never a lead (service-accounts.ts).
+  const service = await db.query<{ id: string; name: string; role: 'editor' | 'viewer' }>(
     "SELECT u.id, u.name, m.role FROM users u JOIN team_members m ON m.user_id = u.id AND m.team_id = $1 WHERE u.kind = 'service' ORDER BY lower(u.name)",
     [teamId],
   );
@@ -346,7 +347,7 @@ export async function teamScheduled(db: Db, teamId: string) {
     runs_as: runs_as_id === null ? null : { id: runs_as_id, name: runs_as_name ?? '', service: runs_as_service === true },
   });
   return {
-    deliveries: deliveries.map((r) => ({ ...ran(r), kind: r.alert ? 'alert' : 'delivery', next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
+    deliveries: deliveries.map((r) => ({ ...ran(r), kind: r.alert ? ('alert' as const) : ('delivery' as const), next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
     investigations: investigations.map((r) => ({ ...ran(r), next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
     extracts: extracts.map((r) => ({ ...ran(r), next_run_at: iso(r.next_run_at), last_run_at: iso(r.last_run_at) })),
     service_accounts: service,

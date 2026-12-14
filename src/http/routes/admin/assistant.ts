@@ -16,6 +16,7 @@ import { classifyTool, classifyTools, createApp, deleteApp, listApps, refreshApp
 import { endpointFor } from '../../../apps/accounts.js';
 import { principalFor } from '../../../auth.js';
 import { NOT_FOUND, list, int, type AdminContext } from './context.js';
+import type { AiSettings, AiSpending, AppCall, AppCreated, AppToolChanges, AppToolStatus, EvalStarted, MonthlyChecks, OrganizationAi, TeamApp, TeamEvals } from '../../../shared/api/admin.js';
 
 /** A key saved for an API goes only to the address it was saved for: another address needs it again. */
 function keyAgain(): UserError {
@@ -34,7 +35,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       return c.json({
         ...(await readAiSettings(db, org.id)),
         teams: await organizationUsage(db, { organizationId: org.id, timeZone: services.timeZone }),
-      });
+      } satisfies OrganizationAi);
     }),
   );
 
@@ -70,7 +71,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         if (!check.ok) throw new UserError(check.message, 'invalid', `ai.key_${check.reason}`);
       }
       return c.json(
-        await saveAiSettings(db, pool.box, {
+        (await saveAiSettings(db, pool.box, {
           organizationId: org.id,
           userId: s.userId,
           apiKey,
@@ -80,7 +81,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
           ...(b['price_input'] !== undefined ? { priceInput: b['price_input'] } : {}),
           ...(b['price_output'] !== undefined ? { priceOutput: b['price_output'] } : {}),
           ...(b['team_monthly_limit_usd'] !== undefined ? { teamMonthlyLimitUsd: b['team_monthly_limit_usd'] } : {}),
-        }),
+        })) satisfies AiSettings,
       );
     }),
   );
@@ -100,7 +101,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/orgs/:org/ai/usage',
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await organizationSpending(db, { organizationId: org.id, timeZone: services.timeZone, month: c.req.query('month') }));
+      return c.json((await organizationSpending(db, { organizationId: org.id, timeZone: services.timeZone, month: c.req.query('month') })) satisfies AiSpending);
     }),
   );
 
@@ -130,7 +131,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const server = isServerKind(b['server']) ? b['server'] : 'standard';
       if (apiKey || kind === 'openai') await checkWithApi(kind, apiKey, baseUrl, server);
       const id = await addProvider(db, pool.box, { organizationId: org.id, kind, name: b['name'], baseUrl: baseUrl ?? undefined, apiKey, server: b['server'] });
-      return c.json({ id, ...(await readAiSettings(db, org.id)) });
+      return c.json({ id, ...(await readAiSettings(db, org.id)) } satisfies AiSettings & { id: string });
     }),
   );
 
@@ -151,7 +152,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const server = isServerKind(b['server']) ? b['server'] : current.server;
       if (apiKey || moved || server !== current.server) await checkWithApi(current.kind, apiKey ?? current.apiKey, baseUrl, server);
       await updateProvider(db, pool.box, { organizationId: org.id, id, name: b['name'], ...(baseUrlIn !== undefined ? { baseUrl: baseUrlIn } : {}), apiKey, server: b['server'] });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -161,7 +162,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       await removeProvider(db, { organizationId: org.id, id: c.req.param('id') });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -181,7 +182,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         offered: b['offered'],
         maxOutputTokens: b['max_output_tokens'],
       });
-      return c.json({ id, ...(await readAiSettings(db, org.id)) });
+      return c.json({ id, ...(await readAiSettings(db, org.id)) } satisfies AiSettings & { id: string });
     }),
   );
 
@@ -200,7 +201,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         offered: b['offered'],
         maxOutputTokens: b['max_output_tokens'],
       });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -210,7 +211,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       await removeModel(db, { organizationId: org.id, id: c.req.param('id') });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -246,7 +247,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       }
       await saveProbe(db, creds.modelId, result.checks);
       log.info('ai', 'Tested a model', { model: creds.model, ms: Date.now() - started, passed: result.checks.filter((x) => x.ok).length, checks: result.checks.length });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -272,7 +273,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         max_repeats: MAX_EVAL_REPEATS,
         // The verified answers asked again on the first of each month, when the team turned it on.
         monthly: await monthlyChecks(db, team.id),
-      });
+      } satisfies TeamEvals);
     }),
   );
 
@@ -283,7 +284,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const on = (await body(c))['on'] === true;
-      return c.json({ monthly: await setMonthlyChecks(db, { teamId: team.id, userId: s.userId, on }) });
+      return c.json({ monthly: await setMonthlyChecks(db, { teamId: team.id, userId: s.userId, on }) } satisfies { monthly: MonthlyChecks });
     }),
   );
 
@@ -302,7 +303,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         { modelId: b['model_id'], repeats: b['repeats'], reason: b['reason'] === 'guide' ? 'guide' : 'model', delegation: b['delegation'] === true },
         { model: options.model },
       );
-      return c.json({ id: started.id, cases: started.cases, max_usd: started.max_usd });
+      return c.json({ id: started.id, cases: started.cases, max_usd: started.max_usd } satisfies EvalStarted);
     }),
   );
 
@@ -313,7 +314,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       await setDelegation(db, { organizationId: org.id, userId: s.userId, on: (await body(c))['on'] });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -324,7 +325,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       await setRoles(db, { organizationId: org.id, roles: (await body(c))['roles'] });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -341,7 +342,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
       }
       await setTeamModels(db, { organizationId: org.id, teamId: team.id, models: (await body(c))['models'] });
-      return c.json(await readAiSettings(db, org.id));
+      return c.json((await readAiSettings(db, org.id)) satisfies AiSettings);
     }),
   );
 
@@ -369,7 +370,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
 
   app.get(
     '/api/admin/teams/:org/:team/apps',
-    guarded(async (c, s) => c.json(await listApps(db, (await managedTeam(c, s.userId)).id))),
+    guarded(async (c, s) => c.json((await listApps(db, (await managedTeam(c, s.userId)).id)) satisfies { apps: TeamApp[]; calls: AppCall[] })),
   );
 
   app.post(
@@ -389,7 +390,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         timeout_s: seconds(b['timeout_s']),
         sign_in: str(b, 'sign_in'),
       });
-      return c.json({ ok: true, ...made });
+      return c.json({ ok: true, ...made } satisfies AppCreated);
     }),
   );
 
@@ -409,7 +410,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         timeout_s: seconds(b['timeout_s']),
         sign_in: str(b, 'sign_in'),
       });
-      return c.json({ ok: true, ...changes });
+      return c.json({ ok: true, ...changes } satisfies { ok: true } & AppToolChanges);
     }),
   );
 
@@ -430,7 +431,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       // Without a key of the team's, the lead's own account reads them.
       const asLead = (row: Parameters<typeof endpointFor>[1]) => endpointFor({ db, box: pool.box, publicUrl: options.publicUrl }, row, s.userId);
-      return c.json({ ok: true, ...(await refreshApp(db, pool.box, team.id, c.req.param('name') ?? '', asLead)) });
+      return c.json({ ok: true, ...(await refreshApp(db, pool.box, team.id, c.req.param('name') ?? '', asLead)) } satisfies { ok: true } & AppToolChanges);
     }),
   );
 
@@ -455,7 +456,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         // The versions the lead was shown, by tool: a decision is for them.
         hashes: hashesOf(b['hashes']),
       });
-      return c.json({ ok: true, ...result });
+      return c.json({ ok: true, ...result } satisfies { ok: true; decided: number });
     }),
   );
 
@@ -475,7 +476,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
         max_per_day: int(b['max_per_day'], 'Calls per day', 1, 100_000),
         hash: str(b, 'hash'),
       });
-      return c.json({ ok: true, ...result });
+      return c.json({ ok: true, ...result } satisfies { ok: true; status: AppToolStatus });
     }),
   );
 }

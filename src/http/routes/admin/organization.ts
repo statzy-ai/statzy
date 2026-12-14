@@ -12,6 +12,9 @@ import { body, str, type ApiApp } from '../../kit.js';
 import { retentionOf, setRetention } from '../../../retention.js';
 import { designFromImage } from '../../../design-from-image.js';
 import { flag, type AdminContext } from './context.js';
+import type { AuditSinkSet, AuditSinkStatus, OrganizationAdmin, OrgDomain, ScimToken, SsoSettings, TeamCreated } from '../../../shared/api/admin.js';
+import type { InvitationSent, Retention, SessionLimits } from '../../../shared/api/access.js';
+import type { DesignSuggestion, DesignSystem } from '../../../shared/api/design.js';
 import { auditSinkStatus, removeAuditSink, setAuditSink } from '../../../audit-sink.js';
 import {
   organizationSettings,
@@ -96,7 +99,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         scim: { url: `${options.publicUrl.replace(/\/+$/, '')}${SCIM_PATH}`, ...scim },
         // Addresses outside the teams that deliveries go to now, in the approved domains or not.
         outside_recipients: settings.outside_recipients,
-      });
+      } satisfies OrganizationAdmin);
     }),
   );
 
@@ -118,7 +121,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('domain.add', (r) => (typeof r['domain'] === 'string' ? { target: r['domain'] } : {})),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await addDomain(db, org.id, s.userId, (await body(c))['domain']));
+      return c.json((await addDomain(db, org.id, s.userId, (await body(c))['domain'])) satisfies OrgDomain);
     }),
   );
 
@@ -132,7 +135,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       if (byHand && !(await isInstallationAdmin(db, s.userId))) {
         throw new UserError('Only an installation admin accepts a domain without its TXT record.', 'forbidden', 'domain.by_hand');
       }
-      return c.json(await verifyDomain(db, org.id, s.userId, c.req.param('domain') ?? '', byHand));
+      return c.json((await verifyDomain(db, org.id, s.userId, c.req.param('domain') ?? '', byHand)) satisfies OrgDomain);
     }),
   );
 
@@ -152,7 +155,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.sso'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await saveSso(db, pool.box, { organizationId: org.id, userId: s.userId, input: await body(c), publicUrl: options.publicUrl }));
+      return c.json((await saveSso(db, pool.box, { organizationId: org.id, userId: s.userId, input: await body(c), publicUrl: options.publicUrl })) satisfies SsoSettings);
     }),
   );
 
@@ -172,7 +175,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.scim_token'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await createScimToken(db, org.id, s.userId));
+      return c.json((await createScimToken(db, org.id, s.userId)) satisfies ScimToken);
     }),
   );
 
@@ -194,7 +197,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
-      return c.json(await saveDesignSystem(db, { organizationId: org.id, userId: s.userId, name: b['name'], tokens: b['tokens'] }));
+      return c.json((await saveDesignSystem(db, { organizationId: org.id, userId: s.userId, name: b['name'], tokens: b['tokens'] })) satisfies DesignSystem);
     }),
   );
 
@@ -206,7 +209,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       const image = new Uint8Array(await c.req.arrayBuffer());
       return c.json(
-        await designFromImage(services, { organizationId: org.id, userId: s.userId, image, language: c.req.query('language') ?? options.locale }, options.model),
+        (await designFromImage(services, { organizationId: org.id, userId: s.userId, image, language: c.req.query('language') ?? options.locale }, options.model)) satisfies DesignSuggestion,
       );
     }),
   );
@@ -217,7 +220,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
-      return c.json(await saveDesignSystem(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', name: b['name'], tokens: b['tokens'] }));
+      return c.json((await saveDesignSystem(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', name: b['name'], tokens: b['tokens'] })) satisfies DesignSystem);
     }),
   );
 
@@ -228,7 +231,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const bytes = new Uint8Array(await c.req.arrayBuffer());
-      return c.json(await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes }));
+      return c.json((await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes })) satisfies DesignSystem);
     }),
   );
 
@@ -237,7 +240,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('design.logo'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes: null }));
+      return c.json((await setDesignLogo(db, { organizationId: org.id, userId: s.userId, id: c.req.param('id') ?? '', bytes: null })) satisfies DesignSystem);
     }),
   );
 
@@ -291,7 +294,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/orgs/:org/audit-sink',
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json({ sink: await auditSinkStatus(services, org.id) });
+      return c.json({ sink: await auditSinkStatus(services, org.id) } satisfies { sink: AuditSinkStatus | null });
     }),
   );
   app.put(
@@ -300,7 +303,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.audit_sink', (r) => ({ details: { host: r['host'] } })),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await setAuditSink(services, org.id, (await body(c))['url'], s.userId));
+      return c.json((await setAuditSink(services, org.id, (await body(c))['url'], s.userId)) satisfies AuditSinkSet);
     }),
   );
   app.delete(
@@ -362,7 +365,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     })),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await setSessionLimits(db, org.id, await body(c)));
+      return c.json((await setSessionLimits(db, org.id, await body(c))) satisfies SessionLimits & { tokens_shortened: number });
     }),
   );
 
@@ -372,7 +375,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('org.retention'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
-      return c.json(await setRetention(db, org.id, await body(c)));
+      return c.json((await setRetention(db, org.id, await body(c))) satisfies Retention);
     }),
   );
 
@@ -394,7 +397,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
       const team = await createTeam(db, { organization: org.slug, name: str(b, 'name') ?? '', ...(str(b, 'id') ? { slug: str(b, 'id')! } : {}) });
-      return c.json({ id: team.slug, name: team.name, ref: team.ref });
+      return c.json({ id: team.slug, name: team.name, ref: team.ref } satisfies TeamCreated);
     }),
   );
 
@@ -409,7 +412,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
         ...(str(b, 'id') !== undefined ? { slug: str(b, 'id')! } : {}),
         ...(str(b, 'name') !== undefined ? { name: str(b, 'name')! } : {}),
       });
-      return c.json({ id: team.slug, name: team.name, ref: team.ref });
+      return c.json({ id: team.slug, name: team.name, ref: team.ref } satisfies TeamCreated);
     }),
   );
 
@@ -430,7 +433,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
       const org = await managedOrganization(c, s.userId);
       const email = str(await body(c), 'email') ?? '';
       const inv = await inviting(s.userId, () => createInvitation(db, { email, invitedBy: s.userId, target: { kind: 'organization', organizationId: org.id } }));
-      return c.json(await deliver(inv, s.name, { kind: 'organization', organization: org.name }));
+      return c.json((await deliver(inv, s.name, { kind: 'organization', organization: org.name })) satisfies InvitationSent);
     }),
   );
 
@@ -440,7 +443,7 @@ export function organizationAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const inv = await inviting(s.userId, () => renewInvitation(db, c.req.param('id') ?? '', { organizationId: org.id }, s.userId));
-      return c.json(await deliver(inv, s.name, { kind: 'organization', organization: org.name }));
+      return c.json((await deliver(inv, s.name, { kind: 'organization', organization: org.name })) satisfies InvitationSent);
     }),
   );
 

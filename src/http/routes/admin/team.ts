@@ -27,6 +27,30 @@ import { tokenMaxDays } from '../../../session-limits.js';
 import { setRunAs } from '../../../run-as.js';
 import { Dashboards } from '../../../dashboards/service.js';
 import type { OwnComponentDetail, OwnComponentSummary, PendingPage } from '../../../shared/api/dashboards.js';
+import type {
+  AuditPage,
+  ChannelSaved,
+  CreatedServiceToken,
+  DatasetRuns,
+  GoogleAccountView,
+  GuideFile,
+  GuideFileBody,
+  GuideImport,
+  GuideSaved,
+  GuideSearch,
+  RunAsChanged,
+  ServiceAccount,
+  TeamAdmin,
+  TeamChannel,
+  TeamDatasetDetail,
+  TeamGuide,
+  TeamRegion,
+  TeamScheduled,
+} from '../../../shared/api/admin.js';
+import type { InvitationSent } from '../../../shared/api/access.js';
+import type { GuideSuggestion } from '../../../shared/api/memory.js';
+import type { Readership } from '../../../shared/api/readership.js';
+import type { PluginGuide } from '../../../shared/api/templates.js';
 
 /**
  * Administration of a team: its view, region, design, invitations, members, areas, datasets, guides, pages,
@@ -81,7 +105,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
         apps_waiting: appsWaiting,
         // Pages made outside the platform waiting for a lead to allow them.
         pages_waiting: pagesWaiting,
-      });
+      } satisfies TeamAdmin);
     }),
   );
 
@@ -171,7 +195,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('team.region'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await setTeamRegion(services, team.id, await body(c)));
+      return c.json((await setTeamRegion(services, team.id, await body(c))) satisfies TeamRegion);
     }),
   );
 
@@ -188,7 +212,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const teamParam = c.req.query('team');
       const team = teamParam ? await findTeam(db, `${org.slug}/${teamParam}`).catch(() => null) : null;
       if (teamParam && !team) throw new UserError(NOT_FOUND, 'not_found', 'admin.not_found');
-      return c.json(await listAudit(db, { organizationId: org.id, teamId: team?.id, before: auditQuery(c), ...auditFilters((n) => c.req.query(n)) }));
+      return c.json((await listAudit(db, { organizationId: org.id, teamId: team?.id, before: auditQuery(c), ...auditFilters((n) => c.req.query(n)) })) satisfies AuditPage);
     }),
   );
 
@@ -256,7 +280,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/audit',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await listAudit(db, { organizationId: team.organizationId, teamId: team.id, before: auditQuery(c), ...auditFilters((n) => c.req.query(n)) }));
+      return c.json((await listAudit(db, { organizationId: team.organizationId, teamId: team.id, before: auditQuery(c), ...auditFilters((n) => c.req.query(n)) })) satisfies AuditPage);
     }),
   );
 
@@ -265,7 +289,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/datasets/:name',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await teamDataset(db, team.id, c.req.param('name') ?? ''));
+      return c.json((await teamDataset(db, team.id, c.req.param('name') ?? '')) satisfies TeamDatasetDetail);
     }),
   );
 
@@ -274,7 +298,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/datasets/:name/runs',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await datasetRuns(db, team.id, c.req.param('name') ?? ''));
+      return c.json((await datasetRuns(db, team.id, c.req.param('name') ?? '')) satisfies DatasetRuns);
     }),
   );
 
@@ -337,7 +361,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/guides/:name',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await readGuide(db, team.id, c.req.param('name') ?? ''));
+      return c.json((await readGuide(db, team.id, c.req.param('name') ?? '')) satisfies TeamGuide);
     }),
   );
 
@@ -348,7 +372,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
       const guide = { name: str(b, 'name') ?? '', description: str(b, 'description') ?? '', body: str(b, 'body') ?? '' };
-      return c.json(await saveGuide(db, { teamId: team.id, userId: s.userId, guide }));
+      return c.json((await saveGuide(db, { teamId: team.id, userId: s.userId, guide })) satisfies GuideSaved);
     }),
   );
 
@@ -358,7 +382,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const names = new Set((await listGuides(db, team.id)).map((g) => g.name));
-      return c.json({ guides: offeredGuides(services.plugins, names) });
+      return c.json({ guides: offeredGuides(services.plugins, names) satisfies PluginGuide[] });
     }),
   );
 
@@ -381,7 +405,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/guide-suggestions',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json({ pending: await listSuggestions(db, team.id, 'pending'), recent: await listSuggestions(db, team.id, 'all') });
+      return c.json({ pending: await listSuggestions(db, team.id, 'pending'), recent: await listSuggestions(db, team.id, 'all') } satisfies { pending: GuideSuggestion[]; recent: GuideSuggestion[] });
     }),
   );
 
@@ -392,7 +416,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json({ suggestion: await decideSuggestion(db, { teamId: team.id, userId: s.userId }, c.req.param('id') ?? '', { accept: b['accept'], guide: b['guide'], text: b['text'] }) });
+      return c.json({ suggestion: (await decideSuggestion(db, { teamId: team.id, userId: s.userId }, c.req.param('id') ?? '', { accept: b['accept'], guide: b['guide'], text: b['text'] })) satisfies GuideSuggestion });
     }),
   );
 
@@ -405,7 +429,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const b = await body(c);
       const previous = c.req.param('name') ?? '';
       const guide = { name: str(b, 'name') ?? previous, description: str(b, 'description') ?? '', body: str(b, 'body') ?? '' };
-      return c.json(await saveGuide(db, { teamId: team.id, userId: s.userId, guide, previous }));
+      return c.json((await saveGuide(db, { teamId: team.id, userId: s.userId, guide, previous })) satisfies GuideSaved);
     }),
   );
 
@@ -438,7 +462,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
         (f): f is { path: string; text: string } =>
           typeof f === 'object' && f !== null && typeof (f as { path?: unknown }).path === 'string' && typeof (f as { text?: unknown }).text === 'string',
       );
-      return c.json(await importGuide(db, { teamId: team.id, userId: s.userId, files, replace: b['replace'] === true }));
+      return c.json((await importGuide(db, { teamId: team.id, userId: s.userId, files, replace: b['replace'] === true })) satisfies GuideImport);
     }),
   );
 
@@ -448,7 +472,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const name = c.req.param('name') ?? '';
-      return c.json({ files: await listGuideFiles(db, team.id, name), removed: await removedGuideFiles(db, team.id, name) });
+      return c.json({ files: await listGuideFiles(db, team.id, name), removed: await removedGuideFiles(db, team.id, name) } satisfies { files: GuideFile[]; removed: string[] });
     }),
   );
 
@@ -481,7 +505,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/guides/:name/files/:path{.+}',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await readGuideFile(db, team.id, c.req.param('name') ?? '', c.req.param('path') ?? ''));
+      return c.json((await readGuideFile(db, team.id, c.req.param('name') ?? '', c.req.param('path') ?? '')) satisfies GuideFileBody);
     }),
   );
 
@@ -496,7 +520,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const query = c.req.query('q') ?? '';
       const found = await searchGuides(db, team.id, { query, guide: c.req.param('name') ?? '', limit: GUIDE_ADMIN_MATCHES }, GUIDE_ADMIN_MATCHES);
-      return c.json({ query, total: found.total, matches: found.matches, words: searchWords(query) });
+      return c.json({ query, total: found.total, matches: found.matches, words: searchWords(query) } satisfies GuideSearch);
     }),
   );
 
@@ -518,7 +542,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const b = await body(c);
       const role = roleOf(b['role']);
       const inv = await inviting(s.userId, () => createInvitation(db, { email: str(b, 'email') ?? '', invitedBy: s.userId, target: { kind: 'team', teamId: team.id, role } }));
-      return c.json(await deliver(inv, s.name, { kind: 'team', team, role }));
+      return c.json((await deliver(inv, s.name, { kind: 'team', team, role })) satisfies InvitationSent);
     }),
   );
 
@@ -528,7 +552,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const inv = await inviting(s.userId, () => renewInvitation(db, c.req.param('id') ?? '', { teamId: team.id }, s.userId));
-      return c.json(await deliver(inv, s.name, { kind: 'team', team, role: inv.role ?? 'viewer' }));
+      return c.json((await deliver(inv, s.name, { kind: 'team', team, role: inv.role ?? 'viewer' })) satisfies InvitationSent);
     }),
   );
 
@@ -620,7 +644,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/channels',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json({ allowed: await channelsAllowed(db, team.id), channels: await listChannels(db, team.id) });
+      return c.json({ allowed: await channelsAllowed(db, team.id), channels: await listChannels(db, team.id) } satisfies { allowed: boolean; channels: TeamChannel[] });
     }),
   );
 
@@ -631,7 +655,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await createChannel(services, team.id, s.userId, { name: b['name'], kind: b['kind'], url: b['url'], events: b['events'] }));
+      return c.json((await createChannel(services, team.id, s.userId, { name: b['name'], kind: b['kind'], url: b['url'], events: b['events'] })) satisfies ChannelSaved);
     }),
   );
 
@@ -642,7 +666,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await updateChannel(services, team.id, c.req.param('id') ?? '', { name: b['name'], url: b['url'], new_key: b['new_key'], events: b['events'] }));
+      return c.json((await updateChannel(services, team.id, c.req.param('id') ?? '', { name: b['name'], url: b['url'], new_key: b['new_key'], events: b['events'] })) satisfies ChannelSaved);
     }),
   );
 
@@ -679,7 +703,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/service-accounts',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json({ accounts: await listServiceAccounts(db, team.id), max_days: await tokenMaxDays(db, team.id) });
+      return c.json({ accounts: await listServiceAccounts(db, team.id), max_days: await tokenMaxDays(db, team.id) } satisfies { accounts: ServiceAccount[]; max_days: number | null });
     }),
   );
 
@@ -689,7 +713,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await createServiceAccount(db, team.id, { name: b['name'], role: b['role'], areas: b['areas'] }));
+      return c.json((await createServiceAccount(db, team.id, { name: b['name'], role: b['role'], areas: b['areas'] })) satisfies ServiceAccount);
     }),
   );
 
@@ -699,7 +723,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json(await updateServiceAccount(db, team.id, c.req.param('id') ?? '', { name: b['name'], role: b['role'], areas: b['areas'] }));
+      return c.json((await updateServiceAccount(db, team.id, c.req.param('id') ?? '', { name: b['name'], role: b['role'], areas: b['areas'] })) satisfies ServiceAccount);
     }),
   );
 
@@ -723,7 +747,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
       const t = await issueServiceToken(db, team.id, c.req.param('id') ?? '', { name: b['name'], expires_days: b['expires_days'], scope: b['scope'], read_only: b['read_only'] });
-      return c.json({ ...t, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` });
+      return c.json({ ...t, mcp_url: `${options.publicUrl}/mcp`, api_url: `${options.publicUrl}/api/v1` } satisfies CreatedServiceToken);
     }),
   );
 
@@ -745,7 +769,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/usage',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await readership(db, team, c.req.query('days') === '90' ? 90 : 30));
+      return c.json((await readership(db, team, c.req.query('days') === '90' ? 90 : 30)) satisfies Readership);
     }),
   );
 
@@ -780,7 +804,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/scheduled',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json(await teamScheduled(db, team.id));
+      return c.json((await teamScheduled(db, team.id)) satisfies TeamScheduled);
     }),
   );
 
@@ -824,7 +848,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
       })),
       guarded(async (c, s) => {
         const team = await managedTeam(c, s.userId);
-        return c.json(await setRunAs(db, team.id, kind, c.req.param('id') ?? '', s.userId, (await body(c))['run_as']));
+        return c.json((await setRunAs(db, team.id, kind, c.req.param('id') ?? '', s.userId, (await body(c))['run_as'])) satisfies RunAsChanged);
       }),
     );
   }
@@ -836,7 +860,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     '/api/admin/teams/:org/:team/google',
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json({ account: await teamGoogleAccount(db, team.id) });
+      return c.json({ account: (await teamGoogleAccount(db, team.id)) satisfies GoogleAccountView | null });
     }),
   );
 
@@ -850,7 +874,7 @@ export function teamAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       const b = await body(c);
-      return c.json({ account: await setTeamGoogleAccount(db, pool.box, team.id, s.userId, b['key'], c.req.raw.signal) });
+      return c.json({ account: (await setTeamGoogleAccount(db, pool.box, team.id, s.userId, b['key'], c.req.raw.signal)) satisfies GoogleAccountView });
     }),
   );
 

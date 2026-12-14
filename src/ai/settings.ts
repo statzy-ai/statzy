@@ -418,9 +418,9 @@ export interface Spending {
   teams: { team: string; name: string; usd: number }[];
   /** People who left the platform have no name: their spending stays. */
   people: { name: string | null; email: string | null; usd: number }[];
-  models: { model: string; provider: string | null; usd: number; calls: number }[];
+  models: { model: string; provider: AiProvider | null; usd: number; calls: number }[];
   /** Calls recorded before tasks were kept have none. */
-  purposes: { purpose: string | null; usd: number }[];
+  purposes: { purpose: AiRole | 'probe' | 'eval' | null; usd: number }[];
   tokens: { input: number; output: number; cache_read: number; cache_write: number };
 }
 
@@ -458,13 +458,14 @@ export async function organizationSpending(db: Db, input: { organizationId: stri
         GROUP BY u.user_id, p.name, p.email ORDER BY 3 DESC`,
       params,
     ),
-    db.query<{ model: string; provider: string | null; usd: number; calls: number }>(
+    // Written only by recordUsage, with its provider and task.
+    db.query<{ model: string; provider: AiProvider | null; usd: number; calls: number }>(
       // Under the model that wrote the answer: a fallback model's, when it served the call.
       `SELECT COALESCE(u.served_model, u.model) AS model, u.provider, sum(u.cost_usd) AS usd, count(*) AS calls
          FROM ai_usage u WHERE ${within} GROUP BY 1, u.provider ORDER BY 3 DESC`,
       params,
     ),
-    db.query<{ purpose: string | null; usd: number }>(
+    db.query<{ purpose: AiRole | 'probe' | 'eval' | null; usd: number }>(
       `SELECT u.purpose, sum(u.cost_usd) AS usd FROM ai_usage u WHERE ${within} GROUP BY u.purpose ORDER BY 2 DESC`,
       params,
     ),

@@ -7,6 +7,7 @@ import { clearAreaAccess } from '../../../connection-access.js';
 import { createExtract, deleteExtract, listExtracts, queueExtractRun, updateExtract } from '../../../extracts.js';
 import { principalFor } from '../../../auth.js';
 import { list, int, type AdminContext } from './context.js';
+import type { AgentToken, DatasetExtract } from '../../../shared/api/admin.js';
 
 /** Administration of a team's data: connections, agents, access by area and scheduled extracts. */
 export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
@@ -86,7 +87,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
       // With the platform's public address, which the agent calls: the browser's may be one only the admin reaches.
-      return c.json({ ...(await createAgent(db, { teamId: team.id, name: str(await body(c), 'name') ?? '', by: s.userId })), url: options.publicUrl });
+      return c.json({ ...(await createAgent(db, { teamId: team.id, name: str(await body(c), 'name') ?? '', by: s.userId })), url: options.publicUrl } satisfies AgentToken);
     }),
   );
 
@@ -99,7 +100,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const rotated = await rotateAgentToken(db, team.id, agent.name);
       // A request the old token keeps open ends now, with nothing.
       pool.relay.release(agent.id);
-      return c.json({ ...rotated, url: options.publicUrl });
+      return c.json({ ...rotated, url: options.publicUrl } satisfies AgentToken);
     }),
   );
 
@@ -131,7 +132,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
         password: str(b, 'password'),
         by: s.userId,
       });
-      return c.json({ access, missing });
+      return c.json({ access, missing } satisfies { access: 'own' | 'none'; missing: string[] });
     }),
   );
 
@@ -157,7 +158,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
 
   app.get(
     '/api/admin/teams/:org/:team/extracts',
-    guarded(async (c, s) => c.json({ extracts: await listExtracts(db, (await managedTeam(c, s.userId)).id) })),
+    guarded(async (c, s) => c.json({ extracts: await listExtracts(db, (await managedTeam(c, s.userId)).id) } satisfies { extracts: DatasetExtract[] })),
   );
 
   app.post(
@@ -178,7 +179,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
           keep_days: b['keep_days'],
           incremental: b['incremental'],
         }),
-      });
+      } satisfies { extract: DatasetExtract });
     }),
   );
 
@@ -190,7 +191,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const b = await body(c);
       const input = { every_minutes: b['every_minutes'], keep_days: b['keep_days'], paused: b['paused'], read_from: b['read_from'] };
       // Reading again from a value takes the rows from it out of the table first.
-      return c.json({ extract: await updateExtract(db, team.id, c.req.param('id') ?? '', input, input.read_from === undefined ? undefined : filesOf()) });
+      return c.json({ extract: await updateExtract(db, team.id, c.req.param('id') ?? '', input, input.read_from === undefined ? undefined : filesOf()) } satisfies { extract: DatasetExtract });
     }),
   );
 
@@ -211,7 +212,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
       const team = await managedTeam(c, s.userId);
       // Run now in the background, and the next run a whole interval from now: the page shows it running and asks
       // again until it ends, rather than one request held for as long as the run takes.
-      return c.json({ extract: await queueExtractRun({ ...services, files: filesOf() }, c.req.param('id') ?? '', team.id) });
+      return c.json({ extract: await queueExtractRun({ ...services, files: filesOf() }, c.req.param('id') ?? '', team.id) } satisfies { extract: DatasetExtract });
     }),
   );
 }
