@@ -504,6 +504,72 @@ describe('an action in another application', () => {
   });
 });
 
+describe('after a sensitive tool answered', () => {
+  const appsOf = async (conv: string) => (await world.db.query<{ sensitive_apps: string[] }>('SELECT sensitive_apps FROM conversations WHERE id = $1', [conv]))[0]!.sensitive_apps;
+  // A sensitive tool of another application answered in the conversation too.
+  const another = (conv: string) => world.db.query('UPDATE conversations SET sensitive_apps = array_append(sensitive_apps, gen_random_uuid()) WHERE id = $1', [conv]);
+  let crmId = '';
+
+  it('the same application’s tools stay free: what they are sent goes back where it came from', async () => {
+    await classify('find_customer', 'read');
+    crmId = (await world.db.query<{ id: string }>("SELECT id FROM apps WHERE name = 'crm'"))[0]!.id;
+    const conv = (await ana.req('POST', '/api/chat', { mode: 'build' })).json.id as string;
+    const box = await openAppTools(world.services, anaWho, { conversationId: conv, turn: 1, sensitive: true, actions: true });
+    expect((await box.call('app_crm__customer_contacts', { id: 'C-1' })).isError).toBe(false);
+    expect(await appsOf(conv)).toEqual([crmId]);
+    const same = await box.call('app_crm__find_customer', { name: 'northwind' });
+    await box.close();
+    expect(same.isError).toBe(false);
+    expect(same.action).toBeUndefined();
+    // Noted once, however many times it answers.
+    const again = await openAppTools(world.services, anaWho, { conversationId: conv, turn: 2, sensitive: true, actions: true });
+    await again.call('app_crm__customer_contacts', { id: 'C-2' });
+    await again.close();
+    expect(await appsOf(conv)).toEqual([crmId]);
+  });
+
+  it('another application’s tools wait for the person, or are refused where nobody can confirm them', async () => {
+    const conv = (await ana.req('POST', '/api/chat', { mode: 'build' })).json.id as string;
+    await another(conv);
+    const before = fake.state.calls.length;
+    const box = await openAppTools(world.services, anaWho, { conversationId: conv, turn: 1, sensitive: true, actions: true });
+    const held = await box.call('app_crm__find_customer', { name: 'northwind' }, undefined, 'toolu_held');
+    await box.close();
+    expect(held.isError).toBe(false);
+    expect(held.text).toContain('has NOT run');
+    expect(held.text).toContain('a sensitive tool of another application');
+    expect(held.action).toMatchObject({ status: 'pending', tool: 'find_customer', args: { name: 'northwind' }, held: true });
+    // In an analysis, for a viewer or with nobody there, no one can confirm it.
+    const alone = await openAppTools(world.services, anaWho, { conversationId: conv, turn: 2, sensitive: true });
+    const refused = await alone.call('app_crm__find_customer', { name: 'northwind' });
+    await alone.close();
+    expect(refused).toMatchObject({ isError: true, text: expect.stringContaining('which cannot be done here') });
+    expect(fake.state.calls.length).toBe(before);
+    // Confirmed, it runs as the person, and the assistant hears the answer as the application's data.
+    const done = (await ana.req('POST', `/api/chat/${conv}/actions/${held.action!.id}`, { decision: 'confirm' })).json.action;
+    expect(done).toMatchObject({ status: 'done', held: true });
+    expect(fake.state.calls.at(-1)).toEqual({ tool: 'find_customer', args: { name: 'northwind' } });
+    const [{ pending_note }] = (await world.db.query<{ pending_note: string }>('SELECT pending_note FROM conversations WHERE id = $1', [conv])) as [{ pending_note: string }];
+    expect(pending_note).toContain('The person confirmed your call of app_crm__find_customer');
+  });
+
+  it('a sensitive tool the person confirms keeps the conversation theirs, and its arguments out of the log', async () => {
+    const conv = (await ana.req('POST', '/api/chat', { mode: 'build' })).json.id as string;
+    await another(conv);
+    await world.db.query('UPDATE conversations SET shared_at = now() WHERE id = $1', [conv]);
+    const box = await openAppTools(world.services, anaWho, { conversationId: conv, turn: 1, sensitive: true, actions: true });
+    const held = await box.call('app_crm__customer_contacts', { id: 'C-1' }, undefined, 'toolu_contacts');
+    await box.close();
+    expect(held.action).toMatchObject({ status: 'pending', held: true });
+    expect((await ana.req('POST', `/api/chat/${conv}/actions/${held.action!.id}`, { decision: 'confirm' })).json.action.status).toBe('done');
+    expect(await appsOf(conv)).toContain(crmId);
+    const [row] = await world.db.query<{ shared: boolean; sensitive: boolean }>('SELECT shared_at IS NOT NULL AS shared, sensitive_at IS NOT NULL AS sensitive FROM conversations WHERE id = $1', [conv]);
+    expect(row).toEqual({ shared: false, sensitive: true });
+    const [call] = await world.db.query<{ args: unknown; source: string }>("SELECT args, source FROM app_calls WHERE tool = 'customer_contacts' ORDER BY id DESC LIMIT 1");
+    expect(call).toEqual({ args: null, source: 'action' });
+  });
+});
+
 describe('in an analysis', () => {
   it('the assistant reads an application, and its answer cites what came back', async () => {
     await classify('find_customer', 'read');

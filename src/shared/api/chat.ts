@@ -135,6 +135,8 @@ export interface AppAction {
   tool: string;
   title: string | null;
   args: Record<string, unknown>;
+  /** A tool that only reads, held for the person because a sensitive tool of another application answered. */
+  held: boolean;
   status: ActionStatus;
   /** What the application answered, or why it did not run. */
   result: string | null;

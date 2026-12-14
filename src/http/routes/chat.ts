@@ -179,10 +179,11 @@ export function chatRoutes(app: ApiApp, services: McpServices, options: ChatApiO
     );
   });
 
-  /** The investigations shared in the team: reference questions first. */
+  /** The investigations shared in the team: reference questions first, a page at a time. */
   app.get('/api/chat/shared', async (c) => {
     const ctx = memberOf(c);
-    return c.json({ investigations: await new Conversations(db, ctx.who).shared() });
+    const limit = Number(c.req.query('limit'));
+    return c.json(await new Conversations(db, ctx.who).shared({ before: c.req.query('before'), ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) }));
   });
 
   app.post('/api/chat', async (c) => {

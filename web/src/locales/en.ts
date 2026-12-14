@@ -1742,6 +1742,7 @@ export const en = {
   'action.arg.filters': 'Filters',
   'action.asks': 'The assistant wants to do this in {app}: {tool}',
   'action.notRun': 'It has not run. It changes something in that application: check what would be sent, then confirm or reject it.',
+  'action.notRunHeld': 'It has not run. This conversation holds what a sensitive tool of another application returned, so what is sent to this one waits for you: check it, then confirm or reject it.',
   'action.noArgs': 'Without arguments.',
   'action.confirm': 'Confirm and run',
   'action.running': 'Running…',

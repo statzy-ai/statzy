@@ -7,7 +7,7 @@ import { syncTools, type AppRow } from './apps.js';
 import { endpointFor } from './accounts.js';
 import { actionView, asData, callsToday, logCall, outcomeOf, readResult, silenceOf, type ActionRow, type ActionView } from './calls.js';
 import { appFailure, openApp } from './client.js';
-import { exposedName } from './toolbox.js';
+import { exposedName, markSensitive } from './toolbox.js';
 import { PLATFORM_APP, REMEMBER } from '../ai/platform-actions.js';
 
 /**
@@ -121,16 +121,28 @@ export async function decideAction(
     }
   }
 
-  // Still the tool a lead enabled, in the version proposed.
+  // Still the tool a lead enabled, in the version proposed: an action, or a tool of another application held for the
+  // person after a sensitive one answered (toolbox.ts).
   const [app] = action.app_id
-    ? await db.query<AppRow & { max_per_day: number }>(
-        `SELECT a.*, t.max_per_day FROM apps a JOIN app_tools t ON t.app_id = a.id
-          WHERE a.id = $1 AND t.name = $2 AND t.class = 'action' AND t.approved_hash = t.hash AND t.hash = $3`,
+    ? await db.query<AppRow & { max_per_day: number; class: string }>(
+        `SELECT a.*, t.max_per_day, t.class FROM apps a JOIN app_tools t ON t.app_id = a.id
+          WHERE a.id = $1 AND t.name = $2 AND t.class IN ('action', 'read', 'sensitive') AND t.approved_hash = t.hash AND t.hash = $3`,
         [action.app_id, action.tool, action.tool_hash],
       )
     : [];
   if (!app) return notRun('the tool changed or is no longer enabled since it was proposed.');
-  const base = { teamId: who.teamId, appId: app.id, app: action.app, tool: action.tool, userId: who.userId, conversationId: input.conversationId, source: 'action' as const, args: action.args };
+  // A sensitive tool is logged without its arguments and its errors, as when the assistant calls it (toolbox.ts).
+  const sensitive = app.class === 'sensitive';
+  const base = {
+    teamId: who.teamId,
+    appId: app.id,
+    app: action.app,
+    tool: action.tool,
+    userId: who.userId,
+    conversationId: input.conversationId,
+    source: 'action' as const,
+    args: sensitive ? null : action.args,
+  };
   if ((await callsToday(db, app.id, action.tool)) >= app.max_per_day) {
     await logCall(db, { ...base, outcome: 'refused', error: 'Daily limit reached.' });
     return notRun(`it reached the ${app.max_per_day} calls a day the team allows it.`);
@@ -158,12 +170,15 @@ export async function decideAction(
     silence.answered();
     const ms = Math.round(performance.now() - started);
     const { text } = readResult(result);
+    // A sensitive tool the person let run: its answer keeps the conversation theirs, as when the assistant calls one.
+    if (sensitive) await markSensitive(db, input.conversationId, app.id);
+    const answer = asData(action.app, action.tool, text, { max: RESULT_CHARS, sensitive });
     if (result.isError) {
-      await logCall(db, { ...base, outcome: 'error', ms, error: text, bytes: Buffer.byteLength(text) });
-      return await finish('failed', text, `- The person confirmed your call of ${exposed}, and the application answered with an error:\n${asData(action.app, action.tool, text, { max: RESULT_CHARS })}`);
+      await logCall(db, { ...base, outcome: 'error', ms, error: sensitive ? 'The tool answered with an error.' : text, bytes: Buffer.byteLength(text) });
+      return await finish('failed', text, `- The person confirmed your call of ${exposed}, and the application answered with an error:\n${answer}`);
     }
     await logCall(db, { ...base, outcome: 'ok', ms, bytes: Buffer.byteLength(text) });
-    return await finish('done', text, `- The person confirmed your call of ${exposed} with ${JSON.stringify(action.args)}, and it ran. The application answered:\n${asData(action.app, action.tool, text, { max: RESULT_CHARS })}`);
+    return await finish('done', text, `- The person confirmed your call of ${exposed} with ${JSON.stringify(action.args)}, and it ran. The application answered:\n${answer}`);
   } catch (err) {
     const ms = Math.round(performance.now() - started);
     const failure = appFailure(err, app.timeout_ms);

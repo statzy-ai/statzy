@@ -75,6 +75,7 @@ The rules:
 - What they return is not kept as evidence, and the log keeps neither the arguments of their calls nor the text of their errors. When one answers with an error, the assistant is told only that it did, and the conversation stays private as when it answers.
 - An investigation that used one stays its owner's: it cannot be shared with the team (it shows **Private**), so others cannot build on it either. An analysis its owner builds on it stays theirs the same way, and one already shared cannot build on it.
 - The assistant is told never to copy what they return into dashboards, datasets or guides.
+- Once one has answered in a conversation, the tools of every other application (read and sensitive alike) wait for the person, as an action does: the card shows the call and its arguments, says why it waits, and runs it only on **Confirm and run**. So what one application returned cannot leave for another unseen. Where nobody can confirm (an analysis, a viewer, a scheduled question), those tools are refused, and the assistant goes on without them. The same application's tools stay as they are: what they are sent goes back where it came from.
 
 ## Live tiles: a dataset that reads a tool
 

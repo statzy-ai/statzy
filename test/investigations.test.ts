@@ -245,7 +245,7 @@ describe('a run', () => {
     answers(answer());
     expect(await runNext(item!.id)).toEqual({ sent: 1, quiet: 0, failed: 0 });
     const latest = (await rowOf(item!.id)).last_conversation_id;
-    const shared = await new Conversations(world.db, who['luis']!).shared();
+    const { investigations: shared } = await new Conversations(world.db, who['luis']!).shared();
     // The run before was shared too: it opens from its email, and the list keeps the newest.
     expect(shared.filter((s) => s.question === weekly.question).map((s) => s.id)).toEqual([latest]);
     await of('ana').update(item!.id, { share: false });

@@ -17,6 +17,9 @@ import { VerifyAnswer } from './VerifyAnswer';
 
 /** The assistant's own pages: Analysis, with its conversations and evidence, and Talk freely. */
 
+/** The team's investigations the menu adds at a time. */
+const TEAM_STEP = 20;
+
 /**
  * The analysis assistant on its own page: questions about the team's data,
  * read-only, with the queries behind each answer in a panel beside it.
@@ -51,16 +54,36 @@ export function AnalysisPage({
   const [meta, setMeta] = useState<ConversationBrief | null>(null);
   const here = meta && meta.id === current ? meta : null;
   const asked = here?.question ?? '';
-  /** The investigations shared in the team, reference questions first. */
+  /** The investigations shared in the team, reference questions first; the menu shows them 20 at a time. */
   const [team, setTeam] = useState<SharedInvestigation[]>([]);
+  const [teamNext, setTeamNext] = useState<string | null>(null);
+  const [teamShown, setTeamShown] = useState(TEAM_STEP);
   const loadTeam = useCallback(
     () =>
       chat.shared().then(
-        (r) => setTeam(r.investigations),
+        (r) => {
+          setTeam(r.investigations);
+          setTeamNext(r.next);
+          setTeamShown(TEAM_STEP);
+        },
         () => undefined,
       ),
     [],
   );
+  /** Twenty more in the menu, reading the next page when those read are not enough. */
+  const moreTeam = async () => {
+    if (teamShown + TEAM_STEP > team.length && teamNext) {
+      try {
+        const r = await chat.shared({ before: teamNext });
+        setTeam((now) => [...now, ...r.investigations.filter((c) => !now.some((x) => x.id === c.id))]);
+        setTeamNext(r.next);
+      } catch (err) {
+        showToast({ tone: 'warn', text: errorText(err) });
+        return;
+      }
+    }
+    setTeamShown((n) => n + TEAM_STEP);
+  };
   useEffect(() => {
     void loadTeam();
   }, [loadTeam]);
@@ -193,7 +216,7 @@ export function AnalysisPage({
                 {(close) => (
                   <>
                     <p className="menu-label">{t('ana.team')}</p>
-                    {team.slice(0, 20).map((c) => (
+                    {team.slice(0, teamShown).map((c) => (
                       <button
                         key={c.id}
                         type="button"
@@ -213,6 +236,11 @@ export function AnalysisPage({
                         </span>
                       </button>
                     ))}
+                    {(teamShown < team.length || teamNext) && (
+                      <button type="button" role="menuitem" className="menu-item muted" onClick={() => void moreTeam()}>
+                        {t('conv.more')}
+                      </button>
+                    )}
                   </>
                 )}
               </Popover>

@@ -9,7 +9,7 @@ import { saveAiSettings } from '../src/ai/registry.js';
 import { appToolsFor, catalogNote, DEFER_FROM, fitToTools, TOOL_SEARCH, TOOL_SEARCH_NAME, worthDeferring } from '../src/apps/search.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { startFakeApp, type FakeAppState } from './support/fake-app.js';
-import { capabilitiesOf } from '../src/ai/providers/index.js';
+import { capabilitiesOf } from '../src/ai/providers/capabilities.js';
 
 /**
  * The assistant loads only the application tools it needs (MCP-8): past a

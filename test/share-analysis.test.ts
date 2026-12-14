@@ -84,7 +84,7 @@ afterAll(async () => {
 describe('sharing an investigation', () => {
   it('is private until its owner shares it', async () => {
     expect((await luis.req('GET', `/api/chat/${conv}`)).status).toBe(404);
-    expect((await luis.req('GET', '/api/chat/shared')).json).toEqual({ investigations: [] });
+    expect((await luis.req('GET', '/api/chat/shared')).json).toEqual({ investigations: [], next: null });
     expect((await luis.req('POST', `/api/chat/${conv}/share`, { shared: true })).status).toBe(404);
     expect((await ana.req('POST', `/api/chat/${conv}/share`, { shared: true })).json).toEqual({ shared: true });
   });
@@ -98,7 +98,7 @@ describe('sharing an investigation', () => {
     expect((await luis.req('POST', `/api/chat/${conv}/pin`, { dashboard: 'x', visual: {} })).status).toBe(400);
     // Another team does not see it.
     expect((await eva.req('GET', `/api/chat/${conv}`)).status).toBe(404);
-    expect((await eva.req('GET', '/api/chat/shared')).json).toEqual({ investigations: [] });
+    expect((await eva.req('GET', '/api/chat/shared')).json).toEqual({ investigations: [], next: null });
     // Its owner's view says it is theirs.
     expect((await ana.req('GET', `/api/chat/${conv}`)).json).toMatchObject({ mine: true, shared: true, can_reference: true });
   });
@@ -151,5 +151,38 @@ describe('reference questions', () => {
   it('cannot be marked on one not shared', async () => {
     await ana.req('POST', `/api/chat/${conv}/share`, { shared: false });
     expect((await ana.req('POST', `/api/chat/${conv}/reference`, { reference: true })).json.code).toBe('chat.not_shared');
+  });
+});
+
+describe('the team’s list', () => {
+  it('comes a page at a time, reference questions first, none twice and none left out', async () => {
+    await ana.req('POST', `/api/chat/${conv}/share`, { shared: true });
+    const [owner] = await world.db.query<{ team_id: string; user_id: string }>('SELECT team_id, user_id FROM conversations WHERE id = $1', [conv]);
+    const add = async (title: string, at: string, reference = false) =>
+      (
+        await world.db.query<{ id: string }>(
+          `INSERT INTO conversations (id, team_id, user_id, title, model, mode, shared_at, reference_at, reference_by)
+           VALUES (gen_random_uuid(), $1, $2, $3, 'claude-opus-5-5', 'analysis', $4, $5, $6) RETURNING id`,
+          [owner!.team_id, owner!.user_id, title, at, reference ? at : null, reference ? owner!.user_id : null],
+        )
+      )[0]!.id;
+    const old = await add('An old reference', '2026-11-01T10:00:00Z', true);
+    // Two shared in the same microsecond: a page that ends between them loses neither.
+    const twins = [await add('Twin one', '2026-12-02T10:00:00.123456Z'), await add('Twin two', '2026-12-02T10:00:00.123456Z')].sort().reverse();
+    const earlier = await add('Earlier', '2026-12-01T10:00:00Z');
+    const seen: string[] = [];
+    let before: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = `/api/chat/shared?limit=2${before ? `&before=${encodeURIComponent(before)}` : ''}`;
+      const r = (await luis.req('GET', query)).json as { investigations: { id: string }[]; next: string | null };
+      seen.push(...r.investigations.map((i) => i.id));
+      before = r.next;
+      pages++;
+    } while (before && pages < 10);
+    expect(seen).toEqual([old, conv, ...twins, earlier]);
+    expect(pages).toBe(3);
+    // A cursor that is not one reads the first page.
+    expect((await luis.req('GET', '/api/chat/shared?limit=2&before=nope')).json.investigations.map((i: { id: string }) => i.id)).toEqual([old, conv]);
   });
 });

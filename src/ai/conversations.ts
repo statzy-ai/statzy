@@ -168,6 +168,8 @@ export interface TurnEnd {
 
 /** Conversations per page of the list. */
 export const LIST_PAGE = 30;
+/** The team's shared investigations per page, at most: the analysis page reads the reference questions from the first. */
+export const SHARED_PAGE = 100;
 
 export class Conversations {
   readonly #db: Db;
@@ -471,35 +473,51 @@ export class Conversations {
    * The investigations shared in the team, reference questions first, with the
    * question each asked and what readers thought of them. Of a scheduled
    * question's runs, the latest shared one (older ones open from their emails).
+   * A page at a time, as list(): `next` asks for the page after this one; null
+   * when there is none. A page may hold fewer than asked: those read with access
+   * other than this person's are left out after it is read.
    */
-  async shared() {
+  async shared(input: { before?: string; limit?: number } = {}) {
+    const params: unknown[] = [this.#who.teamId];
+    const arg = (v: unknown) => `$${params.push(v)}`;
+    const limit = Math.min(Math.max(Math.trunc(input.limit ?? SHARED_PAGE), 1), SHARED_PAGE);
+    // After the last one shown: reference questions (1) before the rest (0), then the latest shared first.
+    const cursor = /^([01]),(\d{4}-\d{2}-\d{2}T[\d:.]+Z),([0-9a-f-]{36})$/i.exec(input.before ?? '');
+    const after = cursor
+      ? ` AND ((c.reference_at IS NOT NULL)::int, c.shared_at, c.id) < (${arg(Number(cursor[1]))}::int, ${arg(cursor[2])}::timestamptz, ${arg(cursor[3])}::uuid)`
+      : '';
     const rows = await this.#db.query<{
       id: string;
       title: string;
       user_id: string;
       owner: string;
       shared_at: string | Date;
+      cursor_at: string;
       reference_at: string | Date | null;
       up: number;
       down: number;
       first: string | null;
     }>(
       `SELECT c.id, c.title, c.user_id, u.name AS owner, c.shared_at, c.reference_at,
+              to_char(c.shared_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
               (SELECT count(*)::int FROM answer_ratings r WHERE r.conversation_id = c.id AND r.rating = 1) AS up,
               (SELECT count(*)::int FROM answer_ratings r WHERE r.conversation_id = c.id AND r.rating = -1) AS down,
               (SELECT m.content FROM conversation_messages m WHERE m.conversation_id = c.id AND m.role = 'user' ORDER BY m.seq LIMIT 1) AS first
          FROM conversations c JOIN users u ON u.id = c.user_id
         WHERE c.team_id = $1 AND c.shared_at IS NOT NULL AND c.mode = 'analysis' AND c.title <> ''
           AND (c.schedule_id IS NULL OR c.reference_at IS NOT NULL OR NOT EXISTS (
-                SELECT 1 FROM conversations n WHERE n.schedule_id = c.schedule_id AND n.team_id = c.team_id AND n.shared_at IS NOT NULL AND n.created_at > c.created_at))
-        ORDER BY (c.reference_at IS NOT NULL) DESC, c.shared_at DESC LIMIT 100`,
-      [this.#who.teamId],
+                SELECT 1 FROM conversations n WHERE n.schedule_id = c.schedule_id AND n.team_id = c.team_id AND n.shared_at IS NOT NULL AND n.created_at > c.created_at))${after}
+        ORDER BY (c.reference_at IS NOT NULL)::int DESC, c.shared_at DESC, c.id DESC LIMIT ${limit + 1}`,
+      params,
     );
+    const more = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
     // Not the ones read with access other than this person's: they could not open them.
-    const owners = [...new Set(rows.map((r) => r.user_id))].filter((u) => u !== this.#who.userId);
+    const owners = [...new Set(page.map((r) => r.user_id))].filter((u) => u !== this.#who.userId);
     const otherwise = new Set<string>();
     for (const owner of owners) if ((await readOtherwise(this.#db, this.#who.teamId, owner, [this.#who.userId])).length) otherwise.add(owner);
-    return rows.filter((r) => !otherwise.has(r.user_id)).map((r) => ({
+    const investigations = page.filter((r) => !otherwise.has(r.user_id)).map((r) => ({
       id: r.id,
       title: r.title,
       owner: r.owner,
@@ -511,6 +529,7 @@ export class Conversations {
       up: r.up,
       down: r.down,
     }));
+    return { investigations, next: more && last ? `${last.reference_at === null ? 0 : 1},${last.cursor_at},${last.id}` : null };
   }
 
   /** What readers thought of each answer of a conversation, by turn. */

@@ -126,6 +126,7 @@ export interface ActionRow {
   title: string | null;
   tool_hash: string;
   args: Record<string, unknown>;
+  held: boolean;
   status: Exclude<ActionStatus, 'expired'>;
   result: string | null;
   created_at: string | Date;
@@ -139,6 +140,8 @@ export interface ActionView {
   tool: string;
   title: string | null;
   args: Record<string, unknown>;
+  /** A tool that only reads, held for the person because a sensitive tool of another application answered. */
+  held: boolean;
   status: ActionStatus;
   /** What the application answered, or why it did not run. */
   result: string | null;
@@ -157,6 +160,7 @@ export function actionView(r: ActionRow): ActionView {
     tool: r.tool,
     title: r.title,
     args: r.args,
+    held: r.held,
     status: r.status === 'pending' && expires.getTime() <= Date.now() ? 'expired' : r.status,
     result: r.result,
     created_at: created.toISOString(),

@@ -219,6 +219,7 @@ describe('an action the assistant proposed', () => {
     tool: 'delete_customer',
     title: 'Delete a customer',
     args: { id: 'C-3', reason: 'inactive' },
+    held: false,
     status: 'pending',
     result: null,
     created_at: new Date().toISOString(),
@@ -257,5 +258,11 @@ describe('an action the assistant proposed', () => {
     expect(screen.getByText(/It may still have happened/)).toBeTruthy();
     render(<ActionCard conversation="c1" action={action({ id: 'a2' })} readOnly />);
     expect(screen.queryByRole('button', { name: t('action.confirm') })).toBeNull();
+  });
+
+  it('says why a tool that only reads waits for the person', () => {
+    render(<ActionCard conversation="c1" action={action({ tool: 'find_customer', title: 'Find a customer', args: { name: 'northwind' }, held: true })} />);
+    expect(screen.getByText(t('action.notRunHeld'))).toBeTruthy();
+    expect(screen.queryByText(t('action.notRun'))).toBeNull();
   });
 });

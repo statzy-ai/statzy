@@ -1744,6 +1744,7 @@ export const es: Record<MessageKey, string> = {
   'action.arg.filters': 'Filtros',
   'action.asks': 'El asistente quiere hacer esto en {app}: {tool}',
   'action.notRun': 'No se ha ejecutado. Cambia algo en esa aplicación: revisa lo que se enviaría y confírmalo o recházalo.',
+  'action.notRunHeld': 'No se ha ejecutado. Esta conversación tiene lo que devolvió una herramienta sensible de otra aplicación, así que lo que se envíe a esta espera por ti: revísalo y confírmalo o recházalo.',
   'action.noArgs': 'Sin argumentos.',
   'action.confirm': 'Confirmar y ejecutar',
   'action.running': 'Ejecutando…',

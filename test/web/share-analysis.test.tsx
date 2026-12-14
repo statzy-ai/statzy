@@ -156,6 +156,27 @@ describe('AnalysisPage', () => {
     expect(menu.map((m) => m.textContent)).toEqual([`${QUESTION}Ana · ${t('ana.team.rated', { up: 3, down: 1 })}`, 'Why did returns rise?Luis']);
     expect(within(menu[0]!).getByText(QUESTION)).toBeTruthy();
   });
+
+  it('shows the team’s investigations twenty at a time, reading the next page when it needs to', async () => {
+    const one = (n: number) => ({ id: `t${n}`, title: `Question ${n}`, owner: 'Luis', mine: false, shared_at: new Date().toISOString(), reference: false, question: `Question ${n}`, up: 0, down: 0 });
+    const server = fakeServer({
+      'GET /api/ai/status': () => usage,
+      'GET /api/chat': () => ({ conversations: [] }),
+      'GET /api/chat/shared': (req) =>
+        req.query.get('before') === 'p2'
+          ? { investigations: [one(25), one(26)], next: null }
+          : { investigations: Array.from({ length: 25 }, (_, i) => one(i)), next: 'p2' },
+    });
+    render(<AnalysisPage conversation={null} locale="en-US" me="ana@demo.com" />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('ana.team') }));
+    const items = () => screen.getAllByRole('menuitem').filter((m) => m.textContent !== t('conv.more'));
+    expect(items()).toHaveLength(20);
+    await user.click(screen.getByRole('menuitem', { name: t('conv.more') }));
+    await waitFor(() => expect(items()).toHaveLength(27));
+    expect(server.to('GET /api/chat/shared').map((r) => r.query.get('before'))).toEqual([null, 'p2']);
+    expect(screen.queryByRole('menuitem', { name: t('conv.more') })).toBeNull();
+  });
 });
 
 describe('pinning a table or chart of an answer', () => {

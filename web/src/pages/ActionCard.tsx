@@ -88,7 +88,7 @@ export function ActionCard(props: { conversation: string | null; action: AppActi
         {pending && <Icon icon={TriangleAlert} />}
         <strong>{headline}</strong>
       </div>
-      {pending && <p className="small">{t(!platform ? 'action.notRun' : kind === 'memory' ? 'action.platform.notYetMemory' : 'action.platform.notYet')}</p>}
+      {pending && <p className="small">{t(!platform ? (action.held ? 'action.notRunHeld' : 'action.notRun') : kind === 'memory' ? 'action.platform.notYetMemory' : 'action.platform.notYet')}</p>}
       {args.length > 0 ? (
         <dl className="chat-action-args small">
           {args.map(([k, v]) => (

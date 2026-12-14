@@ -19,6 +19,7 @@ const action = (over: Partial<AppAction> = {}): AppAction => ({
   tool: 'propose_scheduled_question',
   title: null,
   args: { question: 'Did returns go above 5 %?', frequency: 'weekly', weekday: 1, hour: 8, alert_when: 'only above 5 %' },
+  held: false,
   status: 'pending',
   result: null,
   created_at: '2026-12-10T08:00:00Z',

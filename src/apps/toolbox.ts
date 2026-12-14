@@ -141,6 +141,20 @@ export interface AppToolsContext {
   actions?: boolean;
 }
 
+/**
+ * A sensitive tool of the application answered in the conversation: it becomes its owner's alone (no longer shared,
+ * nor a reference question), and the application is noted, so other applications' tools need the person's confirmation.
+ */
+export async function markSensitive(db: Db, conversationId: string, appId: string): Promise<void> {
+  await db.query(
+    `UPDATE conversations SET sensitive_at = COALESCE(sensitive_at, now()), shared_at = NULL, reference_at = NULL, reference_by = NULL,
+            expected_figures = NULL, expected_by = NULL, expected_at = NULL,
+            sensitive_apps = CASE WHEN $2::uuid = ANY(sensitive_apps) THEN sensitive_apps ELSE array_append(sensitive_apps, $2::uuid) END
+      WHERE id = $1`,
+    [conversationId, appId],
+  );
+}
+
 /** Opens the applications' tools for one person's turn. */
 export async function openAppTools(services: { db: Db; pool: { box: SecretBox }; publicUrl?: string | undefined }, who: Principal, ctx: AppToolsContext): Promise<AppTools> {
   const { db } = services;
@@ -196,6 +210,16 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
   }
   if (!offered.size) return NO_APPS;
 
+  /**
+   * The applications whose sensitive tools answered in this conversation, kept with it. Once there is one, a tool of
+   * another application runs only when the person confirms its arguments, so what the sensitive tool said cannot be
+   * sent out through it unseen; where nobody can confirm (no actions here), it is refused. The same application's
+   * tools stay as they are: what they are sent goes back where it came from.
+   */
+  const [conv] = await db.query<{ sensitive_apps: string[] | null }>('SELECT sensitive_apps FROM conversations WHERE id = $1', [ctx.conversationId]);
+  const sensitiveApps = new Set(conv?.sensitive_apps ?? []);
+  const guarded = (t: Offered) => t.class !== 'action' && [...sensitiveApps].some((id) => id !== t.app_id);
+
   /** One session per application for the turn, opened on its first call; its tools are checked against the approved versions. */
   const sessions = new Map<string, Promise<{ session: AppSession; hashes: Map<string, string> }>>();
   const perTurn = new Map<string, number>();
@@ -224,13 +248,10 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
   };
 
   // Shared meanwhile (the turn chose its tools before), the conversation stops being shared, and is no reference question either.
-  const keepPrivate = () =>
-    db.query(
-      `UPDATE conversations SET sensitive_at = COALESCE(sensitive_at, now()), shared_at = NULL, reference_at = NULL, reference_by = NULL,
-              expected_figures = NULL, expected_by = NULL, expected_at = NULL
-        WHERE id = $1`,
-      [ctx.conversationId],
-    );
+  const keepPrivate = (t: Offered) => {
+    sensitiveApps.add(t.app_id);
+    return markSensitive(db, ctx.conversationId, t.app_id);
+  };
   const log = (t: Offered, outcome: CallOutcome, details: { ms?: number; error?: string; bytes?: number; args: unknown }) =>
     logCall(db, {
       teamId: who.teamId,
@@ -244,16 +265,20 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
       args: t.class === 'sensitive' ? null : details.args,
     });
 
-  /** The assistant asked for an action: it waits for the person, who sees exactly these arguments. */
+  /** The assistant asked for an action (or a guarded tool): it waits for the person, who sees exactly these arguments. */
   const propose = async (t: Offered, args: Record<string, unknown>, useId: string): Promise<AppToolOutput> => {
     const rows = await db.query<ActionRow>(
-      `INSERT INTO app_actions (id, conversation_id, turn, tool_use_id, team_id, app_id, app, tool, title, tool_hash, args)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-      [randomUUID(), ctx.conversationId, ctx.turn ?? 0, useId, who.teamId, t.app_id, t.app, t.name, t.title, t.hash, JSON.stringify(args)],
+      `INSERT INTO app_actions (id, conversation_id, turn, tool_use_id, team_id, app_id, app, tool, title, tool_hash, args, held)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+      [randomUUID(), ctx.conversationId, ctx.turn ?? 0, useId, who.teamId, t.app_id, t.app, t.name, t.title, t.hash, JSON.stringify(args), t.class !== 'action'],
     );
     const action = actionView(rows[0]!);
+    const why =
+      t.class === 'action'
+        ? ''
+        : ' This conversation holds what a sensitive tool of another application returned, so a tool of another application runs only when the person confirms what it sends.';
     return {
-      text: `Proposed to the person, waiting for them: ${t.exposed} has NOT run. They see the call with its arguments and confirm or reject it; you learn the outcome with their next message. Tell them in one or two sentences what it will do, and do not call it again for the same thing.`,
+      text: `Proposed to the person, waiting for them: ${t.exposed} has NOT run.${why} They see the call with its arguments and confirm or reject it; you learn the outcome with their next message. Tell them in one or two sentences what it will do, and do not call it again for the same thing.`,
       isError: false,
       action,
     };
@@ -276,6 +301,14 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
       if (used >= t.max_per_turn) return refuse(`${name} was already used ${used} times for this question, which is its limit. Go on with what you have.`);
       perTurn.set(name, used + 1);
       if (t.class === 'action') return propose(t, args, useId ?? '');
+      if (guarded(t)) {
+        if (!ctx.actions) {
+          return refuse(
+            `This conversation holds what a sensitive tool of another application returned, so ${name} runs only when the person confirms what it sends, which cannot be done here. ${without}`,
+          );
+        }
+        return propose(t, args, useId ?? '');
+      }
       const today = await callsToday(db, t.app_id, t.name);
       if (today >= t.max_per_day) return refuse(`${name} reached the ${t.max_per_day} calls a day the team allows it. ${without}`);
       const silence = silenceOf(t.app_id);
@@ -298,7 +331,7 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
         const sensitive = t.class === 'sensitive';
         const wrapped = asData(t.app, t.name, text, { sensitive });
         // What a sensitive tool sent back, even an error, may hold personal data: the conversation stays its owner's.
-        if (sensitive) await keepPrivate();
+        if (sensitive) await keepPrivate(t);
         if (result.isError) {
           await log(t, 'error', { ms, error: sensitive ? 'The tool answered with an error.' : text, bytes, args });
           return { text: `The application "${t.app}" answered with an error.\n${wrapped}`, isError: true };
@@ -316,7 +349,7 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
         if (failure.failure === 'timeout' || failure.failure === 'unreachable') silence.missed();
         // A sensitive tool's own error (its server's words) may echo what it holds: kept nowhere, said to no model.
         const hidden = t.class === 'sensitive' && failure.failure === 'error';
-        if (hidden) await keepPrivate();
+        if (hidden) await keepPrivate(t);
         const said = hidden ? 'it answered with an error.' : failure.message;
         await log(t, outcomeOf(failure), { ms, error: said, args });
         return { text: `The application "${t.app}" could not be used: ${said} ${without}`, isError: true };

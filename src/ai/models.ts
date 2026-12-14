@@ -1,6 +1,7 @@
 import type { HelperModel, ModelCall } from './agent.js';
 import type { ResolvedModel } from './registry.js';
-import { providerFor } from './providers/index.js';
+import { anthropicModel } from './providers/anthropic.js';
+import { openAiCompatibleModel } from './providers/openai-compatible.js';
 import type { AiCredentials } from './settings.js';
 
 /**
@@ -9,7 +10,10 @@ import type { AiCredentials } from './settings.js';
  * end-to-end suite) pass their own instead. See providers/ for what each can do.
  */
 export function modelFor(creds: AiCredentials, override?: ((apiKey: string) => ModelCall) | undefined): ModelCall {
-  return providerFor(creds, override).call;
+  if (override) return override(creds.apiKey);
+  return creds.provider === 'openai'
+    ? openAiCompatibleModel({ baseUrl: creds.baseUrl ?? '', apiKey: creds.apiKey, server: creds.server, maxOutputTokens: creds.maxOutputTokens })
+    : anthropicModel(creds.apiKey);
 }
 
 /** A helper's model client (delegate.ts), from the explore task's credentials; none without them. */

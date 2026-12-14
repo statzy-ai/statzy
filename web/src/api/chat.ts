@@ -211,8 +211,14 @@ export const chat = {
   get: (id: string) => request<Conversation>('GET', `/api/chat/${enc(id)}`),
   /** All but the transcript: for a page that reads it again after each turn. */
   brief: (id: string) => request<ConversationBrief>('GET', `/api/chat/${enc(id)}?items=none`),
-  /** The investigations shared in the team, reference questions first. */
-  shared: () => request<{ investigations: SharedInvestigation[] }>('GET', '/api/chat/shared'),
+  /** The investigations shared in the team, reference questions first; `next` asks for the page after. */
+  shared: (opts: { before?: string; limit?: number } = {}) => {
+    const qs = Object.entries(opts)
+      .filter(([, v]) => v !== undefined && v !== '')
+      .map(([k, v]) => `${k}=${enc(String(v))}`)
+      .join('&');
+    return request<{ investigations: SharedInvestigation[]; next: string | null }>('GET', `/api/chat/shared${qs ? `?${qs}` : ''}`);
+  },
   share: (id: string, shared: boolean) => request<{ shared: boolean }>('POST', `/api/chat/${enc(id)}/share`, { shared }),
   /** Builds an analysis on earlier investigations: their evidence comes into it. */
   cross: (id: string, investigations: string[]) => request<{ crossed: Crossed[] }>('POST', `/api/chat/${enc(id)}/cross`, { investigations }),
