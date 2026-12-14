@@ -57,8 +57,8 @@ describe('styles', () => {
     const selectors = css.replace(/\/\*[\s\S]*?\*\//g, '').match(/[^{}]+(?=\{)/g) ?? [];
     const classes = new Set(selectors.filter((s) => !s.trim().startsWith('@')).flatMap((s) => (s.match(/\.[a-zA-Z_][\w-]*/g) ?? []).map((c) => c.slice(1))));
     const drawn = new Set([...sources('web/src'), readFileSync('web/index.html', 'utf8')].join('\n').match(/[\w-]+/g));
-    // Built at run time: md-h1…md-h6 (GuideDocument), wf-<kind> (Wireframe), lt-<kind> (ListTable), status-<status> (ActionCard), align-<side> (Popover).
-    const built = /^(md-h\d|wf-|lt-|status-|align-)/;
+    // Built at run time: md-h1…md-h6 (GuideDocument), wf-<kind> (Wireframe), lt-<kind> (ListTable), status-<status> (ActionCard), align-<side> (Popover), size-<size> (Dialog).
+    const built = /^(md-h\d|wf-|lt-|status-|align-|size-)/;
     expect([...classes].filter((c) => !drawn.has(c) && !built.test(c))).toEqual([]);
   });
 

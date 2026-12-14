@@ -35,7 +35,7 @@ export function keyName(key: string): string {
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const uid = useId();
   return (
-    <Dialog onClose={onClose} labelledBy={`${uid}-title`} className="shortcuts-dialog">
+    <Dialog onClose={onClose} labelledBy={`${uid}-title`} size="medium" className="shortcuts-dialog">
       <div className="modal-head">
         <h2 id={`${uid}-title`}>{t('keys.title')}</h2>
         <button type="button" className="btn" onClick={onClose}>

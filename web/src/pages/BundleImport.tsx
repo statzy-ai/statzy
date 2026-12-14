@@ -80,7 +80,7 @@ export function BundleImport({ file, onClose, onOpen }: { file: File; onClose: (
   const ready = Boolean(plan && !plan.blocked && !unmapped.length && name.trim() === plan.name);
 
   return (
-    <Dialog onClose={onClose} labelledBy={`${uid}-title`} className="bundle-dialog">
+    <Dialog onClose={onClose} labelledBy={`${uid}-title`} size="medium" className="bundle-dialog">
       <div className="modal-head">
         <div className="stack-tight">
           <h2 id={`${uid}-title`}>{done ? t(done.dashboard.status === 'failed' ? 'bundle.done.failedTitle' : 'bundle.done.title') : t('bundle.title')}</h2>

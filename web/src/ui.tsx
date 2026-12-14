@@ -180,36 +180,44 @@ export function useDialogFocus(ref: RefObject<HTMLElement | null>, active = true
   }, [ref, active, focusFirst]);
 }
 
+/** How wide a dialog is (styles.css: .modal.size-*): 440, 600, 720 px, or as wide as the page allows (1100). */
+export type DialogSize = 'small' | 'medium' | 'large' | 'wide';
+
 /**
- * A dialog over the page, as the app opens most (the block library, the palette and the inspector draw their own):
- * above everything (OnTop), the focus kept inside and given back on closing, Escape and a click on the backdrop
- * close it. Its content brings its own head and body (.modal-head, .modal-body). `active` is false while its tab is
- * behind another.
+ * A dialog over the page: above everything (OnTop), the focus kept inside and given back on closing (it starts on
+ * what is marked data-autofocus, else the first thing that takes it), Escape (as the top-most layer) and a click on
+ * the backdrop close it. It is named by its heading (`labelledBy`, its id) or by `label` when it has none. A modal
+ * brings its own head and body (.modal-head, .modal-body); a palette (the search over everything) is a box near
+ * the top of the window. `active` is false while its tab is behind another.
  */
 export function Dialog({
   onClose,
   labelledBy,
   label,
   active = true,
+  size = 'wide',
+  kind = 'modal',
   className,
+  onKeyDown,
   children,
-}: {
+}: ({ labelledBy: string; label?: undefined } | { label: string; labelledBy?: undefined }) & {
   onClose: () => void;
-  /** The id of its heading, which names it; or `label` when it has none. */
-  labelledBy?: string;
-  label?: string;
   active?: boolean;
+  size?: DialogSize;
+  kind?: 'modal' | 'palette';
   className?: string;
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useDialogFocus(box, active);
   useEscapeLayer(active, onClose);
+  const look = kind === 'palette' ? 'palette' : `modal size-${size}`;
   return (
     <OnTop>
       {/* A press that starts inside the dialog and ends on the backdrop (selecting text) does not close it. */}
-      <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <div className={`modal${className ? ` ${className}` : ''}`} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-label={label} ref={box}>
+      <div className={kind === 'palette' ? 'palette-scrim' : 'modal-backdrop'} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div className={className ? `${look} ${className}` : look} role="dialog" aria-modal="true" aria-labelledby={labelledBy} aria-label={label} ref={box} onKeyDown={onKeyDown}>
           {children}
         </div>
       </div>

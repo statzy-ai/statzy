@@ -26,7 +26,7 @@ import { StatzyMark } from './brand';
 import { currentLanguage, LANGUAGES, pickLanguage, t, type Language, type MessageKey } from './i18n';
 import { Link, navigate } from './router';
 import type { ThemeChoice } from './theme';
-import { Icon, initials, Popover, shortcutLabel, useDialogFocus } from './ui';
+import { Dialog, Icon, initials, Popover, shortcutLabel, useDialogFocus } from './ui';
 import { Bell } from './Bell';
 import { MEDIA } from './breakpoints';
 import { fold } from './lib/text';
@@ -761,11 +761,8 @@ function CommandPalette(props: {
 }) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
-  const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const { onClose } = props;
-  // The search box takes the focus, Tab stays in the dialog, and closing it gives the focus back.
-  useDialogFocus(box);
 
   const norm = fold;
   const needle = norm(q.trim());
@@ -860,9 +857,9 @@ function CommandPalette(props: {
     list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [current]);
 
+  // Escape is the dialog's: it closes it as the top-most layer.
   const onKey = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
-    else if (e.key === 'ArrowDown') setAt((current + 1) % Math.max(items.length, 1));
+    if (e.key === 'ArrowDown') setAt((current + 1) % Math.max(items.length, 1));
     else if (e.key === 'ArrowUp') setAt((current - 1 + items.length) % Math.max(items.length, 1));
     else if (e.key === 'Enter') go(items[current]);
     else return;
@@ -902,44 +899,43 @@ function CommandPalette(props: {
   );
 
   return (
-    <div className="palette-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="palette" role="dialog" aria-modal="true" aria-label={t('palette.title')} onKeyDown={onKey} ref={box}>
-        <div className="palette-input">
-          <Icon icon={Search} />
-          <input
-            data-autofocus
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setAt(0);
-            }}
-            placeholder={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
-            aria-label={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="palette-list"
-            aria-activedescendant={items.length ? `pal-${current}` : undefined}
-          />
-          <span className="kbd">Esc</span>
-        </div>
-        <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
-          {groups.map((g) => (
-            <Fragment key={g.key}>
-              <li className="palette-group" role="presentation">
-                {g.title}
-              </li>
-              {g.items.map((item, i) => row(item, g.start + i))}
-            </Fragment>
-          ))}
-          {items.length === 0 && (
-            <li className="palette-empty" role="presentation">
-              <Icon icon={Clock} />
-              {t('palette.none', { query: q.trim() })}
-            </li>
-          )}
-        </ul>
+    // The search box takes the focus (data-autofocus), Tab stays in the dialog, and closing it gives the focus back.
+    <Dialog kind="palette" label={t('palette.title')} onClose={onClose} onKeyDown={onKey}>
+      <div className="palette-input">
+        <Icon icon={Search} />
+        <input
+          data-autofocus
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setAt(0);
+          }}
+          placeholder={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
+          aria-label={props.newTab ? t('palette.placeholderTab') : t('palette.placeholder')}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-activedescendant={items.length ? `pal-${current}` : undefined}
+        />
+        <span className="kbd">Esc</span>
       </div>
-    </div>
+      <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
+        {groups.map((g) => (
+          <Fragment key={g.key}>
+            <li className="palette-group" role="presentation">
+              {g.title}
+            </li>
+            {g.items.map((item, i) => row(item, g.start + i))}
+          </Fragment>
+        ))}
+        {items.length === 0 && (
+          <li className="palette-empty" role="presentation">
+            <Icon icon={Clock} />
+            {t('palette.none', { query: q.trim() })}
+          </li>
+        )}
+      </ul>
+    </Dialog>
   );
 }
 

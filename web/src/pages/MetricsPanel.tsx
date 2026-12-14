@@ -239,7 +239,7 @@ function MetricForm({ catalog, metric, onClose, onSaved }: { catalog: MetricCata
     formatValue(v, spec?.format, currentLanguage(), spec?.currency && 'code' in spec.currency ? spec.currency.code : undefined);
 
   return (
-    <Dialog onClose={onClose} labelledBy={`${uid}-title`} className="metric-dialog">
+    <Dialog onClose={onClose} labelledBy={`${uid}-title`} size="large" className="metric-dialog">
       <form onSubmit={submit} className="metric-form">
         <div className="modal-head">
           <div className="stack-tight">

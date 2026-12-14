@@ -76,7 +76,7 @@ export function SendToMe({ name, title, onClose }: { name: string; title: string
   };
 
   return (
-    <Dialog onClose={onClose} labelledBy={`${uid}-send-to-me-title`} className="send-to-me">
+    <Dialog onClose={onClose} labelledBy={`${uid}-send-to-me-title`} size="medium">
       <div className="modal-head">
         <div className="stack-tight">
           <h2 id={`${uid}-send-to-me-title`}>{t('sendToMe.title')}</h2>

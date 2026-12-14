@@ -540,10 +540,12 @@ input[type='checkbox'], input[type='radio'] { min-height: 0; accent-color: var(-
 /* Dashboard tabs and detail lists */
 .modal-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--scrim); display: grid; place-items: center; padding: 16px; }
 .modal { width: min(1100px, 100%); max-height: min(86vh, 900px); display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xl); box-shadow: var(--shadow-lg); }
+.modal.size-small { width: min(440px, 100%); }
+.modal.size-medium { width: min(600px, 100%); }
+.modal.size-large { width: min(720px, 100%); }
 .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .modal-head h2 { font-size: var(--text-2xl); }
 .modal-body { overflow: auto; min-height: 0; border-top: 1px solid var(--line); }
-.modal.text-block-dialog { width: min(640px, 100%); }
 .ctrl-asset-row { display: flex; align-items: center; gap: 8px; }
 .ctrl-asset-row select { flex: 1; min-width: 0; }
 .ctrl-asset-thumb { width: 40px; height: 40px; flex: none; object-fit: contain; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--sunken); }
@@ -1557,7 +1559,6 @@ svg.lucide.md-link-ico { width: 12px; height: 12px; }
 .palette-item[aria-selected='true'] { background: var(--accent-soft); color: var(--accent); }
 .palette-item[aria-selected='true'] svg.lucide { color: var(--accent); }
 .palette-hint { margin-left: auto; font-size: var(--text-sm); color: var(--muted); max-width: 45%; }
-.shortcuts-dialog { width: min(560px, 100%); }
 .shortcuts-dialog .modal-body { overflow: auto; }
 .shortcuts { width: 100%; border-collapse: collapse; font-size: var(--text-md); }
 .shortcuts td { padding: 7px 0; border-top: 1px solid var(--line); vertical-align: baseline; }
@@ -2576,7 +2577,6 @@ body:has(.ask-dock) .app-toast { bottom: 88px; }
 .views-save .btn { align-self: flex-start; }
 
 /* "Send it to me": the person's own deliveries of a dashboard, and the form for another. */
-.send-to-me { width: min(560px, 100%); }
 .send-to-me-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .send-to-me-list li { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); }
 .send-to-me-form { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -2596,7 +2596,6 @@ html[data-present] .edit-tips { display: none !important; }
 .present-title { font-size: var(--text-2xl); min-width: 0; flex: 1 1 auto; }
 .present-clock { font-size: var(--text-2xl); font-variant-numeric: tabular-nums; }
 .present-actions { display: inline-flex; gap: 2px; }
-.present-dialog { width: min(440px, 100%); }
 
 /* Connecting an AI client with OAuth: the consent page (OAuthConsent.tsx) and the Connect page's first panel. */
 .oauth-consent .oauth-sent-to { display: flex; align-items: flex-start; gap: 6px; color: var(--warn); }
@@ -2618,7 +2617,6 @@ html[data-present] .edit-tips { display: none !important; }
 .metric-table td { vertical-align: top; }
 .metric-table tr[aria-current='true'] td { background: var(--accent-soft); }
 .metric-name { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
-.modal.metric-dialog { width: min(720px, 100%); }
 .metric-form { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 .metric-dialog .modal-body { padding-top: var(--space-3); gap: var(--space-3); }
 .metric-fields { align-items: flex-end; }
@@ -2630,7 +2628,6 @@ html[data-present] .edit-tips { display: none !important; }
 .metric-table .lt-sub, .sel-metrics .lt-sub { display: block; margin-top: 2px; }
 
 /* Importing a dashboard exported as files (BundleImport.tsx): what it would do, then what it did. */
-.modal.bundle-dialog { width: min(600px, 100%); }
 .bundle-dialog .modal-body { padding-top: var(--space-3); gap: var(--space-3); }
 .bundle-dialog h3 { font-size: var(--text-md); font-weight: 600; color: var(--muted); }
 .bundle-dialog .token-list li { padding: 8px 0; }

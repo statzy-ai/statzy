@@ -19,7 +19,7 @@ export function PresentDialog({ name, tabs, onClose }: { name: string; tabs: num
     onClose();
   };
   return (
-    <Dialog onClose={onClose} labelledBy={`${uid}-present-title`} className="present-dialog">
+    <Dialog onClose={onClose} labelledBy={`${uid}-present-title`} size="small">
       <form onSubmit={open}>
         <div className="modal-head">
           <div className="stack-tight">

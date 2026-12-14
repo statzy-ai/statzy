@@ -36,7 +36,7 @@ export function TextBlockDialog(props: {
     props.onClose();
   };
   return (
-    <Dialog onClose={props.onClose} labelledBy={`${uid}-title`} className="text-block-dialog">
+    <Dialog onClose={props.onClose} labelledBy={`${uid}-title`} size="large" className="text-block-dialog">
       <div className="modal-head">
         <h2 id={`${uid}-title`}>{t('studio.write.title')}</h2>
       </div>
