@@ -8,15 +8,16 @@ import { useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { Description } from './dashboard/DashboardHeader';
 import { DrillPanel } from './dashboard/DrillPanel';
-import { changeFilters, clickedFilters, dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
-import { DashboardFrame, openLink, type FrameCommand, type FrameRequest } from './dashboard/frame';
+import { dataValues, FilterBar, filterValuesFrom, parameterValues, toParams, updatedText } from './dashboard/filters';
+import { DashboardFrame, type FrameCommand, type FrameRequest } from './dashboard/frame';
+import { answerFrameRequest, DashboardTabs } from './dashboard/frameRequests';
 import { LateNotice } from './dashboard/LateNotice';
 import { TranslatedNote } from './dashboard/LanguagesPanel';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
-import { frameWrapClass, own, useFramePayload, type PageData } from './dashboard/payload';
-import { downloadDataUrl, downloadShown, exportName } from './dashboard/exportPage';
-import { ChoiceGroup } from '../choices';
+import { frameWrapClass, own, useFramePayload } from './dashboard/payload';
+import { usePageData } from './dashboard/useDashboardData';
+import { downloadDataUrl, exportName } from './dashboard/exportPage';
 
 /**
  * A dashboard shared read-only: the published version, with its filters,
@@ -73,9 +74,6 @@ function forgetKey(token: string) {
   }
 }
 
-/** How long a filter waits for the next one before asking for data. */
-const DATA_DEBOUNCE = 250;
-
 export function SharedView({ source, theme, embed }: { source: SharedSource; theme: 'light' | 'dark'; embed?: EmbedOptions | undefined }) {
   const { query } = useLocation();
   const fromTeam = source.kind === 'team';
@@ -98,10 +96,6 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   // On a wall screen (?present=1): only the page, its data read again, its tabs taking turns if asked.
   const [wall] = useState(() => (embed ? null : presentOptions(query)));
   const [kept] = useState(() => (embed ? [] : presentParams(query)));
-  const [tick, setTick] = useState(0);
-  const [data, setData] = useState<PageData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [drill, setDrill] = useState<Extract<FrameRequest, { type: 'drill' }> | null>(null);
   const [password, setPassword] = useState('');
   const [unlockError, setUnlockError] = useState('');
@@ -161,7 +155,6 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   const valuesKey = JSON.stringify(values);
   // What-if parameters never reach a query: moving one draws the page again with the data it has.
   const asked = dataValues(values, page?.doc.filters);
-  const askedKey = JSON.stringify(asked);
   const shown = page ? String(page.version.number) : '';
 
   // The filters stay in a link's address, so it can be passed on as it is seen; an embedded page keeps how it looks, but not its token.
@@ -176,40 +169,24 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, valuesKey, activeTab]);
 
-  useEffect(() => {
-    if (!page) return;
-    const controller = new AbortController();
-    const params = toParams(asked);
-    if (activeTab) params.set('tab', activeTab);
-    setLoading(true);
-    setError('');
-    const forTab = activeTab;
-    const timer = setTimeout(
-      () => {
-        getJson<DashboardData>(dataPaths(base).data(params), key, controller.signal)
-          .then((d) => {
-            if (!controller.signal.aborted) setData({ ...d, tab: forTab, version: shown });
-          })
-          .catch((err: unknown) => {
-            if (controller.signal.aborted) return;
-            if (isApiError(err, 401)) locked(err);
-            else setError(errorText(err));
-          })
-          .finally(() => {
-            if (!controller.signal.aborted) setLoading(false);
-          });
+  // The same reading as a dashboard's (debounced, other tabs loaded quietly, live data read again), from the share.
+  const { data, loading, error, setError, reread } = usePageData({
+    page,
+    shownVersion: shown,
+    values: asked,
+    activeTab,
+    source: {
+      read: (params, signal) => getJson<DashboardData>(dataPaths(base).data(params), key, signal),
+      key,
+      // A link whose key expired asks for its password again; a signed view whose token expired, for the site's page.
+      handled: (err) => {
+        if (!isApiError(err, 401)) return false;
+        locked(err);
+        return true;
       },
-      data ? DATA_DEBOUNCE : 0,
-    );
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-    // The page and the filters are read through the version shown and their key (a page read again, or the
-    // same filters as a new object, asks for nothing); whether data is on screen only sets the wait.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, askedKey, activeTab, key, tick]);
-  usePresentation(wall, { tabs, activeTab, setTab, reread: () => setTick((n) => n + 1) });
+    },
+  });
+  usePresentation(wall, { tabs, activeTab, setTab, reread });
 
   const payload = useFramePayload(page, data, { theme, loading, tab: activeTab, version: shown, parameters: parameterValues(values, page?.doc.filters) });
   // A page made outside the platform gets the same data, and draws itself.
@@ -285,18 +262,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   /** What the page asks for: a download, a detail list, or (a click) filters and a tab. */
   const onRequest = (r: FrameRequest) => {
     if (!dash || typeof dash !== 'object' || !('doc' in dash)) return;
-    if (r.type === 'download') {
-      if (r.view) downloadShown(r.view, `${dash.title}-${r.source}`, dash.locale);
-      else downloadCsv(r.source);
-    }
-    else if (r.type === 'drill') {
-      if (own(dash.doc.drill, r.name)) setDrill(r);
-    } else if (r.type === 'link') void openLink(r.url);
-    else {
-      const updates = clickedFilters(dash.doc.filters, r.values);
-      if (Object.keys(updates).length) setValues((now) => changeFilters(now, { ...now, ...updates }, dash.filter_deps));
-      if (r.tab && tabs.some((x) => x.id === r.tab)) setTab(r.tab);
-    }
+    answerFrameRequest(r, { doc: dash.doc, title: dash.title, locale: dash.locale, filterDeps: dash.filter_deps, values, activeTab }, { download: downloadCsv, drill: setDrill, setValues, setTab });
   };
 
   // With a password, the key goes in a header and the file is saved from memory: never in an address.
@@ -421,17 +387,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
           )}
           {!wall && <TranslatedNote language={dash.language} preview={null} asWritten={asWritten} onAsWritten={setAsWritten} onStopPreview={() => undefined} />}
 
-          {tabs.length > 0 && (
-            <ChoiceGroup kind="tab" className="tabs dash-tabs" label={t('dash.tabs')} value={activeTab} values={tabs.map((x) => x.id)} onChange={setTab}>
-              {(item) =>
-                tabs.map((x) => (
-                  <button key={x.id} {...item(x.id)}>
-                    {x.label}
-                  </button>
-                ))
-              }
-            </ChoiceGroup>
-          )}
+          <DashboardTabs tabs={tabs} active={activeTab} onChange={setTab} />
 
           {!wall && <LateNotice data={data} />}
           {(!embed || embed.filters) && !wall && (

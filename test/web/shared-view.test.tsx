@@ -56,6 +56,17 @@ describe('SharedView from another team', () => {
     expect(screen.getByRole('heading', { name: 'Sales', level: 1 })).toBeTruthy();
   });
 
+  it('reads its other tabs quietly once the tab on screen has its data, as a dashboard does', async () => {
+    const withTabs = { ...shared, doc: { ...shared.doc, tabs: [{ id: 'now', label: 'Now' }, { id: 'later', label: 'Later' }] } };
+    const server = fakeServer({
+      'GET /api/team-shares/abc': () => withTabs,
+      'GET /api/team-shares/abc/data': () => ({ name: 'sales', version: 3, filters: {}, data: {}, loaded_at: new Date().toISOString() }),
+    });
+    render(<SharedView source={{ kind: 'team', id: 'abc' }} theme="light" />);
+    expect(await screen.findByRole('tab', { name: 'Now', selected: true })).toBeTruthy();
+    await waitFor(() => expect(server.to('GET /api/team-shares/abc/data').map((r) => r.query.get('tab'))).toEqual(['now', 'later']), { timeout: 3000 });
+  });
+
   it('says when it is no longer shared', async () => {
     fakeServer({ 'GET /api/team-shares/abc': () => new Fail(404, 'This shared dashboard is not available.', 'team_share.gone') });
     render(<SharedView source={{ kind: 'team', id: 'abc' }} theme="light" />);

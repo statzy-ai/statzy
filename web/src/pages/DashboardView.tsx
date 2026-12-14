@@ -3,7 +3,7 @@ import { Check, Pencil, Sparkles } from 'lucide-react';
 import { useChatStatus } from '../queries';
 import { api, ApiError, bundles, dashboardBase, dataPaths, downloadFile, errorText, fetchFile, installationExtras, streamFile, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
 import { ComponentControls, contextOf, useComponentSpecs } from './dashboard/ComponentControls';
-import { downloadDataUrl, downloadShown, exportName, printPage, usePrintShortcut } from './dashboard/exportPage';
+import { downloadDataUrl, exportName, printPage, usePrintShortcut } from './dashboard/exportPage';
 import { LookPicker, useDesignChoices } from './LookPicker';
 import { SelectionCard, selectionLabel } from './SelectionCard';
 import { currentLanguage, t, type Language } from '../i18n';
@@ -14,10 +14,10 @@ import { chooseDataFormat, confirmAction, copyText, EmptyState, ErrorText, Icon,
 import { DashboardHeader, DashboardTitle } from './dashboard/DashboardHeader';
 import { SectionJump } from './dashboard/SectionJump';
 import { DrillPanel } from './dashboard/DrillPanel';
-import { changeFilters, clickedFilters, dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
+import { dataValues, filterValuesFrom, FilterBar, parameterValues, toParams, updatedText } from './dashboard/filters';
 import { choiceOf, ViewsMenu } from './dashboard/ViewsMenu';
 import { PresentBar, presentOptions, presentParams, usePresentation } from './dashboard/present';
-import { DashboardFrame, openLink, type FrameDataEdit, type FrameRequest } from './dashboard/frame';
+import { DashboardFrame, type FrameDataEdit, type FrameRequest } from './dashboard/frame';
 import { LateNotice } from './dashboard/LateNotice';
 import { PageFrame, usePageState } from './dashboard/PageFrame';
 import { AssumptionsBody, BlockProperties, Inspector, InspectorEmpty, inspectorPanels, type Panel } from './dashboard/Inspector';
@@ -32,6 +32,7 @@ import { StatusStrip } from './dashboard/StatusStrip';
 import { StudioOutline } from './dashboard/StudioOutline';
 import type { BlockInsert } from './dashboard/BlockLibrary';
 import { shownVersionOf, useDashboardData, versionQuery } from './dashboard/useDashboardData';
+import { answerFrameRequest, DashboardTabs } from './dashboard/frameRequests';
 import { useDashboardDoc } from './dashboard/useDashboardDoc';
 import { useDraftHistory } from './dashboard/useDraftHistory';
 import { useDraftPresence } from './dashboard/useDraftPresence';
@@ -39,7 +40,6 @@ import { PresenceBar } from './dashboard/PresenceBar';
 import { useFilterAddress } from './dashboard/useFilterAddress';
 import { useFrameSelection } from './dashboard/useFrameSelection';
 import { MEDIA } from '../breakpoints';
-import { ChoiceGroup } from '../choices';
 // Two versions side by side: loaded with the dashboard, whose frame, filters and data it shares.
 export { CompareView } from './dashboard/CompareView';
 
@@ -557,25 +557,20 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     })().catch((err: unknown) => setError(errorText(err)));
   };
 
-  const onFrameRequest = (r: FrameRequest) => {
-    if (r.type === 'download') {
-      // What a table shows (its search, sort and columns) is written here, as it is; the whole source by the server.
-      if (r.view) downloadShown(r.view, `${dash.doc.title}-${r.source}`, dash.locale);
-      else download(r.source);
-    }
-    else if (r.type === 'drill') {
-      if (own(dash.doc.drill, r.name)) setDrill(r);
-    } else if (r.type === 'link') void openLink(r.url);
-    else {
-      // A click in the page: the filters it names that the page has, and the tab, if it is one.
-      const updates = clickedFilters(dash.doc.filters, r.values);
-      if (Object.keys(updates).length) address.setValues(changeFilters(values, { ...values, ...updates }, dash.filter_deps));
-      if (r.tab && tabs.some((x) => x.id === r.tab) && r.tab !== activeTab) {
-        address.setTab(r.tab);
-        document.querySelector('.dash-tabs')?.scrollIntoView({ block: 'nearest' });
-      }
-    }
-  };
+  const onFrameRequest = (r: FrameRequest) =>
+    answerFrameRequest(
+      r,
+      { doc: dash.doc, title: dash.doc.title, locale: dash.locale, filterDeps: dash.filter_deps, values, activeTab },
+      {
+        download,
+        drill: setDrill,
+        setValues: address.setValues,
+        setTab: (tab) => {
+          address.setTab(tab);
+          document.querySelector('.dash-tabs')?.scrollIntoView({ block: 'nearest' });
+        },
+      },
+    );
 
   const copyLink = () => {
     void copyText(location.href).then((ok) => {
@@ -913,17 +908,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
             </ErrorText>
           )}
 
-          {tabs.length > 0 && (
-            <ChoiceGroup kind="tab" className="tabs dash-tabs" label={t('dash.tabs')} value={activeTab} values={tabs.map((x) => x.id)} onChange={address.setTab}>
-              {(item) =>
-                tabs.map((x) => (
-                  <button key={x.id} {...item(x.id)}>
-                    {x.label}
-                  </button>
-                ))
-              }
-            </ChoiceGroup>
-          )}
+          <DashboardTabs tabs={tabs} active={activeTab} onChange={address.setTab} />
 
           <LateNotice data={data} />
           <FilterBar

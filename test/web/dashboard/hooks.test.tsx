@@ -444,7 +444,7 @@ describe('useDashboardData', () => {
     const { result, rerender } = mount(dash, { period: 'last_7_days' }, 't1');
     expect(result.current.loading).toBe(true);
     await flush();
-    expect(server.requests.map((r) => r.query.toString())).toEqual(['period=last_7_days&version=draft&tab=t1']);
+    expect(server.requests.map((r) => r.query.toString())).toEqual(['period=last_7_days&tab=t1&version=draft']);
     expect(result.current.data).toMatchObject({ tab: 't1', version: 'draft:2' });
     expect(result.current.loading).toBe(false);
     expect(result.current.params().toString()).toBe('period=last_7_days&version=draft');
