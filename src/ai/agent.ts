@@ -1,6 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { audit } from '../audit.js';
-import { computeOver } from '../connectors/files.js';
 import { UserError } from '../errors.js';
 import type {
   BetaContentBlock,
@@ -9,42 +8,21 @@ import type {
   BetaMessageParam,
   BetaMessageStreamParams,
   BetaTool,
-  BetaToolResultBlockParam,
   BetaToolUseBlock,
   BetaUsage,
 } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { Principal } from '../auth.js';
 import { Dashboards } from '../dashboards/service.js';
-import { diffDashboards, type BlockChanges } from '../dashboards/diff.js';
+import type { BlockChanges } from '../dashboards/diff.js';
 import { buildMcpServer, SERVER_INFO, type McpServices } from '../mcp.js';
 import { Conversations, titleFrom, type ConversationRow } from './conversations.js';
 import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
 import { profileFor } from './profiles.js';
-import { cutAdviceFor, DASHBOARD_TOOLS, KEEP_RESULTS_OF, LOCAL_EDITS, RUN_ALONE, teamData } from './tool-policy.js';
-import { DELEGATE, DELEGATE_TOOL, explore, EXPLORE_SYSTEM_PROMPT, exploreTools, helperBudget, helperResult, MAX_DELEGATIONS_PER_TURN, parseDelegate } from './delegate.js';
-import {
-  AnalysisAnswerSchema,
-  answerProblems,
-  BUDGET_WARNING,
-  COMPUTE,
-  COMPUTE_MS,
-  COMPUTE_ROWS,
-  ComputeSchema,
-  EVIDENCE_ROWS,
-  evidenceLine,
-  EVIDENCE_TOOLS,
-  evidenceFrom,
-  MAX_VISUALS_PER_TURN,
-  SHOW_VISUAL,
-  SUBMIT_ANALYSIS,
-  VisualSchema,
-  visualProblems,
-  type Visual,
-  type AnalysisAnswer,
-  type EvidenceData,
-} from './analysis.js';
+import { KEEP_RESULTS_OF } from './tool-policy.js';
+import { DELEGATE_TOOL, EXPLORE_SYSTEM_PROMPT, exploreTools } from './delegate.js';
+import { COMPUTE, type Visual, type AnalysisAnswer, type EvidenceData } from './analysis.js';
 import {
   AI_MODELS,
   conversationUsage,
@@ -58,19 +36,9 @@ import {
   type ModelPrice,
 } from './settings.js';
 import { resolveModel } from './registry.js';
-import { MAX_PROPOSALS_PER_TURN, parseProposal, PLATFORM_ACTIONS, proposeAction, REMEMBER, SCHEDULE_ACTIONS } from './platform-actions.js';
+import { PLATFORM_ACTIONS, SCHEDULE_ACTIONS } from './platform-actions.js';
 import type { AiRole } from '../shared/ai.js';
-import {
-  planProblems,
-  PlanSchema,
-  planView,
-  ProposalsSchema,
-  SUBMIT_PLAN,
-  SUBMIT_PROPOSALS,
-  type PlanView,
-  type Proposals,
-  type WizardPhase,
-} from './create.js';
+import type { PlanView, Proposals, WizardPhase } from './create.js';
 import type { FileRef } from './conversations.js';
 import { NO_APPS, openAppTools, type AppTools } from '../apps/toolbox.js';
 import { appToolsFor, fitToTools, type ModelTool } from '../apps/search.js';
@@ -86,14 +54,8 @@ import type { ActionView } from '../apps/calls.js';
 export const MAX_TOKENS = 64_000;
 // What each kind of conversation may do and spend is its profile (profiles.ts).
 export { BUILD_BUDGET, BUILD_BUDGET_NOTE } from './profiles.js';
-/** Tool results longer than this are cut before they reach the model. */
-export const MAX_TOOL_RESULT_CHARS = 60_000;
-/**
- * A dashboard document is let through whole: a page holds up to 200,000
- * characters (more once written as JSON), and a page read in part gets
- * rewritten without the blocks that were never seen.
- */
-const MAX_DASHBOARD_RESULT_CHARS = 600_000;
+// Tool results are cut for the model in turn/tools.ts.
+export { MAX_TOOL_RESULT_CHARS } from './turn/tools.js';
 /** Times a response that broke off (connection lost, unreadable tool input, the API overloaded mid-answer) is asked again. */
 const RETRIES = 2;
 /** Wait before asking again: a little longer each time. */
@@ -174,6 +136,9 @@ export type ChatEvent =
 export type { NoticeCode } from '../shared/chat.js';
 import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS, type NoticeCode } from '../shared/chat.js';
 import { log, errorText } from '../log.js';
+import { stopNotice, TurnSpend } from './turn/budget.js';
+import { TurnChanges } from './turn/changes.js';
+import { TurnTools } from './turn/tools.js';
 
 export interface StreamHandlers {
   /** A block starts; a tool the API runs itself (tool search) starts as 'tool' and ends with 'tool_done' when its result comes. */
@@ -254,19 +219,6 @@ export async function openToolBox(services: McpServices, who: Principal): Promis
       await server.close().catch(() => undefined);
     },
   };
-}
-
-/** The side question of a delegate call, for the web app. */
-function taskOf(input: unknown): { task?: string } {
-  const task = (input as { task?: unknown } | null)?.task;
-  return typeof task === 'string' ? { task } : {};
-}
-
-/** A tool result short enough for the model; a dashboard document goes whole. */
-function clip(tool: string, text: string): string {
-  const max = tool === 'get_dashboard' ? MAX_DASHBOARD_RESULT_CHARS : MAX_TOOL_RESULT_CHARS;
-  if (text.length <= max) return text;
-  return `${text.slice(0, max)}\n[Cut: ${text.length - max} more characters. ${cutAdviceFor(tool)}]`;
 }
 
 /**
@@ -598,40 +550,45 @@ function outcomeOf(record: TurnRecord): string {
   return record.notices.findLast((n) => TURN_ENDINGS.has(n.code))?.code ?? 'done';
 }
 
+interface ChosenModel {
+  model: string;
+  provider: AiProvider | undefined;
+  price: ModelPrice | undefined;
+  modelId: string | undefined;
+}
+
+/**
+ * The model a turn calls: the caller's, or the one the person chose for the conversation or the organization set for
+ * its task; with nothing set up (tests that pass their own model), the conversation's own while the platform offers it.
+ */
+async function chooseModel(deps: TurnDeps, conv: ConversationRow, role: AiRole): Promise<ChosenModel> {
+  const given = { provider: deps.provider, price: deps.price, modelId: deps.modelId };
+  if (deps.modelName) return { model: deps.modelName, ...given };
+  const { services, who } = deps;
+  const found = await resolveModel(services.db, services.pool.box, { organizationId: who.organizationId, teamId: who.teamId, role, chosen: conv.model_id });
+  if (found) return { model: found.model, provider: found.provider, price: found.price, modelId: found.modelId };
+  const own = offeredModel(conv.model);
+  if (!own) throw retiredModelError(conv.model);
+  return { model: own, ...given };
+}
+
 async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) => void, signal: AbortSignal, record: TurnRecord): Promise<void> {
   const { services, who, conversations } = deps;
   const conv = input.conversation;
   const turn = (await conversations.lastTurn(conv.id)) + 1;
   emit({ type: 'turn', turn, conversation: conv.id });
 
-  // The model the person chose for the conversation, or the one the organization set for its task.
   const role = roleOf(conv.mode, input.phase, input.unattended);
-  let model: string;
-  let provider = deps.provider;
-  let price = deps.price;
-  let modelId = deps.modelId;
+  let chosen: ChosenModel;
   try {
-    if (deps.modelName) model = deps.modelName;
-    else {
-      const found = await resolveModel(services.db, services.pool.box, { organizationId: who.organizationId, teamId: who.teamId, role, chosen: conv.model_id });
-      if (found) {
-        model = found.model;
-        provider = found.provider;
-        price = found.price;
-        modelId = found.modelId;
-      } else {
-        // Nothing set up (tests that pass their own model): the conversation's own, while the platform offers it.
-        const own = offeredModel(conv.model);
-        if (!own) throw retiredModelError(conv.model);
-        model = own;
-      }
-    }
+    chosen = await chooseModel(deps, conv, role);
   } catch (err) {
     if (!(err instanceof UserError)) throw err;
     emit({ type: 'error', code: err.code!, message: err.message, ...(err.params ? { params: err.params } : {}) });
     emit({ type: 'done', turn, stored: false });
     return;
   }
+  const { model, provider, price, modelId } = chosen;
   if (model !== conv.model) {
     // Another model from here on. The API drops, unbilled, the earlier reasoning the new model
     // cannot read, and the cache starts again once; the person keeps what was said. The wizard
@@ -685,14 +642,12 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     }
   };
 
-  const boards = new Dashboards(services, who);
   // The analysis assistant only reads, answers through submit_analysis and has a budget per question.
   const analysis = conv.mode === 'analysis';
   // The creation wizard: the same tools in every step, so the cached prompt and earlier reasoning stay valid;
   // what each step may use is checked here.
   const creating = conv.mode === 'create';
   const phase: WizardPhase = creating ? (input.phase ?? 'build') : 'build';
-  const planning = creating && phase !== 'build';
   /** What this kind of conversation is: its instructions, tools, budget and how it delivers (profiles.ts). */
   const profile = profileFor(conv.mode, phase);
   const history = await conversations.messages(conv.id);
@@ -737,34 +692,9 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   const basePrompt = profile.prompt;
   let tools = toolsWith(appPlan.tools);
   let systemPrompt = appPlan.note ? `${basePrompt}\n\n${appPlan.note}` : basePrompt;
-  const budget = profile.budget;
-  const submitTool = phase === 'propose' ? SUBMIT_PROPOSALS : SUBMIT_PLAN;
-  const started = Date.now();
-  let spent = 0;
-  let warned = false;
-  let answered = false;
-  /**
-   * The budget ran out: an analysis (or the wizard's plan) gets one last call
-   * that may only deliver its answer, instead of ending with nothing.
-   */
-  let lastCall = false;
-  /** The last call came back (with or without the answer). */
-  let lastAnswered = false;
-  /** Which limit ran out, told to the person when no answer came of the last call. */
-  let overrun: 'max_steps' | 'budget' = 'max_steps';
-  const deliverTool = profile.deliver;
-  const stopNotice = (code: 'max_steps' | 'budget') =>
-    emit(
-      code === 'max_steps'
-        ? { type: 'notice', code, message: 'The assistant took too many steps and was stopped. Ask it to continue if needed.' }
-        : profile.budgetNotice === 'budget'
-          ? { type: 'notice', code, message: 'This question used up its budget, so the analysis stopped. Ask a narrower question, or ask it to continue.' }
-          : { type: 'notice', code: 'turn_budget', message: 'This request used up its budget, so the assistant stopped. Ask it to continue if needed.' },
-    );
+  const spend = new TurnSpend(profile.budget, profile);
   /** A note for the model sent with the next request, stored with the step that answers it. */
   let pendingNote: BetaMessageParam | null = null;
-  /** Per dashboard: the version before the assistant's first save in this turn. */
-  const firstVersion = new Map<string, number>();
   let messages = [...history, ...openingSent];
   /** Tools this turn used and how many times, for the audit log. */
   const toolsUsed = new Map<string, number>();
@@ -772,12 +702,48 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   const setAside = new Set<string>();
   /** The person was told in this turn that the conversation is long. */
   let toldLong = false;
-  /** Visuals shown in this turn (show_visual), and schedules proposed. */
-  let shownVisuals = 0;
-  let proposals = 0;
-  /** Helpers started in this turn. */
-  let delegations = 0;
   let retries = 0;
+  const turnTools = new TurnTools({
+    deps,
+    input,
+    turn,
+    emit,
+    signal,
+    profile,
+    phase,
+    box,
+    apps,
+    helper,
+    helperTools,
+    spend,
+    changes: new TurnChanges({ boards: new Dashboards(services, who), conversations, conversationId: conv.id, turn, emit }),
+    offered: () => tools,
+    helperCalls: {
+      request: (offered, msgs) =>
+        buildRequest(helper!.modelName, offered, msgs, EXPLORE_SYSTEM_PROMPT, {
+          contextManagement: !withoutContextManagement.has(featureKey(who.organizationId, helper!.modelName, helper!.modelId)),
+        }),
+      replay: replayable,
+    },
+  });
+  /** What a model call used, counted against the team's month. */
+  const bill = (usage: BetaUsage, callStarted: number, more: { stop?: string | undefined; contextTokens?: number }) => {
+    const cost = costOf(usage, model, price);
+    spend.usd += cost.usd;
+    return recordUsage(services.db, {
+      organizationId: who.organizationId,
+      teamId: who.teamId,
+      userId: who.userId,
+      conversationId: conv.id,
+      model,
+      cost,
+      provider,
+      purpose: deps.purpose ?? role,
+      modelId,
+      durationMs: Date.now() - callStarted,
+      ...more,
+    });
+  };
 
   try {
     for (let step = 0; ; step++) {
@@ -785,32 +751,23 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         emit({ type: 'notice', code: 'stopped', message: 'Stopped.' });
         break;
       }
-      const elapsed = (Date.now() - started) / 1000;
-      const over = step >= budget.steps ? 'max_steps' : spent >= budget.usd || elapsed >= budget.seconds ? 'budget' : null;
       // After a paused answer (pause_turn, compaction) the model goes on with its own: a note cannot come in between.
       const afterAnswer = messages.at(-1)?.role === 'assistant';
-      // The last call, asked again after it broke off, still goes.
-      if (over && !(lastCall && !lastAnswered)) {
-        if (!profile.deliver || lastCall || answered || afterAnswer) {
-          stopNotice(lastCall ? overrun : over);
-          break;
-        }
-        // One last call, told to deliver what it has; any other tool is refused (runTool).
-        lastCall = true;
-        overrun = over;
-        warned = true;
+      const limit = spend.beforeStep(step, { answered: turnTools.answered, afterAnswer });
+      if (limit && limit !== 'last') {
+        emit(stopNotice(limit.stop, profile));
+        break;
+      }
+      if (limit === 'last') {
+        // One last call, told to deliver what it has; any other tool is refused (TurnTools).
         const last: BetaMessageParam = { role: 'system', content: profile.lastCallNote ?? '' };
         // A note not sent yet (its call failed) gives way to this one, so what is stored is what was sent.
         messages = [...messages.filter((m) => m !== pendingNote), last];
         pendingNote = last;
       }
       if (step > 0 && (await limitReached())) break;
-      // Near the end of the budget, the analysis (or the plan) is asked to answer with what it has.
-      // A request to build is told only when its money or time runs low: its steps are a separate, older limit.
-      const nearEnd =
-        spent >= budget.usd * BUDGET_WARNING || elapsed >= budget.seconds * BUDGET_WARNING || (profile.warnOnSteps && step >= budget.steps - 3);
-      if (!warned && step > 0 && nearEnd && !afterAnswer) {
-        warned = true;
+      // Near the end of the budget, the model is asked to finish with what it has.
+      if (spend.warnNow(step, afterAnswer)) {
         pendingNote = { role: 'system', content: profile.nearEndNote };
         messages = [...messages, pendingNote];
       }
@@ -842,30 +799,12 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           signal,
         );
         retries = 0;
-        if (lastCall) lastAnswered = true;
+        if (spend.lastCall) spend.lastAnswered = true;
       } catch (err) {
         // What it had started to stream never runs: asked again, the model writes new calls.
         for (const id of [...record.open]) emit({ type: 'tool_done', id, ok: false });
         // A call that was stopped or broke off is still billed for what it used.
-        if (partial) {
-          const cost = costOf(partial, model, price);
-          spent += cost.usd;
-          await recordUsage(services.db, {
-            organizationId: who.organizationId,
-            teamId: who.teamId,
-            userId: who.userId,
-            conversationId: conv.id,
-            model,
-            cost,
-            provider,
-            purpose: deps.purpose ?? role,
-            modelId,
-            durationMs: Date.now() - callStarted,
-            stop: signal.aborted ? 'stopped' : 'failed',
-          }).catch(
-            (e: unknown) => log.error('ai', 'could not record usage', e),
-          );
-        }
+        if (partial) await bill(partial, callStarted, { stop: signal.aborted ? 'stopped' : 'failed' }).catch((e: unknown) => log.error('ai', 'could not record usage', e));
         if (signal.aborted) {
           emit({ type: 'notice', code: 'stopped', message: 'Stopped.' });
           break;
@@ -908,22 +847,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         break;
       }
 
-      const cost = costOf(message.usage, model, price);
-      spent += cost.usd;
-      await recordUsage(services.db, {
-        organizationId: who.organizationId,
-        teamId: who.teamId,
-        userId: who.userId,
-        conversationId: conv.id,
-        model,
-        cost,
-        provider,
-        purpose: deps.purpose ?? role,
-        modelId,
-        durationMs: Date.now() - callStarted,
-        stop: message.stop_reason ?? undefined,
-        contextTokens: requestTokens(message),
-      });
+      await bill(message.usage, callStarted, { stop: message.stop_reason ?? undefined, contextTokens: requestTokens(message) });
       const warning = droppedReasoningWarning(message.input_transformations, setAside);
       if (warning) log.warn('ai', warning, { conversation: conv.id, turn });
       if (message.content.some((b) => b.type === 'fallback')) {
@@ -983,25 +907,13 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         if (message.stop_reason === 'max_tokens') {
           emit({ type: 'notice', code: 'truncated', message: 'The answer was too long and was cut off.' });
         }
-        if (lastCall && !answered) stopNotice(overrun);
+        if (spend.lastCall && !turnTools.answered) emit(stopNotice(spend.overrun, profile));
         break;
       }
 
       for (const use of toolUses) toolsUsed.set(use.name, (toolsUsed.get(use.name) ?? 0) + 1);
-      // Run every tool the model asked for, then answer them all in one message. Reads asked for
-      // together run together; a write runs alone, in the model's order, after everything before it.
-      const results: BetaToolResultBlockParam[] = [];
-      /** Per dashboard, the drafts this step saved: the draft the first one was made on, and the latest. */
-      const stepSaves = new Map<string, { from: number; to: number }>();
-      for (let i = 0; i < toolUses.length; ) {
-        let j = i + 1;
-        if (!RUN_ALONE.has(toolUses[i]!.name)) while (j < toolUses.length && !RUN_ALONE.has(toolUses[j]!.name)) j++;
-        const batch = toolUses.slice(i, j);
-        const outs = await Promise.all(batch.map((use) => runTool(use, stepSaves)));
-        // Then, one at a time in the model's order: evidence numbers, notices and changes.
-        for (let k = 0; k < batch.length; k++) results.push(await finishTool(batch[k]!, outs[k]!, stepSaves));
-        i = j;
-      }
+      // Run every tool the model asked for, then answer them all in one message.
+      const results = await turnTools.step(toolUses);
       const stepMessages: BetaMessageParam[] = [
         ...noted,
         { role: 'assistant', content },
@@ -1012,7 +924,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       const pictured = results.some((r) => Array.isArray(r.content) && (r.content as { type: string }[]).some((b) => b.type === 'platform_file'));
       messages = [...messages.filter((m) => !noted.includes(m)), ...(pictured ? await conversations.withFiles(conv.id, stepMessages) : stepMessages)];
       // The answer is delivered: the turn ends without another call.
-      if (answered) break;
+      if (turnTools.answered) break;
     }
   } catch (err) {
     emit(apiErrorEvent(err));
@@ -1030,8 +942,8 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         ...(creating ? { step: phase } : {}),
         ...(refs.length ? { files: refs.length } : {}),
         tools: Object.fromEntries(toolsUsed),
-        ...(delegations ? { delegations } : {}),
-        usd: Math.round(spent * 10_000) / 10_000,
+        ...(turnTools.delegations ? { delegations: turnTools.delegations } : {}),
+        usd: Math.round(spend.usd * 10_000) / 10_000,
         ...(conv.dashboard_id ? { dashboard_id: conv.dashboard_id } : {}),
       },
     });
@@ -1039,291 +951,6 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   const usage = await teamUsage(services.db, { teamId: who.teamId, timeZone: services.timeZone });
   const here = await conversationUsage(services.db, conv.id);
   emit({ type: 'usage', used_usd: usage.used_usd, limit_usd: usage.limit_usd, conversation_usd: here.usd, context_tokens: here.context_tokens });
-  record.usd = spent;
+  record.usd = spend.usd;
   emit({ type: 'done', turn, stored: opened });
-
-  /** One tool the model asked for: the platform's own, or one of the MCP tools. */
-  async function runTool(use: BetaToolUseBlock, stepSaves: Map<string, { from: number; to: number }>): Promise<ToolOutput> {
-    if (lastCall && use.name !== deliverTool) return { text: `The budget is spent: only ${deliverTool} can run now.`, isError: true };
-    // Only a tool this call offered runs: one of another kind of conversation (propose_delivery in an analysis), or a
-    // name the model made up, is refused before anything is dispatched by its name.
-    if (!tools.some((t) => t.name === use.name)) {
-      return { text: profile.refuses(use.name) ?? `There is no tool "${use.name.slice(0, 64)}" in this conversation.`, isError: true };
-    }
-    if (use.name === SUBMIT_ANALYSIS) return submit(use.input);
-    if (use.name === SHOW_VISUAL) return showVisual(use.input);
-    if (use.name === DELEGATE) return delegateTo(use);
-    if (use.name === COMPUTE && !input.unattended) return compute(use.input);
-    if (PLATFORM_ACTIONS.has(use.name)) return propose(use);
-    if (apps.has(use.name)) {
-      try {
-        return await apps.call(use.name, use.input, signal, use.id);
-      } catch (err) {
-        return { text: `The tool failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
-      }
-    }
-    if (creating && (use.name === SUBMIT_PLAN || use.name === SUBMIT_PROPOSALS)) return deliver(use.name, use.input);
-    // What this kind of conversation may not use (the analysis assistant and the wizard's plan only read).
-    const refused = profile.refuses(use.name);
-    if (refused) return { text: refused, isError: true };
-    try {
-      return await box.call(use.name, onTopOfOwnSaves(use, stepSaves), signal);
-    } catch (err) {
-      return { text: `The tool failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
-    }
-  }
-
-  /**
-   * Edits of one dashboard asked for together all name the draft the model
-   * read, which the first of them replaced. Each one after the first goes on
-   * top of the assistant's own save of this step, and only while nobody
-   * else saved in between (the service checks that). A whole new document
-   * (save_dashboard) is never moved this way: it would drop the other edits.
-   */
-  function onTopOfOwnSaves(use: BetaToolUseBlock, stepSaves: Map<string, { from: number; to: number }>): unknown {
-    if (!LOCAL_EDITS.has(use.name) || !use.input || typeof use.input !== 'object') return use.input;
-    const input = use.input as { name?: unknown; base_version?: unknown };
-    const saves = typeof input.name === 'string' ? stepSaves.get(input.name) : undefined;
-    if (!saves || typeof input.base_version !== 'number' || input.base_version < saves.from || input.base_version >= saves.to) return use.input;
-    return { ...input, base_version: saves.to };
-  }
-
-  /** What follows a tool's run, in the model's order: its evidence number, the notice to the web app and the change it saved. */
-  async function finishTool(use: BetaToolUseBlock, result: ToolOutput, stepSaves: Map<string, { from: number; to: number }>): Promise<BetaToolResultBlockParam> {
-    let out = result;
-    let evidence: string | undefined;
-    // Pictures are kept with the conversation like attached files, once; the result refers to them.
-    const pictures: string[] = [];
-    if (!out.isError && out.images?.length) {
-      try {
-        for (const [i, image] of out.images.entries()) {
-          const size = Math.floor((image.data.length * 3) / 4);
-          pictures.push((await conversations.addFile(conv.id, { name: `${use.name}-${i + 1}.jpg`, media_type: image.mediaType, kind: 'image', size, data: image.data })).id);
-        }
-      } catch (err) {
-        const why = err instanceof Error ? err.message : String(err);
-        out = { ...out, text: `${out.text}\n[${out.images.length - pictures.length} of the pictures could not be kept with this conversation: ${why} Tell the person to start a new conversation to look at the dashboard again.]` };
-      }
-    }
-    // A query result becomes evidence the answer can cite: its number is the platform's line, above the data.
-    const data = profile.evidence && !out.isError ? (out.evidence ?? (EVIDENCE_TOOLS.has(use.name) ? evidenceFrom(out.text) : null)) : null;
-    if (data) evidence = await conversations.addEvidence(conv.id, turn, use.name, use.input, data);
-    emit({
-      type: 'tool_done',
-      id: use.id,
-      ok: !out.isError,
-      ...(evidence ? { evidence } : {}),
-      ...(pictures.length ? { images: pictures } : {}),
-      ...(use.name === DELEGATE ? taskOf(use.input) : {}),
-      ...(out.kept?.length ? { kept: out.kept } : {}),
-    });
-    if (out.action) emit({ type: 'action', id: use.id, action: out.action });
-    // Shown in the model's order, whichever check ended first.
-    if (out.visual && !out.isError) emit({ type: 'visual', visual: out.visual });
-    if (!out.isError && DASHBOARD_TOOLS.has(use.name)) {
-      const saved = await noteChange(out.text);
-      if (saved) {
-        const before = stepSaves.get(saved.name);
-        stepSaves.set(saved.name, { from: before && before.to === saved.version - 1 ? before.from : saved.version - 1, to: saved.version });
-      }
-    }
-    // What came from the team's databases goes between data marks; cut first, so the end mark is always there.
-    const text = `${evidence ? `${evidenceLine(evidence)}\n` : ''}${teamData(use.name, clip(use.name, out.text), out.isError)}`;
-    // Stored with references to the pictures; the model gets the pictures themselves (Conversations.withFiles).
-    const content = pictures.length ? ([{ type: 'text', text }, ...pictures.map((id): FileRef => ({ type: 'platform_file', id }))] as unknown as BetaToolResultBlockParam['content']) : text;
-    return { type: 'tool_result' as const, tool_use_id: use.id, content, ...(out.isError ? { is_error: true } : {}) };
-  }
-
-  /** SQL over results the conversation already has, in a sandbox; the result becomes evidence (stored by the caller). */
-  async function compute(raw: unknown): Promise<ToolOutput> {
-    const parsed = ComputeSchema.safeParse(raw);
-    if (!parsed.success) return { text: `The call does not have the expected shape: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, isError: true };
-    const { sql, inputs, allow_partial: partial } = parsed.data;
-    const tables = [];
-    let cut = false;
-    for (const id of [...new Set(inputs)]) {
-      let e: Awaited<ReturnType<typeof conversations.evidence>>;
-      try {
-        e = await conversations.evidence(conv.id, id);
-      } catch {
-        return { text: `There is no evidence ${id} in this conversation.`, isError: true };
-      }
-      if (e.truncated && !partial) {
-        return {
-          text: `${id} was cut (only its first rows are kept), so totals over it would be wrong. Aggregate in the database with run_query instead, or call compute again with allow_partial: true and say the result is partial.`,
-          isError: true,
-        };
-      }
-      cut ||= e.truncated;
-      tables.push({ name: id.toLowerCase(), columns: e.columns, rows: e.rows });
-    }
-    try {
-      const result = await computeOver(tables, sql, { timeoutMs: COMPUTE_MS, maxRows: COMPUTE_ROWS, signal });
-      const data = { columns: result.columns, rows: result.rows.slice(0, EVIDENCE_ROWS), truncated: result.truncated || cut || result.rows.length > EVIDENCE_ROWS };
-      return { text: JSON.stringify({ columns: result.columns, rows: result.rows, truncated: data.truncated, ...(cut ? { partial: true } : {}) }), isError: false, evidence: data };
-    } catch (err) {
-      return { text: err instanceof Error ? err.message : String(err), isError: true };
-    }
-  }
-
-  /**
-   * A side question handed to a helper: a loop of its own that only reads, with the model of the explore task.
-   * What it reads is kept as evidence of this conversation; what it spends counts in this answer's budget.
-   */
-  async function delegateTo(use: BetaToolUseBlock): Promise<ToolOutput> {
-    if (!helper) return { text: `${DELEGATE} is not available in this conversation.`, isError: true };
-    const parsed = parseDelegate(use.input);
-    if ('error' in parsed) return { text: parsed.error, isError: true };
-    if (delegations >= MAX_DELEGATIONS_PER_TURN) return { text: `At most ${MAX_DELEGATIONS_PER_TURN} helpers per answer: go on yourself.`, isError: true };
-    const limit = helperBudget(parsed.budget, { usd: budget.usd - spent, seconds: budget.seconds - (Date.now() - started) / 1000 });
-    if (!limit) return { text: "Too little of this answer's budget is left for a helper: go on yourself.", isError: true };
-    // Its place is taken before it runs: helpers asked for together run side by side.
-    delegations += 1;
-    const result = await explore({
-      task: parsed.task,
-      budget: limit,
-      context: input.context ?? conv.last_context ?? null,
-      model: helper.model,
-      request: (tools, msgs) =>
-        buildRequest(helper.modelName, tools, msgs, EXPLORE_SYSTEM_PROMPT, {
-          contextManagement: !withoutContextManagement.has(featureKey(who.organizationId, helper.modelName, helper.modelId)),
-        }),
-      replay: replayable,
-      tools: helperTools,
-      call: (name, args) => box.call(name, args, signal),
-      clip,
-      keep: (tool, args, data) => conversations.addEvidence(conv.id, turn, tool, args, data),
-      bill: async (usage, call) => {
-        const cost = costOf(usage, helper.modelName, helper.price);
-        await recordUsage(services.db, {
-          organizationId: who.organizationId,
-          teamId: who.teamId,
-          userId: who.userId,
-          conversationId: conv.id,
-          model: helper.modelName,
-          cost,
-          provider: helper.provider,
-          purpose: deps.purpose ?? 'explore',
-          modelId: helper.modelId,
-          durationMs: call.durationMs,
-          stop: call.stop,
-        }).catch((e: unknown) => log.error('ai', 'could not record usage', e));
-        return cost.usd;
-      },
-      signal,
-    });
-    spent += result.usd;
-    await conversations
-      .addDelegation(conv.id, { turn, toolUseId: use.id, task: parsed.task, model: helper.modelName, ...result })
-      .catch((err: unknown) => log.error('ai', 'could not record a helper', err));
-    return { ...helperResult(result), kept: result.evidence };
-  }
-
-  /** A schedule the assistant proposes: kept as an action the person confirms or rejects on a card. */
-  async function propose(use: BetaToolUseBlock): Promise<ToolOutput> {
-    if (input.unattended || conv.shared_at !== null) return { text: `${use.name} is not available in this conversation.`, isError: true };
-    if (who.role === 'viewer' && SCHEDULE_ACTIONS.has(use.name)) return { text: 'Viewers do not set up schedules: tell the person to ask an editor or a lead of the team.', isError: true };
-    if (proposals >= MAX_PROPOSALS_PER_TURN) return { text: `At most ${MAX_PROPOSALS_PER_TURN} proposals per answer.`, isError: true };
-    const parsed = parseProposal(use.name, use.input);
-    if ('error' in parsed) return { text: parsed.error, isError: true };
-    proposals += 1;
-    const action = await proposeAction(services.db, { conversationId: conv.id, turn, toolUseId: use.id, teamId: who.teamId, tool: use.name, args: parsed.args });
-    return {
-      text:
-        use.name === REMEMBER
-          ? 'Proposed: the person sees the note on a card and confirms or rejects it; you learn which with their next message. Do not say it is remembered.'
-          : 'Proposed: the person sees it on a card and confirms or rejects it; you learn which with their next message. Do not say it is set up.',
-      isError: false,
-      action,
-    };
-  }
-
-  /** Checks a visual against the conversation's evidence and shows it under the answer. */
-  async function showVisual(raw: unknown): Promise<ToolOutput> {
-    const parsed = VisualSchema.safeParse(raw);
-    if (!parsed.success) return { text: `The visual does not have the expected shape: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, isError: true };
-    if (shownVisuals >= MAX_VISUALS_PER_TURN) return { text: `At most ${MAX_VISUALS_PER_TURN} visuals per answer: say the rest in words.`, isError: true };
-    // Its place is taken before the check: visuals asked for together run side by side.
-    shownVisuals += 1;
-    const index = await conversations.evidenceIndex(conv.id);
-    const problems = visualProblems(parsed.data, index.columns, 'The visual', index.cut);
-    if (problems.length) {
-      shownVisuals -= 1;
-      return { text: problems.join('\n'), isError: true };
-    }
-    return { text: 'Shown to the person in the chat.', isError: false, visual: parsed.data };
-  }
-
-  /** Checks the analysis answer against the evidence and shows it. */
-  async function submit(raw: unknown): Promise<{ text: string; isError: boolean }> {
-    if (!analysis) return { text: 'submit_analysis is only for analyses.', isError: true };
-    const parsed = AnalysisAnswerSchema.safeParse(raw);
-    if (!parsed.success) return { text: `The answer does not have the expected shape: ${parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, isError: true };
-    const index = await conversations.evidenceIndex(conv.id);
-    const problems = answerProblems(parsed.data, index.columns, index.cut);
-    if (input.requireAlert && !parsed.data.alert) {
-      problems.push('This question runs on a schedule and says when the person wants an email: add alert, with holds (whether the data shows it now) and why.');
-    }
-    if (problems.length) return { text: `Fix these and call submit_analysis again:\n- ${problems.join('\n- ')}`, isError: true };
-    answered = true;
-    emit({ type: 'analysis', answer: parsed.data });
-    return { text: 'The answer is shown to the person.', isError: false };
-  }
-
-  /** The wizard's plan or proposals: checked, then shown to the person; that ends the step. */
-  async function deliver(name: string, raw: unknown): Promise<{ text: string; isError: boolean }> {
-    if (name !== submitTool || !planning) {
-      return {
-        text: phase === 'build' ? 'The plan was approved: build the dashboard now.' : `This is the ${phase} step: call ${submitTool}.`,
-        isError: true,
-      };
-    }
-    const shape = (name === SUBMIT_PLAN ? PlanSchema : ProposalsSchema).safeParse(raw);
-    if (!shape.success) return { text: `It does not have the expected shape: ${shape.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`, isError: true };
-    if (name === SUBMIT_PROPOSALS) {
-      answered = true;
-      emit({ type: 'proposals', proposals: (shape.data as { proposals: Proposals }).proposals });
-      return { text: 'The proposals are shown to the person, who picks one.', isError: false };
-    }
-    const plan = shape.data as Parameters<typeof planView>[2];
-    const problems = await planProblems(services.db, who.teamId, plan, who.role !== 'viewer');
-    if (problems.length) return { text: `Fix these and call submit_plan again:\n- ${problems.join('\n- ')}`, isError: true };
-    answered = true;
-    await conversations.update(conv.id, { retitle: plan.title });
-    emit({ type: 'plan', plan: await planView(services.db, who.teamId, plan) });
-    return { text: 'The plan is shown to the person, who will correct it or approve it.', isError: false };
-  }
-
-  /** A dashboard draft was saved: remember it for undo and tell the web app what changed. Returns which draft it was. */
-  async function noteChange(resultText: string): Promise<{ name: string; version: number } | null> {
-    let saved: { name?: unknown; version?: unknown; status?: unknown };
-    try {
-      saved = JSON.parse(resultText) as typeof saved;
-    } catch {
-      return null;
-    }
-    if (typeof saved.name !== 'string' || typeof saved.version !== 'number' || saved.status === 'unchanged') return null;
-    const done = { name: saved.name, version: saved.version };
-    try {
-      const after = await boards.version(saved.name, saved.version);
-      const from = saved.version - 1;
-      if (!firstVersion.has(saved.name)) firstVersion.set(saved.name, from);
-      const start = firstVersion.get(saved.name)!;
-      const before = start >= 1 ? (await boards.version(saved.name, start)).doc : null;
-      const stepBefore = from >= 1 ? (await boards.version(saved.name, from)).doc : null;
-      await conversations.recordChange({
-        conversationId: conv.id,
-        turn,
-        dashboardId: after.id,
-        from,
-        to: saved.version,
-        blocks: diffDashboards(stepBefore, after.doc),
-      });
-      await conversations.update(conv.id, { dashboardId: after.id });
-      emit({ type: 'change', dashboard: saved.name, title: after.title, from: start, to: saved.version, blocks: diffDashboards(before, after.doc) });
-    } catch (err) {
-      log.error('ai', 'could not record a change', err);
-    }
-    return done;
-  }
 }
