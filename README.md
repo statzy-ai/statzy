@@ -9,6 +9,8 @@
 
 **Reports and dashboards from your own data, built by asking an AI assistant.** Open source and self-hosted.
 
+Website and documentation: **[statzy.app](https://statzy.app)**.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
   <img src="docs/images/dashboard-light.png" alt="A sales dashboard in Statzy: revenue, orders, average order and returns against the previous period, revenue by day and by category, and a table of stores and channels.">
@@ -78,6 +80,8 @@ Version 0.3.0, the first releases of a young project. Everything above is built 
 What each version changed: [CHANGELOG.md](CHANGELOG.md). Every requirement and its status: [docs/requirements.md](docs/requirements.md).
 
 ## Documentation
+
+The documentation is published, with search, at [statzy.app/docs](https://statzy.app/docs/). Its pages are the files in [docs/](docs/):
 
 | | |
 |---|---|

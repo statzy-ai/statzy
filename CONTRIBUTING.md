@@ -14,6 +14,8 @@ pnpm dev:web    # the web app with hot reload, in a second terminal
 
 [docs/development.md](docs/development.md) explains running it from the source code and its tests; [docs/install.md](docs/install.md), the command line and the configuration.
 
+The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/docs/). The website lives in [statzy-ai/website](https://github.com/statzy-ai/website), which copies them with `pnpm sync-docs`; a new doc also needs a place in the website's sidebar.
+
 ## Before you open a pull request
 
 - `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves the tests out). Tests that need a local ClickHouse are skipped when there is none. `pnpm run hooks` makes `git push` run `check:fast` first.

@@ -4,6 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "description": "Statzy: an open source platform to build dashboards and analyze data with AI",
+  "homepage": "https://statzy.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/statzy-ai/statzy.git"
+  },
+  "bugs": "https://github.com/statzy-ai/statzy/issues",
   "type": "module",
   "engines": {
     "node": ">=22.19"
