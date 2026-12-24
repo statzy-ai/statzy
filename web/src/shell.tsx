@@ -366,7 +366,8 @@ export function Shell(props: {
   const shellApi = useMemo<ShellApi>(() => ({ setCompact }), []);
 
   // After going to another page from the menu or the search, screen readers hear its name and the focus is on its
-  // heading, not left on the link (or the menu button) far from the content. A click on a tab keeps its focus.
+  // heading, not left on the link (or the menu button) far from the content. A click on a tab keeps its focus, and
+  // so does a dialog opened meanwhile (the search again): the person is already typing in it.
   const [arrived, setArrived] = useState('');
   const firstPath = useRef(true);
   useEffect(() => {
@@ -377,7 +378,7 @@ export function Shell(props: {
     const timer = setTimeout(() => {
       setArrived(document.title.replace(/ · [^·]*$/, ''));
       const from = document.activeElement;
-      if (from && from !== document.body && !from.closest('.sidebar, .palette, .topbar-menu, .topbar-brand')) return;
+      if (from && from !== document.body && !from.closest('.sidebar, .topbar-menu, .topbar-brand')) return;
       const heading = document.querySelector<HTMLElement>('.tab-page:not([hidden]) h1');
       if (!heading) return;
       if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;

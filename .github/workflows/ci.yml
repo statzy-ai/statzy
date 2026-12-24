@@ -115,6 +115,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Some tests ask the server for the web app's pages.
+      - run: pnpm run build:web
       - run: pnpm exec vitest run --project server
         env:
           PLATFORM_TEST_DATABASE: postgres://postgres:test@127.0.0.1:55432/postgres
@@ -151,9 +153,6 @@ jobs:
           CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
         ports:
           - 18123:8123
-        options: >-
-          --health-cmd "wget --spider -q http://127.0.0.1:8123/ping"
-          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -162,6 +161,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # Asked from here: the newest images have no shell or wget for a health check of their own.
+      - name: The server answers
+        run: curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://127.0.0.1:18123/ping
       - run: pnpm exec vitest run test/clickhouse-queries.test.ts test/clickhouse.test.ts test/guard.test.ts test/clickhouse-explain.test.ts
         env:
           CLICKHOUSE_TEST_URL: http://127.0.0.1:18123

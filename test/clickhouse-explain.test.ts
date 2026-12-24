@@ -149,7 +149,9 @@ describe.skipIf(!url)('the read-only checks, against how a real ClickHouse parse
 
   it('leaves to the text checks only what the tree cannot tell apart, and they refuse it', async () => {
     for (const sql of TEXT_ONLY) {
-      expect(await treeRefusal(sql), sql).toBeNull();
+      const why = await treeRefusal(sql);
+      // SHOW MERGES came after 23.8: a server that does not know it refuses it itself.
+      if (sql !== 'SHOW MERGES' || !why?.startsWith('the server did not parse it: Syntax error')) expect(why, sql).toBeNull();
       expect(() => checkReadOnlySql(sql, TEAM), sql).toThrow();
     }
   });

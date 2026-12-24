@@ -1551,6 +1551,9 @@ test('the search runs the dashboard’s own actions, finds a section of settings
 
   // A lone "?" offers the list of shortcuts.
   await page.keyboard.press('Control+k');
+  // Opened while the page just reached is being announced: the search keeps the focus, not the page's heading.
+  await expect(page.locator('.sr-only[aria-live="polite"]', { hasText: 'Connections' })).toBeAttached();
+  await expect(search).toBeFocused();
   await search.fill('?');
   await expect(palette.getByRole('option')).toHaveText(['Keyboard shortcuts']);
   await page.keyboard.press('Enter');
