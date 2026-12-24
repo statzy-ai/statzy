@@ -7,6 +7,7 @@ import { allOrganizations, audit, organizationsOfPerson } from './audit.js';
 import type { Db } from './db.js';
 import { loadConfig, loadDotEnv, pluginSetupOf } from './config.js';
 import { isUserError, UserError } from './errors.js';
+import { erasePerson, planErasure, type ErasurePlan } from './erase.js';
 import { openRuntime, type Runtime } from './runtime.js';
 import { resealAll } from './secret-key.js';
 import {
@@ -65,6 +66,10 @@ Usage: pnpm run cli <command> [options]
   user password --email <email>          Asks for the new password (or reads USER_PASSWORD)
   user reset-link --email <email>        Prints a one-time link to set a new password
   user two-factor-off --email <email>    Takes two-step sign-in off someone who lost their phone, passkeys and recovery codes
+  user erase --email <email> [--name <text>] [--force]
+                                         Says what erasing a person deletes and what stays without their name; with
+                                         --force, does it, and it cannot be undone. --name is what is left in the
+                                         place of theirs (Erased person)
   admin grant --email <email>            Makes the person an installation admin
   admin revoke --email <email>
   member set --team <org/team> --email <email> --role lead|editor|viewer
@@ -141,6 +146,7 @@ export const OPTIONS: Record<string, readonly string[]> = {
   'user password': ['email'],
   'user reset-link': ['email'],
   'user two-factor-off': ['email'],
+  'user erase': ['email', 'name', 'force'],
   'admin grant': ['email'],
   'admin revoke': ['email'],
   'member set': ['team', 'email', 'role'],
@@ -296,6 +302,19 @@ async function askHidden(question: string): Promise<string> {
 
 const reached = (found: string[]) => `The credential reaches ${found.length} database(s): ${found.join(', ') || '(none)'}`;
 
+/** What erasing a person would do, a line each. */
+function erasureLines(p: ErasurePlan): string[] {
+  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+  return [
+    `Erasing ${p.name} <${p.email}>${p.formerEmails.length ? ` (before: ${p.formerEmails.join(', ')})` : ''}`,
+    `  Leaves     ${p.teams.join(', ') || 'no team'}: what they scheduled there stops until a lead hands it over, and the links they shared stop working`,
+    `  Deletes    ${n(p.deletes.conversations, 'conversation', 'conversations')} they shared with nobody, ${n(p.deletes.personalDeliveries, 'delivery', 'deliveries')} to themselves, ${n(p.deletes.tokens, 'token', 'tokens')}, ${n(p.deletes.sessions, 'session', 'sessions')},`,
+    '             and their sign-ins, passkeys, notifications, notes to the assistant and accounts in applications',
+    `  Keeps      ${n(p.keeps.dashboards, 'dashboard', 'dashboards')}${p.keeps.privateDashboards ? ` (${p.keeps.privateDashboards} private: a team lead opens them from now on)` : ''}, ${n(p.keeps.sharedConversations, 'shared conversation', 'shared conversations')} and ${n(p.keeps.comments, 'comment', 'comments')}, without their name`,
+    ...(p.namesake ? ['  Someone else here has the same name: records that say only the name are left as they are'] : []),
+  ];
+}
+
 /** Said when the database user can do more than read (docs/connections.md). */
 const POWER_WORDS = { write: 'change or delete data', outside: "read the server's files or reach other servers", admin: 'manage users or the server', system: 'read what others run on the server' } as const;
 function reportPowers(powers: readonly CredentialPower[] | null) {
@@ -438,6 +457,22 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       await clearTwoFactor(rt.db, user.id);
       await recorded(rt.db, 'member.two_factor_reset', email, { person: email });
       console.log(`Two-step sign-in is off for ${email}: the next sign-in asks only for the password, unless the organization requires it.`);
+      return;
+    }
+    case 'user erase': {
+      const plan = await planErasure(rt.db, need(flags, 'email'));
+      if (!(flags as Switches).force) {
+        for (const line of erasureLines(plan)) console.log(line);
+        console.log('Nothing was changed. Add --force to erase them: it cannot be undone.');
+        return;
+      }
+      const done = await erasePerson(rt.db, plan.email, { name: flags.name, via: 'cli' });
+      console.log(`Erased. What stays of theirs is under "${done.name}" <${done.email}>; ${done.rewritten} records that named them were rewritten.`);
+      if (done.mentions.length) {
+        console.log('Their address or their name is still written here, by people or by what they asked for: look at it, and change it where it matters.');
+        for (const m of done.mentions) console.log(`  ${m.where}: ${m.rows} row${m.rows === 1 ? '' : 's'}`);
+      }
+      console.log('Backups, emails already sent, team channels and the activity log’s receiver still have what they had.');
       return;
     }
     case 'member set': {

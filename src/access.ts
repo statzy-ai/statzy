@@ -3,7 +3,7 @@ import type { Db } from './db.js';
 import { audit } from './audit.js';
 import { hashToken } from './crypto.js';
 import { UserError } from './errors.js';
-import { isServiceEmail } from './service-email.js';
+import { isMadeUpEmail, isServiceEmail } from './service-email.js';
 import { checkPassword, createOrganization, createTeam, createUser, isEmail, keepOneLead, ROLES, storePasswordHash, type Role } from './admin.js';
 import { hashPassword, SIGN_IN_BRAKES, verifyPassword } from './sessions.js';
 import { addressKey, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './limiter.js';
@@ -213,6 +213,7 @@ async function accountMadeElsewhere(db: Db, email: string, organizationId: strin
 export async function createInvitation(db: Db, input: { email: string; invitedBy: string; target: InvitationTarget }) {
   const email = normalizeEmail(input.email);
   if (isServiceEmail(email)) throw new UserError('A service account is not invited: a lead makes it in the team’s service accounts.', 'invalid', 'service.not_invited');
+  if (isMadeUpEmail(email)) throw new UserError(`Invalid email: ${email}`, 'invalid', 'email.invalid', { p1: email });
   const target = input.target;
   let organizationId: string;
   let teamId: string | null = null;

@@ -125,6 +125,7 @@ How the parts fit together is in [architecture.md](architecture.md); this is the
 | `src/schedules/`, `src/investigations/` | Scheduled deliveries and alerts by email, and scheduled questions to the assistant |
 | `src/render.ts` | The headless Chromium that draws dashboards on the frame: PDFs for deliveries and the PDF button, pictures for the assistant |
 | `src/extracts.ts`, `src/housekeeping.ts`, `src/retention.ts` | Background work: scheduled extracts, and the hourly clean-up of what organizations chose not to keep |
+| `src/erase.ts` | Erasing a person: a new column that names one says there, and in `test/erase.test.ts`, whether its rows go or stay |
 | `web/src/` | Web app (React) |
 | `web/src/api/` | The web app's calls to the server, one file per part (`client.ts` holds the session, errors and downloads); `web/src/api.ts` gathers them |
 | `web/src/pages/dashboard/` | The dashboard page's hooks and components |

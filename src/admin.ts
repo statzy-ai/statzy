@@ -8,7 +8,7 @@ import type { ConnectionSettings } from './connectors/types.js';
 import { pluginTexts, type PluginRegistry } from './plugins.js';
 import { clearSignInBrake, hashPassword } from './sessions.js';
 import { tokenMaxDays } from './session-limits.js';
-import { isServiceEmail } from './service-email.js';
+import { isMadeUpEmail } from './service-email.js';
 import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './limiter.js';
 import { kindOfUrl, pluginKind, pluginKinds, serverCodeRuns, usesCredentials } from './connectors/kinds.js';
 import { teamAccess } from './connection-access.js';
@@ -193,8 +193,8 @@ export async function renameTeam(db: Db, input: { team: TeamName; slug?: string;
 export async function createUser(db: Db, input: { email: string; name: string }) {
   const email = input.email.trim().toLowerCase();
   if (!isEmail(email)) throw new UserError(`Invalid email: ${input.email.slice(0, 80)}`, 'invalid', 'email.invalid', { p1: input.email.slice(0, 80) });
-  // Service accounts' made-up domain is theirs: a person with such an address would get no mail and pass for one.
-  if (isServiceEmail(email)) throw new UserError(`Invalid email: ${input.email.slice(0, 80)}`, 'invalid', 'email.invalid', { p1: input.email.slice(0, 80) });
+  // The platform's made-up domains: a person with such an address would get no mail, and pass for a service account or someone erased.
+  if (isMadeUpEmail(email)) throw new UserError(`Invalid email: ${input.email.slice(0, 80)}`, 'invalid', 'email.invalid', { p1: input.email.slice(0, 80) });
   const name = checkName(input.name, 'person', 'person.name_required');
   const id = randomUUID();
   try {

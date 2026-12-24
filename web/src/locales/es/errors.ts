@@ -271,6 +271,7 @@ export const texts: Record<string, string> = {
   'password.short': "La contraseña necesita al menos {p1} caracteres.",
   'person.exists': "Ya hay alguien con el correo {p1}.",
   'person.name_required': "La persona necesita un nombre.",
+  'person.erased': 'Con esa cuenta ya no entra nadie.',
   'person.not_found': "No hay nadie con el correo {p1}.",
   'person.gone': 'Esta cuenta ya no existe.',
   'plugin.builtin': "«{p1}» viene incluido y siempre está activo.",

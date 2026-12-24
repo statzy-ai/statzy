@@ -1083,6 +1083,7 @@ export const texts = {
   'audit.action.installation_admin.revoke': 'Installation admin removed',
   'audit.action.person.reset_link': 'Password link made',
   'audit.action.person.password_set': 'Password set',
+  'audit.action.person.erase': 'Person erased',
   'audit.action.secret_key.reseal': 'Secrets sealed with a new key',
   'audit.action.invitation.accept': 'Invitation accepted',
   'audit.action.invitation.create': 'Invitation sent',

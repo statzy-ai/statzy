@@ -196,6 +196,7 @@ export async function openSession(db: Db, userId: string, from: SessionFrom = {}
   const last = await db.query<{ last_team_id: string | null; kind: string }>('SELECT last_team_id, kind FROM users WHERE id = $1', [userId]);
   // Every way of signing in ends here: a service account never does, it works with its tokens.
   if (last[0]?.kind === 'service') throw new UserError('A service account does not sign in: it works with its tokens.', 'forbidden', 'service.no_sign_in');
+  if (last[0]?.kind === 'erased') throw new UserError('Nobody signs in with that account any more.', 'forbidden', 'person.erased');
   // And every way of signing in is held to the networks the person's organizations allow.
   await checkSignInNetwork(db, userId, from.address, 'sign_in');
   const teams = await teamsOf(db, userId);

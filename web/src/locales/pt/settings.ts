@@ -1085,6 +1085,7 @@ export const texts: Translated<typeof english> = {
   'audit.action.installation_admin.revoke': 'Administrador da instalação removido',
   'audit.action.person.reset_link': 'Link de senha criado',
   'audit.action.person.password_set': 'Senha definida',
+  'audit.action.person.erase': 'Pessoa apagada',
   'audit.action.secret_key.reseal': 'Segredos selados com uma nova chave',
   'audit.action.invitation.accept': 'Convite aceito',
   'audit.action.invitation.create': 'Convite enviado',
