@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isNewer, parseFragment, release } from '../scripts/release.js';
+import { composeFor, isNewer, parseFragment, release } from '../scripts/release.js';
 
 /** Changelog entries kept one file per change in changes/, and gathered by the release script. */
 
@@ -87,5 +88,14 @@ Intro.
 
   it('refuses to make an empty release', () => {
     expect(() => release('# Changelog\n\n## Unreleased\n\n## 0.1.0 — 2026-01-01\n- x\n', '0.2.0', '2026-12-10', [])).toThrow(/Nothing to release/);
+  });
+
+  it('names the image compose starts, which is the version the code says it is', () => {
+    const compose = readFileSync('deploy/compose.yaml', 'utf8');
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    // The file as it is: the release before this one wrote it.
+    expect(composeFor(compose, version)).toBe(compose);
+    expect(composeFor(compose, '9.8.7')).toContain('    image: ghcr.io/statzy-ai/statzy:${STATZY_VERSION:-9.8.7}\n');
+    expect(() => composeFor('image: statzy:local', '9.8.7')).toThrow(/does not name the published image/);
   });
 });

@@ -3,10 +3,11 @@
  *
  * The changelog's Unreleased section and the entries waiting in changes/ become
  * the section of the new version, with what people upgrading must do first
- * (Upgrade notes). The fragments are deleted, package.json and the README's
- * status line get the version, and the command to tag it is printed. Texts not
- * translated yet stop it (scripts/texts.ts). Nothing is committed, tagged or
- * pushed: that is for whoever runs it.
+ * (Upgrade notes). The fragments are deleted, package.json, the README's
+ * status line and the image deploy/compose.yaml starts get the version, and the
+ * commands to publish it are printed. Texts not translated yet stop it
+ * (scripts/texts.ts). Nothing is committed, tagged or pushed: that is for
+ * whoever runs it.
  */
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -87,6 +88,13 @@ export function isNewer(a: string, b: string): boolean {
   return false;
 }
 
+/** The compose file with the image of a version as the one it starts. */
+export function composeFor(compose: string, version: string): string {
+  const image = /(image: ghcr\.io\/statzy-ai\/statzy:\$\{STATZY_VERSION:-)[^}]+(\})/;
+  if (!image.test(compose)) throw new Error('deploy/compose.yaml does not name the published image (ghcr.io/statzy-ai/statzy:${STATZY_VERSION:-…}).');
+  return compose.replace(image, `$1${version}$2`);
+}
+
 async function main() {
   const version = process.argv[2] ?? '';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -117,8 +125,11 @@ async function main() {
   writeFileSync(pkgPath, pkg.replace(/"version": "[^"]+"/, `"version": "${version}"`));
   const readmePath = join(root, 'README.md');
   writeFileSync(readmePath, readFileSync(readmePath, 'utf8').replace(/^Version \d+\.\d+\.\d+,/m, `Version ${version},`));
-  console.log(`Released ${version} in CHANGELOG.md (${fragments.length} entries from changes/), package.json and README.md.`);
-  console.log(`Review the diff, commit it, then: git tag -a v${version} -m "Statzy ${version}"`);
+  const composePath = join(root, 'deploy', 'compose.yaml');
+  writeFileSync(composePath, composeFor(readFileSync(composePath, 'utf8'), version));
+  console.log(`Released ${version} in CHANGELOG.md (${fragments.length} entries from changes/), package.json, README.md and deploy/compose.yaml.`);
+  console.log(`Review the diff, commit it on master, then publish it (.github/workflows/release.yml builds and signs the image once CI passes):`);
+  console.log(`  git tag -a v${version} -m "Statzy ${version}" && git push origin master v${version}`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) await main();

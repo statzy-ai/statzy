@@ -15,6 +15,17 @@ docker compose logs app
 
 A one-time link to choose the admin's password (valid 24 hours; restart the app for a new one) is mailed to them when `SMTP_URL` is set, and shown in the log otherwise. Sign in: a welcome page creates the organization and its first team, and **Getting started** connects the data (or loads sample data) and adds the assistant's key. Invite people from **Settings**.
 
+`docker compose up` downloads the published image of the version (`ghcr.io/statzy-ai/statzy`, for amd64 and arm64), and builds it from the source when there is none to download. To run changes of your own, `docker compose build` first. `STATZY_VERSION` in `.env` runs another version than the one `compose.yaml` names.
+
+The source is not needed to run it: from version 0.4.0, each [release](https://github.com/statzy-ai/statzy/releases) carries the two files. In an empty folder:
+
+```bash
+curl -fLO https://github.com/statzy-ai/statzy/releases/latest/download/compose.yaml
+curl -fL -o .env https://github.com/statzy-ai/statzy/releases/latest/download/env.example
+# Fill in .env as above, then:
+docker compose up -d
+```
+
 Imported files are kept in the `app-data` volume (`/app/data/files`, one DuckDB file per team).
 
 - Keep a copy of `SECRET_KEY`: without it, saved connection passwords cannot be read.
@@ -23,6 +34,31 @@ Imported files are kept in the `app-data` volume (`/app/data/files`, one DuckDB 
 - The command line runs inside the container: `docker compose exec app node dist/cli.js show`.
 - The database lives in the `db-data` volume, the imported files and the plugins from the gallery in `app-data`. Back them up together with `docker compose exec -T app node dist/cli.js backup --out /app/data/backups/<date>` (see [Backups](#backups)), then copy that folder off the machine: the image has `pg_dump` and `pg_restore` for PostgreSQL 17, the version `compose.yaml` runs. For a newer server build it with `--build-arg PG_CLIENT=18`.
 - The image includes Chromium, which prints dashboards as PDF (downloads and scheduled deliveries) and draws them for the assistant to look at. To build it without (a smaller image), `docker build --build-arg PDF=false`.
+
+### One container, to try it
+
+Without a PostgreSQL server the image keeps its database in its data folder, which is enough to try it or for a small team:
+
+```bash
+docker run -d --name statzy -p 127.0.0.1:4000:4000 -v statzy-data:/app/data \
+  -e SECRET_KEY="$(openssl rand -base64 32)" -e PUBLIC_URL=http://localhost:4000 -e ADMIN_EMAIL=you@example.com \
+  ghcr.io/statzy-ai/statzy
+docker logs statzy
+```
+
+Keep the value of `SECRET_KEY`: a new container needs the same one to read what the volume holds. When one process is no longer enough, or to have it all in a server you already back up, [move it to PostgreSQL](#from-the-embedded-database-to-postgresql).
+
+### Check the image
+
+The image holds the credentials of your databases, so each one is signed when it is published, by the project's release workflow and without a key anyone keeps (Sigstore). With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), this says whether a version was made there and not touched since:
+
+```bash
+cosign verify ghcr.io/statzy-ai/statzy:0.4.0 \
+  --certificate-identity https://github.com/statzy-ai/statzy/.github/workflows/release.yml@refs/tags/v0.4.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+It also carries the proof of which commit it was built from (`gh attestation verify oci://ghcr.io/statzy-ai/statzy:0.4.0 --repo statzy-ai/statzy`) and the list of the packages in it (`docker buildx imagetools inspect ghcr.io/statzy-ai/statzy:0.4.0 --format '{{ json .SBOM }}'`). Images are signed from version 0.4.0.
 
 ## Running it
 
@@ -47,7 +83,14 @@ An installation that began on the embedded database moves to a PostgreSQL server
 
 1. Create an empty database on the PostgreSQL server, and make a backup ([Backups](#backups)).
 2. Stop the server, and set `DATABASE_URL` to the new database.
-3. Run `pnpm run cli database move` (`node dist/cli.js database move` in the image), with the `DATA_DIR` of the installation.
+3. Run `pnpm run cli database move`, with the `DATA_DIR` of the installation. With the image, in a container of its own on the same volume:
+
+   ```bash
+   docker run --rm -v statzy-data:/app/data -e SECRET_KEY="<the one it has>" \
+     -e DATABASE_URL=postgres://user@host:5432/database -e PGPASSWORD="<password>" \
+     ghcr.io/statzy-ai/statzy node dist/cli.js database move
+   ```
+
 4. Start the server with that `DATABASE_URL`, the same `SECRET_KEY` and the same `DATA_DIR`: the files teams imported and the plugins installed from the gallery stay there, they are not in the database.
 
 All of it is one transaction: every table is compared with the original (how many rows, and a hash of each) before anything is kept, and when something fails the PostgreSQL database is left without a row. The embedded database is only read, so until you delete `DATA_DIR/pg` the way back is to start without `DATABASE_URL` again; what changed on PostgreSQL since the move is not in it.
@@ -78,7 +121,7 @@ The backup folder and its files can be read only by the user that made them: the
 ## Upgrade
 
 1. Back up first (above): an upgrade changes the database, and the way back is that backup.
-2. Get the new version: `git pull` in the source folder, then with Docker `docker compose build` and `docker compose up -d` in `deploy/`; from the source code, `pnpm install`, `pnpm run build` and a restart.
+2. Get the new version: `git pull` in the source folder, then with Docker `docker compose up -d` in `deploy/`, which downloads the image of that version (`docker compose build` before it if you run your own changes; without the source, download the release's `compose.yaml` again); from the source code, `pnpm install`, `pnpm run build` and a restart.
 3. On start, the server brings the database to the new version (the log lists each change it applies) before it answers anyone. With several processes, upgrade them all: the database is changed by the first that starts.
 
 The changes of each version are in [CHANGELOG.md](../CHANGELOG.md), with what to do before or after when a version needs it.

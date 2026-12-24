@@ -155,3 +155,13 @@ The web app's texts are in `web/src/locales/`, a folder for each language and a 
 - **Translations.** The same key in the same file of `es/`, `pt/` and `fr/`, in the English order. The server's errors are in `errors.ts`, by code: they come in English from the server. A dashboard's own words are in `web/frame/messages.ts` and the core components' in `web/core/messages.ts`, every language in one file.
 - **What is missing.** `pnpm run texts` lists what is not translated yet, with its file and its English text. The built app shows those in English, CI lists them in the run's summary, and `pnpm run release` refuses to go on until there are none.
 - **A new language.** `src/shared/languages.ts` says what to add.
+
+## Releases
+
+1. `pnpm run release 0.4.0` writes the version's section in `CHANGELOG.md` from `changes/`, and the version in `package.json`, `README.md` and `deploy/compose.yaml`. It refuses to while a text has no translation.
+2. Read the section as someone who upgrades will, commit it on master, and push the commit with its tag: `git tag -a v0.4.0 -m "Statzy 0.4.0" && git push origin master v0.4.0`.
+3. `.github/workflows/release.yml` waits for CI to pass on that commit, builds the image on an amd64 and an arm64 machine, starts each one, and publishes `ghcr.io/statzy-ai/statzy` as `0.4.0`, `0.4` and `latest` (`latest` only for the newest version), signed. Then it writes the version's page on GitHub, with `compose.yaml` and `env.example`.
+
+A step that fails can be run again on its own (**Re-run failed jobs**). The first image of a new package is private until a person makes it public in the package's settings: the workflow stops before the version's page and says so.
+
+A commit on master that changes what the image is made of (`Dockerfile`, the dependencies, the workflow itself) builds it and starts it on both kinds of machine, without publishing.

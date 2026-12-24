@@ -200,16 +200,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t statzy:ci .
-      - name: The image starts and answers its health check
+      # As the README says to start it, with the image made from this source instead of the published one.
+      - name: Compose starts it with its PostgreSQL, and the log gives the admin's link
+        working-directory: deploy
         run: |
-          docker network create ci
-          docker run -d --name db --network ci -e POSTGRES_DB=dashboards -e POSTGRES_USER=dashboards -e POSTGRES_PASSWORD=ci-password postgres:17-alpine
-          for i in $(seq 1 30); do docker exec db pg_isready -U dashboards -d dashboards && break; sleep 2; done
-          docker run -d --name app --network ci -p 4000:4000 \
-            -e DATABASE_URL=postgres://dashboards@db:5432/dashboards -e PGPASSWORD=ci-password \
-            -e SECRET_KEY=$(openssl rand -base64 32) -e PUBLIC_URL=http://localhost:4000 \
-            statzy:ci
-          for i in $(seq 1 30); do curl -fs http://localhost:4000/health && exit 0; sleep 2; done
-          docker logs app
-          exit 1
+          sed -e "s|^SECRET_KEY=.*|SECRET_KEY=$(openssl rand -base64 32)|" -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" -e 's|^ADMIN_EMAIL=.*|ADMIN_EMAIL=admin@example.com|' .env.example > .env
+          docker compose build app
+          docker compose up -d --wait --wait-timeout 180 || { docker compose logs; exit 1; }
+          curl -fsS http://localhost:4000/health
+          docker compose logs app | grep 'http://localhost:4000/reset/' > /dev/null

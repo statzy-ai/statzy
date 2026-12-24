@@ -48,7 +48,7 @@ Everything in detail: [docs/features.md](docs/features.md).
 
 ## Try it in a few minutes
 
-You need Docker with Compose. The first build takes a few minutes.
+You need Docker with Compose. The first start downloads the image, or builds it when the version has none published.
 
 ```bash
 git clone https://github.com/statzy-ai/statzy.git
