@@ -7,7 +7,7 @@ import { toLanguage, type Language } from './shared/languages.js';
 import { UserError } from './errors.js';
 import { addressKey, clearSubject, Limiter, MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, normalizeAddress } from './limiter.js';
 import { startSecondStep, type SecondStepMethod } from './two-factor.js';
-import { checkSignInNetwork, networksOf } from './networks.js';
+import { checkSignInNetwork, inNetworks } from './networks.js';
 import { idleHoursSql, SESSION_IDLE_HOURS } from './session-limits.js';
 import type { OpenSession } from './shared/api/access.js';
 export type { OpenSession } from './shared/api/access.js';
@@ -239,25 +239,71 @@ export interface Session {
   outside: string[];
 }
 
+/** A row of `readSession`: the session and its person, with one team they belong to or one organization they administer (or neither). */
+interface SessionRow {
+  id: string;
+  user_id: string;
+  email: string;
+  name: string;
+  language: string | null;
+  is_admin: boolean;
+  active_team_id: string | null;
+  seen_long_ago: boolean;
+  organization_id: string | null;
+  organization_slug: string;
+  organization_name: string;
+  allowed_networks: string[];
+  /** Null for an organization they only administer. */
+  team_id: string | null;
+  team_slug: string;
+  team_name: string;
+  role: Role;
+}
+
 /**
  * The session of a token, as seen from `address`. From outside every network
  * the person's organizations allow there is none, as if signed out; from
  * outside some, their teams are left out.
+ *
+ * Every request signed in runs this first, so it is one query: the session,
+ * the person, their teams and the organizations they administer. Nothing is
+ * kept between requests: leaving a team or closing a session holds at once.
  */
 export async function readSession(db: Db, token: string, address?: string): Promise<Session | null> {
-  const rows = await db.query<{ id: string; user_id: string; email: string; name: string; language: string | null; active_team_id: string | null; seen_long_ago: boolean }>(
-    `SELECT s.id, s.user_id, u.email, u.name, u.language, s.active_team_id, s.last_seen_at < now() - interval '1 minute' AS seen_long_ago
-       FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(hours => ${idleHoursSql('s.user_id')})`,
+  const rows = await db.query<SessionRow>(
+    `SELECT s.id, s.user_id, u.email, u.name, u.language, u.is_admin, s.active_team_id, s.last_seen_at < now() - interval '1 minute' AS seen_long_ago,
+            o.id AS organization_id, o.slug AS organization_slug, o.name AS organization_name, o.allowed_networks,
+            t.id AS team_id, t.slug AS team_slug, t.name AS team_name, b.role
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       LEFT JOIN LATERAL (
+              SELECT mt.organization_id, m.team_id, m.role FROM team_members m JOIN teams mt ON mt.id = m.team_id WHERE m.user_id = s.user_id
+              UNION ALL
+              SELECT a.organization_id, NULL, NULL FROM organization_admins a WHERE a.user_id = s.user_id
+            ) b ON true
+       LEFT JOIN organizations o ON o.id = b.organization_id
+       LEFT JOIN teams t ON t.id = b.team_id
+      WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - make_interval(hours => ${idleHoursSql('s.user_id')})
+      ORDER BY o.name, t.name`,
     [hashToken(token)],
   );
   const s = rows[0];
   if (!s) return null;
+  const organizations = new Set<string>();
+  const outside = new Set<string>();
+  const teams: TeamMembership[] = [];
+  for (const r of rows) {
+    if (!r.organization_id) continue;
+    organizations.add(r.organization_id);
+    // An installation admin is never held back by a list (networks.ts).
+    if (!s.is_admin && !inNetworks(address, r.allowed_networks)) outside.add(r.organization_id);
+    else if (r.team_id) {
+      teams.push({ id: r.team_id, ref: `${r.organization_slug}/${r.team_slug}`, name: r.team_name, organization: r.organization_name, organizationId: r.organization_id, role: r.role });
+    }
+  }
+  if (outside.size && outside.size >= organizations.size) return null;
   // When it was last used, to a minute: the person sees it among their open sessions, and an idle one ends.
-  const { organizations, outside } = await networksOf(db, s.user_id, address);
-  if (outside.size && outside.size >= organizations) return null;
   if (s.seen_long_ago) await db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [s.id]);
-  const teams = (await teamsOf(db, s.user_id)).filter((t) => !outside.has(t.organizationId));
   // The active team may have been left since; fall back to the first one.
   const active = teams.find((t) => t.id === s.active_team_id) ?? teams[0];
   let principal: Principal | null = null;

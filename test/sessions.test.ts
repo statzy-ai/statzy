@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomBytes, scryptSync } from 'node:crypto';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
-import { deviceOf, verifyPassword } from '../src/sessions.js';
+import type { Db } from '../src/db.js';
+import { deviceOf, readSession, verifyPassword } from '../src/sessions.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
@@ -85,6 +86,31 @@ describe('a person’s open sessions', () => {
     expect(seen!.fresh).toBe(true);
     await world.db.query("UPDATE sessions SET last_seen_at = now() - interval '8 days' WHERE id = $1", [mine!.id]);
     expect((await office.req('GET', '/api/me')).status).toBe(401);
+  });
+});
+
+describe('reading a session', () => {
+  it('asks the database once, whatever teams and organizations the person has', async () => {
+    const luis = new Browser(CHROME);
+    await luis.login('luis@demo.com');
+    // The cookie carries the token after its name.
+    const token = decodeURIComponent([...luis.cookies.values()][0]!);
+    const asked: string[] = [];
+    const counting = { ...world.db, kind: world.db.kind, query: (sql: string, params?: unknown[]) => (asked.push(sql), world.db.query(sql, params)) } as unknown as Db;
+    const before = (await readSession(counting, token))!;
+    expect(asked).toHaveLength(1);
+    expect(before.teams.map((t) => [t.ref, t.organization, t.role])).toEqual([['demo/spain', 'Demo Company', expect.any(String)]]);
+    expect(before.principal).toMatchObject({ teamSlug: 'spain', organizationSlug: 'demo', role: before.teams[0]!.role, email: 'luis@demo.com' });
+
+    // Administering the organization of a team they are in adds no team, and leaving the team holds at once.
+    await world.db.query("INSERT INTO organization_admins (organization_id, user_id) SELECT id, $1 FROM organizations WHERE slug = 'demo'", [before.userId]);
+    expect((await readSession(counting, token))!.teams).toEqual(before.teams);
+    await world.db.query('DELETE FROM team_members WHERE user_id = $1', [before.userId]);
+    expect(await readSession(counting, token)).toMatchObject({ userId: before.userId, teams: [], principal: null, outside: [] });
+    await world.db.query('DELETE FROM organization_admins WHERE user_id = $1', [before.userId]);
+    expect(await readSession(counting, token)).toMatchObject({ userId: before.userId, teams: [], principal: null, outside: [] });
+    expect(asked).toHaveLength(4);
+    expect(await readSession(counting, 'not a token')).toBeNull();
   });
 });
 

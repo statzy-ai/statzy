@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -67,18 +67,68 @@ describe('the platform’s migrations', () => {
     }
   });
 
-  it('index every key to a conversation, so deleting one never reads a whole table', async () => {
+  /**
+   * Keys with no index that starts with their column, each with why it can do
+   * without: PostgreSQL reads the whole table to check one of these when the
+   * row it points at is deleted. A key to a row nobody deletes needs no line
+   * here (NEVER_DELETED).
+   */
+  const WITHOUT_INDEX: Record<string, string> = {
+    'ai_model_roles.model_id': 'a handful of rows for the installation',
+    'team_ai_models.model_id': 'a row for each team and model',
+    'conversations.model_id': 'a model is deleted once in years, by an installation admin',
+    'app_actions.app_id': 'an app is deleted once in years, by an organization admin',
+    'app_sign_ins.app_id': 'rows live for minutes',
+    'connection_access.area_id': 'a row for each connection and team or area it is limited to',
+    'dashboards.area_id': 'an area is deleted a few times a year',
+    'analysis_schedule_channels.channel_id': 'a row for each investigation and channel',
+    'dashboard_schedule_channels.channel_id': 'a row for each delivery and channel',
+    'connections.agent_id': 'tens of rows',
+    'teams.design_system_id': 'tens of rows',
+    'dataset_extracts.dataset_id': 'a row for each copy kept of a source',
+  };
+  /** Rows the platform archives, renames or keeps: nothing in src deletes one. */
+  const NEVER_DELETED = ['users', 'teams', 'organizations', 'eval_runs'];
+
+  it('index each key that is checked when a row is deleted, or say why not', async () => {
     const db = await openDb({ dataDir: 'memory' });
     try {
-      const unindexed = await db.query<{ key: string }>(
-        `SELECT c.conrelid::regclass::text || '.' || a.attname AS key
+      const unindexed = await db.query<{ key: string; to: string }>(
+        `SELECT c.conrelid::regclass::text || '.' || a.attname AS key, c.confrelid::regclass::text AS to
            FROM pg_constraint c
            JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
-          WHERE c.contype = 'f' AND c.confrelid = 'conversations'::regclass
-            AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1])
+          WHERE c.contype = 'f'
+            AND NOT EXISTS (
+                  SELECT 1 FROM pg_index i
+                   WHERE i.indrelid = c.conrelid AND i.indkey[0] = c.conkey[1]
+                     -- An index of only the rows that have the key serves too; one of only some of them does not.
+                     AND (i.indpred IS NULL OR pg_get_expr(i.indpred, i.indrelid) = '(' || quote_ident(a.attname) || ' IS NOT NULL)'))
           ORDER BY 1`,
       );
-      expect(unindexed).toEqual([]);
+      expect(unindexed.filter((k) => !NEVER_DELETED.includes(k.to)).map((k) => k.key)).toEqual(Object.keys(WITHOUT_INDEX).sort());
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('delete no person, team or organization, so the keys to them need no index', () => {
+    const root = join(import.meta.dirname, '..', 'src');
+    const deletes = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts') && !f.startsWith('migrations'))
+      .flatMap((f) => [...readFileSync(join(root, f), 'utf8').matchAll(/DELETE FROM (\w+)/g)].map((m) => ({ file: f, table: m[1]! })));
+    expect(deletes.length).toBeGreaterThan(20);
+    expect(deletes.filter((d) => NEVER_DELETED.includes(d.table))).toEqual([]);
+  });
+
+  it('give every table a key', async () => {
+    const db = await openDb({ dataDir: 'memory' });
+    try {
+      const bare = await db.query(
+        `SELECT c.relname FROM pg_class c
+          WHERE c.relkind = 'r' AND c.relnamespace = 'public'::regnamespace
+            AND NOT EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary)`,
+      );
+      expect(bare).toEqual([]);
     } finally {
       await db.close();
     }

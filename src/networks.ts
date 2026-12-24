@@ -98,7 +98,7 @@ export const outsideNetworks = () => new UserError('Your organization only allow
  * The organizations a person belongs to (by a team, or as their admin), and
  * those whose list leaves this address out: none for an installation admin.
  */
-export async function networksOf(db: Db, userId: string, address: string | undefined): Promise<{ organizations: number; outside: Set<string> }> {
+async function networksOf(db: Db, userId: string, address: string | undefined): Promise<{ organizations: number; outside: Set<string> }> {
   const rows = await db.query<{ id: string; allowed_networks: string[]; exempt: boolean }>(
     `SELECT o.id, o.allowed_networks, (SELECT u.is_admin FROM users u WHERE u.id = $1) AS exempt
        FROM organizations o
