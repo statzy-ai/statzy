@@ -318,7 +318,7 @@ describe('an organization on another provider', () => {
     expect(await save({ provider: 'openai', baseUrl: base, model: 'test-model', priceInput: 0, priceOutput: 0 })).toMatchObject({ price_input: 0, price_output: 0 });
     // A local server may take no key.
     const saved = await save({ provider: 'openai', baseUrl: `${base}/`, model: 'test-model', priceInput: 1, priceOutput: 2 });
-    expect(saved).toMatchObject({ provider: 'openai', base_url: base, model: 'test-model', model_retired: false, price_input: 1, price_output: 2, key_hint: null });
+    expect(saved).toMatchObject({ provider: 'openai', base_url: base, model: 'test-model', price_input: 1, price_output: 2, key_hint: null });
     expect(await aiCredentials(world.db, world.services.pool.box, org)).toMatchObject({ provider: 'openai', apiKey: '', model: 'test-model', baseUrl: base, price: { input: 1, output: 2 }, label: 'test-model' });
     // The route checks the address before saving.
     expect((await req('PUT', '/api/admin/orgs/demo/ai', { provider: 'openai', base_url: 'http://127.0.0.1:9/v1', model: 'test-model' })).json?.code).toBe('ai.key_unreachable');

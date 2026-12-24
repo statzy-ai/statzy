@@ -1,6 +1,7 @@
 import { findTeam, organizationName, type Role, type TeamRef } from '../../../admin.js';
 import { canManageOrganization, canManageTeam, findOrganization, isInstallationAdmin } from '../../../access.js';
 import { checkApiKey, type ModelCall } from '../../../ai/agent.js';
+import type { findClaudeModel, listClaudeModels } from '../../../ai/providers/anthropic.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../../mcp.js';
 import { UserError } from '../../../errors.js';
@@ -20,6 +21,9 @@ export interface AdminApiOptions {
   mailer?: Mailer | undefined;
   /** Checks an API key before it is stored. Tests replace it. */
   checkAiKey?: typeof checkApiKey | undefined;
+  /** Asks Anthropic's API about a model this version does not know, and which ones a key may use; tests pass their own. */
+  findClaudeModel?: typeof findClaudeModel | undefined;
+  listClaudeModels?: typeof listClaudeModels | undefined;
   /** Checks an OpenAI-compatible address and key; tests pass their own. */
   checkOpenAiKey?: typeof checkOpenAiKey | undefined;
   /** The model client; tests (and the end-to-end suite) pass their own. */

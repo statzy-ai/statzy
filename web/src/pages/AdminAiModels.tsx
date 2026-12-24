@@ -14,6 +14,7 @@ import {
 import { t } from '../i18n';
 import { confirmAction, ErrorText, formatDate, ListTable, SavedMark, SettingRow, SettingsSection, Switch, useAction, useSavedMark, type ListColumn } from '../ui';
 import { Segmented } from '../choices';
+import { ClaudeModel } from './ClaudeModel';
 
 /** A model with the provider it runs at. */
 type Listed = AiModelView & { provider: AiProviderView };
@@ -41,11 +42,13 @@ function ProbeResult({ probe, at }: { probe: ProbeCheck[] | null; at: string | n
   );
 }
 
-/** Changes a model added: the name people see and, at a provider of the organization's own, its prices and most output tokens. */
+/** Changes a model added: the name people see; its prices, unless the platform knows them; and, at a provider of the organization's own, its most output tokens. */
 function EditModel({ org, m, onDone, onCancel }: { org: string; m: Listed; onDone: () => Promise<unknown>; onCancel: () => void }) {
   const uid = useId();
   const action = useAction();
   const claude = m.provider.kind === 'anthropic';
+  /** The platform has no price for it: the organization gives it, or may, for a Claude model. */
+  const ownPrices = !claude || !m.priced || m.price_input !== null;
   const [label, setLabel] = useState(m.label);
   const [priceIn, setPriceIn] = useState(m.price_input === null ? '' : String(m.price_input));
   const [priceOut, setPriceOut] = useState(m.price_output === null ? '' : String(m.price_output));
@@ -56,7 +59,8 @@ function EditModel({ org, m, onDone, onCancel }: { org: string; m: Listed; onDon
     void action.run(async () => {
       await admin.updateAiModel(org, m.id, {
         label: label.trim(),
-        ...(claude ? {} : { price_input: number(priceIn), price_output: number(priceOut), max_output_tokens: number(maxOutput) }),
+        ...(ownPrices ? { price_input: number(priceIn), price_output: number(priceOut) } : {}),
+        ...(claude ? {} : { max_output_tokens: number(maxOutput) }),
       });
       await onDone();
     });
@@ -68,21 +72,23 @@ function EditModel({ org, m, onDone, onCancel }: { org: string; m: Listed; onDon
           <span>{t('ai.edit.label')}</span>
           <input id={`${uid}-label`} className="set-input" maxLength={80} placeholder={m.model} value={label} onChange={(e) => setLabel(e.target.value)} />
         </label>
-        {!claude && (
+        {ownPrices && (
           <>
             <label className="field" htmlFor={`${uid}-in`}>
               <span>{t('ai.edit.priceIn')}</span>
-              <input id={`${uid}-in`} className="set-input narrow" type="number" min={0} step="any" required value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
+              <input id={`${uid}-in`} className="set-input narrow" type="number" min={0} step="any" required={!claude} value={priceIn} onChange={(e) => setPriceIn(e.target.value)} />
             </label>
             <label className="field" htmlFor={`${uid}-out`}>
               <span>{t('ai.edit.priceOut')}</span>
-              <input id={`${uid}-out`} className="set-input narrow" type="number" min={0} step="any" required value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
-            </label>
-            <label className="field" htmlFor={`${uid}-max`}>
-              <span>{t('ai.models.maxOutput')}</span>
-              <input id={`${uid}-max`} className="set-input narrow" type="number" min={256} step={1} value={maxOutput} onChange={(e) => setMaxOutput(e.target.value)} />
+              <input id={`${uid}-out`} className="set-input narrow" type="number" min={0} step="any" required={!claude} value={priceOut} onChange={(e) => setPriceOut(e.target.value)} />
             </label>
           </>
+        )}
+        {!claude && (
+          <label className="field" htmlFor={`${uid}-max`}>
+            <span>{t('ai.models.maxOutput')}</span>
+            <input id={`${uid}-max`} className="set-input narrow" type="number" min={256} step={1} value={maxOutput} onChange={(e) => setMaxOutput(e.target.value)} />
+          </label>
         )}
       </div>
       <div className="row">
@@ -164,7 +170,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
   };
   const models: Listed[] = data.providers.flatMap((provider) => provider.models.map((m) => ({ ...m, provider })));
   const inUse = new Set(Object.values(data.roles));
-  const offered = models.filter((m) => m.offered && !m.retired);
+  const offered = models.filter((m) => m.offered);
 
   const saved = useSavedMark();
   /** Saves at once; `mark` is the setting that then says "Saved". */
@@ -212,7 +218,6 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                 <span>
                   {m.name}
                   {m.name !== m.model && <span className="muted"> · {m.model}</span>}
-                  {m.retired && <span className="muted"> · {t('ai.models.retired')}</span>}
                 </span>
               ),
             },
@@ -229,7 +234,7 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                     type="checkbox"
                     aria-label={t('ai.models.offeredFor', { model: m.name })}
                     checked={m.offered}
-                    disabled={action.busy || (m.retired && !m.offered)}
+                    disabled={action.busy}
                     onChange={(e) => run(() => admin.updateAiModel(org, m.id, { offered: e.target.checked }), `offered:${m.id}`)}
                   />
                   <SavedMark show={saved.saved === `offered:${m.id}`} />
@@ -245,11 +250,9 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
               quietTitle: true,
               cell: (m) => (
                 <>
-                  {!m.retired && (
-                    <button type="button" className="btn btn-small" disabled={action.busy} onClick={() => void test(m)} aria-label={t('ai.probe.testModel', { model: m.name })}>
-                      {t('ai.probe.test')}
-                    </button>
-                  )}
+                  <button type="button" className="btn btn-small" disabled={action.busy} onClick={() => void test(m)} aria-label={t('ai.probe.testModel', { model: m.name })}>
+                    {t('ai.probe.test')}
+                  </button>
                   <button type="button" className="btn btn-small btn-ghost" aria-expanded={editing === m.id} onClick={() => setEditing(editing === m.id ? null : m.id)} aria-label={t('ai.models.editOf', { name: m.name })}>
                     {t('ai.models.edit')}
                   </button>
@@ -353,13 +356,11 @@ export function AiModelsSettings({ org, data, reload }: { org: string; data: Org
                 disabled={action.busy}
                 onChange={(e) => run(() => admin.setAiRoles(org, { [role]: e.target.value } as Partial<Record<AiRole, string>>), `role:${role}`)}
               >
-                {models
-                  .filter((m) => !m.retired || m.id === data.roles[role])
-                  .map((m) => (
-                    <option key={m.id} value={m.id} disabled={m.retired}>
-                      {m.name} · {m.provider.name}
-                    </option>
-                  ))}
+                {models.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} · {m.provider.name}
+                  </option>
+                ))}
               </select>
               </>
             }
@@ -446,7 +447,7 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
   const [kind, setKind] = useState<AiProvider>('openai');
   const [baseUrl, setBaseUrl] = useState('');
   const [key, setKey] = useState('');
-  const [model, setModel] = useState('');
+  const [model, setModel] = useState<string | null>(null);
   const [label, setLabel] = useState('');
   const [priceIn, setPriceIn] = useState('');
   const [priceOut, setPriceOut] = useState('');
@@ -457,7 +458,10 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
   const claude = providerKind === 'anthropic';
   const had = new Set(data.providers.find((p) => p.id === providerId)?.models.map((m) => m.model) ?? []);
   const claudeChoices = data.models.filter((m) => !had.has(m.id));
-  const modelValue = claude ? model || claudeChoices[0]?.id || '' : model;
+  // Until one is chosen, the first Claude model it does not have yet; one being written may be empty.
+  const modelValue = model ?? (claude ? (claudeChoices[0]?.id ?? '') : '');
+  /** A Claude model the platform does not know: it may have no price. */
+  const written = claude && !claudeChoices.some((m) => m.id === modelValue);
 
   const add = (e: FormEvent) => {
     e.preventDefault();
@@ -480,17 +484,17 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
       await admin.addAiModel(org, target, {
         model: modelValue.trim(),
         ...(label.trim() ? { label: label.trim() } : {}),
-        ...(claude
+        ...(claude && !written
           ? {}
           : {
               price_input: priceIn.trim() === '' ? null : Number(priceIn),
               price_output: priceOut.trim() === '' ? null : Number(priceOut),
-              ...(maxOutput.trim() ? { max_output_tokens: Number(maxOutput) } : {}),
             }),
+        ...(!claude && maxOutput.trim() ? { max_output_tokens: Number(maxOutput) } : {}),
       });
       setProviderId(target);
       setKey('');
-      setModel('');
+      setModel(null);
       setLabel('');
       setPriceIn('');
       setPriceOut('');
@@ -505,7 +509,14 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
         id={`${uid}-ai-add-provider`}
         label={t('ai.models.addTo')}
         control={
-          <select id={`${uid}-ai-add-provider`} value={fresh ? NEW : providerId} onChange={(e) => setProviderId(e.target.value)}>
+          <select
+            id={`${uid}-ai-add-provider`}
+            value={fresh ? NEW : providerId}
+            onChange={(e) => {
+              setProviderId(e.target.value);
+              setModel(null);
+            }}
+          >
             {data.providers.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -527,7 +538,10 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
                 value={kind}
                 options={['anthropic', 'openai'] as const}
                 text={(p) => t(p === 'anthropic' ? 'ai.provider.anthropic' : 'ai.provider.openai')}
-                onChange={setKind}
+                onChange={(k) => {
+                  setKind(k);
+                  setModel(null);
+                }}
               />
             }
           />
@@ -585,17 +599,13 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
       <SettingRow
         id={`${uid}-ai-add-model`}
         label={t('ai.models.newModel')}
+        description={written ? t('ai.model.otherDesc') : undefined}
         control={
           claude ? (
-            <select id={`${uid}-ai-add-model`} value={modelValue} onChange={(e) => setModel(e.target.value)} required>
-              {claudeChoices.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
+            // Another provider starts its choice over.
+            <ClaudeModel key={providerId} id={`${uid}-ai-add-model`} org={org} provider={fresh ? undefined : providerId} known={claudeChoices} value={modelValue} onChange={setModel} />
           ) : (
-            <input id={`${uid}-ai-add-model`} className="set-input" required spellCheck={false} placeholder="gpt-…" value={model} onChange={(e) => setModel(e.target.value)} />
+            <input id={`${uid}-ai-add-model`} className="set-input" required spellCheck={false} placeholder="gpt-…" value={modelValue} onChange={(e) => setModel(e.target.value)} />
           )
         }
       />
@@ -622,11 +632,11 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
           }
         />
       )}
-      {!claude && (
+      {(!claude || written) && (
         <SettingRow
           id={`${uid}-ai-add-price-in`}
           label={t('ai.models.newPrices')}
-          description={t('sec.ai.pricesDesc')}
+          description={t(claude ? 'ai.model.otherPrices' : 'sec.ai.pricesDesc')}
           control={
             <>
               <input
@@ -637,7 +647,7 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
                 type="number"
                 min={0}
                 step="any"
-                required
+                required={!claude}
                 value={priceIn}
                 onChange={(e) => setPriceIn(e.target.value)}
               />
@@ -648,7 +658,7 @@ function AddModel({ org, data, onAdded }: { org: string; data: OrganizationAi; o
                 type="number"
                 min={0}
                 step="any"
-                required
+                required={!claude}
                 value={priceOut}
                 onChange={(e) => setPriceOut(e.target.value)}
               />

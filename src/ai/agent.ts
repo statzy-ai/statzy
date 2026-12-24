@@ -19,6 +19,7 @@ import { buildMcpServer, SERVER_INFO, type McpServices } from '../mcp.js';
 import { Conversations, titleFrom, type ConversationRow } from './conversations.js';
 import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
+import { BETAS } from './providers/optional.js';
 import { profileFor } from './profiles.js';
 import { KEEP_RESULTS_OF } from './tool-policy.js';
 import { DELEGATE_TOOL, EXPLORE_SYSTEM_PROMPT, exploreTools } from './delegate.js';
@@ -27,7 +28,6 @@ import {
   AI_MODELS,
   conversationUsage,
   costOf,
-  offeredModel,
   recordUsage,
   retiredModelError,
   teamUsage,
@@ -65,19 +65,6 @@ const retryDelay = (attempt: number) => 1_000 * 2 ** (attempt - 1) + Math.floor(
  * 600 s; the MCP client's own default (60 s) would cut them short.
  */
 export const TOOL_TIMEOUT_MS = 11 * 60_000;
-
-const BETAS = {
-  /** Short progress notes between tool calls, while the reasoning stays hidden. */
-  updates: 'thinking-display-updates-2026-08-18',
-  /** If earlier messages ever stop matching (for example after an upgrade changes a tool), old reasoning is dropped instead of failing. */
-  binding: 'thinking-binding-controls-2026-08-01',
-  /** A declined request is retried by the API on the recommended fallback model. */
-  fallback: 'server-side-fallback-2026-07-01',
-  /** Old tool results are cleared from what the model reads once a conversation is long (server side: the stored conversation stays as sent). */
-  contextEditing: 'context-management-2025-06-27',
-  /** What came before is summarized by the API before a conversation outgrows the model's context window. */
-  compaction: 'compact-2026-01-12',
-} as const;
 
 /**
  * Long conversations. Every turn sends the whole stored conversation, so the
@@ -315,35 +302,14 @@ export interface TurnInput {
 const CACHE = { type: 'ephemeral', ttl: '1h' } as const;
 
 /**
- * The models whose API refused the options to clear old tool results and
- * summarize long conversations. These are beta options: when the API refuses
- * them, the call is made again without them and that model goes without them
- * from then on, in this process, so the assistant keeps working (its long
- * conversations then grow as before). One organization's model, by its row
- * (featureKey): another organization, or another model, keeps them.
- */
-const withoutContextManagement = new Set<string>();
-
-/**
  * The models whose API refused the tool search the applications' tools are
  * deferred behind (MCP-8): their calls load every tool from then on.
  */
 const withoutToolSearch = new Set<string>();
 
-/** Whose refusal a beta option's switch remembers: the organization's model row, or the organization and the model's name. */
+/** Whose refusal is remembered: the organization's model row, or the organization and the model's name. */
 export function featureKey(organizationId: string, model: string, modelId: string | undefined): string {
   return modelId ?? `${organizationId}:${model}`;
-}
-
-/** What a refusal of the context-management options names: the request's field, its two edits, or their beta headers. */
-const CONTEXT_MANAGEMENT_NAMES = ['context_management', 'clear_tool_uses_20250919', 'compact_20260112', BETAS.contextEditing, BETAS.compaction];
-
-/**
- * True when an API error is a refusal of the context-management options themselves: it names one of them. A refusal
- * of another beta header (progress notes, the fallback) or of anything else leaves them on.
- */
-export function refusesContextManagement(err: unknown): boolean {
-  return err instanceof Anthropic.BadRequestError && CONTEXT_MANAGEMENT_NAMES.some((name) => err.message.includes(name));
 }
 
 /** True when an API error is a refusal of the tool search or of deferred tools. */
@@ -357,14 +323,10 @@ export function buildRequest(
   tools: ModelTool[],
   messages: BetaMessageParam[],
   system = CHAT_SYSTEM_PROMPT,
-  options: { contextManagement?: boolean } = {},
 ): BetaMessageStreamParams {
-  // Only Claude models can fall back to another; another provider's model ignores the field anyway.
-  const claude = Object.hasOwn(AI_MODELS, model) ? AI_MODELS[model as AiModel] : null;
-  const fallbacks = claude?.fallbacks ?? false;
-  // Progress notes between tool calls, on the models that write them.
-  const updates = claude?.updates ?? true;
-  const managed = options.contextManagement ?? true;
+  // A model this version does not know is asked for everything: what it does not take, the API refuses and the call
+  // goes again without (providers/optional.ts). Another provider's adapter leaves out what its API has no word for.
+  const { fallbacks, updates } = Object.hasOwn(AI_MODELS, model) ? AI_MODELS[model as AiModel] : { fallbacks: true, updates: true };
   const names = new Set(tools.map((t) => t.name));
   return {
     model,
@@ -377,7 +339,7 @@ export function buildRequest(
     // The growing conversation is cached too, so each step only pays for what is new.
     cache_control: CACHE,
     // The same settings on every request, so they never change what is cached.
-    ...(managed ? { context_management: {
+    context_management: {
       edits: [
         {
           type: 'clear_tool_uses_20250919',
@@ -388,8 +350,8 @@ export function buildRequest(
         },
         { type: 'compact_20260112', trigger: { type: 'input_tokens', value: COMPACT_AT } },
       ],
-    } } : {}),
-    betas: [...(updates ? [BETAS.updates] : []), BETAS.binding, ...(managed ? [BETAS.contextEditing, BETAS.compaction] : []), ...(fallbacks ? [BETAS.fallback] : [])],
+    },
+    betas: [...(updates ? [BETAS.updates] : []), BETAS.binding, BETAS.contextEditing, BETAS.compaction, ...(fallbacks ? [BETAS.fallback] : [])],
     ...(fallbacks ? { fallbacks: 'default' as const } : {}),
   };
 }
@@ -449,7 +411,12 @@ export function droppedReasoningWarning(list: BetaInputTransformation[] | null |
   return `the API set aside earlier reasoning, and the cached conversation is written again from there: ${lines.join('; ')}`;
 }
 
-function apiErrorEvent(err: unknown): Extract<ChatEvent, { type: 'error' }> {
+function apiErrorEvent(err: unknown, model: string, provider: AiProvider | undefined): Extract<ChatEvent, { type: 'error' }> {
+  // Claude's API answers "not found" for a model it has retired, or never had.
+  if (err instanceof Anthropic.NotFoundError && provider !== 'openai' && err.message.includes(model)) {
+    const gone = retiredModelError(model);
+    return { type: 'error', code: gone.code!, message: gone.message, params: { p1: model } };
+  }
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     return { type: 'error', code: 'ai.key_rejected', message: "The API rejected the organization's key. An organization admin can replace it." };
   }
@@ -559,7 +526,7 @@ interface ChosenModel {
 
 /**
  * The model a turn calls: the caller's, or the one the person chose for the conversation or the organization set for
- * its task; with nothing set up (tests that pass their own model), the conversation's own while the platform offers it.
+ * its task; with nothing set up (tests that pass their own model), the conversation's own.
  */
 async function chooseModel(deps: TurnDeps, conv: ConversationRow, role: AiRole): Promise<ChosenModel> {
   const given = { provider: deps.provider, price: deps.price, modelId: deps.modelId };
@@ -567,9 +534,7 @@ async function chooseModel(deps: TurnDeps, conv: ConversationRow, role: AiRole):
   const { services, who } = deps;
   const found = await resolveModel(services.db, services.pool.box, { organizationId: who.organizationId, teamId: who.teamId, role, chosen: conv.model_id });
   if (found) return { model: found.model, provider: found.provider, price: found.price, modelId: found.modelId };
-  const own = offeredModel(conv.model);
-  if (!own) throw retiredModelError(conv.model);
-  return { model: own, ...given };
+  return { model: conv.model, ...given };
 }
 
 async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) => void, signal: AbortSignal, record: TurnRecord): Promise<void> {
@@ -601,7 +566,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   record.model = model;
   /** What the model can do: the loop asks this, not which provider it is. */
   const capabilities = capabilitiesOf(provider);
-  /** Whose refusals of beta options this turn learns from and follows: this organization's model. */
+  /** Whose refusals this turn learns from and follows: this organization's model. */
   const features = featureKey(who.organizationId, model, modelId);
 
   const limitReached = async (): Promise<boolean> => {
@@ -720,9 +685,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     offered: () => tools,
     helperCalls: {
       request: (offered, msgs) =>
-        buildRequest(helper!.modelName, offered, msgs, EXPLORE_SYSTEM_PROMPT, {
-          contextManagement: !withoutContextManagement.has(featureKey(who.organizationId, helper!.modelName, helper!.modelId)),
-        }),
+        buildRequest(helper!.modelName, offered, msgs, EXPLORE_SYSTEM_PROMPT),
       replay: replayable,
     },
   });
@@ -778,7 +741,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       const callStarted = Date.now();
       try {
         message = await deps.model(
-          buildRequest(model, tools, fitToTools(messages, tools), systemPrompt, { contextManagement: !withoutContextManagement.has(features) }),
+          buildRequest(model, tools, fitToTools(messages, tools), systemPrompt),
           {
             onBlock: (kind, block) => {
               if (kind === 'tool') emit({ type: 'tool', id: block.id ?? '', name: block.name ?? '' });
@@ -809,18 +772,6 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           emit({ type: 'notice', code: 'stopped', message: 'Stopped.' });
           break;
         }
-        // The API refused the context-management options: the same call again without them, from now on for this model.
-        // Only Anthropic's API is sent these options: another provider's refusal says nothing about them.
-        if (capabilities.contextEditing && !withoutContextManagement.has(features) && refusesContextManagement(err)) {
-          withoutContextManagement.add(features);
-          log.warn('ai', 'The API refused the context-management options; this model’s long conversations are no longer trimmed by it', {
-            organization: who.organizationId,
-            model,
-            error: errorText(err),
-          });
-          step -= 1;
-          continue;
-        }
         // The API refused the tool search: the same call again with every tool loaded, from now on for this model.
         if (capabilities.toolSearch && appPlan.note && refusesToolSearch(err)) {
           withoutToolSearch.add(features);
@@ -843,7 +794,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           step -= 1;
           continue;
         }
-        emit(apiErrorEvent(err));
+        emit(apiErrorEvent(err, model, provider));
         break;
       }
 
@@ -927,7 +878,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       if (turnTools.answered) break;
     }
   } catch (err) {
-    emit(apiErrorEvent(err));
+    emit(apiErrorEvent(err, model, provider));
   } finally {
     await box.close();
     await apps.close();

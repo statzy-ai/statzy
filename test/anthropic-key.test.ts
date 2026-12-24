@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { checkApiKey } from '../src/ai/providers/anthropic.js';
+import { checkApiKey, findClaudeModel, listClaudeModels } from '../src/ai/providers/anthropic.js';
 import { DEFAULT_MODEL } from '../src/ai/settings.js';
 
 /** Checking an organization's key reads a model's description, which spends nothing: the API is answered here. */
@@ -9,6 +9,34 @@ const answer = (status: number, body: unknown) =>
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+const described = (id: string, more: object = {}) => ({
+  type: 'model',
+  id,
+  display_name: id.replace(/-/g, ' '),
+  created_at: '2026-01-01T00:00:00Z',
+  max_tokens: 64_000,
+  lifecycle: 'active',
+  ...more,
+});
+
+describe('the models the API has', () => {
+  it('describes one by its name, and says when there is none or it was retired', async () => {
+    vi.stubGlobal('fetch', answer(200, described('claude-newer-9')));
+    expect(await findClaudeModel('sk-ant-test', 'claude-newer-9')).toEqual({ ok: true, model: { id: 'claude-newer-9', label: 'claude newer 9', maxOutputTokens: 64_000 } });
+    vi.stubGlobal('fetch', answer(200, described('claude-older-1', { lifecycle: 'retired' })));
+    expect(await findClaudeModel('sk-ant-test', 'claude-older-1')).toEqual({ ok: true, model: null });
+    vi.stubGlobal('fetch', answer(404, { type: 'error', error: { type: 'not_found_error', message: 'model: claude-made-up' } }));
+    expect(await findClaudeModel('sk-ant-test', 'claude-made-up')).toEqual({ ok: true, model: null });
+    vi.stubGlobal('fetch', answer(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }));
+    expect(await findClaudeModel('sk-ant-bad', 'claude-newer-9')).toMatchObject({ ok: false, reason: 'rejected' });
+  });
+
+  it('lists the ones a key may use, without the retired', async () => {
+    vi.stubGlobal('fetch', answer(200, { data: [described('claude-newer-9'), described('claude-older-1', { lifecycle: 'retired' })], has_more: false, first_id: null, last_id: null }));
+    expect(await listClaudeModels('sk-ant-test')).toEqual({ ok: true, models: [{ id: 'claude-newer-9', label: 'claude newer 9', maxOutputTokens: 64_000 }] });
+  });
 });
 
 describe('checking a key', () => {

@@ -129,6 +129,9 @@ const scripted: ModelCall = async (params, on) => {
   return message([{ type: 'text', text }], 'end_turn', { model: params.model, usage: { input_tokens: 1000, output_tokens: 100 } });
 };
 
+/** The Claude models the settings asked the API about, with which key. */
+const lookedUp: { key: string; model: string }[] = [];
+
 class Browser extends TestClient {
   constructor() {
     super(() => app);
@@ -151,6 +154,11 @@ beforeAll(async () => {
         probed.push({ baseUrl: target.baseUrl, apiKey: target.apiKey, ...(target.server ? { server: target.server } : {}) });
         return target.baseUrl.includes('down') ? { ok: false, reason: 'unreachable', message: 'Could not reach it.' } : { ok: true };
       },
+      findClaudeModel: async (key, model) => {
+        lookedUp.push({ key, model });
+        return { ok: true, model: model === 'claude-newer-9' ? { id: model, label: 'Claude Newer 9', maxOutputTokens: 64_000 } : null };
+      },
+      listClaudeModels: async () => ({ ok: true, models: [{ id: 'claude-newer-9', label: 'Claude Newer 9', maxOutputTokens: 64_000 }] }),
     },
   }).app as unknown as Hono;
   ana = (await authenticate(world.db, world.tokens.anaSpain))!;
@@ -190,7 +198,7 @@ describe('several providers and models', () => {
     await expect(addModel(world.db, { organizationId: orgId(), providerId: localProvider, model: 'llama3.3' })).rejects.toMatchObject({ code: 'ai.prices_required' });
     llama = await addModel(world.db, { organizationId: orgId(), providerId: localProvider, model: 'llama3.3', label: 'Local Llama', priceInput: 0, priceOutput: 0 });
     await expect(addModel(world.db, { organizationId: orgId(), providerId: localProvider, model: 'llama3.3', priceInput: 0, priceOutput: 0 })).rejects.toMatchObject({ code: 'ai.model_exists' });
-    // Claude's models are the platform's list, and their prices the platform's to know.
+    // A Claude model it does not know is looked up in the API first; the prices of one it does are the platform's to know.
     const anthropic = (await readAiSettings(world.db, orgId())).providers[0]!;
     await expect(addModel(world.db, { organizationId: orgId(), providerId: anthropic.id, model: 'claude-made-up' })).rejects.toMatchObject({ code: 'ai.bad_model' });
     const haiku = await addModel(world.db, { organizationId: orgId(), providerId: anthropic.id, model: 'claude-haiku-5-5', priceInput: 99, priceOutput: 99 });
@@ -344,6 +352,44 @@ describe('several providers and models', () => {
     expect((await luis.req('POST', '/api/admin/orgs/demo/ai/providers', { kind: 'anthropic', api_key: KEY })).status).toBe(404);
     const log = await world.db.query<{ action: string }>("SELECT action FROM audit_log WHERE action LIKE 'ai.%' ORDER BY id");
     expect(log.map((r) => r.action)).toEqual(expect.arrayContaining(['ai.provider_add', 'ai.model_add', 'ai.roles', 'ai.delegation', 'ai.provider_change', 'ai.team_models']));
+  });
+
+  it('looks up a Claude model it does not know in the API, with the key the provider has, and takes its name and limit from there', async () => {
+    const browser = await signIn('ana@demo.com');
+    const claude = (await readAiSettings(world.db, orgId())).providers.find((p) => p.kind === 'anthropic')!;
+    const models = `/api/admin/orgs/demo/ai/providers/${claude.id}/models`;
+    expect((await browser.req('GET', `/api/admin/orgs/demo/ai/providers/${claude.id}/claude-models`)).json).toEqual({ models: [{ id: 'claude-newer-9', label: 'Claude Newer 9' }] });
+    lookedUp.length = 0;
+    expect((await browser.req('POST', models, { model: 'claude-made-up' })).json).toMatchObject({ code: 'ai.bad_model', params: { p1: 'claude-made-up' } });
+    expect((await browser.req('POST', models, { model: 'gpt-x' })).json.code).toBe('ai.bad_model');
+    expect((await browser.req('POST', models, { model: 'claude-newer-9', price_input: 3 })).json.code).toBe('ai.prices_both');
+    const added = await browser.req('POST', models, { model: 'claude-newer-9' });
+    expect(added.status).toBe(200);
+    const row = (view: { providers: { id: string; models: { id: string }[] }[] }) => view.providers.find((p) => p.id === claude.id)!.models.find((m) => m.id === added.json.id);
+    expect(row(added.json)).toMatchObject({ name: 'Claude Newer 9', priced: false, price_input: null, max_output_tokens: 64_000 });
+    // Only the names of the shape Claude's have are asked about, always with this provider's key.
+    expect(new Set(lookedUp.map((l) => l.model))).toEqual(new Set(['claude-made-up', 'claude-newer-9']));
+    expect(new Set(lookedUp.map((l) => l.key))).toEqual(new Set([KEY]));
+    // Its prices can be given later, and taken away.
+    const model = `/api/admin/orgs/demo/ai/models/${added.json.id}`;
+    expect(row((await browser.req('PATCH', model, { price_input: 3, price_output: 12 })).json)).toMatchObject({ priced: true, price_input: 3, price_output: 12 });
+    expect(row((await browser.req('PATCH', model, { price_input: null, price_output: null })).json)).toMatchObject({ priced: false, price_input: null });
+
+    // The main form does the same; a model the platform knows is not asked about.
+    lookedUp.length = 0;
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai', { model: 'claude-made-up' })).json.code).toBe('ai.bad_model');
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai', { model: 'claude-newer-9' })).json).toMatchObject({ model: 'claude-newer-9' });
+    expect(lookedUp.map((l) => l.model)).toEqual(['claude-made-up', 'claude-newer-9']);
+    // Saved again as it is: nothing to look up.
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai', { model: 'claude-newer-9', team_monthly_limit_usd: 20 })).status).toBe(200);
+    expect((await browser.req('PUT', '/api/admin/orgs/demo/ai', { model: 'claude-opus-5-5' })).json.model).toBe('claude-opus-5-5');
+    expect(lookedUp).toHaveLength(2);
+    // One that no task uses and people may not choose goes with the change.
+    expect(await modelIds()).not.toHaveProperty('claude-newer-9');
+    // The names are for the organization's admins, and of Claude's providers only.
+    const luis = await signIn('luis@demo.com');
+    expect((await luis.req('GET', `/api/admin/orgs/demo/ai/providers/${claude.id}/claude-models`)).status).toBe(404);
+    expect((await browser.req('GET', `/api/admin/orgs/demo/ai/providers/${randomUUID()}/claude-models`)).status).toBe(404);
   });
 
   it('sends a saved key only to the address it was saved for, and checks the API only when something changed', async () => {

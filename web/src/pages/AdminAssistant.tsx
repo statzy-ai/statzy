@@ -1,9 +1,10 @@
 import { useState, type FormEvent, useId } from 'react';
 import { admin, type AiProvider } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, formatUsd, ListTable, LoadFailed, Notice, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, ListTable, LoadFailed, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
+import { ClaudeModel } from './ClaudeModel';
 import { Segmented } from '../choices';
 
 /** Services that speak the OpenAI API: a click fills in the address; the model is the admin's to name. */
@@ -51,8 +52,9 @@ export function AssistantSettings({ org }: { org: string }) {
   const other = providerValue === 'openai';
   // Changing provider starts its fields over: a key, a model and an address belong to one provider.
   const switched = provider !== null && provider !== data.provider;
-  // A Claude model the platform no longer offers is not among the choices: the admin picks one of them.
-  const modelValue = model ?? (switched ? (other ? '' : (data.models[0]?.id ?? '')) : data.model_retired ? '' : data.model);
+  const modelValue = model ?? (switched ? (other ? '' : (data.models[0]?.id ?? '')) : data.model);
+  // A Claude model the platform does not know may have no price: the organization can give it.
+  const written = !other && !data.models.some((m) => m.id === modelValue);
   const baseUrlValue = baseUrl ?? (switched ? '' : (data.base_url ?? ''));
   const priceInValue = priceIn ?? (switched || data.price_input === null ? '' : String(data.price_input));
   const priceOutValue = priceOut ?? (switched || data.price_output === null ? '' : String(data.price_output));
@@ -79,9 +81,9 @@ export function AssistantSettings({ org }: { org: string }) {
         ...(key.trim() ? { api_key: key.trim() } : {}),
         model: modelValue.trim(),
         team_monthly_limit_usd: Number(limitValue),
-        ...(other
+        ...(other ? { base_url: baseUrlValue.trim() } : {}),
+        ...(other || written
           ? {
-              base_url: baseUrlValue.trim(),
               price_input: priceInValue.trim() === '' ? null : Number(priceInValue),
               price_output: priceOutValue.trim() === '' ? null : Number(priceOutValue),
             }
@@ -171,32 +173,23 @@ export function AssistantSettings({ org }: { org: string }) {
           <SettingRow
             id={`${uid}-ai-model`}
             label={other ? t('ai.modelName') : t('ai.model')}
+            description={written ? t('ai.model.otherDesc') : undefined}
             info={other ? undefined : t('ai.fallbackNote')}
             control={
               other ? (
                 <input id={`${uid}-ai-model`} className="set-input" required spellCheck={false} placeholder={placeholder || 'gpt-…'} value={modelValue} onChange={(e) => setModel(e.target.value)} />
               ) : (
-                <select id={`${uid}-ai-model`} value={modelValue} onChange={(e) => setModel(e.target.value)} required>
-                  {data.model_retired && !switched && (
-                    <option value="" disabled>
-                      {t('ai.modelRetired.choose')}
-                    </option>
-                  )}
-                  {data.models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
-                </select>
+                <ClaudeModel
+                  id={`${uid}-ai-model`}
+                  org={org}
+                  provider={data.providers.find((p) => p.kind === 'anthropic')?.id}
+                  known={data.models}
+                  value={modelValue}
+                  onChange={setModel}
+                />
               )
             }
-          >
-            {!other && data.model_retired && !switched && (
-              <Notice tone="warn" live={false}>
-                <p>{t('ai.modelRetired', { model: data.model })}</p>
-              </Notice>
-            )}
-          </SettingRow>
+          />
           <SettingRow
             id={`${uid}-ai-key`}
             plain={!askKey}
@@ -234,11 +227,11 @@ export function AssistantSettings({ org }: { org: string }) {
               )
             }
           />
-          {other && (
+          {(other || written) && (
             <SettingRow
               id={`${uid}-ai-price-in`}
               label={t('sec.ai.prices')}
-              description={t('sec.ai.pricesDesc')}
+              description={t(other ? 'sec.ai.pricesDesc' : 'ai.model.otherPrices')}
               control={
                 <>
                   <input
@@ -249,7 +242,7 @@ export function AssistantSettings({ org }: { org: string }) {
                     type="number"
                     min={0}
                     step="any"
-                    required
+                    required={other}
                     value={priceInValue}
                     onChange={(e) => setPriceIn(e.target.value)}
                   />
@@ -260,7 +253,7 @@ export function AssistantSettings({ org }: { org: string }) {
                     type="number"
                     min={0}
                     step="any"
-                    required
+                    required={other}
                     value={priceOutValue}
                     onChange={(e) => setPriceOut(e.target.value)}
                   />

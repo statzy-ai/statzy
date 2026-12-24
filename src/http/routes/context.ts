@@ -7,6 +7,7 @@ import { mailAddressOf, trySend, twoFactorAlertMail, type Mailer } from '../../m
 import type { Session, SessionFrom } from '../../sessions.js';
 import { clientAddress, Limiter, socketAddress } from '../../limiter.js';
 import type { checkApiKey } from '../../ai/agent.js';
+import type { findClaudeModel, listClaudeModels } from '../../ai/providers/anthropic.js';
 import type { checkOpenAiKey } from '../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../mcp.js';
 import type { PageRenderer } from '../../render.js';
@@ -38,7 +39,14 @@ export interface ApiOptions {
   /** Prints dashboards as PDF for scheduled deliveries. */
   pdf?: PageRenderer | undefined;
   /** The assistant's model client and key check; tests replace them. */
-  ai?: (ChatApiOptions & { checkKey?: typeof checkApiKey | undefined; checkOpenAiKey?: typeof checkOpenAiKey | undefined }) | undefined;
+  ai?:
+    | (ChatApiOptions & {
+        checkKey?: typeof checkApiKey | undefined;
+        checkOpenAiKey?: typeof checkOpenAiKey | undefined;
+        findClaudeModel?: typeof findClaudeModel | undefined;
+        listClaudeModels?: typeof listClaudeModels | undefined;
+      })
+    | undefined;
   /** Reverse proxies in front of the platform (TRUST_PROXY): where a visitor's address is read. */
   trustProxy?: number | undefined;
 }

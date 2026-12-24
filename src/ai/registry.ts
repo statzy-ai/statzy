@@ -13,12 +13,15 @@ import {
   checkKeyShape,
   checkLimit,
   checkModelName,
+  checkOptionalPrices,
   checkPrices,
   checkProvider,
   keyHint,
-  offeredModel,
-  retiredModelError,
+  knownModel,
+  pricesKnown,
+  unknownModel,
   type AiCredentials,
+  type ClaudeModelInfo,
   type AiModel,
   type AiProvider,
   type ModelPrice,
@@ -85,13 +88,10 @@ const notFound = () => new UserError('There is no such provider or model in this
 const inUse = () =>
   new UserError('A task uses this model. Choose another model for that task first.', 'invalid', 'ai.model_in_use');
 
-/** A Claude model the platform no longer offers. Another provider's models are the organization's to name: never retired. */
-const isRetired = (r: { kind: AiProvider; model: string }) => r.kind === 'anthropic' && !offeredModel(r.model);
-
 /** The name people see: the one the admin gave, Claude's own, or the model as the provider writes it. */
 export function labelOf(r: { label: string; model: string; kind: AiProvider }): string {
   if (r.label) return r.label;
-  const claude = r.kind === 'anthropic' ? offeredModel(r.model) : null;
+  const claude = r.kind === 'anthropic' ? knownModel(r.model) : null;
   return claude ? AI_MODELS[claude].label : r.model;
 }
 
@@ -107,19 +107,17 @@ export interface ResolvedModel extends AiCredentials {
 }
 
 function resolved(box: SecretBox, r: Joined): ResolvedModel {
-  if (isRetired(r)) throw retiredModelError(r.model);
-  const base = { modelId: r.id, label: labelOf(r), apiKey: box.open(r.api_key_sealed), model: r.model };
-  if (r.kind === 'openai') {
-    return {
-      ...base,
-      provider: 'openai',
-      baseUrl: r.base_url ?? '',
-      server: r.server,
-      ...(r.max_output_tokens ? { maxOutputTokens: r.max_output_tokens } : {}),
-      ...(r.price_input !== null && r.price_output !== null ? { price: { input: r.price_input, output: r.price_output } } : {}),
-    };
-  }
-  return { ...base, provider: 'anthropic' };
+  const price = r.price_input !== null && r.price_output !== null ? { input: r.price_input, output: r.price_output } : null;
+  const base = {
+    modelId: r.id,
+    label: labelOf(r),
+    apiKey: box.open(r.api_key_sealed),
+    model: r.model,
+    ...(r.max_output_tokens ? { maxOutputTokens: r.max_output_tokens } : {}),
+  };
+  if (r.kind === 'openai') return { ...base, provider: 'openai', baseUrl: r.base_url ?? '', server: r.server, ...(price ? { price } : {}) };
+  // The platform's own prices of a Claude model win: they know its cache and its tiers.
+  return { ...base, provider: 'anthropic', ...(price && !pricesKnown(r.model) ? { price: { ...price, claude: true as const } } : {}) };
 }
 
 async function roleModel(db: Db, organizationId: string, role: AiRole): Promise<Joined | undefined> {
@@ -127,9 +125,9 @@ async function roleModel(db: Db, organizationId: string, role: AiRole): Promise<
   return rows[0];
 }
 
-/** The models people of a team may choose: offered, still usable, and on the team's list when it has one. */
-async function choosable(db: Db, organizationId: string, teamId: string | undefined): Promise<Joined[]> {
-  const rows = await db.query<Joined>(
+/** The models people of a team may choose: offered, and on the team's list when it has one. */
+function choosable(db: Db, organizationId: string, teamId: string | undefined): Promise<Joined[]> {
+  return db.query<Joined>(
     `${joined()}
       WHERE p.organization_id = $1 AND m.offered
         AND ($2::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM team_ai_models WHERE team_id = $2)
@@ -137,15 +135,12 @@ async function choosable(db: Db, organizationId: string, teamId: string | undefi
       ORDER BY p.name, m.label, m.model`,
     [organizationId, teamId ?? null],
   );
-  return rows.filter((r) => !isRetired(r));
 }
 
 /**
  * The model for one use: the one a person chose for the conversation, while
  * the team may still choose it, or else the one the organization set for the
- * task. Null when the organization has set up no model. A Claude model the
- * platform no longer offers stops the task, saying so, until an admin
- * chooses another one: nothing is put in its place.
+ * task. Null when the organization has set up no model.
  */
 export async function resolveModel(
   db: Db,
@@ -176,7 +171,7 @@ export async function modelChoices(db: Db, input: { organizationId: string; team
   const rows = await db.query<Joined & { role: AiRole }>(`${joined('r.role, ')} JOIN ai_model_roles r ON r.model_id = m.id WHERE r.organization_id = $1`, [
     input.organizationId,
   ]);
-  for (const r of rows) if (!isRetired(r)) defaults[r.role] = choice(r);
+  for (const r of rows) defaults[r.role] = choice(r);
   return { models: (await choosable(db, input.organizationId, input.teamId)).map(choice), defaults };
 }
 
@@ -200,7 +195,8 @@ export interface ModelView {
   price_input: number | null;
   price_output: number | null;
   offered: boolean;
-  retired: boolean;
+  /** What it costs is known: the platform's own prices, or the organization's. */
+  priced: boolean;
   max_output_tokens: number | null;
   /** The last test of the model, and when it ran. */
   probe: ProbeCheck[] | null;
@@ -225,18 +221,16 @@ export interface AiSettingsView {
   provider: AiProvider;
   /** The API's address, for a model of another provider. */
   base_url: string | null;
-  /** The main model, as stored: it may be one the platform no longer offers. */
+  /** The main model, as stored: it may be one this version does not know. */
   model: string;
-  /** The platform no longer offers that model: the assistant stops until an admin chooses another one. */
-  model_retired: boolean;
-  /** Prices of another provider's model, in US dollars per million tokens. */
+  /** The prices the organization gave, in US dollars per million tokens: another provider's model's, or a Claude model's the platform does not know. */
   price_input: number | null;
   price_output: number | null;
   team_monthly_limit_usd: number;
   /** The assistant may hand side questions to helpers, which explore with the model of the explore task. */
   delegation: boolean;
   updated_at: string | null;
-  /** The Claude models to choose from. */
+  /** The Claude models offered by name; any other the API has can be written. */
   models: { id: AiModel; label: string }[];
   providers: ProviderView[];
   /** The model of each task. */
@@ -271,7 +265,6 @@ export async function readAiSettings(db: Db, organizationId: string): Promise<Ai
     provider: main?.kind ?? 'anthropic',
     base_url: main?.base_url ?? null,
     model: main?.model ?? DEFAULT_MODEL,
-    model_retired: main ? isRetired(main) : false,
     price_input: main?.price_input ?? null,
     price_output: main?.price_output ?? null,
     team_monthly_limit_usd: settings[0]?.team_monthly_limit_usd ?? DEFAULT_TEAM_LIMIT_USD,
@@ -296,7 +289,7 @@ export async function readAiSettings(db: Db, organizationId: string): Promise<Ai
           price_input: m.price_input,
           price_output: m.price_output,
           offered: m.offered,
-          retired: isRetired(m),
+          priced: (m.kind === 'anthropic' && pricesKnown(m.model)) || m.price_input !== null,
           max_output_tokens: m.max_output_tokens,
           probe: m.probe,
           probed_at: m.probed_at ? iso(m.probed_at) : null,
@@ -374,6 +367,8 @@ export async function saveAiSettings(
     baseUrl?: string | undefined;
     priceInput?: unknown;
     priceOutput?: unknown;
+    /** What the API said of a Claude model this version does not know (the caller asks it). */
+    found?: ClaudeModelInfo | undefined;
   },
 ): Promise<AiSettingsView> {
   const main = await roleModel(db, input.organizationId, 'build');
@@ -393,7 +388,14 @@ export async function saveAiSettings(
   let baseUrl: string | null = null;
   let price: ModelPrice | null = null;
   if (provider === 'anthropic') {
-    model = checkClaudeModel(input.model ?? (fresh ? DEFAULT_MODEL : main!.model), fresh ? undefined : main!.model);
+    model = checkClaudeModel(input.model ?? (fresh ? DEFAULT_MODEL : main!.model));
+    const kept = !fresh && model === main!.model;
+    if (!kept && !knownModel(model) && !input.found) throw unknownModel(model);
+    price = claudePrice(
+      model,
+      input.priceInput === undefined && kept ? main!.price_input : input.priceInput,
+      input.priceOutput === undefined && kept ? main!.price_output : input.priceOutput,
+    );
   } else {
     const rawUrl = input.baseUrl ?? (fresh ? undefined : (main!.base_url ?? undefined));
     if (!rawUrl?.trim()) throw new UserError('Enter the address of the API, for example https://api.openai.com/v1.', 'invalid', 'ai.base_url_required');
@@ -427,9 +429,9 @@ export async function saveAiSettings(
       }
       providerId ??= await insertProvider(tx, { organizationId: org, kind: provider, baseUrl, sealed: box.seal(key ?? ''), hint: key ? keyHint(key) : '' });
       const had = await tx.query<{ id: string }>('SELECT id FROM ai_models WHERE provider_id = $1 AND model = $2', [providerId, model]);
-      // Prices given with it are its prices; Claude's come from the platform.
+      // Prices given with it are its prices.
       if (had[0] && price) await tx.query('UPDATE ai_models SET price_input = $2, price_output = $3 WHERE id = $1', [had[0].id, price.input, price.output]);
-      const modelId = had[0]?.id ?? (await insertModel(tx, { providerId, model, price }));
+      const modelId = had[0]?.id ?? (await insertModel(tx, { providerId, model, price, ...asFound(input.found) }));
       if (!main) {
         for (const role of AI_ROLES) await tx.query('INSERT INTO ai_model_roles (organization_id, role, model_id) VALUES ($1, $2, $3)', [org, role, modelId]);
       } else {
@@ -453,13 +455,14 @@ export async function saveAiSettings(
       const same = await tx.query<{ id: string }>('SELECT id FROM ai_models WHERE provider_id = $1 AND model = $2', [main!.provider_id, model]);
       if (same[0] || main!.offered) {
         // The provider already has that model, or people may choose the old one: the tasks move to the new one.
-        target = same[0]?.id ?? (await insertModel(tx, { providerId: main!.provider_id, model, price }));
+        target = same[0]?.id ?? (await insertModel(tx, { providerId: main!.provider_id, model, price, ...asFound(input.found) }));
         moved = Boolean(same[0]);
         await tx.query('UPDATE ai_model_roles SET model_id = $3 WHERE organization_id = $1 AND model_id = $2', [org, main!.id, target]);
         await dropIfUnused(tx, main!.id, main!.provider_id);
       } else {
-        // Renamed in place: what its test found and the output limit were the previous model's.
-        await tx.query("UPDATE ai_models SET model = $2, label = '', probe = NULL, probed_at = NULL, max_output_tokens = NULL WHERE id = $1", [target, model]);
+        // Renamed in place: its name, what its test found and the output limit were the previous model's.
+        const { label = '', maxOutputTokens = null } = asFound(input.found);
+        await tx.query('UPDATE ai_models SET model = $2, label = $3, probe = NULL, probed_at = NULL, max_output_tokens = $4 WHERE id = $1', [target, model, label, maxOutputTokens]);
       }
     }
     // The form sends back the prices it showed, the previous model's: the one moved to keeps its own unless they were changed.
@@ -494,7 +497,7 @@ export async function setDelegation(db: Db, input: { organizationId: string; use
  */
 export async function helperModel(db: Db, box: SecretBox, input: { organizationId: string; teamId: string; force?: boolean | undefined }): Promise<ResolvedModel | null> {
   if (!(input.force ?? (await delegationOn(db, input.organizationId)))) return null;
-  // A model the platform no longer offers leaves the assistant without helpers, not without an answer.
+  // A model that cannot be used (its key no longer opens) leaves the assistant without helpers, not without an answer.
   const resolve = (role: AiRole) =>
     resolveModel(db, box, { organizationId: input.organizationId, teamId: input.teamId, role }).catch((err: unknown) => {
       if (err instanceof UserError) return null;
@@ -609,9 +612,17 @@ function checkMaxOutput(value: unknown): number | null {
   return value;
 }
 
-function modelPrice(kind: AiProvider, input: unknown, output: unknown): ModelPrice | null {
-  // Claude's prices are the platform's to know.
-  return kind === 'openai' ? checkPrices(input, output) : null;
+/** A Claude model's prices are the platform's to know; for one it does not, the organization may give them. */
+function claudePrice(model: string, input: unknown, output: unknown): ModelPrice | null {
+  return pricesKnown(model) ? null : checkOptionalPrices(input, output);
+}
+
+const modelPrice = (kind: AiProvider, model: string, input: unknown, output: unknown): ModelPrice | null =>
+  kind === 'openai' ? checkPrices(input, output) : claudePrice(model, input, output);
+
+/** The name and the output limit the API gave of a Claude model this version does not know. */
+function asFound(found: ClaudeModelInfo | undefined): { label?: string; maxOutputTokens?: number | null } {
+  return found ? { label: found.label.slice(0, MAX_LABEL), maxOutputTokens: found.maxOutputTokens } : {};
 }
 
 export async function addModel(
@@ -625,6 +636,8 @@ export async function addModel(
     priceOutput?: unknown;
     offered?: unknown;
     maxOutputTokens?: unknown;
+    /** What the API said of a Claude model this version does not know (the caller asks it). */
+    found?: ClaudeModelInfo | undefined;
   },
 ): Promise<string> {
   const p = await providerOf(db, input.organizationId, input.providerId);
@@ -632,14 +645,17 @@ export async function addModel(
   const model = p.kind === 'anthropic' ? checkClaudeModel(raw) : checkModelName(raw);
   const exists = await db.query('SELECT 1 FROM ai_models WHERE provider_id = $1 AND model = $2', [p.id, model]);
   if (exists.length) throw new UserError(`This provider already has the model "${model}".`, 'invalid', 'ai.model_exists', { p1: model });
+  if (p.kind === 'anthropic' && !knownModel(model) && !input.found) throw unknownModel(model);
+  const found = asFound(input.found);
+  const label = input.label === undefined ? '' : checkName(input.label, 'label');
   return insertModel(db, {
     providerId: p.id,
     model,
-    label: input.label === undefined ? '' : checkName(input.label, 'label'),
-    price: modelPrice(p.kind, input.priceInput, input.priceOutput),
+    label: label || (found.label ?? ''),
+    price: modelPrice(p.kind, model, input.priceInput, input.priceOutput),
     offered: input.offered === true,
-    // Claude's limits are the platform's to know.
-    maxOutputTokens: p.kind === 'openai' && input.maxOutputTokens !== undefined ? checkMaxOutput(input.maxOutputTokens) : null,
+    // A Claude model's limit is the API's to say.
+    maxOutputTokens: p.kind === 'openai' && input.maxOutputTokens !== undefined ? checkMaxOutput(input.maxOutputTokens) : (found.maxOutputTokens ?? null),
   });
 }
 
@@ -652,11 +668,10 @@ export async function updateModel(
   const label = input.label === undefined ? m.label : checkName(input.label, 'label');
   const pricesGiven = input.priceInput !== undefined || input.priceOutput !== undefined;
   const price = pricesGiven
-    ? modelPrice(m.kind, input.priceInput === undefined ? m.price_input : input.priceInput, input.priceOutput === undefined ? m.price_output : input.priceOutput)
+    ? modelPrice(m.kind, m.model, input.priceInput === undefined ? m.price_input : input.priceInput, input.priceOutput === undefined ? m.price_output : input.priceOutput)
     : m.price_input !== null && m.price_output !== null
       ? { input: m.price_input, output: m.price_output }
       : null;
-  if (input.offered === true && isRetired(m)) throw new UserError(`The model "${m.model}" is no longer offered.`, 'invalid', 'ai.choose_model', { p1: m.model });
   const offered = input.offered === undefined ? m.offered : input.offered === true;
   await db.query('UPDATE ai_models SET label = $2, price_input = $3, price_output = $4, offered = $5, max_output_tokens = $6 WHERE id = $1', [
     m.id,
@@ -685,7 +700,6 @@ export async function setRoles(db: Db, input: { organizationId: string; roles: u
   const checked: [AiRole, string][] = [];
   for (const [role, id] of entries) {
     const m = await modelOf(db, input.organizationId, id);
-    if (isRetired(m)) throw new UserError(`The model "${m.model}" is no longer offered. Choose another one.`, 'invalid', 'ai.choose_model', { p1: m.model });
     checked.push([role as AiRole, m.id]);
   }
   await db.transaction(async (tx) => {
@@ -723,5 +737,5 @@ export async function saveProbe(db: Db, modelId: string, checks: ProbeCheck[]): 
 /** Every usable model of the organization, for choosing one to evaluate. */
 export async function modelsOf(db: Db, organizationId: string): Promise<ModelChoice[]> {
   const rows = await db.query<Joined>(`${joined()} WHERE p.organization_id = $1 ORDER BY p.name, m.label, m.model`, [organizationId]);
-  return rows.filter((r) => !isRetired(r)).map((r) => ({ id: r.id, label: labelOf(r), provider: r.provider_name }));
+  return rows.map((r) => ({ id: r.id, label: labelOf(r), provider: r.provider_name }));
 }

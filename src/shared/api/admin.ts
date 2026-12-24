@@ -564,15 +564,14 @@ export interface AiSettings {
   /** The API's address, for another provider's model. */
   base_url: string | null;
   model: string;
-  /** Another provider's prices, in US dollars per million tokens. */
+  /** The prices the organization gave, in US dollars per million tokens: another provider's model's, or a Claude model's the platform does not know. */
   price_input: number | null;
   price_output: number | null;
-  /** The platform no longer offers the chosen model: the assistant stops until an admin chooses another. */
-  model_retired?: boolean;
   team_monthly_limit_usd: number;
   /** The assistant may hand side questions to helpers, which explore with the model of the explore task. */
   delegation?: boolean;
   updated_at: string | null;
+  /** The Claude models offered by name; any other the API has can be written. */
   models: { id: string; label: string }[];
   /** Where the organization's models run, each with its own key. */
   providers: AiProviderView[];
@@ -660,12 +659,18 @@ export interface AiModelView {
   price_output: number | null;
   /** People may choose it for a conversation. */
   offered: boolean;
-  retired: boolean;
-  /** The most output tokens it gives, when the admin said. */
+  /** What it costs is known; if not, its use is counted at the highest price the platform knows. */
+  priced: boolean;
+  /** The most output tokens it gives, when the admin (or Claude's API) said. */
   max_output_tokens: number | null;
   /** Its last test, and when it ran. */
   probe: ProbeCheck[] | null;
   probed_at: string | null;
+}
+
+/** The Claude models a provider's key may use now, as Anthropic's API lists them. */
+export interface ClaudeModelNames {
+  models: { id: string; label: string }[];
 }
 
 export interface AiProviderView {

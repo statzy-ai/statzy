@@ -2,16 +2,17 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
-import { featureKey, refusesContextManagement, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import { buildRequest, featureKey, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import { refusedOptions, withOptionalFeatures } from '../src/ai/providers/optional.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { buildWorld, type World } from './helpers.js';
 import { message } from './support/model.js';
 
 /**
- * Clearing old tool results and summarizing long conversations are beta
- * options of the API. If the API ever refuses them, the assistant must keep
- * working without them. (A file of its own: what the process learns here
- * lasts for the rest of the process.)
+ * Much of what the assistant asks of Claude's API is optional: betas that may
+ * be withdrawn, and settings some models do not take. If the API refuses one,
+ * the assistant must keep working without it. (A file of its own: what the
+ * process learns here lasts for the rest of the process.)
  */
 
 let world: World;
@@ -29,15 +30,58 @@ afterAll(async () => {
 const refusal = (message: string) =>
   new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message } }, message, new Headers());
 
-describe('when the API refuses the context-management options', () => {
-  it('recognises the refusal, and nothing else', () => {
-    expect(refusesContextManagement(refusal('context_management.edits.1: Input tag \'compact_20260112\' found using \'type\' does not match'))).toBe(true);
-    expect(refusesContextManagement(refusal('Unexpected value(s) `compact-2026-01-12` for the `anthropic-beta` header.'))).toBe(true);
-    expect(refusesContextManagement(refusal('prompt is too long: 1048577 tokens > 1000000 maximum'))).toBe(false);
-    expect(refusesContextManagement(new Error('context_management'))).toBe(false);
-    // Another beta header, or words that only look alike, leave the options on.
-    expect(refusesContextManagement(refusal('Unexpected value(s) `server-side-fallback-2026-07-01` for the `anthropic-beta` header.'))).toBe(false);
-    expect(refusesContextManagement(refusal('messages.3.content: edits are not allowed in a compact form'))).toBe(false);
+describe('when the API refuses an optional feature', () => {
+  const full = buildRequest('claude-newer-9', [], [{ role: 'user', content: 'Hi' }]);
+
+  it('recognises which one from what the API says, and nothing in any other error', () => {
+    const named = (message: string) => refusedOptions(refusal(message), full);
+    expect(named("context_management.edits.1: Input tag 'compact_20260112' found using 'type' does not match")).toEqual(['trimming long conversations']);
+    expect(named('Unexpected value(s) `compact-2026-01-12` for the `anthropic-beta` header.')).toEqual(['trimming long conversations']);
+    expect(named('Unexpected value(s) `server-side-fallback-2026-07-01` for the `anthropic-beta` header.')).toEqual(['a fallback model for declined requests']);
+    expect(named('Unexpected value(s) `thinking-display-updates-2026-08-18`, `thinking-binding-controls-2026-08-01` for the `anthropic-beta` header.')).toEqual([
+      'progress notes',
+      'setting aside reasoning that no longer matches',
+    ]);
+    expect(named('This model does not support the effort parameter.')).toEqual(['the effort level']);
+    expect(named('adaptive thinking is not supported on this model')).toEqual(['adaptive thinking']);
+    expect(named('prompt is too long: 1048577 tokens > 1000000 maximum')).toEqual([]);
+    expect(named('messages.3.content: edits are not allowed in a compact form')).toEqual([]);
+    expect(refusedOptions(new Error('context_management'), full)).toEqual([]);
+    // Nothing is left out twice: what the request no longer asks for cannot be what was refused.
+    const { context_management: _gone, ...rest } = full;
+    expect(refusedOptions(refusal('context_management: Extra inputs are not permitted'), rest)).toEqual([]);
+  });
+
+  it('asks again without each one refused, down to a bare request, and remembers it for that model only', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const seen: BetaMessageStreamParams[] = [];
+    // A model that takes none of it, one refusal at a time, as the API answers.
+    const bare: ModelCall = async (params) => {
+      seen.push(params);
+      if (params.betas?.length) throw refusal(`Unexpected value(s) \`${params.betas[0]}\` for the \`anthropic-beta\` header.`);
+      if (params.output_config) throw refusal('This model does not support the effort parameter.');
+      if (params.thinking) throw refusal('adaptive thinking is not supported on this model');
+      return message([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
+    };
+    const quiet = { onBlock: () => undefined, onText: () => undefined, onThinking: () => undefined };
+    await withOptionalFeatures(bare, 'row-9')(full, quiet, new AbortController().signal);
+    const last = seen.at(-1)!;
+    expect(last).toMatchObject({ model: 'claude-newer-9', max_tokens: full.max_tokens, system: full.system, messages: full.messages });
+    expect([last.betas, last.output_config, last.thinking, last.context_management, last.fallbacks]).toEqual([[], undefined, undefined, undefined, undefined]);
+    // The request given is left as it was: its caller may send it to another model.
+    expect(full.betas).toHaveLength(5);
+
+    seen.length = 0;
+    await withOptionalFeatures(bare, 'row-9')(full, quiet, new AbortController().signal);
+    expect(seen).toHaveLength(1);
+    await withOptionalFeatures(bare, 'row-10')(full, quiet, new AbortController().signal);
+    expect(seen.length).toBeGreaterThan(2);
+    // Any other error is the caller's.
+    const broken: ModelCall = async () => {
+      throw refusal('messages: roles must alternate');
+    };
+    await expect(withOptionalFeatures(broken, 'row-9')(full, quiet, new AbortController().signal)).rejects.toThrow('roles must alternate');
+    warn.mockRestore();
   });
 
   it('remembers a refusal for one organization’s model only', () => {
@@ -46,9 +90,9 @@ describe('when the API refuses the context-management options', () => {
     expect(featureKey('org-a', 'claude-opus-5-5', undefined)).not.toBe(featureKey('org-a', 'claude-sonnet-5-5', undefined));
   });
 
-  it('asks again without them, keeps answering, and stops sending them', async () => {
+  it('keeps answering in a conversation when long ones can no longer be trimmed, and stops asking for it', async () => {
     const seen: BetaMessageStreamParams[] = [];
-    const model: ModelCall = async (params) => {
+    const api: ModelCall = async (params) => {
       seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
       if (params.context_management) throw refusal("context_management: Extra inputs are not permitted");
       return message([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
@@ -58,7 +102,7 @@ describe('when the API refuses the context-management options', () => {
     const say = async (text: string, name = 'claude-opus-5-5') => {
       const conv = await conversations.create({ model: name, dashboardId: null });
       const events: ChatEvent[] = [];
-      await runTurn({ services: world.services, who: ana, conversations, model, retryDelay: () => 0 }, { conversation: conv, text }, (e) => events.push(e), new AbortController().signal);
+      await runTurn({ services: world.services, who: ana, conversations, model: withOptionalFeatures(api, name), retryDelay: () => 0 }, { conversation: conv, text }, (e) => events.push(e), new AbortController().signal);
       return events;
     };
 

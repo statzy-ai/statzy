@@ -115,6 +115,8 @@ export function apiRoutes(root: Hono, services: McpServices, options: ApiOptions
     mailer: options.mailer,
     checkAiKey: options.ai?.checkKey,
     checkOpenAiKey: options.ai?.checkOpenAiKey,
+    findClaudeModel: options.ai?.findClaudeModel,
+    listClaudeModels: options.ai?.listClaudeModels,
     model: options.ai?.model,
     addressOf: k.addressOf,
   });

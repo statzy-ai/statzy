@@ -7,7 +7,7 @@ import { AssistantSettings } from '../../web/src/pages/AdminAssistant';
 import { ConfirmHost } from '../../web/src/ui';
 import { Fail, fakeServer } from './fake-server';
 
-/** The organization's assistant settings, and a model the platform no longer offers. */
+/** The organization's assistant settings, and a Claude model the platform does not know. */
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,7 +39,7 @@ const settings = (over: Partial<OrganizationAi> = {}): OrganizationAi => ({
       key_hint: 'sk-…abcd',
       updated_at: '2026-12-01T10:00:00Z',
       models: [
-        { id: 'm1', model: 'claude-old', label: '', name: 'claude-old', price_input: null, price_output: null, offered: false, retired: true, max_output_tokens: null, probe: null, probed_at: null },
+        { id: 'm1', model: 'claude-old', label: '', name: 'claude-old', price_input: null, price_output: null, offered: false, priced: false, max_output_tokens: null, probe: null, probed_at: null },
       ],
     },
   ],
@@ -48,14 +48,25 @@ const settings = (over: Partial<OrganizationAi> = {}): OrganizationAi => ({
   ...over,
 });
 
+/** The names the provider's key may use, asked for when a model is written. */
+const CLAUDE_NAMES = {
+  'GET /api/admin/orgs/demo/ai/providers/p1/claude-models': () => ({
+    models: [
+      { id: 'claude-new', label: 'Claude New' },
+      { id: 'claude-newer', label: 'Claude Newer' },
+    ],
+  }),
+};
+
 function setup(first: OrganizationAi) {
   let current = first;
   const server = fakeServer({
     'GET /api/admin/orgs/demo/ai': () => current,
     'PUT /api/admin/orgs/demo/ai': (r) => {
-      current = settings({ model: (r.body as { model: string }).model, model_retired: false });
+      current = settings({ model: (r.body as { model: string }).model });
       return current;
     },
+    ...CLAUDE_NAMES,
   });
   render(<AssistantSettings org="demo" />);
   return server;
@@ -72,6 +83,7 @@ describe('AssistantSettings', () => {
         fail = true;
         return settings({ model: 'claude-fast' });
       },
+      ...CLAUDE_NAMES,
     });
     render(<AssistantSettings org="demo" />);
     const user = userEvent.setup({ delay: null });
@@ -86,24 +98,44 @@ describe('AssistantSettings', () => {
     expect(screen.getByRole('combobox', { name: t('ai.model') })).toBeTruthy();
   });
 
-  it('warns that the chosen model is retired, and makes the admin choose another before saving', async () => {
-    const server = setup(settings({ model_retired: true }));
-    await screen.findByText(t('ai.modelRetired', { model: 'claude-old' }));
-    // The retired model is not among the choices: nothing is chosen yet.
-    expect(modelSelect().value).toBe('');
-    const placeholder = screen.getByRole('option', { name: t('ai.modelRetired.choose') }) as HTMLOptionElement;
-    expect(placeholder.disabled).toBe(true);
-    expect(modelSelect().required).toBe(true);
-    expect(modelSelect().checkValidity()).toBe(false);
-
+  it('takes a model it does not know as it is written, with the names the key may use, and optional prices', async () => {
+    const server = setup(settings({ model: 'claude-new' }));
     const user = userEvent.setup({ delay: null });
-    await user.selectOptions(modelSelect(), 'claude-fast');
-    await user.click(within(modelSelect().form!).getByRole('button', { name: t('common.save') }));
-    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai')).toHaveLength(1));
-    expect(server.to('PUT /api/admin/orgs/demo/ai')[0]!.body).toEqual({ provider: 'anthropic', model: 'claude-fast', team_monthly_limit_usd: 50 });
+    await waitFor(() => expect(modelSelect().value).toBe('claude-new'));
+    // A model it knows: no name to write, no prices, and nothing asked of the API.
+    expect(screen.queryByLabelText(t('ai.model.otherName'))).toBeNull();
+    expect(screen.queryByLabelText(t('ai.priceInput'))).toBeNull();
+    expect(server.to('GET /api/admin/orgs/demo/ai/providers/p1/claude-models')).toHaveLength(0);
+
+    await user.selectOptions(modelSelect(), t('ai.model.other'));
+    const name = screen.getByLabelText(t('ai.model.otherName')) as HTMLInputElement;
+    expect(name.value).toBe('');
+    expect(name.checkValidity()).toBe(false);
+    // Suggested: the ones that are not in the list already.
+    await waitFor(() => expect([...name.list!.options].map((o) => o.value)).toEqual(['claude-newer']));
+    await user.type(name, 'claude-newer');
+    expect((screen.getByLabelText(t('ai.priceInput')) as HTMLInputElement).required).toBe(false);
+    const save = () => user.click(within(modelSelect().form!).getByRole('button', { name: t('common.save') }));
+    await save();
     await screen.findByText(t('ai.saved'));
-    expect(screen.queryByText(t('ai.modelRetired', { model: 'claude-old' }))).toBeNull();
-    expect(modelSelect().value).toBe('claude-fast');
+    expect(server.to('PUT /api/admin/orgs/demo/ai')[0]!.body).toEqual({ provider: 'anthropic', model: 'claude-newer', price_input: null, price_output: null, team_monthly_limit_usd: 50 });
+
+    // Saved, it is still shown as written; emptied to write another, it stays a field.
+    expect((screen.getByLabelText(t('ai.model.otherName')) as HTMLInputElement).value).toBe('claude-newer');
+    await user.clear(screen.getByLabelText(t('ai.model.otherName')));
+    await user.type(screen.getByLabelText(t('ai.model.otherName')), 'claude-newest');
+    await user.type(screen.getByLabelText(t('ai.priceInput')), '3');
+    await user.type(screen.getByLabelText(t('ai.priceOutput')), '12');
+    await save();
+    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai')).toHaveLength(2));
+    expect(server.to('PUT /api/admin/orgs/demo/ai')[1]!.body).toMatchObject({ model: 'claude-newest', price_input: 3, price_output: 12 });
+
+    // Back to one of the list: its prices are the platform's.
+    await user.selectOptions(modelSelect(), 'claude-fast');
+    expect(screen.queryByLabelText(t('ai.priceInput'))).toBeNull();
+    await save();
+    await waitFor(() => expect(server.to('PUT /api/admin/orgs/demo/ai')).toHaveLength(3));
+    expect(server.to('PUT /api/admin/orgs/demo/ai')[2]!.body).toEqual({ provider: 'anthropic', model: 'claude-fast', team_monthly_limit_usd: 50 });
   });
 
   it('switches to another provider: a known service fills the address, and the model and prices go with it', async () => {
@@ -137,7 +169,7 @@ describe('AssistantSettings', () => {
   });
 
   it('turns the assistant off only once the admin read all it deletes', async () => {
-    const server = fakeServer({ 'GET /api/admin/orgs/demo/ai': () => settings(), 'DELETE /api/admin/orgs/demo/ai': () => ({ ok: true }) });
+    const server = fakeServer({ ...CLAUDE_NAMES, 'GET /api/admin/orgs/demo/ai': () => settings(), 'DELETE /api/admin/orgs/demo/ai': () => ({ ok: true }) });
     render(<AssistantSettings org="demo" />);
     render(<ConfirmHost />);
     const user = userEvent.setup({ delay: null });
@@ -149,11 +181,10 @@ describe('AssistantSettings', () => {
     await waitFor(() => expect(server.to('DELETE /api/admin/orgs/demo/ai')).toHaveLength(1));
   });
 
-  it('shows the chosen model as it is when it is still offered', async () => {
-    setup(settings({ model: 'claude-new' }));
-    await waitFor(() => expect(modelSelect().value).toBe('claude-new'));
-    expect(screen.queryByText(t('ai.modelRetired', { model: 'claude-new' }))).toBeNull();
-    expect(screen.queryByRole('option', { name: t('ai.modelRetired.choose') })).toBeNull();
+  it('shows a model it does not know as written, without asking the admin to choose another', async () => {
+    setup(settings());
+    expect(((await screen.findByLabelText(t('ai.model.otherName'))) as HTMLInputElement).value).toBe('claude-old');
+    expect(within(modelSelect()).getAllByRole('option').map((o) => o.textContent)).toEqual(['Claude New', 'Claude Fast', t('ai.model.other')]);
   });
 });
 
@@ -166,7 +197,7 @@ describe('more models', () => {
     price_input: null,
     price_output: null,
     offered,
-    retired: false,
+    priced: true,
     max_output_tokens: null,
     probe: null,
     probed_at: null,
@@ -202,7 +233,7 @@ describe('more models', () => {
             price_input: 0,
             price_output: 0,
             offered: true,
-            retired: false,
+            priced: true,
             max_output_tokens: 8192,
             probe: [
               { check: 'text', ok: true, ms: 120 },
@@ -218,7 +249,7 @@ describe('more models', () => {
 
   function open(over: Partial<OrganizationAi>, routes: Parameters<typeof fakeServer>[0] = {}) {
     const current = settings(over);
-    const server = fakeServer({ 'GET /api/admin/orgs/demo/ai': () => current, ...routes });
+    const server = fakeServer({ ...CLAUDE_NAMES, 'GET /api/admin/orgs/demo/ai': () => current, ...routes });
     render(<AssistantSettings org="demo" />);
     return server;
   }
@@ -293,9 +324,10 @@ describe('more models', () => {
       'POST /api/admin/orgs/demo/ai/providers/p9/models': () => ({ ...settings(two()), id: 'm9' }),
     });
     const user = userEvent.setup({ delay: null });
-    // Claude's models are a list, without the ones the provider already has.
+    // Claude's models are a list, without the ones the provider already has: with every one added, another is written.
     const which = (await screen.findByRole('combobox', { name: t('ai.models.newModel') })) as HTMLSelectElement;
-    expect([...which.options].map((o) => o.value)).toEqual([]);
+    expect([...which.options].map((o) => o.textContent)).toEqual([t('ai.model.other')]);
+    expect(screen.getByLabelText(t('ai.model.otherName'))).toBeTruthy();
     await user.selectOptions(screen.getByRole('combobox', { name: t('ai.models.addTo') }), '__new__');
     await user.type(screen.getByLabelText(t('ai.models.newUrl')), 'https://api.example.com/v1');
     await user.type(screen.getByLabelText(t('ai.models.newKey')), 'sk-example');
@@ -312,6 +344,7 @@ describe('more models', () => {
     let current = settings(two());
     let tries = 0;
     const server = fakeServer({
+      ...CLAUDE_NAMES,
       'GET /api/admin/orgs/demo/ai': () => current,
       'POST /api/admin/orgs/demo/ai/providers': () => {
         const base = two();

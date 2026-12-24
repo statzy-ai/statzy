@@ -11,7 +11,7 @@ import { message } from './support/model.js';
 
 /**
  * The assistant, continued: attachments read with the hardened workbook
- * reader, usage of answers that do not finish, fallback answers, retired
+ * reader, usage of answers that do not finish, fallback answers, newer
  * models, long conversations and the size of what is sent.
  */
 
@@ -315,44 +315,51 @@ describe('reasoning the API set aside', () => {
 
 // ---------------------------------------------------------------- models the platform no longer offers
 
-describe('a model the platform no longer offers', () => {
-  const RETIRED = 'claude-retired-1';
+describe('a model this version does not know', () => {
+  const NEWER = 'claude-newer-9';
   const orgId = () => ana.organizationId;
-  /** Renames the organization's models, as if they were stored before the platform stopped offering them. */
+  /** Renames the organization's models, as another version of the platform may have stored them. */
   const renameModels = (model: string) =>
     world.db.query('UPDATE ai_models SET model = $2 WHERE provider_id IN (SELECT id FROM ai_providers WHERE organization_id = $1)', [orgId(), model]);
 
-  it('makes the organization choose again, and stops the assistant saying so, without putting another in its place', async () => {
-    const { aiCredentials, readAiSettings, saveAiSettings } = await import('../src/ai/registry.js');
-    const { teamUsage } = await import('../src/ai/settings.js');
+  it('is used like any other, and counted at the prices the organization gives, or at the highest known until it does', async () => {
+    const { aiCredentials, saveAiSettings } = await import('../src/ai/registry.js');
+    const { costOf } = await import('../src/ai/settings.js');
     const box = world.services.pool.box;
-    await saveAiSettings(world.db, box, { organizationId: orgId(), userId: ana.userId, apiKey: 'sk-ant-test-0123456789abcdef', model: 'claude-opus-5-5' });
-    await renameModels(RETIRED);
-
-    expect(await readAiSettings(world.db, orgId())).toMatchObject({ model: RETIRED, model_retired: true });
-    expect(await teamUsage(world.db, { teamId: ana.teamId, timeZone: 'UTC' })).toMatchObject({ enabled: true, model_retired: true });
-    await expect(aiCredentials(world.db, box, orgId())).rejects.toMatchObject({ code: 'ai.model_retired', params: { p1: RETIRED } });
-    // Saving anything else, or the same model back, asks for a model.
-    const save = (fields: { model?: string; teamMonthlyLimitUsd?: unknown }) => saveAiSettings(world.db, box, { organizationId: orgId(), userId: ana.userId, ...fields });
-    await expect(save({ teamMonthlyLimitUsd: 30 })).rejects.toMatchObject({ code: 'ai.choose_model', params: { p1: RETIRED } });
-    await expect(save({ model: RETIRED })).rejects.toMatchObject({ code: 'ai.choose_model' });
+    const save = (fields: Partial<Parameters<typeof saveAiSettings>[2]>) => saveAiSettings(world.db, box, { organizationId: orgId(), userId: ana.userId, ...fields });
+    await save({ apiKey: 'sk-ant-test-0123456789abcdef', model: 'claude-opus-5-5' });
+    // Only once the API said it has it: a name that nobody looked up, or that is no Claude name, is refused.
+    await expect(save({ model: NEWER })).rejects.toMatchObject({ code: 'ai.bad_model', params: { p1: NEWER } });
     await expect(save({ model: 'toString' })).rejects.toMatchObject({ code: 'ai.bad_model' });
-    expect((await readAiSettings(world.db, orgId())).model).toBe(RETIRED);
-    // Choosing one brings the assistant back.
-    expect(await save({ model: 'claude-sonnet-5-5' })).toMatchObject({ model: 'claude-sonnet-5-5', model_retired: false });
-    expect((await aiCredentials(world.db, box, orgId()))!.model).toBe('claude-sonnet-5-5');
-    // Another provider's model is the organization's to name: never retired, for the team either.
-    await world.db.query("UPDATE ai_providers SET kind = 'openai', base_url = 'https://api.example.com/v1' WHERE organization_id = $1", [orgId()]);
-    await renameModels('gpt-4.1-mini');
-    expect(await readAiSettings(world.db, orgId())).toMatchObject({ model_retired: false });
-    expect(await teamUsage(world.db, { teamId: ana.teamId, timeZone: 'UTC' })).toMatchObject({ enabled: true, model_retired: false });
-    await world.db.query("UPDATE ai_providers SET kind = 'anthropic', base_url = NULL WHERE organization_id = $1", [orgId()]);
-    await renameModels('claude-sonnet-5-5');
+    const found = { id: NEWER, label: 'Claude Newer 9', maxOutputTokens: 32_000 };
+    const view = await save({ model: NEWER, found });
+    expect(view.model).toBe(NEWER);
+    expect(view.providers[0]!.models).toEqual([expect.objectContaining({ model: NEWER, name: 'Claude Newer 9', priced: false, max_output_tokens: 32_000 })]);
+    const usage = { input_tokens: 1_000_000, output_tokens: 100_000, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 0 } as never;
+    const unpriced = (await aiCredentials(world.db, box, orgId()))!;
+    expect(unpriced).toMatchObject({ model: NEWER, label: 'Claude Newer 9', maxOutputTokens: 32_000 });
+    expect(unpriced.price).toBeUndefined();
+    expect(costOf(usage, NEWER).usd).toBeGreaterThanOrEqual(costOf(usage, 'claude-fable-5-2').usd);
+
+    // Its own prices, with Claude's part for the cached input; saving something else keeps them.
+    await expect(save({ priceInput: 3 })).rejects.toMatchObject({ code: 'ai.prices_both' });
+    expect(await save({ priceInput: 3, priceOutput: 12 })).toMatchObject({ price_input: 3, price_output: 12, providers: [{ models: [{ priced: true }] }] });
+    expect(await save({ teamMonthlyLimitUsd: 50 })).toMatchObject({ model: NEWER, price_input: 3, price_output: 12 });
+    const { price } = (await aiCredentials(world.db, box, orgId()))!;
+    expect(costOf(usage, NEWER, price).usd).toBeCloseTo(3 + 1.2 + 0.3, 6);
+    // A declined request answered by another model is counted at that one's prices.
+    const fallback = { ...(usage as object), iterations: [{ type: 'message', model: NEWER, input_tokens: 1_000_000, output_tokens: 0 }, { type: 'fallback_message', model: 'claude-opus-4-8', input_tokens: 1_000_000, output_tokens: 0 }] } as never;
+    expect(costOf(fallback, NEWER, price)).toMatchObject({ usd: 8, served: 'claude-opus-4-8' });
+
+    // Back to one the platform knows: its prices and name are the platform's again.
+    const back = await save({ model: 'claude-sonnet-5-5' });
+    expect(back).toMatchObject({ model: 'claude-sonnet-5-5', price_input: null });
+    expect(back.providers[0]!.models).toEqual([expect.objectContaining({ name: 'Claude Sonnet 5.5', priced: true, max_output_tokens: null })]);
   });
 
   it("goes on with the organization's model, and says so when it changes in the middle of a conversation", async () => {
     const { saveAiSettings } = await import('../src/ai/registry.js');
-    const conv = await newConversation(RETIRED);
+    const conv = await newConversation(NEWER);
     replies.push({ content: [{ type: 'text', text: 'Hello.' }] }, { content: [{ type: 'text', text: 'Again.' }] }, { content: [{ type: 'text', text: 'Once more.' }] });
     const events = await turn(conv, 'Hello', scripted);
     expect(events.filter((e) => e.type === 'error')).toEqual([]);
@@ -372,12 +379,18 @@ describe('a model the platform no longer offers', () => {
     expect(seen[2]!.model).toBe('claude-opus-5-5');
   });
 
-  it('answers nothing when the organization has no offered model either', async () => {
-    await renameModels(RETIRED);
-    const conv = await newConversation(RETIRED);
-    const events = await turn(conv, 'Hello', scripted);
-    expect(events.find((e) => e.type === 'error')).toMatchObject({ code: 'ai.model_retired', params: { p1: RETIRED } });
-    expect(seen).toEqual([]);
+  it('says that a model is gone when the API no longer has it, and puts no other in its place', async () => {
+    await renameModels(NEWER);
+    const conv = await newConversation(NEWER);
+    const asked: string[] = [];
+    const gone: ModelCall = async (params) => {
+      asked.push(params.model);
+      const said = `model: ${params.model}`;
+      throw new Anthropic.NotFoundError(404, { type: 'error', error: { type: 'not_found_error', message: said } }, said, new Headers());
+    };
+    const events = await turn(conv, 'Hello', gone);
+    expect(events.find((e) => e.type === 'error')).toMatchObject({ code: 'ai.model_retired', params: { p1: NEWER } });
+    expect(asked).toEqual([NEWER]);
     await renameModels('claude-opus-5-5');
   });
 });

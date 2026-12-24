@@ -16,12 +16,16 @@ export type { AiProvider } from '../shared/api/admin.js';
  */
 
 /**
- * The Claude models the platform offers. `fallbacks`: the API may answer a
- * declined request with another model. `updates`: it writes short progress
- * notes between tool calls, shown while it works.
+ * The Claude models this version knows: offered by name, with their prices
+ * below. Any other the API has can be named too (src/ai/providers/anthropic.ts
+ * asks it). `fallbacks`: the API may answer a declined request with another
+ * model. `updates`: it writes short progress notes between tool calls, shown
+ * while it works. The first is the one a new assistant starts with.
  */
 export const AI_MODELS = {
   'claude-opus-5-5': { label: 'Claude Opus 5.5', fallbacks: true, updates: true },
+  'claude-opus-5-6': { label: 'Claude Opus 5.6', fallbacks: true, updates: true },
+  'claude-sonnet-5-6': { label: 'Claude Sonnet 5.6', fallbacks: true, updates: true },
   'claude-sonnet-5-5': { label: 'Claude Sonnet 5.5', fallbacks: true, updates: true },
   'claude-haiku-5-5': { label: 'Claude Haiku 5.5', fallbacks: false, updates: false },
   'claude-fable-5-2': { label: 'Claude Fable 5.2', fallbacks: true, updates: true },
@@ -29,10 +33,12 @@ export const AI_MODELS = {
 export type AiModel = keyof typeof AI_MODELS;
 export const DEFAULT_MODEL: AiModel = 'claude-opus-5-5';
 
-/** What a model of another provider costs, in US dollars per million tokens; the organization says it. */
+/** What a model the platform has no prices for costs, in US dollars per million tokens; the organization says it. */
 export interface ModelPrice {
   input: number;
   output: number;
+  /** It is a Claude model: its cached input has prices of its own, a part of the input's. */
+  claude?: true;
 }
 
 /** A model name as the other provider writes it: gpt-…, gemini-…, mistral-large-latest, llama3.3:70b, org/model… */
@@ -59,6 +65,8 @@ interface Price extends Rates {
   over?: Rates & { promptTokens: number };
 }
 const PRICES: Record<string, Price> = {
+  'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
+  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite5m: 5, cacheWrite1h: 8 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite5m: 2.5, cacheWrite1h: 4 },
   'claude-fable-5-2': { input: 8, output: 40, cacheRead: 0.2, cacheWrite5m: 10, cacheWrite1h: 16 },
@@ -76,6 +84,9 @@ const PRICES: Record<string, Price> = {
   'claude-opus-4-8': { input: 5, output: 25, cacheRead: 0.5, cacheWrite5m: 6.25, cacheWrite1h: 10 },
   'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite5m: 2.5, cacheWrite1h: 4 },
 };
+/** Whether the platform knows what a Claude model costs. */
+export const pricesKnown = (model: string): boolean => Object.hasOwn(PRICES, model);
+
 /** Unknown models are counted at the highest known price, each part of it, so the limit errs on the safe side. */
 const FALLBACK_PRICE: Price = (() => {
   const all = Object.values(PRICES);
@@ -101,9 +112,14 @@ interface TokenCounts {
   cache_creation?: { ephemeral_5m_input_tokens: number; ephemeral_1h_input_tokens: number } | null;
 }
 
+/** The prices the organization gave, with the cached input's: Claude's usual parts of the input price, or the input price itself for another provider, to err safe. */
+function ratesOf(own: ModelPrice): Price {
+  const [read, write5m, write1h] = own.claude ? [0.1, 1.25, 2] : [1, 1, 1];
+  return { input: own.input, output: own.output, cacheRead: own.input * read!, cacheWrite5m: own.input * write5m!, cacheWrite1h: own.input * write1h! };
+}
+
 function priced(model: string, u: TokenCounts, own?: ModelPrice): UsageCost {
-  // Another provider's model, at the prices the organization gave (its cached input at the input price, to err safe).
-  const base: Price = own ? { input: own.input, output: own.output, cacheRead: own.input, cacheWrite5m: own.input, cacheWrite1h: own.input } : (PRICES[model] ?? FALLBACK_PRICE);
+  const base: Price = own ? ratesOf(own) : (PRICES[model] ?? FALLBACK_PRICE);
   const input = u.input_tokens ?? 0;
   const output = u.output_tokens ?? 0;
   const cacheRead = u.cache_read_input_tokens ?? 0;
@@ -131,14 +147,14 @@ function priced(model: string, u: TokenCounts, own?: ModelPrice): UsageCost {
  */
 export function costOf(usage: BetaUsage, model: string, own?: ModelPrice): UsageCost {
   const parts = usage.iterations?.length ? usage.iterations : null;
-  if (!parts || own) return priced(model, usage, own);
+  if (!parts || (own && !own.claude)) return priced(model, usage, own);
   const total: UsageCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };
   let served: string | null = null;
   for (const it of parts) {
     if (!('input_tokens' in it)) continue;
     const m = 'model' in it && typeof it.model === 'string' && it.model ? it.model : model;
     if (it.type === 'fallback_message') served = m;
-    const c = priced(m, it as TokenCounts);
+    const c = priced(m, it as TokenCounts, m === model ? own : undefined);
     total.input += c.input;
     total.output += c.output;
     total.cacheRead += c.cacheRead;
@@ -150,19 +166,18 @@ export function costOf(usage: BetaUsage, model: string, own?: ModelPrice): Usage
 
 // ---------------------------------------------------------------- checks
 
-/** The Claude models to choose from. */
+/** The Claude models offered by name. */
 export const MODEL_LIST = (Object.keys(AI_MODELS) as AiModel[]).map((id) => ({ id, label: AI_MODELS[id].label }));
 
-/**
- * The id as a model the platform offers, or null when it offers no such
- * model (any more). Nothing is put in its place: a dearer or different model
- * is the organization's choice, never a silent default.
- */
-export function offeredModel(value: string | null | undefined): AiModel | null {
+/** The id as a Claude model this version knows, or null when it does not (a newer one, or one it stopped listing). */
+export function knownModel(value: string | null | undefined): AiModel | null {
   return value && Object.hasOwn(AI_MODELS, value) ? (value as AiModel) : null;
 }
 
-/** For people using the assistant: the organization's model is gone until an admin chooses another one. */
+/**
+ * For people using the assistant: the API no longer has the organization's model, until an admin chooses another
+ * one. Nothing is put in its place: a dearer or different model is the organization's choice, never a silent default.
+ */
 export function retiredModelError(model: string): UserError {
   return new UserError(
     `The assistant's model (${model}) is no longer offered. An organization admin needs to choose another one in Settings.`,
@@ -172,22 +187,18 @@ export function retiredModelError(model: string): UserError {
   );
 }
 
-/** For the admin saving the settings: the stored model is gone, so one must be chosen. */
-export const chooseModel = (model: string) =>
-  new UserError(`The model "${model}" is no longer offered. Choose another one.`, 'invalid', 'ai.choose_model', { p1: model });
-
 export function checkProvider(value: unknown): AiProvider {
   if (AI_PROVIDERS.includes(value as AiProvider)) return value as AiProvider;
   throw new UserError(`Unknown provider "${String(value)}".`, 'invalid', 'ai.bad_provider', { p1: String(value) });
 }
 
-/** A Claude model the platform offers. */
-export function checkClaudeModel(model: string, stored?: string): AiModel {
-  const offered = offeredModel(model);
-  if (offered) return offered;
-  // The model it had is gone (the form sends it back as it was): it has to choose again, whatever else changes.
-  if (model === stored) throw chooseModel(model);
-  throw new UserError(`Unknown model "${model}".`, 'invalid', 'ai.bad_model', { p1: model });
+export const unknownModel = (model: string) => new UserError(`Anthropic's API has no model "${model}", or this key may not use it.`, 'invalid', 'ai.bad_model', { p1: model });
+
+/** The name of a Claude model, by its shape. Whether the API has one this version does not know is asked before it is saved. */
+export function checkClaudeModel(value: string): string {
+  const model = value.trim();
+  if (!/^claude-[a-z0-9][a-z0-9.-]{0,99}$/.test(model)) throw unknownModel(model);
+  return model;
 }
 
 export function checkLimit(value: unknown): number {
@@ -248,22 +259,35 @@ function checkPrice(value: unknown, name: string): number {
  * dollars would count a guess: both are asked for, and 0 is a price.
  */
 export function checkPrices(input: unknown, output: unknown): ModelPrice {
-  const none = (v: unknown) => v === null || v === undefined || v === '';
-  if (none(input) !== none(output)) throw new UserError('Give both prices, for input and output tokens, or neither.', 'invalid', 'ai.prices_both');
-  if (none(input)) {
+  const price = checkOptionalPrices(input, output);
+  if (!price) {
     throw new UserError(
       "Give the model's prices for input and output tokens, in US$ per million. Write 0 for a model that costs nothing, such as one on your own server.",
       'invalid',
       'ai.prices_required',
     );
   }
-  return { input: checkPrice(input, 'input'), output: checkPrice(output, 'output') };
+  return price;
+}
+
+/** Both prices or none: a Claude model the platform has no prices for is counted at the highest it knows until the organization gives them. */
+export function checkOptionalPrices(input: unknown, output: unknown): ModelPrice | null {
+  const none = (v: unknown) => v === null || v === undefined || v === '';
+  if (none(input) !== none(output)) throw new UserError('Give both prices, for input and output tokens, or neither.', 'invalid', 'ai.prices_both');
+  return none(input) ? null : { input: checkPrice(input, 'input'), output: checkPrice(output, 'output') };
 }
 
 /** A team's own monthly limit; null follows the organization's. */
 export async function setTeamAiLimit(db: Db, teamId: string, limit: unknown): Promise<void> {
   const value = limit === null ? null : checkLimit(limit);
   await db.query('UPDATE teams SET ai_monthly_limit_usd = $2 WHERE id = $1', [teamId, value]);
+}
+
+/** What Anthropic's API says of a Claude model: its name for people, and its most output tokens. */
+export interface ClaudeModelInfo {
+  id: string;
+  label: string;
+  maxOutputTokens: number | null;
 }
 
 /** What the assistant needs to call a model. Server side only. */
@@ -273,11 +297,11 @@ export interface AiCredentials {
   model: string;
   /** The API's address, for another provider's model. */
   baseUrl?: string;
-  /** Another provider's prices, when the organization gave them. */
+  /** The prices the organization gave: another provider's model's, or a Claude model's the platform does not know. */
   price?: ModelPrice;
   /** What another provider's server takes. */
   server?: ServerKind;
-  /** The most output tokens another provider's model gives, when the organization said. */
+  /** The most output tokens the model gives, when the organization or the API said. */
   maxOutputTokens?: number;
 }
 
@@ -289,8 +313,6 @@ const MONTH_START = `(date_trunc('month', now() AT TIME ZONE $2) AT TIME ZONE $2
 export interface TeamUsage {
   /** The organization has set up a model. */
   enabled: boolean;
-  /** The organization's building model is no longer offered: the assistant answers nothing until an admin chooses another one. */
-  model_retired: boolean;
   used_usd: number;
   limit_usd: number;
   /** True when the team follows the organization's limit. */
@@ -298,22 +320,18 @@ export interface TeamUsage {
 }
 
 export async function teamUsage(db: Db, input: { teamId: string; timeZone: string }): Promise<TeamUsage> {
-  const rows = await db.query<{ used: number | null; own: number | null; org: number | null; model: string | null; provider: string | null }>(
+  const rows = await db.query<{ used: number | null; own: number | null; org: number | null; set_up: boolean }>(
     `SELECT (SELECT sum(cost_usd) FROM ai_usage WHERE team_id = t.id AND created_at >= ${MONTH_START}) AS used,
-            t.ai_monthly_limit_usd AS own, a.team_monthly_limit_usd AS org, m.model, p.kind AS provider
+            t.ai_monthly_limit_usd AS own, a.team_monthly_limit_usd AS org, r.role IS NOT NULL AS set_up
        FROM teams t LEFT JOIN organization_ai a ON a.organization_id = t.organization_id
        LEFT JOIN ai_model_roles r ON r.organization_id = t.organization_id AND r.role = 'build'
-       LEFT JOIN ai_models m ON m.id = r.model_id
-       LEFT JOIN ai_providers p ON p.id = m.provider_id
       WHERE t.id = $1`,
     [input.teamId, input.timeZone],
   );
   const r = rows[0];
   const own = r?.own ?? null;
   return {
-    enabled: Boolean(r?.model),
-    // Another provider's models are named by the organization: the platform has no list of them to retire.
-    model_retired: Boolean(r?.model) && r?.provider !== 'openai' && !offeredModel(r?.model),
+    enabled: Boolean(r?.set_up),
     used_usd: Number(r?.used ?? 0),
     limit_usd: own ?? r?.org ?? DEFAULT_TEAM_LIMIT_USD,
     default_limit: own === null,

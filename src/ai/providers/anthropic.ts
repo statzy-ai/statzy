@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ModelCall } from '../agent.js';
 import { withoutProviderData } from '../provider-data.js';
-import { DEFAULT_MODEL, offeredModel } from '../settings.js';
+import { DEFAULT_MODEL, knownModel, type ClaudeModelInfo } from '../settings.js';
 
 /**
  * Claude through Anthropic's API: the official SDK, streamed, with the
@@ -23,9 +23,10 @@ export function unfinishedUsage(reported: BetaUsage, streamedChars: number): Bet
   return { ...reported, output_tokens: Math.max(reported.output_tokens ?? 0, streamedTokens(streamedChars)) };
 }
 
-/** The real model: Claude through the official SDK, with the organization's key. */
-export function anthropicModel(apiKey: string): ModelCall {
-  return streamingModel(new Anthropic({ apiKey, maxRetries: 2 }));
+/** The real model: Claude through the official SDK, with the organization's key. A model that gives fewer output tokens is asked for no more than it gives. */
+export function anthropicModel(apiKey: string, maxOutputTokens?: number): ModelCall {
+  const call = streamingModel(new Anthropic({ apiKey, maxRetries: 2 }));
+  return maxOutputTokens ? (params, on, signal) => call({ ...params, max_tokens: Math.min(params.max_tokens, maxOutputTokens) }, on, signal) : call;
 }
 
 /** Streams each model call through this client: the web app gets every block as it starts, and the loop the usage as it grows. */
@@ -84,18 +85,50 @@ export function streamingModel(client: Anthropic): ModelCall {
 
 /**
  * Checks a key without spending: reading a model's description needs a valid
- * key. Any model the platform offers will do, so a model it no longer offers
- * is not what decides whether the key works.
+ * key. A model this version knows is asked for, so another one's name is not
+ * what decides whether the key works.
  */
-export async function checkApiKey(apiKey: string, model: string): Promise<{ ok: true } | { ok: false; reason: 'rejected' | 'unreachable' | 'other'; message: string }> {
+export async function checkApiKey(apiKey: string, model: string): Promise<{ ok: true } | ApiRefusal> {
   try {
-    await new Anthropic({ apiKey, maxRetries: 1, timeout: 15_000 }).models.retrieve(offeredModel(model) ?? DEFAULT_MODEL);
+    await catalog(apiKey).retrieve(knownModel(model) ?? DEFAULT_MODEL);
     return { ok: true };
   } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-      return { ok: false, reason: 'rejected', message: 'The API rejected this key.' };
-    }
-    if (err instanceof Anthropic.APIConnectionError) return { ok: false, reason: 'unreachable', message: 'The API could not be reached from this server.' };
-    return { ok: false, reason: 'other', message: err instanceof Error ? err.message : String(err) };
+    return refusalOf(err);
+  }
+}
+
+type ApiRefusal = { ok: false; reason: 'rejected' | 'unreachable' | 'other'; message: string };
+
+/** The API's list of models, which costs nothing to read. */
+const catalog = (apiKey: string) => new Anthropic({ apiKey, maxRetries: 1, timeout: 15_000 }).models;
+
+function refusalOf(err: unknown): ApiRefusal {
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+    return { ok: false, reason: 'rejected', message: 'The API rejected this key.' };
+  }
+  if (err instanceof Anthropic.APIConnectionError) return { ok: false, reason: 'unreachable', message: 'The API could not be reached from this server.' };
+  return { ok: false, reason: 'other', message: err instanceof Error ? err.message : String(err) };
+}
+
+const described = (m: Anthropic.ModelInfo): ClaudeModelInfo => ({ id: m.id, label: m.display_name, maxOutputTokens: m.max_tokens ?? null });
+
+/** What the API says of a Claude model this version does not know; null when it has no such model, or has retired it. */
+export async function findClaudeModel(apiKey: string, model: string): Promise<{ ok: true; model: ClaudeModelInfo | null } | ApiRefusal> {
+  try {
+    const found = await catalog(apiKey).retrieve(model);
+    return { ok: true, model: found.lifecycle === 'retired' ? null : { ...described(found), id: model } };
+  } catch (err) {
+    return err instanceof Anthropic.NotFoundError ? { ok: true, model: null } : refusalOf(err);
+  }
+}
+
+/** The models the key may use now, newest first, as the API gives them. */
+export async function listClaudeModels(apiKey: string): Promise<{ ok: true; models: ClaudeModelInfo[] } | ApiRefusal> {
+  try {
+    const models: ClaudeModelInfo[] = [];
+    for await (const m of catalog(apiKey).list({ limit: 100 })) if (m.lifecycle !== 'retired') models.push(described(m));
+    return { ok: true, models };
+  } catch (err) {
+    return refusalOf(err);
   }
 }

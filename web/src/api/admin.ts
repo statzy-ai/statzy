@@ -16,6 +16,7 @@ import type {
   AiSpending,
   AppCall,
   AppCreated,
+  ClaudeModelNames,
   AppInput,
   AppToolChanges,
   AppToolClass,
@@ -77,6 +78,7 @@ export type {
   AiSpending,
   AppCall,
   AppCreated,
+  ClaudeModelNames,
   AppInput,
   AppSignIn,
   AppTool,
@@ -408,6 +410,8 @@ export const admin = {
     request<AiSettings & { id: string }>('POST', `/api/admin/orgs/${enc(org)}/ai/providers`, input),
   updateAiProvider: (org: string, id: string, input: { name?: string; base_url?: string; api_key?: string; server?: ServerKind }) =>
     request<AiSettings>('PATCH', `/api/admin/orgs/${enc(org)}/ai/providers/${enc(id)}`, input),
+  /** The Claude models the provider's key may use now. */
+  claudeModels: (org: string, id: string) => request<ClaudeModelNames>('GET', `/api/admin/orgs/${enc(org)}/ai/providers/${enc(id)}/claude-models`),
   removeAiProvider: (org: string, id: string) => request<AiSettings>('DELETE', `/api/admin/orgs/${enc(org)}/ai/providers/${enc(id)}`),
   addAiModel: (
     org: string,

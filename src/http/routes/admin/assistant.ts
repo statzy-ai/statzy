@@ -1,8 +1,9 @@
 import { findTeam, type TeamRef } from '../../../admin.js';
 import { log } from '../../../log.js';
 import { checkApiKey } from '../../../ai/agent.js';
+import { findClaudeModel, listClaudeModels } from '../../../ai/providers/anthropic.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
-import { checkBaseUrl, checkKeyShape, checkProvider, costOf, DEFAULT_MODEL, organizationSpending, organizationUsage, recordUsage, setTeamAiLimit, teamToCount, teamUsage } from '../../../ai/settings.js';
+import { checkBaseUrl, checkClaudeModel, checkKeyShape, checkProvider, costOf, DEFAULT_MODEL, knownModel, organizationSpending, organizationUsage, recordUsage, setTeamAiLimit, teamToCount, teamUsage, unknownModel, type ClaudeModelInfo } from '../../../ai/settings.js';
 import { modelFor } from '../../../ai/models.js';
 import { isServerKind, type ServerKind } from '../../../shared/ai.js';
 import { probeModel } from '../../../ai/probe.js';
@@ -16,7 +17,7 @@ import { classifyTool, classifyTools, createApp, deleteApp, listApps, refreshApp
 import { endpointFor } from '../../../apps/accounts.js';
 import { principalFor } from '../../../auth.js';
 import { NOT_FOUND, list, int, type AdminContext } from './context.js';
-import type { AiSettings, AiSpending, AppCall, AppCreated, AppToolChanges, AppToolStatus, EvalStarted, MonthlyChecks, OrganizationAi, TeamApp, TeamEvals } from '../../../shared/api/admin.js';
+import type { AiSettings, AiSpending, AppCall, AppCreated, ClaudeModelNames, AppToolChanges, AppToolStatus, EvalStarted, MonthlyChecks, OrganizationAi, TeamApp, TeamEvals } from '../../../shared/api/admin.js';
 
 /** A key saved for an API goes only to the address it was saved for: another address needs it again. */
 function keyAgain(): UserError {
@@ -39,6 +40,16 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     }),
   );
 
+  /** A Claude model this version does not know is looked up in the API before it is saved: a name written wrong is told apart now, not in someone's conversation. */
+  const lookUp = async (name: string, apiKey: string): Promise<ClaudeModelInfo | undefined> => {
+    const model = checkClaudeModel(name);
+    if (knownModel(model)) return undefined;
+    const found = await (options.findClaudeModel ?? findClaudeModel)(apiKey, model);
+    if (!found.ok) throw new UserError(found.message, 'invalid', `ai.key_${found.reason}`);
+    if (!found.model) throw unknownModel(model);
+    return found.model;
+  };
+
   /** A new key is checked with the API before it is stored, sealed. */
   app.put(
     '/api/admin/orgs/:org/ai',
@@ -51,6 +62,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
       const current = await readAiSettings(db, org.id);
       const provider = b['provider'] === undefined ? current.provider : b['provider'];
       const baseUrlIn = str(b, 'base_url');
+      let found: ClaudeModelInfo | undefined;
       if (provider === 'openai') {
         // Another provider's API is checked when its address or key changes (not on every save of the form),
         // with the kind of server it is; a local server may take no key.
@@ -65,10 +77,16 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
           const check = await (options.checkOpenAiKey ?? checkOpenAiKey)({ baseUrl, apiKey: newKey || (stored?.apiKey ?? ''), server });
           if (!check.ok) throw new UserError(check.message, 'invalid', `ai.key_${check.reason}`);
         }
-      } else if (apiKey?.trim()) {
-        const key = checkKeyShape(apiKey);
-        const check = await (options.checkAiKey ?? checkApiKey)(key, model ?? current.model);
-        if (!check.ok) throw new UserError(check.message, 'invalid', `ai.key_${check.reason}`);
+      } else {
+        const key = apiKey?.trim() ? checkKeyShape(apiKey) : '';
+        if (key) {
+          const check = await (options.checkAiKey ?? checkApiKey)(key, model ?? current.model);
+          if (!check.ok) throw new UserError(check.message, 'invalid', `ai.key_${check.reason}`);
+        }
+        // Asked with the new key, or the one kept; without either, saving asks for the key.
+        const kept = current.providers.find((p) => p.kind === 'anthropic' && p.key_hint);
+        const usable = key || (kept ? (await storedProvider(db, pool.box, { organizationId: org.id, id: kept.id })).apiKey : '');
+        if (usable && model !== undefined && (key || model.trim() !== current.model)) found = await lookUp(model, usable);
       }
       return c.json(
         (await saveAiSettings(db, pool.box, {
@@ -77,6 +95,7 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
           apiKey,
           model,
           provider,
+          found,
           ...(baseUrlIn !== undefined ? { baseUrl: baseUrlIn } : {}),
           ...(b['price_input'] !== undefined ? { priceInput: b['price_input'] } : {}),
           ...(b['price_output'] !== undefined ? { priceOutput: b['price_output'] } : {}),
@@ -166,15 +185,30 @@ export function assistantAdminRoutes(app: ApiApp, k: AdminContext) {
     }),
   );
 
+  /** The Claude models the provider's key may use now, to suggest one this version does not know. */
+  app.get(
+    '/api/admin/orgs/:org/ai/providers/:id/claude-models',
+    guarded(async (c, s) => {
+      const org = await managedOrganization(c, s.userId);
+      const at = await storedProvider(db, pool.box, { organizationId: org.id, id: c.req.param('id') });
+      if (at.kind !== 'anthropic') return c.json({ models: [] } satisfies ClaudeModelNames);
+      const listed = await (options.listClaudeModels ?? listClaudeModels)(at.apiKey);
+      if (!listed.ok) throw new UserError(listed.message, 'invalid', `ai.key_${listed.reason}`);
+      return c.json({ models: listed.models.map(({ id, label }) => ({ id, label })) } satisfies ClaudeModelNames);
+    }),
+  );
+
   app.post(
     '/api/admin/orgs/:org/ai/providers/:id/models',
     audited('ai.model_add'),
     guarded(async (c, s) => {
       const org = await managedOrganization(c, s.userId);
       const b = await body(c);
+      const at = await storedProvider(db, pool.box, { organizationId: org.id, id: c.req.param('id') });
       const id = await addModel(db, {
         organizationId: org.id,
         providerId: c.req.param('id'),
+        ...(at.kind === 'anthropic' ? { found: await lookUp(str(b, 'model') ?? '', at.apiKey) } : {}),
         model: b['model'],
         label: b['label'],
         priceInput: b['price_input'],
