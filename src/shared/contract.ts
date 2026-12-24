@@ -18,9 +18,11 @@
  *    ctx.t before the frame's) and its shape while its data is on the way
  *    (skeleton); ctx.language says the viewer's language; platform.addStyle
  *    adds a plugin's style sheet.
+ * 3.3: a connector's connect gets a third value, network: the lookup and the
+ *    fetch that check where each of its connections goes.
  */
 export const PLATFORM_CONTRACT = 3;
-export const PLATFORM_CONTRACT_MINOR = 2;
+export const PLATFORM_CONTRACT_MINOR = 3;
 
 export interface ContractVersion {
   major: number;

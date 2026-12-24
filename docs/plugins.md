@@ -58,6 +58,7 @@ The built-in `core` plugin is enabled for every team; team leads enable the othe
 | 3 | Data files (`files`, read with `ctx.file(name)`); `render` may return a promise |
 | 3.1 | The figures a component writes itself (`figures`), so a page that says them again beside it is warned |
 | 3.2 | A component's own words (`messages`) and its shape while its data is on the way (`skeleton`) in its definition; `ctx.language`; `platform.addStyle` |
+| 3.3 | What a connector reaches its database through (`network`: `lookup` and `fetch`), which checks where each connection goes |
 
 The minor number rises with each addition older plugins do not need, such as a manifest field or a member of the render context; the major, when something older plugins relied on changes. In the frame, `window.platform.version` and `window.platform.minor` say which contract a page is drawn under, so a component can use an addition where it is there and do without it elsewhere. A plugin that needs an addition says so, `"platform": "3.1"`, and an older server or gallery install says to update the platform instead of refusing what it does not know.
 
@@ -95,8 +96,9 @@ The server module exports `connectors`, by kind:
 ```js
 export const connectors = {
   sqlite: {
-    connect(settings, password) {
+    connect(settings, password, network) {
       // settings: { url, username, databases, defaultDatabase, timeoutMs, maxRows }
+      // network: { lookup, fetch } (contract 3.3): what a database on a server is reached through
       return {
         databases() {},                                          // ['main']: what the credential can read
         tables(databases) {},                                    // [{ database, name, rows?, comment?, engine? }]
@@ -117,6 +119,11 @@ Each of them may return a promise. The platform keeps the rest:
 - the answer is held to the connection's limits: queries at once (counted across every server process, as for the built-in connectors), its time limit (past it the query is refused and `signal` aborts), rows and bytes (the rest is cut and marked). `maxBytes` is about what the platform keeps of the answer, its rows as JSON: a connector that reads rows or pages as they come can stop keeping them there, instead of holding every row first, as `sqlserver`, `bigquery` and `snowflake` do;
 - values become what the rest of the platform keeps: big integers as numbers when exact, dates as text, binary as hex;
 - an error becomes a message in its own words, the plugin's title first. Write messages that say what to do.
+
+A connector that reaches a server opens its connections through `network`, so that where the address leads is checked each time and not only when the connection was saved. A name can be pointed somewhere else afterwards, and one place must never answer: the machine's metadata service, which on a cloud server hands out the machine's credentials.
+
+- `network.fetch` is `fetch`, for a database reached over HTTP: each address is checked, and each redirect, and credentials do not follow a redirect to another site. The `snowflake` and `bigquery` plugins use it.
+- `network.lookup` is a name lookup for sockets, in the shape of Node's: `net.connect({ host, port, lookup: network.lookup })`, `new https.Agent({ lookup: network.lookup })`, or the option a driver has for it. The `sqlserver` plugin opens its sockets with it.
 
 Name column types in words the dashboards read, so numbers and dates are told apart:
 

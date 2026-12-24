@@ -260,7 +260,7 @@ function failure(status, body, maxBytes) {
 
 // ---------------------------------------------------------------- the connection
 
-function connect(settings, password) {
+function connect(settings, password, network) {
   const where = addressOf(settings.url);
   const key = where.emulator ? null : keyOf(settings.username, password);
   const base = `${where.endpoint}/bigquery/v2/projects/${encodeURIComponent(where.project)}`;
@@ -284,7 +284,7 @@ function connect(settings, password) {
       .setIssuedAt(now)
       .setExpirationTime(now + 3600)
       .sign(signingKey);
-    const res = await fetch(key.tokenUri, {
+    const res = await network.fetch(key.tokenUri, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
@@ -312,7 +312,7 @@ function connect(settings, password) {
     let res;
     let json;
     try {
-      res = await fetch(url, {
+      res = await network.fetch(url, {
         method,
         headers: { ...(auth ? { authorization: `Bearer ${auth}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),

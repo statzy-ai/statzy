@@ -29,7 +29,7 @@ export class TimeUp extends Error {
 }
 
 /** Errors that mean nothing answered at that address: no server, no route, a dropped connection. */
-const UNREACHABLE = /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ECONNRESET|EPIPE|socket hang up|Connection terminated|Connection lost/i;
+const UNREACHABLE = /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ECONNRESET|EPIPE|socket hang up|EADDRNOTALLOWED|Connection terminated|Connection lost/i;
 
 export function isUnreachable(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err);

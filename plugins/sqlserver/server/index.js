@@ -15,6 +15,7 @@
  * It uses tedious (MIT), the TDS driver Microsoft maintains for Node.js, and
  * signs in with a SQL Server login (user and password).
  */
+import { connect as openSocket } from 'node:net';
 import tedious from 'tedious';
 
 /** About how much a value weighs in the platform's answer: its JSON (a bigint as its digits). */
@@ -279,9 +280,34 @@ function explain(err, where) {
   return new Error(hint ? `${message} ${hint}` : message);
 }
 
+/** A socket to the server, to an address the platform checks as it connects. */
+const socketTo = ({ host, port, localAddress }, network, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const socket = openSocket({ host, port, ...(localAddress ? { localAddress } : {}), lookup: network.lookup });
+    const settle = (done) => {
+      signal.removeEventListener('abort', stop);
+      socket.off('connect', connected);
+      socket.off('error', failed);
+      done();
+    };
+    const stop = () => settle(() => {
+      socket.destroy();
+      reject(signal.reason);
+    });
+    const connected = () => settle(() => resolve(socket));
+    const failed = (err) => settle(() => {
+      socket.destroy();
+      reject(err);
+    });
+    signal.addEventListener('abort', stop, { once: true });
+    socket.once('connect', connected);
+    socket.once('error', failed);
+  });
+
 // ---------------------------------------------------------------- the connection
 
-function connect(settings, password) {
+function connect(settings, password, network) {
   const address = addressOf(settings.url);
   const where = `${address.host}:${address.port}`;
   /** Connections waiting for the next query, and when each was last used. */
@@ -313,6 +339,8 @@ function connect(settings, password) {
         authentication: { type: 'default', options: { userName: settings.username, password } },
         options: {
           port: address.port,
+          // Opened here, so that where the name leads is checked each time; a server Azure sends elsewhere is reached the same way.
+          connector: (to, _lookup, signal) => socketTo(to, network, signal),
           database: address.database,
           encrypt: address.encrypt,
           trustServerCertificate: address.trustServerCertificate,

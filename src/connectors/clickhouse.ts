@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import http from 'node:http';
+import https from 'node:https';
 import { ClickHouseError, ClickHouseLogLevel, createClient, type ClickHouseSettings, type ResultSet, type Row } from '@clickhouse/client';
 import { UserError } from '../errors.js';
 import { log } from '../log.js';
+import { databaseLookup } from '../outbound.js';
 import { checkParsedQuery } from '../sql-guard.js';
 import { nameParameters, plainValue } from './clickhouse-params.js';
 import { cannotReach, guarded, isUnreachable, type Driver, type RowSink, type RunControl } from './kernel.js';
@@ -102,6 +105,16 @@ function valueConverter(t: string): Convert | undefined {
  */
 type SettingsMode = 'all' | 'base' | 'guard' | 'none';
 
+/**
+ * The connections of one client: kept open between queries as the client's own are, at most as many as the
+ * connection runs at once, and each to an address checked when it is opened (src/outbound.ts), so a name pointed at
+ * the machine's metadata service after it was saved leads nowhere.
+ */
+function checkedAgent(url: string, maxSockets: number): http.Agent {
+  const options = { keepAlive: true, maxSockets, lookup: databaseLookup };
+  return new URL(url).protocol === 'https:' ? new https.Agent(options) : new http.Agent(options);
+}
+
 export function createClickHouseConnector(settings: ConnectionSettings, password: string, context: ConnectorContext = {}): Connector {
   return guarded(clickHouseDriver(settings, password), settings, context);
 }
@@ -119,6 +132,7 @@ interface Statement {
  * rest (turns, the time limit from here, a server not answering, rows and bytes kept) is the kernel's.
  */
 export function clickHouseDriver(settings: ConnectionSettings, password: string): Driver<Statement> {
+  const connections = Math.max(1, settings.maxConcurrent);
   const clientOptions = {
     url: settings.url,
     username: settings.username,
@@ -126,16 +140,15 @@ export function clickHouseDriver(settings: ConnectionSettings, password: string)
     ...(settings.defaultDatabase ? { database: settings.defaultDatabase } : {}),
     application: 'statzy',
     request_timeout: settings.timeoutMs + 15_000,
-    max_open_connections: Math.max(1, settings.maxConcurrent),
     // Errors are translated and stored in query_log; the client's own log
     // would print every failed query, with its settings, to the console.
     log: { level: ClickHouseLogLevel.OFF },
   };
-  const client = createClient(clientOptions);
+  const client = createClient({ ...clientOptions, http_agent: checkedAgent(settings.url, connections) });
   // The same, asking the server to compress what it answers: a long result, or the parsed tree of a long
   // query, crosses a slow link in a fraction of the time. The server takes that as one more setting, so
   // this one is used only once the probe below has seen the credential's profile accept it.
-  const packed = createClient({ ...clientOptions, compression: { response: true, request: false } });
+  const packed = createClient({ ...clientOptions, http_agent: checkedAgent(settings.url, connections), compression: { response: true, request: false } });
   /** The client queries go through: the compressed one when the profile takes it. */
   let reader = client;
 

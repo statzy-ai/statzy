@@ -1,10 +1,10 @@
 {
   "name": "sqlserver",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "SQL Server",
   "description": "Reads Microsoft SQL Server (2016 or later) and Azure SQL Database, read-only. A connection reads one database; the team's schemas in it are what it reads.",
   "server": "server/index.js",
-  "platform": 1,
+  "platform": "3.3",
   "connectors": [
     {
       "kind": "sqlserver",

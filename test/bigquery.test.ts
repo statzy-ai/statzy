@@ -9,8 +9,9 @@ import { wrapQuery } from '../src/ai/pin.js';
 import { setPluginKinds } from '../src/connectors/kinds.js';
 import { ConnectorPool } from '../src/connectors/pool.js';
 import type { Connector } from '../src/connectors/types.js';
+import { databaseFetch, databaseLookup } from '../src/outbound.js';
 import { PluginRegistry } from '../src/plugins.js';
-import { pluginConnector, ServerPlugins, type PluginConnectorCode } from '../src/server-plugins.js';
+import { pluginConnector, ServerPlugins, type PluginConnectorCode, type PluginNetwork } from '../src/server-plugins.js';
 import { checkBigQuerySql } from '../src/sql-guard.js';
 import { Workspace } from '../src/workspace.js';
 import { buildWorld, fakeFactory, type World } from './helpers.js';
@@ -32,7 +33,7 @@ const plugin = (await import(pathToFileURL(resolve('plugins/bigquery/server/inde
   columnType: (field: Record<string, unknown>) => string;
   typeName: (field: Record<string, unknown>) => string;
   parameterOf: (name: string, type: string | undefined, value: unknown) => Record<string, unknown>;
-  connectors: { bigquery: { connect: (settings: Record<string, unknown>, password: string) => { databases(): Promise<string[]>; query(sql: string, values: unknown, options: Record<string, unknown>): Promise<unknown> } } };
+  connectors: { bigquery: { connect: (settings: Record<string, unknown>, password: string, network: PluginNetwork) => { databases(): Promise<string[]>; query(sql: string, values: unknown, options: Record<string, unknown>): Promise<unknown> } } };
 };
 
 afterAll(() => setPluginKinds([]));
@@ -137,7 +138,7 @@ describe('BigQuery that does not answer', () => {
   });
 
   it('is waited for only up to the time limit, and a job is told to stop by itself at it', async () => {
-    const c = plugin.connectors.bigquery.connect({ url: `bigquery://test-project?endpoint=${base}`, username: 'x', timeoutMs: 300 }, 'none');
+    const c = plugin.connectors.bigquery.connect({ url: `bigquery://test-project?endpoint=${base}`, username: 'x', timeoutMs: 300 }, 'none', { fetch: databaseFetch, lookup: databaseLookup });
     const started = Date.now();
     await expect(c.databases()).rejects.toThrow(/did not answer within 0 s|did not answer within 1 s/);
     expect(Date.now() - started).toBeLessThan(3_000);

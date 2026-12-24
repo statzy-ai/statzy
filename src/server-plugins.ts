@@ -1,6 +1,8 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { LookupFunction } from 'node:net';
 import { UserError } from './errors.js';
+import { databaseFetch, databaseLookup } from './outbound.js';
 import { guarded, type Driver, type RowSink } from './connectors/kernel.js';
 import { setPluginKinds, type PluginConnectorKind } from './connectors/kinds.js';
 import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext, ConnectorFactory, SqlDialect, TableInfo } from './connectors/types.js';
@@ -13,7 +15,7 @@ import { partTexts, type ConnectorSpec, type FormatSpec, type PluginRegistry, ty
  * platform does not have, and formats to download data in. A plugin names it
  * in its manifest ("server": an ES module) and exports what it declares:
  *
- *   export const connectors = { sqlite: { connect(settings, password) { … } } };
+ *   export const connectors = { sqlite: { connect(settings, password, network) { … } } };
  *   export const formats = { xlsx: { write({ title, columns, rows, locale }) { … } } };
  *
  * It runs with the server's own rights, so only the plugins whoever runs the
@@ -75,8 +77,22 @@ export interface PluginTable {
   engine?: string;
 }
 
+/**
+ * How a plugin's connector reaches its database (contract 3.3): the platform checks where each connection goes when
+ * it is opened, as it does for its own connectors, so a name that later leads to the machine's metadata service
+ * (its cloud credentials) reaches nothing.
+ */
+export interface PluginNetwork {
+  /** For a socket: net.connect({ host, port, lookup }), or a driver's own option for it. */
+  lookup: LookupFunction;
+  /** fetch, for a database reached over HTTP: each address checked, redirects too. */
+  fetch: typeof fetch;
+}
+
+const NETWORK: PluginNetwork = Object.freeze({ lookup: databaseLookup, fetch: databaseFetch });
+
 export interface PluginConnectorCode {
-  connect(settings: PluginConnectionSettings, password: string): PluginConnection | Promise<PluginConnection>;
+  connect(settings: PluginConnectionSettings, password: string, network: PluginNetwork): PluginConnection | Promise<PluginConnection>;
 }
 
 /** Data to write as a file: a data source's columns and rows, in the page's language. */
@@ -218,7 +234,7 @@ function pluginDriver(kind: PluginConnectorKind, code: PluginConnectorCode, sett
   let opened: Promise<PluginConnection> | null = null;
   const connection = () => {
     opened ??= Promise.resolve()
-      .then(() => code.connect(given, password))
+      .then(() => code.connect(given, password, NETWORK))
       .catch((err: unknown) => {
         opened = null;
         throw pluginError(kind.title, err);

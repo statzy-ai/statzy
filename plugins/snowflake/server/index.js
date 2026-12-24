@@ -220,7 +220,7 @@ function failure(status, body) {
 
 // ---------------------------------------------------------------- the connection
 
-function connect(settings, secret) {
+function connect(settings, secret, network) {
   const where = addressOf(settings.url);
   const credential = credentialOf(where.account, settings.username, secret);
   let jwt = null;
@@ -242,7 +242,7 @@ function connect(settings, secret) {
     for (const [k, v] of Object.entries(query)) if (v !== undefined) url.searchParams.set(k, String(v));
     let res;
     try {
-      res = await fetch(url, {
+      res = await network.fetch(url, {
         method,
         headers: { ...(await authorization()), accept: 'application/json', 'user-agent': 'statzy', ...(body ? { 'content-type': 'application/json' } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),

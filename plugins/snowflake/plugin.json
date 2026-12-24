@@ -1,10 +1,10 @@
 {
   "name": "snowflake",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Snowflake",
   "description": "Reads one database of a Snowflake account, read-only, through Snowflake's SQL API, with a programmatic access token or a key pair.",
   "server": "server/index.js",
-  "platform": 1,
+  "platform": "3.3",
   "connectors": [
     {
       "kind": "snowflake",

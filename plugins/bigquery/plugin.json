@@ -1,10 +1,10 @@
 {
   "name": "bigquery",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "BigQuery",
   "description": "Reads the datasets of one Google BigQuery project, read-only, with a service account. Each query is held to the most it may bill.",
   "server": "server/index.js",
-  "platform": 1,
+  "platform": "3.3",
   "connectors": [
     {
       "kind": "bigquery",

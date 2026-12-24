@@ -74,7 +74,7 @@ describe('a new plugin', () => {
     expect(contractOf('3.10')).toEqual({ major: 3, minor: 10 });
     expect([contractOf(3.5), contractOf('3.'), contractOf('03'), contractOf(0)]).toEqual([null, null, null, null]);
     expect(contractLabel({ major: 3, minor: 0 })).toBe('3');
-    expect(contractLabel({ major: 3, minor: 2 })).toBe('3.2');
+    expect(contractLabel({ major: 3, minor: 3 })).toBe('3.3');
     expect(newerThanPlatform({ major: PLATFORM_CONTRACT, minor: PLATFORM_CONTRACT_MINOR })).toBe(false);
     expect(newerThanPlatform({ major: PLATFORM_CONTRACT, minor: PLATFORM_CONTRACT_MINOR + 1 })).toBe(true);
     expect(newerThanPlatform({ major: PLATFORM_CONTRACT - 1, minor: 99 })).toBe(false);

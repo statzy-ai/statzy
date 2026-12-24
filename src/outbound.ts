@@ -196,7 +196,7 @@ export function checkedLookup(closed: (address: string) => boolean): LookupFunct
 /** The connections of outbound requests over HTTP: no metadata service, and no private network when the installation closes them. */
 export const outboundLookup: LookupFunction = checkedLookup((address) => closedToHttp(address));
 
-/** The connections of the PostgreSQL and MySQL clients, each time one connects: databases live on private networks, so only the metadata service is closed. */
+/** The connections of every client of a database, each time one connects: databases live on private networks, so only the metadata service is closed. */
 export const databaseLookup: LookupFunction = checkedLookup(reservedAddress);
 
 /**
@@ -212,6 +212,8 @@ function asResponse(res: Awaited<ReturnType<typeof undiciFetch>>, url: URL): Res
 
 /** The connections of outbound requests: each to an address checked as it is opened. */
 const dispatcher = new Agent({ connect: { lookup: outboundLookup } });
+/** The same for a database reached over HTTP. */
+const databaseDispatcher = new Agent({ connect: { lookup: databaseLookup } });
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const MAX_REDIRECTS = 5;
@@ -227,7 +229,28 @@ const CROSS_SITE_HEADERS = new Set(['accept', 'accept-language', 'content-type',
  * be sent again (a stream) comes back as it is. redirect: 'error' and 'manual'
  * keep their meaning.
  */
-export async function outboundFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+export function outboundFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+  return checkedFetch(input, init, { check: (url) => checkAddress(url), through: dispatcher, refuse: () => (policy.privateNetworks ? reservedError() : privateError()) });
+}
+
+/**
+ * The same for a database reached over HTTP, by a plugin's connector: a private network is where databases are, so
+ * only the metadata service is closed, whatever OUTBOUND_PRIVATE_NETWORKS says.
+ */
+export function databaseFetch(input: string | URL | Request, init: RequestInit = {}): Promise<Response> {
+  return checkedFetch(input, init, { check: (url) => checkHost(url.hostname), through: databaseDispatcher, refuse: reservedError });
+}
+
+interface Checks {
+  /** Refuses an address, before the request and at each redirect. */
+  check: (url: URL) => Promise<void>;
+  /** The connections, each checked again as it opens. */
+  through: Agent;
+  /** The error when it is the connection that was refused: the name leads elsewhere since it was checked. */
+  refuse: () => Error;
+}
+
+async function checkedFetch(input: string | URL | Request, init: RequestInit, { check, through, refuse }: Checks): Promise<Response> {
   const first = input instanceof Request ? input : null;
   let url = new URL(first ? first.url : input.toString());
   let method = (init.method ?? first?.method ?? 'GET').toUpperCase();
@@ -236,7 +259,7 @@ export async function outboundFetch(input: string | URL | Request, init: Request
   const headers = new Headers(init.headers ?? first?.headers);
   const signal = init.signal ?? first?.signal ?? null;
   for (let hop = 0; ; hop++) {
-    await checkAddress(url);
+    await check(url);
     const res = asResponse(
       await undiciFetch(url, {
         ...(init as object),
@@ -245,10 +268,13 @@ export async function outboundFetch(input: string | URL | Request, init: Request
         body,
         signal,
         redirect: mode === 'follow' ? 'manual' : mode,
-        dispatcher,
+        dispatcher: through,
         ...(body instanceof ReadableStream ? { duplex: 'half' } : {}),
         // The platform's fetch types and undici's describe the same objects in two declarations.
-      } as unknown as Parameters<typeof undiciFetch>[1]),
+      } as unknown as Parameters<typeof undiciFetch>[1]).catch((err: unknown) => {
+        const cause = (err as { cause?: { code?: unknown } } | null)?.cause;
+        throw cause?.code === 'EADDRNOTALLOWED' ? refuse() : err;
+      }),
       url,
     );
     if (mode !== 'follow' || !REDIRECTS.has(res.status)) return res;
