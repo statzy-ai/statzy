@@ -64,6 +64,17 @@ describe('PluginsSetting', () => {
     expect(screen.getByText(t('plugins.restart.removed', { name: 'dials' }))).toBeTruthy();
   });
 
+  it.each([
+    [true, 'plugins.gallerySigned'],
+    [false, 'plugins.galleryUnsigned'],
+    [null, 'plugins.galleryFrom'],
+  ] as const)('says whether the gallery’s list is signed (%s)', async (signed, text) => {
+    const url = 'https://gallery.example/index.json';
+    fakeServer({ 'GET /api/admin/plugins': () => plugins({ gallery: { url, signed, error: signed === null ? 'Not signed with a key' : null, problems: [], plugins: [] } }) });
+    render(<PluginsSetting />);
+    expect(await screen.findByText(t(text, { url }))).toBeTruthy();
+  });
+
   it('tells a plugin installed since the start from one the server skipped, and why', async () => {
     fakeServer({
       'GET /api/admin/plugins': () =>

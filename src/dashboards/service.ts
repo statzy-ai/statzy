@@ -61,6 +61,8 @@ export interface PluginSetup {
   shippedDir: string;
   installedDir: string;
   gallery: string | null;
+  /** The public key its index must be signed with; without one, the project's for the project's gallery (gallery-signature.ts). */
+  galleryKey?: string | null;
   serverPlugins: string[];
 }
 // The data path (filters, data sources, downloads, detail lists) is data.ts; its names are kept here for the callers.

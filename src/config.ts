@@ -22,6 +22,7 @@ const Env = z.object({
   PLUGINS_DIR: z.string().default('./plugins'),
   SERVER_PLUGINS: z.string().optional(),
   PLUGIN_GALLERY: z.string().optional(),
+  PLUGIN_GALLERY_KEY: z.string().optional(),
   TIMEZONE: z.string().default('UTC'),
   LOCALE: z.string().default('en-US'),
   CURRENCY: z.string().default('USD'),
@@ -69,6 +70,8 @@ export interface Config {
   installedPluginsDir: string;
   /** The gallery's index (an address or a file), or null when there is none (PLUGIN_GALLERY=off). */
   pluginGallery: string | null;
+  /** The public key its index must be signed with (PLUGIN_GALLERY_KEY); null: the project's for the project's gallery, none for another. */
+  pluginGalleryKey: string | null;
   /**
    * Plugins whose server code (connectors, formats) may run in the server: it
    * runs with the server's own rights, so it is a choice of whoever runs it.
@@ -175,6 +178,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     pluginsDir: resolve(e.PLUGINS_DIR),
     installedPluginsDir: join(dataDir, 'plugins'),
     pluginGallery: galleryOf(e.PLUGIN_GALLERY),
+    pluginGalleryKey: galleryKeyOf(e.PLUGIN_GALLERY_KEY),
     serverPlugins: serverPluginsOf(e.SERVER_PLUGINS),
     timeZone: e.TIMEZONE,
     locale,
@@ -238,6 +242,15 @@ function galleryOf(value: string | undefined): string | null {
     throw new Error(`Invalid configuration: PLUGIN_GALLERY must be an https address, a file, or off; "${v}" is not.`);
   }
   return /^file:\/\//i.test(v) ? v : resolve(v);
+}
+
+/** PLUGIN_GALLERY_KEY: the public key of the gallery's index, as `plugin sign` prints it. */
+function galleryKeyOf(value: string | undefined): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  // 32 bytes in base64. Refused here rather than when an admin opens the gallery and finds it closed.
+  if (!/^[A-Za-z0-9+/]{43}=$/.test(v)) throw new Error('Invalid configuration: PLUGIN_GALLERY_KEY must be the public key that "plugin sign" prints (44 characters ending in =).');
+  return v;
 }
 
 /**

@@ -130,6 +130,7 @@ export const texts: Record<string, string> = {
   'gallery.unreachable': 'No se pudo llegar a {p1}.',
   'gallery.http': '{p1} respondió {p2}.',
   'gallery.not_json': 'El índice de la galería en {p1} no es JSON.',
+  'gallery.signature': 'El índice de la galería en {p1} no está firmado con una clave en la que confíe esta instalación: no se muestra ni se instala nada de él.',
   'gallery.no_list': 'El índice de la galería en {p1} no tiene la lista «plugins».',
   'gallery.no_plugin': 'La galería no tiene el plugin «{p1}».',
   'gallery.newer': '«{p1}» necesita una versión más nueva de la plataforma (contrato {p2}).',

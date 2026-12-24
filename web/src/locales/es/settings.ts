@@ -495,6 +495,8 @@ export const texts: Translated<typeof english> = {
   'plugins.hasServer': 'Tiene código que se ejecuta en el servidor',
   'plugins.gallery': 'Galería',
   'plugins.galleryFrom': 'Desde {url}',
+  'plugins.gallerySigned': 'Desde {url}. Su lista está firmada, y la firma se ha comprobado.',
+  'plugins.galleryUnsigned': 'Desde {url}. Su lista no está firmada: quien pueda cambiarla elige lo que se ofrece aquí.',
   'plugins.galleryEmpty': 'La galería aún no tiene plugins.',
   'plugins.galleryProblems.one': '{n} entrada de la galería no se pudo leer y se deja fuera.',
   'plugins.galleryProblems.other': '{n} entradas de la galería no se pudieron leer y se dejan fuera.',

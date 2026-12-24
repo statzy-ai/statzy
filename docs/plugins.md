@@ -227,18 +227,25 @@ and removing are in every organization's activity log.
 ### What a gallery is trusted with
 
 The fingerprint proves the zip is the one its entry names: a zip changed or
-damaged on the way, or on a server that only holds the files, is refused. It
-does not prove who wrote the entry: whoever can change the index can list any
-zip with its own fingerprint, and the index is not signed. The project's
-gallery lives in the same repository as the platform's code, so whoever could
-change it could also change the platform an installation updates from: it asks
-for no more trust than the platform does.
+damaged on the way, or on a server that only holds the files, is refused. The
+signature proves who wrote the list of entries. The project's index is signed
+with a key that is neither in its repository nor in its pipeline, and the
+platform carries the public half: an index changed by someone who has the
+repository and not the key is refused whole, and so is one with no signature.
+A signature says who listed a plugin, not that its code is good, and an older
+index the project signed is still one it signed.
 
 To trust it less:
 
 - Keep your own gallery. Copy the index and the zips you reviewed to a folder
   or an https address you control, and set `PLUGIN_GALLERY` to it. Or set
   `PLUGIN_GALLERY=off` and install none.
+- Sign it, if it is at an address others could change: make a key with
+  `openssl genpkey -algorithm ed25519 -out gallery-key.pem`, keep it away from
+  the gallery, run `pnpm run cli plugin sign <index.json> --key
+  gallery-key.pem` after each change, and set `PLUGIN_GALLERY_KEY` to the public
+  key it prints. Without that setting a gallery of your own is read unsigned,
+  and **Settings › Plugins** says so.
 - Prefer plugins without server code. A plugin's components and themes run in
   the dashboard's sandboxed frame; its connectors and formats run in the
   server's process with its rights, and only when `SERVER_PLUGINS` names them,
@@ -255,11 +262,13 @@ bundle what its server code needs into its own files. An index is JSON:
 ```json
 { "plugins": [ { "name": "gauge", "version": "1.0.0", "title": "Gauge", "description": "…",
   "platform": 1, "adds": ["components"], "server": false,
-  "url": "gauge-1.0.0.zip", "sha256": "…", "size": 3116 } ] }
+  "url": "gauge-1.0.0.zip", "sha256": "…", "size": 3116 } ],
+  "signature": "…" }
 ```
 
 `url` is absolute or relative to the index; `author`, `homepage` and
-`license` are optional. Any https address can host a gallery. The project's
+`license` are optional, and so is the signature in a gallery that asks for none:
+adding a plugin takes it off, for whoever has the key to sign again. Any https address can host a gallery. The project's
 takes plugins by pull request: see [gallery/README.md](../gallery/README.md).
 
 ## The kit
@@ -271,6 +280,7 @@ From the platform's folder, built (`pnpm build`):
 - `pnpm run cli plugin preview <folder> [--port <n>]`: a page (http://127.0.0.1:4180 by default) that draws each example in the real frame, wide and narrow, light or dark, and draws it again on every save.
 - `pnpm run cli plugin guide`: the contract, as below.
 - `pnpm run cli plugin pack <folder> [--out <folder>] [--index <index.json>]`: the plugin as a zip for a gallery, and its entry (see the gallery above).
+- `pnpm run cli plugin sign <index.json> --key <file>`: signs a gallery's index ([why](#what-a-gallery-is-trusted-with)).
 
 None of them needs the platform's database. `check` (for components) and `preview` need a browser: Playwright's Chromium (`npx playwright install chromium`) or `--browser`.
 

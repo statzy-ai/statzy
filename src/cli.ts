@@ -37,7 +37,8 @@ import { componentGuide } from './plugin-contract.js';
 import { usesCredentials } from './connectors/kinds.js';
 import { createCheckedConnection, testConnection, updateCheckedConnection } from './connections.js';
 import { checkPlugin, newPlugin, previewPlugin } from './plugin-kit.js';
-import { installedRecords, installPlugin, packPlugin, readGallery, removePlugin } from './plugin-gallery.js';
+import { installedRecords, installPlugin, listPlugin, packPlugin, readGallery, removePlugin, signIndex } from './plugin-gallery.js';
+import { galleryKeys } from './gallery-signature.js';
 import { clearTwoFactor } from './two-factor.js';
 import { parseAllow, runAgent } from './agents/run.js';
 import { PluginRegistry } from './plugins.js';
@@ -117,6 +118,8 @@ Plugin kit (no database needed; see docs/plugins.md):
   plugin guide                           How to write a component: the platform's contract
   plugin pack <folder> [--out <folder>] [--index <index.json>]
                                          A plugin as a zip for a gallery, and its entry (added to --index)
+  plugin sign <index.json> --key <file>  Signs a gallery's index with a private key (Ed25519, PEM), and prints the
+                                         public one, for PLUGIN_GALLERY_KEY
 
 Plugin gallery (PLUGIN_GALLERY, or --gallery <address or file>):
   plugin gallery                         The gallery's plugins, and which are installed
@@ -167,6 +170,7 @@ export const OPTIONS: Record<string, readonly string[]> = {
   'plugin preview': ['port'],
   'plugin guide': [],
   'plugin pack': ['out', 'index'],
+  'plugin sign': ['key'],
   'plugin gallery': ['gallery'],
   'plugin install': ['gallery', 'upgrade'],
   'plugin remove': [],
@@ -838,7 +842,8 @@ async function gallery(action: string, target: string | undefined, flags: Flags 
     return;
   }
   if (!source) throw new UserError('There is no gallery: set PLUGIN_GALLERY (an address or a file), or give --gallery.');
-  const g = await readGallery(source);
+  const g = await readGallery(source, { keys: galleryKeys(source, config.pluginGalleryKey) });
+  if (!g.signed) console.log(`The gallery at ${g.url} is not signed: whoever can change it chooses what it offers.`);
   for (const p of g.problems) console.log(`! ${p}`);
   if (action === 'gallery') {
     const installed = new Map(installedRecords(config.installedPluginsDir).map((r) => [r.name, r.version]));
@@ -879,12 +884,19 @@ async function kit(action: string, target: string | undefined, flags: Flags) {
     writeFileSync(join(out, file), zip);
     const listed = { ...entry, url: file };
     if (flags.index) {
-      const index = existsSync(flags.index) ? (JSON.parse(readFileSync(flags.index, 'utf8')) as { plugins?: { name: string }[] }) : {};
-      const plugins = [...(index.plugins ?? []).filter((p) => p.name !== entry.name), listed].sort((a, b) => a.name.localeCompare(b.name));
-      writeFileSync(flags.index, `${JSON.stringify({ ...index, plugins }, null, 2)}\n`);
+      const index = listPlugin(existsSync(flags.index) ? readFileSync(flags.index, 'utf8') : null, listed);
+      writeFileSync(flags.index, index.text);
+      if (!index.signed) console.warn(`${flags.index} changed, so its signature is gone: sign it again with plugin sign ${flags.index} --key <file>`);
     }
     console.log(`${join(out, file)}: ${zip.length} bytes, sha256 ${entry.sha256}${flags.index ? `; listed in ${flags.index}` : ''}`);
     console.log(JSON.stringify(listed, null, 2));
+    return;
+  }
+  if (action === 'sign') {
+    if (!target) throw new UserError('Name the index: pnpm run cli plugin sign <index.json> --key <file>');
+    const { text, key } = signIndex(readFileSync(target, 'utf8'), readFileSync(need(flags, 'key'), 'utf8'));
+    writeFileSync(target, text);
+    console.log(`${target} is signed. An installation that sets PLUGIN_GALLERY_KEY to this key accepts it, and no other:\n  ${key}`);
     return;
   }
   if (!target) throw new UserError(`Name the plugin${action === 'new' ? '' : "'s folder"}: pnpm run cli plugin ${action} <${action === 'new' ? 'name' : 'folder'}>`);
@@ -922,7 +934,7 @@ async function main(argv: string[]) {
   }
   loadDotEnv();
   // The plugin kit works on a folder, without the platform's database.
-  if (command === 'plugin' && action && ['new', 'check', 'preview', 'guide', 'pack'].includes(action)) {
+  if (command === 'plugin' && action && ['new', 'check', 'preview', 'guide', 'pack', 'sign'].includes(action)) {
     await kit(action, positionals[2], values as Flags);
     return;
   }

@@ -885,6 +885,8 @@ export interface PluginsAdmin {
   pending: { name: string; version: string; skipped: string | null }[];
   gallery: {
     url: string;
+    /** Whether its list is signed with a key the installation trusts; null when it could not be read. */
+    signed: boolean | null;
     error: string | null;
     problems: string[];
     plugins: {

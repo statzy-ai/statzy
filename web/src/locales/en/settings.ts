@@ -493,6 +493,8 @@ export const texts = {
   'plugins.hasServer': 'Has code that runs in the server',
   'plugins.gallery': 'Gallery',
   'plugins.galleryFrom': 'From {url}',
+  'plugins.gallerySigned': 'From {url}. Its list is signed, and the signature was checked.',
+  'plugins.galleryUnsigned': 'From {url}. Its list is not signed: whoever can change it chooses what is offered here.',
   'plugins.galleryEmpty': 'The gallery has no plugins yet.',
   'plugins.galleryProblems.one': '{n} entry of the gallery could not be read and is left out.',
   'plugins.galleryProblems.other': '{n} entries of the gallery could not be read and are left out.',

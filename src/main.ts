@@ -51,7 +51,7 @@ const services = {
   results: runtime.results,
   plugins: runtime.plugins,
   serverPlugins: runtime.serverPlugins,
-  pluginSetup: { shippedDir: config.pluginsDir, installedDir: config.installedPluginsDir, gallery: config.pluginGallery, serverPlugins: config.serverPlugins },
+  pluginSetup: { shippedDir: config.pluginsDir, installedDir: config.installedPluginsDir, gallery: config.pluginGallery, galleryKey: config.pluginGalleryKey, serverPlugins: config.serverPlugins },
   timeZone: config.timeZone,
   publicUrl: config.publicUrl,
   currency: config.currency,

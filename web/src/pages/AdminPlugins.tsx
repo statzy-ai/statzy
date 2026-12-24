@@ -137,7 +137,7 @@ export function PluginsSetting() {
         )}
       </SettingsSection>
 
-      <SettingsSection wide title={t('plugins.gallery')} description={data.gallery ? t('plugins.galleryFrom', { url: data.gallery.url }) : t('plugins.noGallery')}>
+      <SettingsSection wide title={t('plugins.gallery')} description={data.gallery ? t(data.gallery.signed === null ? 'plugins.galleryFrom' : data.gallery.signed ? 'plugins.gallerySigned' : 'plugins.galleryUnsigned', { url: data.gallery.url }) : t('plugins.noGallery')}>
         {data.gallery && (data.gallery.error || data.gallery.problems.length > 0 || data.gallery.plugins.length === 0) && (
           <div className="set-row">
             {data.gallery.error && <ErrorText>{data.gallery.error}</ErrorText>}

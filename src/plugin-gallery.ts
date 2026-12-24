@@ -4,6 +4,7 @@ import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { UserError } from './errors.js';
+import { isSigned, signPlugins } from './gallery-signature.js';
 import { log } from './log.js';
 import { outboundFetch } from './outbound.js';
 import { folderProblems, parseManifest, pluginClashes, PluginRegistry } from './plugins.js';
@@ -20,7 +21,8 @@ import { ZipReader, zipFiles } from './zip.js';
  * still runs only if SERVER_PLUGINS names it.
  *
  * An index is JSON: { "plugins": [ { name, version, title, description,
- * author, homepage, license, platform, adds, server, url, sha256, size } ] }.
+ * author, homepage, license, platform, adds, server, url, sha256, size } ],
+ * "signature": "…" }. The project's must be signed (gallery-signature.ts).
  * `plugin pack` writes a plugin's zip and its entry. A url is absolute, or
  * relative to the index's own address.
  */
@@ -52,6 +54,8 @@ export type GalleryEntry = z.infer<typeof EntrySchema>;
 /** A gallery's index as read: its plugins, and the entries that could not be read. */
 export interface Gallery {
   url: string;
+  /** Its list is signed with a key the installation trusts. False: no key was asked for, and whoever can change the index chooses what is in it. */
+  signed: boolean;
   plugins: GalleryEntry[];
   problems: string[];
 }
@@ -144,20 +148,22 @@ const listed = new Map<string, { at: number; gallery: Promise<Gallery> }>();
 
 /**
  * Reads a gallery's index. Entries that are not right are left out, each with its reason. To list it (the admin page),
- * one read in the last few minutes is enough, and a gallery out of reach is not waited for long.
+ * one read in the last few minutes is enough, and a gallery out of reach is not waited for long. With keys, an index
+ * none of them signed is refused whole.
  */
-export async function readGallery(source: string, o: { forList?: boolean } = {}): Promise<Gallery> {
-  if (!o.forList) return readIndex(source, DOWNLOAD_MS);
+export async function readGallery(source: string, o: { forList?: boolean; keys?: readonly string[] | null } = {}): Promise<Gallery> {
+  const keys = o.keys ?? null;
+  if (!o.forList) return readIndex(source, DOWNLOAD_MS, keys);
   const now = Date.now();
   const hit = listed.get(source);
   if (hit && now - hit.at < LIST_KEEP_MS) return hit.gallery;
-  const gallery = readIndex(source, LIST_MS);
+  const gallery = readIndex(source, LIST_MS, keys);
   listed.set(source, { at: now, gallery });
   gallery.catch(() => listed.delete(source));
   return gallery;
 }
 
-async function readIndex(source: string, timeoutMs: number): Promise<Gallery> {
+async function readIndex(source: string, timeoutMs: number, keys: readonly string[] | null): Promise<Gallery> {
   const url = galleryUrl(source);
   const bytes = await fetchBytes(url, MAX_INDEX, 'gallery index', timeoutMs);
   let json: unknown;
@@ -168,6 +174,10 @@ async function readIndex(source: string, timeoutMs: number): Promise<Gallery> {
   }
   const list = json && typeof json === 'object' && Array.isArray((json as { plugins?: unknown }).plugins) ? (json as { plugins: unknown[] }).plugins : null;
   if (!list) throw new UserError(`The gallery index at ${url} has no "plugins" list.`, 'invalid', 'gallery.no_list', { p1: url });
+  // Before anything of it is read: an index nobody trusted signed has nothing to show.
+  if (keys && !isSigned(list, (json as { signature?: unknown }).signature, keys)) {
+    throw new UserError(`The gallery index at ${url} is not signed with a key this installation trusts: nothing of it is shown or installed.`, 'invalid', 'gallery.signature', { p1: url });
+  }
   const plugins: GalleryEntry[] = [];
   const problems: string[] = [];
   for (const [i, item] of list.slice(0, 500).entries()) {
@@ -182,7 +192,7 @@ async function readIndex(source: string, timeoutMs: number): Promise<Gallery> {
     }
     plugins.push(read.data);
   }
-  return { url, plugins, problems };
+  return { url, signed: keys !== null, plugins, problems };
 }
 
 /** What the folder of installed plugins says it holds: each one's version, fingerprint and gallery. */
@@ -438,6 +448,23 @@ export function applyPendingPlugins(dir: string): void {
       log.warn('plugins', `could not apply ${entry} in the installed plugins`, { error: err instanceof Error ? err.message : String(err) });
     }
   }
+}
+
+/** An index's text with an entry added, or in the place of the one with its name. A change leaves it unsigned: false, when it was signed. */
+export function listPlugin(index: string | null, entry: GalleryEntry): { text: string; signed: boolean } {
+  const { signature, ...rest } = (index === null ? {} : JSON.parse(index)) as { plugins?: { name: string }[]; signature?: unknown };
+  const before = rest.plugins ?? [];
+  const plugins = [...before.filter((p) => p.name !== entry.name), entry].sort((a, b) => a.name.localeCompare(b.name));
+  const same = signature !== undefined && JSON.stringify(before) === JSON.stringify(plugins);
+  return { text: `${JSON.stringify({ ...rest, plugins, ...(same ? { signature } : {}) }, null, 2)}\n`, signed: same || signature === undefined };
+}
+
+/** An index's text, signed. */
+export function signIndex(index: string, privateKey: string): { text: string; key: string } {
+  const json = JSON.parse(index) as { plugins?: unknown };
+  if (!Array.isArray(json.plugins)) throw new UserError('That index has no "plugins" list.');
+  const { signature, key } = signPlugins(json.plugins, privateKey);
+  return { text: `${JSON.stringify({ ...json, signature }, null, 2)}\n`, key };
 }
 
 /**

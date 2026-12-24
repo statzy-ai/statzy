@@ -2,6 +2,7 @@ import { findOrganization } from '../../../access.js';
 import { createOrganization, listOrganizations, listPeople } from '../../../admin.js';
 import { serverCodeRuns } from '../../../connectors/kinds.js';
 import { pluginTexts } from '../../../plugins.js';
+import { galleryKeys } from '../../../gallery-signature.js';
 import { addsOf, compareVersions, installedOnDisk, installedRecords, installPlugin, readGallery, removePlugin, type Gallery } from '../../../plugin-gallery.js';
 import { createPasswordReset } from '../../../access.js';
 import { UserError } from '../../../errors.js';
@@ -38,7 +39,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
       let galleryError: string | null = null;
       if (setup.gallery) {
         try {
-          gallery = await readGallery(setup.gallery, { forList: true });
+          gallery = await readGallery(setup.gallery, { forList: true, keys: galleryKeys(setup.gallery, setup.galleryKey) });
         } catch (err) {
           galleryError = err instanceof UserError ? err.message : 'The gallery could not be read.';
         }
@@ -75,6 +76,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
         gallery: setup.gallery
           ? {
               url: gallery?.url ?? setup.gallery,
+              signed: gallery?.signed ?? null,
               error: galleryError,
               problems: gallery?.problems ?? [],
               plugins: (gallery?.plugins ?? []).map((p) => ({ ...p, status: statusOf(p.name, p.version) })),
@@ -95,7 +97,7 @@ export function installationAdminRoutes(app: ApiApp, k: AdminContext) {
       const b = await body(c);
       const name = str(b, 'name') ?? '';
       const done = await installPlugin({
-        gallery: await readGallery(setup.gallery),
+        gallery: await readGallery(setup.gallery, { keys: galleryKeys(setup.gallery, setup.galleryKey) }),
         name,
         shippedDir: setup.shippedDir,
         installedDir: setup.installedDir,

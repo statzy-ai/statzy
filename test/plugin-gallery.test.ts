@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { generateKeyPairSync } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -11,7 +12,9 @@ import { createApp } from '../src/app.js';
 import { PLATFORM_CONTRACT, PLATFORM_CONTRACT_MINOR } from '../src/shared/contract.js';
 import { staticRoutes } from '../src/http/static.js';
 import { listAudit } from '../src/audit.js';
-import { applyPendingPlugins, compareVersions, installedOnDisk, installedRecords, installPlugin, packPlugin, readGallery, removePlugin, type Gallery } from '../src/plugin-gallery.js';
+import { DEFAULT_GALLERY, loadConfig } from '../src/config.js';
+import { galleryKeys, isGalleryKey, isSigned, PROJECT_GALLERY_KEYS, signPlugins } from '../src/gallery-signature.js';
+import { applyPendingPlugins, compareVersions, installedOnDisk, installedRecords, installPlugin, listPlugin, packPlugin, readGallery, removePlugin, signIndex, type Gallery } from '../src/plugin-gallery.js';
 import { PluginRegistry } from '../src/plugins.js';
 import { zipFiles } from '../src/zip.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
@@ -111,6 +114,87 @@ describe('a gallery', () => {
   });
 });
 
+describe('a signed gallery', () => {
+  const pem = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+  const change = (index: string, how: (json: { plugins: Record<string, unknown>[]; signature?: unknown }) => void) => {
+    const json = JSON.parse(readFileSync(index, 'utf8')) as { plugins: Record<string, unknown>[]; signature?: unknown };
+    how(json);
+    writeFileSync(index, JSON.stringify(json));
+  };
+
+  it('shows nothing of an index its keys did not sign, whatever was changed in it', async () => {
+    const mine = pem();
+    const index = gallery([{ folder: writePlugin(temp('src-'), 'dials') }]);
+    const { text, key } = signIndex(readFileSync(index, 'utf8'), mine);
+    writeFileSync(index, text);
+    expect(await readGallery(index, { keys: [key] })).toMatchObject({ signed: true, plugins: [{ name: 'dials' }] });
+    // Beside a key that is on its way out, or in.
+    expect((await readGallery(index, { keys: [PROJECT_GALLERY_KEYS[0]!, key] })).signed).toBe(true);
+    // Its file may be written otherwise (another indent, a clone on Windows): what counts is the list.
+    writeFileSync(index, JSON.stringify(JSON.parse(text), null, '\t').replaceAll('\n', '\r\n'));
+    expect((await readGallery(index, { keys: [key] })).plugins).toHaveLength(1);
+
+    const refused = { code: 'gallery.signature' };
+    await expect(readGallery(index, { keys: PROJECT_GALLERY_KEYS })).rejects.toMatchObject(refused);
+    // The fingerprint of another zip, one more plugin, a field nobody reads, the order, no signature, one of another key.
+    const other = signPlugins((JSON.parse(text) as { plugins: unknown[] }).plugins, pem()).signature;
+    for (const how of [
+      (j) => (j.plugins[0]!['sha256'] = 'a'.repeat(64)),
+      (j) => j.plugins.push({ ...j.plugins[0], name: 'evil' }),
+      (j) => (j.plugins[0]!['note'] = 'x'),
+      (j) => (j.plugins[0] = Object.fromEntries(Object.entries(j.plugins[0]!).reverse())),
+      (j) => delete j.signature,
+      (j) => (j.signature = other),
+      (j) => (j.signature = ''),
+      (j) => (j.signature = { valueOf: 1 }),
+    ] as Parameters<typeof change>[1][]) {
+      writeFileSync(index, text);
+      change(index, how);
+      await expect(readGallery(index, { keys: [key] }), String(how)).rejects.toMatchObject(refused);
+    }
+    // Without a key to ask for, it is read, and said to be unsigned.
+    expect((await readGallery(index)).signed).toBe(false);
+  });
+
+  it('asks for the project’s key in the project’s gallery, and for the installation’s own in another', () => {
+    expect(galleryKeys(DEFAULT_GALLERY, null)).toBe(PROJECT_GALLERY_KEYS);
+    expect(galleryKeys('https://example.com/index.json', null)).toBeNull();
+    const { key } = signPlugins([], pem());
+    expect(galleryKeys('https://example.com/index.json', key)).toEqual([key]);
+    expect(galleryKeys(DEFAULT_GALLERY, key)).toEqual([key]);
+    expect(PROJECT_GALLERY_KEYS.every(isGalleryKey)).toBe(true);
+    expect(['', 'x', 'a'.repeat(44), `${key} `, key.slice(1)].some(isGalleryKey)).toBe(false);
+    // As the configuration takes it: a key that is not one stops the server, instead of closing the gallery in silence.
+    const env = { SECRET_KEY: Buffer.alloc(32, 7).toString('base64'), DATA_DIR: temp('config-') };
+    expect(loadConfig({ ...env, PLUGIN_GALLERY_KEY: key }).pluginGalleryKey).toBe(key);
+    expect(loadConfig(env).pluginGalleryKey).toBeNull();
+    expect(() => loadConfig({ ...env, PLUGIN_GALLERY_KEY: 'not-a-key' })).toThrow('PLUGIN_GALLERY_KEY must be the public key');
+  });
+
+  it('is signed again after a plugin is added: a change takes the signature off', () => {
+    const mine = pem();
+    const entry = (name: string) => ({ ...packPlugin(writePlugin(temp('src-'), name)).entry, url: `${name}.zip` });
+    const first = listPlugin(null, entry('dials'));
+    expect(first.signed).toBe(true);
+    const { text } = signIndex(first.text, mine);
+    // The same plugin again changes nothing.
+    expect(listPlugin(text, entry('dials'))).toEqual({ text, signed: true });
+    const more = listPlugin(text, entry('bars'));
+    expect(more.signed).toBe(false);
+    const json = JSON.parse(more.text) as { plugins: { name: string }[] };
+    expect([json.plugins.map((p) => p.name), 'signature' in json]).toEqual([['bars', 'dials'], false]);
+    expect(() => signIndex('{}', mine)).toThrow('no "plugins" list');
+    expect(() => signPlugins([], 'not a key')).toThrow('not a private key in PEM');
+    expect(() => signPlugins([], generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string)).toThrow('this one is ec');
+  });
+
+  it('in the repository, is signed with the project’s key', () => {
+    // Failing here: the index changed. A maintainer reads the plugin and signs it (gallery/README.md).
+    const { plugins, signature } = JSON.parse(readFileSync('gallery/index.json', 'utf8')) as { plugins: unknown[]; signature?: string };
+    expect(isSigned(plugins, signature, PROJECT_GALLERY_KEYS)).toBe(true);
+  });
+});
+
 describe('a gallery over http', () => {
   let server: Server;
   let base = '';
@@ -149,7 +233,7 @@ describe('a gallery over http', () => {
   });
 
   it('from an https gallery, never downloads a plugin over plain http', async () => {
-    const g: Gallery = { url: 'https://gallery.example/index.json', plugins: [{ ...zip.entry, url: `${base}/g/remote-1.0.0.zip` } as Gallery['plugins'][number]], problems: [] };
+    const g: Gallery = { url: 'https://gallery.example/index.json', signed: false, plugins: [{ ...zip.entry, url: `${base}/g/remote-1.0.0.zip` } as Gallery['plugins'][number]], problems: [] };
     await expect(installPlugin({ gallery: g, name: 'remote', shippedDir: SHIPPED, installedDir: join(temp('data-'), 'plugins') })).rejects.toMatchObject({ code: 'gallery.bad_url' });
   });
 });
@@ -323,7 +407,7 @@ describe('the gallery in the web app', () => {
     const before = (await req('GET', '/api/admin/plugins')).json;
     expect(before['installed'].find((p: { name: string }) => p.name === 'core')).toMatchObject({ source: 'shipped', adds: ['components'] });
     expect(before['installed'].find((p: { name: string }) => p.name === 'sqlite')).toMatchObject({ adds: ['connectors'], server: true });
-    expect(before['gallery']).toMatchObject({ error: null, plugins: [expect.objectContaining({ name: 'dials', status: 'available' })] });
+    expect(before['gallery']).toMatchObject({ error: null, signed: false, plugins: [expect.objectContaining({ name: 'dials', status: 'available' })] });
 
     expect((await req('POST', '/api/admin/plugins/install', { name: 'dials' })).json).toMatchObject({ name: 'dials', version: '1.0.0', server: false });
     const after = (await req('GET', '/api/admin/plugins')).json;
@@ -334,6 +418,15 @@ describe('the gallery in the web app', () => {
 
     expect((await req('DELETE', '/api/admin/plugins/dials')).json).toEqual({ ok: true });
     expect((await req('DELETE', '/api/admin/plugins/core')).json).toMatchObject({ code: 'gallery.not_installed' });
+    // With a key set and an index it did not sign, the page says why and offers nothing, and nothing installs.
+    const setup = world.services.pluginSetup!;
+    setup.galleryKey = PROJECT_GALLERY_KEYS[0]!;
+    const copy = `${setup.gallery!}.copy.json`;
+    writeFileSync(copy, readFileSync(setup.gallery!));
+    setup.gallery = copy;
+    expect((await req('GET', '/api/admin/plugins')).json['gallery']).toMatchObject({ signed: null, error: expect.stringContaining('is not signed with a key'), plugins: [] });
+    expect((await req('POST', '/api/admin/plugins/install', { name: 'dials', upgrade: true })).json).toMatchObject({ code: 'gallery.signature' });
+
     const org = (await world.db.query<{ id: string }>("SELECT id FROM organizations WHERE slug = 'demo'"))[0]!;
     const { entries } = await listAudit(world.db, { organizationId: org.id });
     expect(entries.filter((e) => e.action.startsWith('plugin.')).map((e) => [e.action, e.target])).toEqual([
