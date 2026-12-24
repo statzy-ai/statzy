@@ -44,6 +44,7 @@ import { ServerPlugins } from './server-plugins.js';
 
 import { addOrganizationAdmin, createPasswordReset, findOrganization, listPeopleAdmins, removeOrganizationAdmin, setInstallationAdmin } from './access.js';
 import { backup, restore, verifyBackup } from './backup.js';
+import { moveDatabase } from './database-move.js';
 import { principalFor } from './auth.js';
 import { BUNDLE_FORMAT, exportBundle, filesOfZip, importBundle, MANIFEST_FILE, MAX_BUNDLE_BYTES, planImport, readBundle, zipBundle, type BundleFile } from './dashboards/bundle.js';
 import type { PlatformServices } from './dashboards/service.js';
@@ -86,6 +87,10 @@ Usage: pnpm run cli <command> [options]
   backup verify <folder>                 Checks every file of a backup against its manifest
   restore --from <folder> [--force]      Puts a backup back (the same SECRET_KEY needed); --force replaces a database
                                          there. Files, plugins and (with --force) the old database are kept aside, not deleted
+  database move [--to <postgres://user:password@host:5432/database>]
+                                         Takes the installation from the embedded database to an empty PostgreSQL one
+                                         (--to, or DATABASE_URL), with the server stopped: every row, compared before it
+                                         is kept. The embedded database stays as it was
   dashboard export --team <org/team> --as <email> --name <dashboard> --out <folder | file.zip> [--draft]
                                          A dashboard as files (docs/dashboards-as-files.md): its published version
                                          (--draft: its latest draft), the datasets it reads, the team's components and
@@ -161,6 +166,7 @@ export const OPTIONS: Record<string, readonly string[]> = {
   backup: ['out'],
   'backup verify': [],
   restore: ['from', 'force'],
+  'database move': ['to'],
   'secret-key reseal': [],
   agent: ['url', 'allow', 'token'],
   'dashboard export': ['team', 'as', 'name', 'out', 'draft'],
@@ -909,6 +915,17 @@ async function main(argv: string[]) {
     if (!from) throw new UserError('Say which backup: restore --from <folder>.');
     const m = await restore(loadConfig(), from, { force: Boolean((values as { force?: boolean }).force) });
     console.log(`Restored the backup made on ${m.created_at} (version ${m.version}) and brought it to this version.`);
+    return;
+  }
+  if (command === 'database') {
+    if (action !== 'move') throw new UserError('Say what to do with it: database move --to <postgres://user:password@host:5432/database>.');
+    const config = loadConfig();
+    const moved = await moveDatabase(config, (values as { to?: string }).to, (table, rows) => console.log(`  ${table}: ${rows}`));
+    console.log(
+      `Moved ${moved.rows} rows of ${moved.tables} tables to ${moved.to}, each table compared with the original.\n` +
+        `Start the server with that address in DATABASE_URL, and the same SECRET_KEY and DATA_DIR as until now: the files teams imported and the installed plugins stay in ${config.dataDir}.\n` +
+        `The embedded database is still in ${join(config.dataDir, 'pg')}, as it was: delete that folder once you have signed in and seen your dashboards.`,
+    );
     return;
   }
   const rt = await openRuntime(loadConfig());

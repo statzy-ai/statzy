@@ -185,7 +185,13 @@ export async function restore(config: Config, from: string, options: { force?: b
   }
   if (manifest.schema > SCHEMA_VERSION) throw new UserError(`The backup comes from a newer version of the platform (schema ${manifest.schema}; this one knows up to ${SCHEMA_VERSION}). Restore it with that version.`);
   const target = config.databaseUrl ? 'postgres' : 'pglite';
-  if (target !== manifest.database) throw new UserError(`The backup holds a ${manifest.database === 'pglite' ? 'embedded' : 'PostgreSQL'} database, and this installation uses ${target === 'pglite' ? 'the embedded one' : 'PostgreSQL'}.`);
+  if (target !== manifest.database) {
+    throw new UserError(
+      target === 'postgres'
+        ? 'The backup holds an embedded database, and this installation uses PostgreSQL. Restore it without DATABASE_URL, then take it to PostgreSQL with: database move --to <address>.'
+        : 'The backup holds a PostgreSQL database, and this installation uses the embedded one. Set DATABASE_URL to the database to restore it into.',
+    );
+  }
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   if (target === 'pglite') {
     const unlock = lockEmbedded(config.dataDir);

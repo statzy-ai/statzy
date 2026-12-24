@@ -37,9 +37,22 @@ Imported files are kept in the `app-data` volume (`/app/data/files`, one DuckDB 
 
 ## Several processes
 
-One process is enough for most installations. To run more (for more people, or to restart one at a time), they need PostgreSQL (`DATABASE_URL`): the embedded database opens in one process only. Every process may run the background work: each job and each due delivery, extract or investigation is claimed by one process, so none runs twice, and a process that stops gives its running jobs back to the queue (one that dies, after two minutes). To keep that work off the processes that answer people, set `BACKGROUND=off` on them and leave it on in at least one other process: with it off everywhere, nothing is delivered, extracted or cleaned up.
+One process is enough for most installations. To run more (for more people, or to restart one at a time), they need PostgreSQL (`DATABASE_URL`): the embedded database opens in one process only ([moving to PostgreSQL](#from-the-embedded-database-to-postgresql) takes one command). Every process may run the background work: each job and each due delivery, extract or investigation is claimed by one process, so none runs twice, and a process that stops gives its running jobs back to the queue (one that dies, after two minutes). To keep that work off the processes that answer people, set `BACKGROUND=off` on them and leave it on in at least one other process: with it off everywhere, nothing is delivered, extracted or cleaned up.
 
 With `DATABASE_URL`, what the processes must agree on lives in the database: dashboard results, the queries running on each connection (so its limit holds for all of them together), the queries waiting for a database agent, and which conversation the assistant is answering. A team's imported files are a file on disk that one process opens at a time: while one has them open (until ten minutes after their last use), another that needs them says they are open in another process. With several processes, keep imports, extracts and queries on imported files to one of them, or expect that answer now and then.
+
+## From the embedded database to PostgreSQL
+
+An installation that began on the embedded database moves to a PostgreSQL server with everything it holds: people, teams, dashboards with their versions, conversations, history.
+
+1. Create an empty database on the PostgreSQL server, and make a backup ([Backups](#backups)).
+2. Stop the server, and set `DATABASE_URL` to the new database.
+3. Run `pnpm run cli database move` (`node dist/cli.js database move` in the image), with the `DATA_DIR` of the installation.
+4. Start the server with that `DATABASE_URL`, the same `SECRET_KEY` and the same `DATA_DIR`: the files teams imported and the plugins installed from the gallery stay there, they are not in the database.
+
+All of it is one transaction: every table is compared with the original (how many rows, and a hash of each) before anything is kept, and when something fails the PostgreSQL database is left without a row. The embedded database is only read, so until you delete `DATA_DIR/pg` the way back is to start without `DATABASE_URL` again; what changed on PostgreSQL since the move is not in it.
+
+It refuses a database with other tables, or with an installation somebody already uses; one that a server only started on, with no people yet, is fine (stop that server first). An embedded database left by an older version is moved as it is and then brought to this one. `--to <postgres://user:password@host:5432/database>` says another address than `DATABASE_URL`, but a password written there shows in the machine's list of processes. There is no command for the way from PostgreSQL to the embedded database.
 
 ## Backups
 
@@ -49,7 +62,7 @@ With `DATABASE_URL`, what the processes must agree on lives in the database: das
 - On PostgreSQL it runs `pg_dump --format=custom` (install the PostgreSQL client tools); without it, it says the command to run yourself. Imported files are copied as they are: back up while nobody imports a file, or with the server stopped.
 - Keep `SECRET_KEY` apart from the backups: a backup without it cannot open the keys and passwords it holds, and the key without the backup is useless to whoever finds it.
 
-`backup verify <folder>` checks every file against the manifest. `restore --from <folder>` puts a backup back: it is refused when the key it needs is neither `SECRET_KEY` nor `SECRET_KEY_PREVIOUS`, when the backup comes from a newer version, when a file does not match, or when there is a database already (`--force` replaces it). Imported files and installed plugins already in the data folder are always kept aside, `--force` or not; with `--force` the embedded database too (each renamed `*.before-restore-<time>`), and on PostgreSQL the `public` schema is renamed `public_before_restore_<time>` before `pg_restore` runs: drop it once the restored installation works. The database is then brought to this version.
+`backup verify <folder>` checks every file against the manifest. `restore --from <folder>` puts a backup back: it is refused when the key it needs is neither `SECRET_KEY` nor `SECRET_KEY_PREVIOUS`, when the backup comes from a newer version, when it holds the other kind of database (embedded or PostgreSQL), when a file does not match, or when there is a database already (`--force` replaces it). Imported files and installed plugins already in the data folder are always kept aside, `--force` or not; with `--force` the embedded database too (each renamed `*.before-restore-<time>`), and on PostgreSQL the `public` schema is renamed `public_before_restore_<time>` before `pg_restore` runs: drop it once the restored installation works. The database is then brought to this version.
 
 A nightly copy with cron, and a drill worth doing once: restore the latest copy into a spare installation and sign in. In a crontab, `%` must be written `\%`, and `docker compose exec` needs `-T` (cron gives it no terminal):
 
@@ -84,7 +97,7 @@ With Docker the variables go in `deploy/.env` (see its `.env.example`); from the
 | `LOG_FORMAT` | `text` (default): readable lines. `json`: one JSON object per line (time, level, scope, message and fields), for a log collector; it adds a line per answered request. Every line of a request carries its id, which the answer gives in `X-Request-Id` and an unexpected error quotes as its reference |
 | `LOG_LEVEL` | `debug`, `info` (default), `warn` or `error`: lines below it are left out. With `debug`, the readable log also has a line per answered request. Both are read from `.env` too |
 | `ALLOWED_HOSTS` | Extra host names to answer to (comma separated), added to the host of `PUBLIC_URL` and localhost. Used when `HOST` is not local |
-| `DATABASE_URL` | PostgreSQL for the platform. Without it, the embedded one is used. The password can go in `PGPASSWORD` instead of the address (Docker Compose does that) |
+| `DATABASE_URL` | PostgreSQL for the platform. Without it, the embedded one is used; [`database move`](#from-the-embedded-database-to-postgresql) takes an installation from one to the other. The password can go in `PGPASSWORD` instead of the address (Docker Compose does that) |
 | `DATABASE_POOL_SIZE` | Connections each process keeps open to `DATABASE_URL`, from 1 to 200. Default 10. With several processes on one PostgreSQL, their sum must stay under its `max_connections` |
 | `DATABASE_STATEMENT_TIMEOUT` | Seconds after which PostgreSQL stops a statement of the platform's own (not a team's query, which has its own limit), from 0 to 86400; 0 or unset: no limit. Migrations at start run under it too, so leave room for them. Only with `DATABASE_URL` |
 | `DATA_DIR` | Folder of the embedded database and the development key |
@@ -122,6 +135,7 @@ With Docker the variables go in `deploy/.env` (see its `.env.example`); from the
 | `plugin new`, `plugin check`, `plugin preview`, `plugin guide`, `plugin pack` | The plugin kit, without the database: a plugin to start from, a check that draws its examples, a live preview, the contract, a zip for a gallery ([docs/plugins.md](plugins.md)) |
 | `plugin gallery`, `plugin install`, `plugin remove` | The plugin gallery: what it offers, installing (checked first) or removing one in `DATA_DIR/plugins`; it applies at the next start |
 | `backup`, `backup verify`, `restore` | A copy of the installation, checked against its manifest, and putting one back ([Backups](#backups)) |
+| `database move` | Takes the installation from the embedded database to PostgreSQL ([how](#from-the-embedded-database-to-postgresql)) |
 | `dashboard export`, `dashboard import` | A dashboard as files, as a member of the team: its page, the datasets it reads, the team's components and images it uses, never data; and imported into a team as a draft, with `--dry-run` to see what it would do first ([docs/dashboards-as-files.md](dashboards-as-files.md)) |
 | `secret-key reseal` | After replacing `SECRET_KEY`: seals every kept secret again with the new key |
 | `agent` | The database agent, without the platform's database: run in another network with `AGENT_URL`, `AGENT_TOKEN` and `AGENT_ALLOW` ([docs/agents.md](agents.md)) |
