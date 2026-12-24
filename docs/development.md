@@ -87,6 +87,8 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 
 ## Where things are
 
+How the parts fit together is in [architecture.md](architecture.md); this is the list.
+
 | Path | Contents |
 |---|---|
 | `src/mcp.ts` | MCP tools |

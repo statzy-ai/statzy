@@ -12,7 +12,7 @@ pnpm dev        # the server, with an embedded database in ./data
 pnpm dev:web    # the web app with hot reload, in a second terminal
 ```
 
-[docs/development.md](docs/development.md) explains running it from the source code and its tests; [docs/install.md](docs/install.md), the command line and the configuration.
+New to the code? [docs/architecture.md](docs/architecture.md) says how it fits together and where to start. [docs/development.md](docs/development.md) explains running it from the source code and its tests; [docs/install.md](docs/install.md), the command line and the configuration.
 
 The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/docs/). The website lives in [statzy-ai/website](https://github.com/statzy-ai/website), which copies them with `pnpm sync-docs`; a new doc also needs a place in the website's sidebar.
 
