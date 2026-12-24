@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { BadgeCheck, CalendarDays, Clock, Columns3, Database, FileSpreadsheet, Plug, Plus, Search, ShieldAlert, Sigma } from 'lucide-react';
-import { api, installationExtras } from '../api';
+import { installationExtras } from '../api';
 import { CONNECTION_KIND_NAMES } from '../../../src/shared/connection-kind';
 import { localized, plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
+import { useTeamData } from '../queries';
 import { useTabTitle } from '../tabs';
-import { Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useLoad } from '../ui';
+import { Icon, ListTable, LoadFailed, PageLoading, SettingsSection } from '../ui';
 import { CalendarPanel } from './CalendarPanel';
 import { MetricsPanel } from './MetricsPanel';
 import { FilesPanel } from './FilesPanel';
@@ -31,8 +32,7 @@ function kindName(kind: string): string {
 export function DataPage() {
   const { query } = useLocation();
   const tab: Tab = (TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : 'datasets';
-  // The page is drawn again for another team (its key), so it reads once.
-  const { data, error, reload } = useLoad(() => api.teamData(), []);
+  const { data, error, reload } = useTeamData();
   // Datasets by their name, description or a table they read: what a change to a table reaches.
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();

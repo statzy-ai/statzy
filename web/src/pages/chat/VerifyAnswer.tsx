@@ -1,8 +1,9 @@
 import { useId, useMemo, useState } from 'react';
 import { TriangleAlert, X } from 'lucide-react';
-import { chat, type ExpectedFigure, type FigureCandidate } from '../../api';
+import { activeTeamId, chat, type ExpectedFigure, type FigureCandidate } from '../../api';
 import { currentLanguage, t } from '../../i18n';
-import { ErrorText, Icon, LoadFailed, Notice, useAction, useLoad } from '../../ui';
+import { ErrorText, Icon, LoadFailed, Notice, useAction } from '../../ui';
+import { FORMS, useQuery } from '../../lib/query';
 
 /** Figures a verified answer names at most, and the widest tolerance (as the server takes them). */
 const MAX_EXPECTED = 12;
@@ -21,7 +22,7 @@ const same = (a: { label: string; value: number }, b: { label: string; value: nu
  */
 export function VerifyAnswer({ conversation, onSaved }: { conversation: string; onSaved: () => Promise<void> }) {
   const uid = useId();
-  const { data, error, reload } = useLoad(() => chat.figures(conversation), [conversation]);
+  const { data, error, reload } = useQuery(['figures', activeTeamId(), conversation], () => chat.figures(conversation), FORMS);
   const [figures, setFigures] = useState<ExpectedFigure[] | null>(null);
   const [fixed, setFixed] = useState<boolean | null>(null);
   const [search, setSearch] = useState('');

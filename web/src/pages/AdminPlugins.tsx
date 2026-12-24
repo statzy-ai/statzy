@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Download, Trash2 } from 'lucide-react';
 import { admin, type PluginAdds, type PluginsAdmin } from '../api';
 import { localized, type MessageKey, plural, t } from '../i18n';
-import { confirmAction, ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice, PageLoading } from '../ui';
+import { confirmAction, ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, WarnTag, LoadFailed, StaleNotice, PageLoading } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 const ADDS: Record<PluginAdds, MessageKey> = {
   components: 'plugins.adds.components',
@@ -22,7 +23,7 @@ const adds = (list: PluginAdds[]) => list.map((a) => t(ADDS[a])).join(', ');
  * again; its server code runs only if SERVER_PLUGINS names it.
  */
 export function PluginsSetting() {
-  const { data, error, reload } = useLoad(() => admin.plugins(), []);
+  const { data, error, reload } = useQuery(['admin', 'plugins'], () => admin.plugins(), ON_OPEN);
   const action = useAction();
   const [done, setDone] = useState<string | null>(null);
 

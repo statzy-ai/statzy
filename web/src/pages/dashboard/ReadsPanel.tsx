@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { api } from '../../api';
+import { activeTeamId, api } from '../../api';
 import { t } from '../../i18n';
-import { ErrorText, useLoad } from '../../ui';
+import { ErrorText } from '../../ui';
+import { ON_OPEN, useQuery } from '../../lib/query';
 
 /**
  * How often a dashboard was opened lately, and by how many people, for those who may change it: counts only, never
@@ -9,7 +10,7 @@ import { ErrorText, useLoad } from '../../ui';
  */
 export function ReadsPanel({ name }: { name: string }) {
   const [days, setDays] = useState<30 | 90>(30);
-  const { data, error } = useLoad(() => api.usage(name, days), [name, days]);
+  const { data, error } = useQuery(['visits', activeTeamId(), name, days], () => api.usage(name, days), ON_OPEN);
   const count = (n: number) => n.toLocaleString();
   return (
     <section className="reads-panel stack">

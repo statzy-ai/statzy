@@ -1,10 +1,11 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { files as filesApi, FILE_REFRESH_EVERY, type FileSourceView, type FilesState, type ImportedTable, type ImportResult } from '../api';
+import { activeTeamId, files as filesApi, FILE_REFRESH_EVERY, type FileSourceView, type FilesState, type ImportedTable, type ImportResult } from '../api';
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
 import { Link } from '../router';
 import { Link2, RefreshCw, Trash2 } from 'lucide-react';
-import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, KeptError, Notice, useAction, useLoad, LoadFailed, StaleNotice, WarnTag } from '../ui';
+import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, KeptError, Notice, useAction, LoadFailed, StaleNotice, WarnTag } from '../ui';
 import { Segmented } from '../choices';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 const ACCEPT = '.csv,.tsv,.txt,.xlsx,.json';
 
@@ -62,7 +63,7 @@ export function FilesPanel(props: {
   onImported?: (table: ImportedTable & { connection: string }) => void | Promise<void>;
   onSample?: (result: { dashboard: string; created: boolean }) => void | Promise<void>;
 }) {
-  const { data, error, reload } = useLoad(() => filesApi.list(), []);
+  const { data, error, reload } = useQuery(['files', activeTeamId()], () => filesApi.list(), ON_OPEN);
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <p className="muted">{t('app.loading')}</p>;
   if (!data.available) return <p className="muted">{t('files.unavailable')}</p>;
   return (

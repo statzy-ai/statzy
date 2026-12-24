@@ -123,11 +123,11 @@ Instead of React Router or TanStack Router. The app has tabs of its own, and eac
 
 ### What the server said, kept — `web/src/lib/query.ts`
 
-Instead of TanStack Query. A change made through the API invalidates by itself the reads it touches.
+Instead of TanStack Query. Every page reads through it, and a change made through the API invalidates by itself the reads it touches. What a form starts from is not kept once its page closes, so no old value is saved back.
 
-- **Leaves out** lists read page by page, changes shown before the server accepts them, and keeping anything between visits.
+- **Leaves out** lists read page by page, searches made as one types (these ask by themselves), changes shown before the server accepts them, and keeping anything between visits.
 - **Held to it by** `test/web/query.test.tsx`.
-- **Change it when** two of those three are needed.
+- **Change it when** two of those four are needed.
 
 ### Texts — `web/src/i18n.ts`
 

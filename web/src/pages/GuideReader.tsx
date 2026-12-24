@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Bot, ChevronDown, ChevronRight, Download, ListTree, PanelLeft, Pencil, Search, Trash2 } from 'lucide-react';
-import { admin, errorText, type GuideFileBody, type TeamGuideSummary } from '../api';
+import { admin, errorText, type TeamGuideSummary } from '../api';
 import {
   buildTree,
   findAnchor,
@@ -22,13 +22,14 @@ import {
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
 import { parseMarkdown } from '../../../src/shared/markdown';
 import { Link, useNavigate } from '../router';
-import { CopyButton, ErrorText, Icon, LoadFailed, Popover, scrollParent, StaleNotice, useAction, useDialogFocus, useLoad } from '../ui';
+import { CopyButton, ErrorText, Icon, LoadFailed, Popover, scrollParent, StaleNotice, useAction, useDialogFocus } from '../ui';
 import { useMedia } from '../shell';
 import { GUIDE_READ, searchable, SKILL_FILE, skillFile } from '../../../src/shared/skill';
 import { GuideForm, saveFile } from './AdminGuides';
 import { CodeDocument, lineElement, MarkdownBody, type DocLinks } from './GuideDocument';
 import { FileTree, fileKey, SearchResults, type SearchState } from './GuideTree';
 import { MEDIA } from '../breakpoints';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * A guide opened in Administration › Guides, to read it and prune it: the
@@ -100,28 +101,13 @@ export function GuideReader(props: {
   const go = useNavigate();
   const locale = currentLanguage();
   const sideId = useId();
-  const guide = useLoad(() => admin.guide(team, name), [team, name]);
-  const list = useLoad(() => admin.guideFiles(team, name), [team, name]);
+  const guide = useQuery(['guide', team, name], () => admin.guide(team, name), ON_OPEN);
+  const list = useQuery(['guideFiles', team, name], () => admin.guideFiles(team, name), ON_OPEN);
   const current = props.file && props.file.toUpperCase() !== SKILL_FILE.toUpperCase() ? props.file : SKILL_FILE;
   const isSkill = current === SKILL_FILE;
 
-  // Files already read, so going back and forth between them is instant. A file that cannot be read says so
-  // with its path: the error of one file never shows while the next one loads.
-  const cache = useRef(new Map<string, GuideFileBody>());
-  const doc = useLoad(async (): Promise<{ path: string; file?: GuideFileBody; error?: string } | null> => {
-    if (isSkill) return null;
-    const key = `${name}\n${current}`;
-    const known = cache.current.get(key);
-    if (known) return { path: current, file: known };
-    try {
-      const f = await admin.guideFile(team, name, current);
-      cache.current.set(key, f);
-      return { path: current, file: f };
-    } catch (err) {
-      return { path: current, error: errorText(err) };
-    }
-  }, [team, name, current, isSkill]);
-  const opened = doc.data?.path === current ? doc.data : null;
+  // Files already read are kept, so going back and forth between them is instant.
+  const opened = useQuery(isSkill ? null : ['guideFile', team, name, current], () => admin.guideFile(team, name, current), ON_OPEN);
 
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState<Set<string> | null>(null);
@@ -154,7 +140,7 @@ export function GuideReader(props: {
   const tree = useMemo(() => (files ? buildTree(files) : null), [files]);
   const index = useMemo(() => guideIndex(files?.map((f) => f.path) ?? []), [files]);
   const entry = files?.find((f) => f.path === current);
-  const text = isSkill ? (guide.data?.body ?? null) : (opened?.file?.body ?? null);
+  const text = isSkill ? (guide.data?.body ?? null) : (opened.data?.body ?? null);
   const markdown = isSkill || isMarkdownFile(current);
   const blocks = useMemo(() => (text !== null && markdown ? parseMarkdown(text, { frontMatter: !isSkill }) : null), [text, markdown, isSkill]);
   const outline = useMemo(() => (blocks ? outlineOf(blocks) : []), [blocks]);
@@ -365,7 +351,6 @@ export function GuideReader(props: {
   const removeFile = (path: string) => {
     void action.confirmRun(t('team.guides.file.confirmDelete', { path, name }), { danger: true, confirm: t('common.delete') }, async () => {
       await admin.deleteGuideFile(team, name, path);
-      cache.current.delete(`${name}\n${path}`);
       const next = tree ? nextAfter(treeOrder(tree), path) : null;
       await Promise.all([list.reload(), guide.reload(), reload()]);
       jump.current = next ? { path: next } : null;
@@ -460,8 +445,8 @@ export function GuideReader(props: {
   const changedAt = summary?.updated_at ?? g.updated_at;
   const changedBy = summary?.updated_by ?? g.updated_by;
   const folders = isSkill ? [] : foldersOf(current);
-  const who = isSkill ? g.updated_by : (entry?.updated_by ?? opened?.file?.updated_by ?? null);
-  const when = isSkill ? g.updated_at : (entry?.updated_at ?? opened?.file?.updated_at);
+  const who = isSkill ? g.updated_by : (entry?.updated_by ?? opened.data?.updated_by ?? null);
+  const when = isSkill ? g.updated_at : (entry?.updated_at ?? opened.data?.updated_at);
   const format = formatOf(current);
 
   const searchMode = (next: 'names' | 'contents') => {
@@ -692,7 +677,7 @@ export function GuideReader(props: {
           </div>
           <div className="guide-doc-body" ref={body}>
             {text === null ? (
-              opened?.error ? (
+              opened.error ? (
                 <div className="stack">
                   <ErrorText>{opened.error}</ErrorText>
                   <p>

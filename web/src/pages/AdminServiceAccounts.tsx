@@ -2,7 +2,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { Bot, KeyRound, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import { admin, type ServiceAccount, type TeamAdmin } from '../api';
 import { plural, relativeTime, t, type MessageKey } from '../i18n';
-import { CopyButton, Dialog, ErrorText, formatDay, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useAction, useLoad } from '../ui';
+import { CopyButton, Dialog, ErrorText, formatDay, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, useAction } from '../ui';
+import { FORMS, useQuery } from '../lib/query';
 
 const ROLES: ServiceAccount['role'][] = ['viewer', 'editor'];
 /** How long a new token lasts: days, or 0 until revoked. As a person's own tokens. */
@@ -42,7 +43,7 @@ function AreaPicks({ areas, picked, onChange }: { areas: Areas; picked: readonly
  * in, are not in the lists of people, and nothing is mailed to them.
  */
 export function ServiceAccounts({ team, areas }: { team: string; areas: Areas }) {
-  const { data, error, reload } = useLoad(() => admin.serviceAccounts(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'serviceAccounts', team], () => admin.serviceAccounts(team), FORMS);
   const action = useAction();
   const uid = useId();
   const [name, setName] = useState('');

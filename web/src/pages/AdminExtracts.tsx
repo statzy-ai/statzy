@@ -2,8 +2,9 @@ import { useEffect, useId, useState } from 'react';
 import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
-import { ErrorText, formatEvery, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
+import { ErrorText, formatEvery, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, WarnTag } from '../ui';
 import { useForm } from '../forms';
+import { FORMS, useQuery } from '../lib/query';
 
 /**
  * Scheduled extracts (FUE-13): a team lead has a dataset saved on a schedule
@@ -16,7 +17,7 @@ import { useForm } from '../forms';
 const POLL_MS = 2_000;
 
 export function Extracts({ team, datasets }: { team: string; datasets: string[] }) {
-  const { data, error, reload } = useLoad(() => admin.extracts(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'extracts', team], () => admin.extracts(team), FORMS);
   const [adding, setAdding] = useState(false);
   // The incremental extract being read again from a value, and that value.
   const [rereading, setRereading] = useState<{ id: string; from: string } | null>(null);
@@ -432,7 +433,7 @@ const WATERMARK_TYPES = new Set(['date', 'datetime', 'int']);
 /** The choices of an incremental extract, from the dataset's parameters and columns. */
 function IncrementalFields(props: { team: string; dataset: string; value: IncrementalChoice; onChange: (v: IncrementalChoice) => void }) {
   const id = useId();
-  const { data, error } = useLoad(() => admin.dataset(props.team, props.dataset), [props.team, props.dataset]);
+  const { data, error } = useQuery(['extractDataset', props.team, props.dataset], () => admin.dataset(props.team, props.dataset), FORMS);
   const { value, onChange } = props;
   const params = (data?.parameters ?? []).filter((p) => WATERMARK_TYPES.has(p.type));
   const columns = data?.columns ?? [];

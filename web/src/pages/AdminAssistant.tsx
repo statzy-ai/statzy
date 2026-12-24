@@ -1,11 +1,12 @@
 import { useState, type FormEvent, useId } from 'react';
 import { admin, type AiProvider } from '../api';
 import { t } from '../i18n';
-import { confirmAction, ErrorText, formatDate, formatUsd, ListTable, LoadFailed, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useLoad, useSavedMark } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, ListTable, LoadFailed, SavedMark, SettingRow, SettingsSection, StaleNotice, useAction, useSavedMark } from '../ui';
 import { AiModelsSettings } from './AdminAiModels';
 import { AiSpending } from './AdminAiSpending';
 import { ClaudeModel } from './ClaudeModel';
 import { Segmented } from '../choices';
+import { FORMS, useQuery } from '../lib/query';
 
 /** Services that speak the OpenAI API: a click fills in the address; the model is the admin's to name. */
 const PRESETS: { label: string; url: string; model: string }[] = [
@@ -24,7 +25,7 @@ const PRESETS: { label: string; url: string; model: string }[] = [
  */
 export function AssistantSettings({ org }: { org: string }) {
   const uid = useId();
-  const { data, error, reload } = useLoad(() => admin.organizationAi(org), [org]);
+  const { data, error, reload } = useQuery(['admin', 'organizationAi', org], () => admin.organizationAi(org), FORMS);
   const action = useAction();
   const saved = useSavedMark();
   const [key, setKey] = useState('');

@@ -24,7 +24,7 @@ import { compactSize, guideUrl, tokensOf } from '../guideReader';
 import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { readText } from '../lib/files';
 import { Link } from '../router';
-import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, SettingsSection, useAction, useLoad } from '../ui';
+import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, SettingsSection, useAction } from '../ui';
 import { Menu, type MenuEntry } from '../menu';
 import {
   cleanGuidePath,
@@ -42,6 +42,7 @@ import {
 } from '../../../src/shared/skill';
 import { FormActions } from '../forms';
 import { useUnsaved } from '../tabs';
+import { FORMS, ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * The team's guides for the assistant (Agent Skills format): the leads write
@@ -275,7 +276,7 @@ export function Guides({ team, data, reload }: { team: string; data: TeamAdmin; 
 
 /** Guides plugins bring (template packs): a lead adds one to the team's guides, then changes it as any other. */
 function PluginGuides({ team, onAdded }: { team: string; onAdded: () => Promise<void> }) {
-  const { data, reload } = useLoad(() => admin.pluginGuides(team), [team]);
+  const { data, reload } = useQuery(['admin', 'pluginGuides', team], () => admin.pluginGuides(team), ON_OPEN);
   const adding = useAction();
   if (!data || data.guides.length === 0) return null;
   return (
@@ -323,7 +324,7 @@ const TEAM_NOTES = 'team-notes';
  * a lead adds each to a guide, as it is or changed, or rejects it. Nothing reaches the assistant before that.
  */
 function GuideSuggestions({ team, guides, onAccepted }: { team: string; guides: string[]; onAccepted: () => Promise<void> }) {
-  const { data, reload } = useLoad(() => admin.guideSuggestions(team), [team]);
+  const { data, reload } = useQuery(['admin', 'guideSuggestions', team], () => admin.guideSuggestions(team), FORMS);
   if (!data || data.pending.length === 0) return null;
   return (
     <SettingsSection wide title={t('suggest.title', { n: data.pending.length })} description={t('suggest.desc')}>
@@ -393,7 +394,7 @@ function SuggestionRow(props: { team: string; suggestion: GuideSuggestion; guide
  * deleted; the results are in Evaluations.
  */
 function GuideChecks({ team, changed }: { team: string; changed: boolean }) {
-  const { data, reload } = useLoad(() => admin.teamEvals(team), [team]);
+  const { data, reload } = useQuery(['admin', 'evals', team], () => admin.teamEvals(team), ON_OPEN);
   const action = useAction();
   const [started, setStarted] = useState(false);
   if (!data || data.cases === 0) return null;

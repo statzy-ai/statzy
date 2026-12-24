@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type CalendarEvent, type EventArea, type EventInput, type EventKind } from '../api';
+import { activeTeamId, EVENT_KINDS, EVENT_LABEL_MAX, events as eventsApi, type CalendarEvent, type EventArea, type EventInput, type EventKind } from '../api';
 import { t, type MessageKey } from '../i18n';
-import { ErrorText, formatDay, Icon, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { ErrorText, formatDay, Icon, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /** Days the calendar lists back from today, and ahead of it. */
 const BACK_DAYS = 365;
@@ -26,7 +27,7 @@ const empty = (): EventInput => ({ day: dayOffset(0), end_day: null, label: '', 
 export function CalendarPanel() {
   const from = dayOffset(-BACK_DAYS);
   const to = dayOffset(AHEAD_DAYS);
-  const { data, error, reload } = useLoad(() => eventsApi.list(from, to), [from, to]);
+  const { data, error, reload } = useQuery(['events', activeTeamId(), from, to], () => eventsApi.list(from, to), ON_OPEN);
   // The event being changed, or null for a new one.
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<EventInput>(empty);

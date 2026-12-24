@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DatasetDetail, TeamData } from '../../web/src/api';
+import { request } from '../../web/src/api/client';
 import { t } from '../../web/src/i18n';
+import '../../web/src/queries';
 import { DatasetEditor } from '../../web/src/pages/DatasetEditor';
 import { formatDay } from '../../web/src/ui';
 import { Fail, fakeServer } from './fake-server';
@@ -223,6 +225,72 @@ describe('the dataset editor', () => {
         dismiss: ['campaign'],
       }),
     );
+  });
+
+  it('keeps the query being typed when the notes of the columns are saved, or the team’s data is read again', async () => {
+    let note = '';
+    const server = fakeServer({
+      'GET /api/data': () => team(),
+      'GET /api/datasets/sales_by_campaign': () => detail({ columns: [{ name: 'campaign', type: 'String', ...(note ? { note } : {}) }] }),
+      'PUT /api/datasets/sales_by_campaign/notes': () => {
+        note = 'Where the order came from.';
+        return { notes: { campaign: note }, suggested: {} };
+      },
+      'POST /api/files': () => ({ name: 'orders', connection: 'files' }),
+    });
+    render(<DatasetEditor name="sales_by_campaign" />);
+    const user = userEvent.setup();
+    const sql = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: t('dsEditor.sql') });
+    await user.clear(sql);
+    await user.type(sql, 'SELECT 1');
+    await user.type(screen.getByRole('textbox', { name: /^campaign/ }), 'Where the order came from.');
+    await user.click(screen.getByRole('button', { name: t('dsEditor.notes.save') }));
+    await waitFor(() => expect(server.to('GET /api/datasets/sales_by_campaign')).toHaveLength(2));
+    expect(await screen.findByText(t('dsEditor.notes.saved'))).toBeTruthy();
+    expect(sql.value).toBe('SELECT 1');
+    // Another tab imports a file: the team's data is read again behind the form.
+    const before = server.to('GET /api/data').length;
+    await act(() => request('POST', '/api/files?table=orders', {}));
+    await waitFor(() => expect(server.to('GET /api/data').length).toBeGreaterThan(before));
+    expect(sql.value).toBe('SELECT 1');
+    expect((screen.getByRole('button', { name: t('dsEditor.save.version') }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('starts from the version just saved, keeping what was typed while it was being saved', async () => {
+    let saved = SQL;
+    let version = 3;
+    let answer: (() => void) | undefined;
+    fakeServer({
+      'GET /api/data': () => team(),
+      'GET /api/datasets/sales_by_campaign': () => detail({ sql: saved, version }),
+      'PUT /api/datasets/sales_by_campaign': (req) =>
+        new Promise((done) => {
+          answer = () => {
+            // The server keeps the query without the spaces around it.
+            saved = (req.body as { sql: string }).sql.trim();
+            version++;
+            done({ name: 'sales_by_campaign', status: 'updated', version, certified: false, connection: 'replica', columns: [], preview_rows: [] });
+          };
+        }),
+    });
+    render(<DatasetEditor name="sales_by_campaign" />);
+    const user = userEvent.setup();
+    const sql = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: t('dsEditor.sql') });
+    const save = () => screen.getByRole<HTMLButtonElement>('button', { name: t('dsEditor.save.version') });
+    await user.clear(sql);
+    await user.type(sql, 'SELECT 1  ');
+    await user.click(save());
+    await act(async () => answer!());
+    // As the server keeps it: nothing left to save.
+    await waitFor(() => expect(sql.value).toBe('SELECT 1'));
+    expect(save().disabled).toBe(true);
+    await user.type(sql, '2');
+    await user.click(save());
+    await user.type(sql, '3');
+    await act(async () => answer!());
+    expect(await screen.findByText(t('dsEditor.saved.updated', { n: 5 }))).toBeTruthy();
+    expect(sql.value).toBe('SELECT 123');
+    await waitFor(() => expect(save().disabled).toBe(false));
   });
 
   it('checks how fresh its data is: a column of dates, within hours, and what the last check found', async () => {

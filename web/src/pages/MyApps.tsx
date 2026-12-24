@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AppWindow, LogIn, Unplug } from 'lucide-react';
-import { api, type MyAppAccount } from '../api';
+import { activeTeamId, api, type MyAppAccount } from '../api';
 import { t } from '../i18n';
 import { useLocation, useNavigate } from '../router';
-import { ErrorText, formatDate, Icon, Notice, useAction, useLoad, LoadFailed, StaleNotice } from '../ui';
+import { ErrorText, formatDate, Icon, Notice, useAction, LoadFailed, StaleNotice } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * The person's own accounts in the team's applications (MCP-10): those that
@@ -14,7 +15,7 @@ import { ErrorText, formatDate, Icon, Notice, useAction, useLoad, LoadFailed, St
 export function MyAppsSection() {
   const uid = useId();
   const section = useRef<HTMLElement>(null);
-  const { data, error, reload } = useLoad(() => api.myApps(), []);
+  const { data, error, reload } = useQuery(['myApps', activeTeamId()], () => api.myApps(), ON_OPEN);
   const action = useAction();
   // What the application's sign-in came back with: the address says it once, then forgets it. Any link can say
   // the same, so "connected" shows only for an application the server lists as connected, and a failure is a word

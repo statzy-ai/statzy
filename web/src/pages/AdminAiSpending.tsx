@@ -3,7 +3,8 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react';
 import { admin, isAiRole, saveBlob, type AiSpending as Spending } from '../api';
 import { currentLanguage, plural, t, usualLocale } from '../i18n';
 import { toCsv } from '../../../src/shared/csv';
-import { formatUsd, Icon, LoadFailed, SettingsSection, useLoad } from '../ui';
+import { formatUsd, Icon, LoadFailed, SettingsSection } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /** YYYY-MM of a date, and the month before or after one. */
 const monthOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -66,7 +67,7 @@ function Breakdown({ title, rows }: { title: string; rows: { key: string; name: 
  */
 export function AiSpending({ org }: { org: string }) {
   const [month, setMonth] = useState(() => monthOf(new Date()));
-  const { data, error, reload } = useLoad(() => admin.aiSpending(org, month), [org, month]);
+  const { data, error, reload } = useQuery(['admin', 'aiSpending', org, month], () => admin.aiSpending(org, month), ON_OPEN);
   const name = new Date(`${month}-01T12:00:00`).toLocaleDateString(currentLanguage(), { month: 'long', year: 'numeric' });
   const nav = (
     <div className="row">

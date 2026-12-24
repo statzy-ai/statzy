@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { request } from '../../web/src/api/client';
-import { clearQueries, invalidate, invalidateOn, setQueryData, useQuery } from '../../web/src/lib/query';
+import { clearQueries, FORMS, invalidate, invalidateOn, ON_OPEN, setQueryData, useQuery, type QueryOptions } from '../../web/src/lib/query';
 // The app's rules: which changes make which lists old.
 import { installationOptions, startOptions, useComponents, useTemplates } from '../../web/src/queries';
 import { account, api } from '../../web/src/api';
@@ -126,6 +126,146 @@ describe('the query cache', () => {
     clearQueries();
     render(<Shows name="a" fn={async () => 'back'} />);
     await waitFor(() => expect(screen.getByTestId('a').textContent).toBe('back'));
+  });
+});
+
+/** An answer the test gives when it wants. */
+function later<T>() {
+  let settle!: { resolve: (v: T) => void; reject: (e: unknown) => void };
+  const promise = new Promise<T>((resolve, reject) => (settle = { resolve, reject }));
+  return { promise, ...settle };
+}
+
+describe('what a page reads', () => {
+  /** Reads that wait: each key asked keeps its answers to give, in the order they were asked. */
+  function server() {
+    const asked: { key: string; signal: AbortSignal; resolve: (v: string) => void; reject: (e: unknown) => void }[] = [];
+    const ask = (key: string) => (signal: AbortSignal) => {
+      const p = later<string>();
+      asked.push({ key, signal, resolve: p.resolve, reject: p.reject });
+      return p.promise;
+    };
+    return { asked, ask };
+  }
+
+  it('gives nothing of the old key once the key changes, even when an older answer comes late or the new one fails', async () => {
+    const { asked, ask } = server();
+    const { result, rerender } = renderHook(({ month }: { month: string }) => useQuery(['spent', month], ask(month)), { initialProps: { month: 'march' } });
+    await act(async () => asked[0]!.resolve('March figures'));
+    expect(result.current.data).toBe('March figures');
+    rerender({ month: 'april' });
+    expect(result.current).toMatchObject({ data: undefined, error: '', loading: true });
+    rerender({ month: 'may' });
+    await act(async () => asked[2]!.reject(new Error('Offline')));
+    await act(async () => asked[1]!.resolve('April figures'));
+    expect(result.current).toMatchObject({ data: undefined, error: 'Offline' });
+  });
+
+  it('keeps the last good value while reading again fails, and says why', async () => {
+    let fail = false;
+    const { result } = renderHook(() => useQuery(['answer'], () => (fail ? Promise.reject(new Error('Offline')) : Promise.resolve(42))));
+    await waitFor(() => expect(result.current.data).toBe(42));
+    fail = true;
+    await act(() => result.current.reload());
+    expect(result.current).toMatchObject({ data: 42, error: 'Offline' });
+    fail = false;
+    await act(() => result.current.reload());
+    expect(result.current.error).toBe('');
+  });
+
+  it('shows what is kept and reads it again as the page opens; what a form starts from is never what was kept', async () => {
+    const { asked, ask } = server();
+    const open = (o: QueryOptions) => renderHook(() => useQuery(['page'], ask('page'), o));
+    const list = open(ON_OPEN);
+    await act(async () => asked[0]!.resolve('one'));
+    list.unmount();
+    const again = open(ON_OPEN);
+    expect(again.result.current).toMatchObject({ data: 'one', refreshing: true });
+    await act(async () => asked[1]!.resolve('two'));
+    expect(again.result.current.data).toBe('two');
+    again.unmount();
+    clearQueries();
+
+    const form = open(FORMS);
+    await act(async () => asked[2]!.resolve('three'));
+    expect(form.result.current.data).toBe('three');
+    form.unmount();
+    const next = open(FORMS);
+    expect(next.result.current).toMatchObject({ data: undefined, loading: true });
+    // Left before its answer came: the request is stopped, and what it brings is nobody's.
+    next.unmount();
+    expect(asked[3]!.signal.aborted).toBe(true);
+    await act(async () => asked[3]!.resolve('four'));
+    const last = open(FORMS);
+    expect(last.result.current.data).toBeUndefined();
+  });
+
+  it('does not say to who comes back what failed before they left', async () => {
+    const { asked, ask } = server();
+    const first = renderHook(() => useQuery(['page'], ask('page')));
+    await act(async () => asked[0]!.reject(new Error('Offline')));
+    expect(first.result.current.error).toBe('Offline');
+    first.unmount();
+    const back = renderHook(() => useQuery(['page'], ask('page')));
+    expect(back.result.current).toMatchObject({ error: '', loading: true });
+    expect(asked).toHaveLength(2);
+  });
+
+  it('asks once when a page reads again the change it just made, and anew when nothing changed since', async () => {
+    invalidateOn(/^\/api\/demo\/lists$/, ['lists']);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
+    const { asked, ask } = server();
+    const { result } = renderHook(() => useQuery(['lists'], ask('lists')));
+    await act(async () => asked[0]!.resolve('one'));
+    let done = false;
+    await act(async () => {
+      await request('POST', '/api/demo/lists');
+      void result.current.reload().then(() => (done = true));
+    });
+    expect(asked).toHaveLength(2);
+    expect(done).toBe(false);
+    await act(async () => asked[1]!.resolve('two'));
+    expect(done).toBe(true);
+    expect(result.current.data).toBe('two');
+    // Asked on purpose with nothing changed, or while a request older than the last change is on its way: a new one.
+    await act(async () => void result.current.reload());
+    expect(asked).toHaveLength(3);
+    await act(async () => {
+      await request('POST', '/api/demo/other');
+      void result.current.reload();
+    });
+    expect(asked).toHaveLength(4);
+    expect(asked[2]!.signal.aborted).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('asks nothing for a page left while its change was being saved, which is read when it opens again', async () => {
+    const { asked, ask } = server();
+    const page = renderHook(() => useQuery(['page'], ask('page')));
+    await act(async () => asked[0]!.resolve('one'));
+    const { reload } = page.result.current;
+    page.unmount();
+    await act(() => reload());
+    expect(asked).toHaveLength(1);
+    renderHook(() => useQuery(['page'], ask('page')));
+    expect(asked).toHaveLength(2);
+  });
+
+  it('forgets what nobody has shown for a while, and never what is on screen', async () => {
+    vi.useFakeTimers();
+    try {
+      const { asked, ask } = server();
+      const shown = renderHook(() => useQuery(['shown'], ask('shown')));
+      const left = renderHook(() => useQuery(['left'], ask('left')));
+      await act(async () => asked.forEach((a) => a.resolve(a.key)));
+      left.unmount();
+      vi.advanceTimersByTime(11 * 60_000);
+      renderHook(() => useQuery(['new'], ask('new')));
+      expect(shown.result.current.data).toBe('shown');
+      expect(renderHook(() => useQuery(['left'], ask('left'))).result.current.data).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

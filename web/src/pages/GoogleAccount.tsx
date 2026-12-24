@@ -1,9 +1,10 @@
 import { useId, useState } from 'react';
 import { FileUp, KeyRound, TriangleAlert } from 'lucide-react';
 import { admin } from '../api/admin';
-import { formatDay, ErrorText, Icon, useAction, useLoad } from '../ui';
+import { formatDay, ErrorText, Icon, useAction } from '../ui';
 import { t } from '../i18n';
 import { readText } from '../lib/files';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * The team's Google service account, in the card of its files' connection: for importing Google sheets shared with
@@ -12,7 +13,7 @@ import { readText } from '../lib/files';
  * with the account, which the form says.
  */
 export function GoogleAccount({ team }: { team: string }) {
-  const { data, error, reload } = useLoad(() => admin.googleAccount(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'googleAccount', team], () => admin.googleAccount(team), ON_OPEN);
   const [editing, setEditing] = useState(false);
   const [key, setKey] = useState('');
   const action = useAction();

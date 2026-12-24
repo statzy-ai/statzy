@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { admin, api, type AppCall, type AppInput, type AppSignIn, type AppTool, type AppToolChanges, type AppToolClass, type TeamApp } from '../api';
 import { currentLanguage, plural, relativeTime, t, type MessageKey } from '../i18n';
-import { ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, PageLoading, LoadFailed, StaleNotice } from '../ui';
+import { ErrorText, Icon, ListTable, Notice, SettingsSection, useAction, WarnTag, PageLoading, LoadFailed, StaleNotice } from '../ui';
 import { FormActions, useForm } from '../forms';
 import { Segmented } from '../choices';
+import { FORMS, useQuery } from '../lib/query';
 
 /**
  * The team's other applications (a CRM, a ticketing tool), through their MCP
@@ -16,7 +17,7 @@ import { Segmented } from '../choices';
 const CLASSES: AppToolClass[] = ['read', 'sensitive', 'action', 'blocked'];
 
 export function Apps({ team, reload, active }: { team: string; reload: () => Promise<void> | void; active: boolean }) {
-  const { data, error, reload: reloadApps } = useLoad(() => admin.apps(team), [team]);
+  const { data, error, reload: reloadApps } = useQuery(['admin', 'apps', team], () => admin.apps(team), FORMS);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null);
   if (!data) return error ? <LoadFailed error={error} retry={reloadApps} /> : <PageLoading />;

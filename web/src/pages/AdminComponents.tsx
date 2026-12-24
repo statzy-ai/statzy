@@ -2,12 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Trash2, X } from 'lucide-react';
 import { admin, type OwnComponentVersion, type TeamAdmin } from '../api';
 import { currentLanguage, relativeTime, t, type MessageKey } from '../i18n';
-import { ErrorText, Icon, useAction, useLoad, WarnTag, PageLoading, ListTable, SettingsSection, LoadFailed, StaleNotice } from '../ui';
+import { ErrorText, Icon, useAction, WarnTag, PageLoading, ListTable, SettingsSection, LoadFailed, StaleNotice } from '../ui';
 import { frameAddress } from './dashboard/frame';
 import { FrameLeft } from './dashboard/FrameLeft';
 import { useFrameHost } from './dashboard/useFrameHost';
 import { useLocation, useNavigate } from '../router';
 import { useShownTheme } from '../theme';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * The team's own components: the assistant writes one when no plugin's fits,
@@ -91,7 +92,7 @@ function OwnComponentReview(props: {
   onBack: () => void;
   reload: () => Promise<void> | void;
 }) {
-  const { data, error, reload } = useLoad(() => admin.ownComponent(props.team, props.tag), [props.team, props.tag]);
+  const { data, error, reload } = useQuery(['ownComponent', props.team, props.tag], () => admin.ownComponent(props.team, props.tag), ON_OPEN);
   const [chosen, setChosen] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const action = useAction();

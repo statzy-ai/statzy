@@ -3,8 +3,9 @@ import { CalendarClock, Mail, Sparkles, TriangleAlert, UserCog } from 'lucide-re
 import { admin, type RunsAs, type TeamScheduled } from '../api';
 import { hasMessage, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { Dialog, ErrorText, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { Dialog, ErrorText, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 type Delivery = TeamScheduled['deliveries'][number];
 type Investigation = TeamScheduled['investigations'][number];
@@ -42,7 +43,7 @@ function lastText(prefix: 'schedule' | 'inv', row: { last_status: string | null;
  * the extracts. A lead pauses, resumes or deletes any delivery or question.
  */
 export function Scheduled({ team }: { team: string }) {
-  const { data, error, reload } = useLoad(() => admin.scheduled(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'scheduled', team], () => admin.scheduled(team), ON_OPEN);
   const action = useAction();
   const [handing, setHanding] = useState<Handing | null>(null);
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <PageLoading />;

@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { admin } from '../api';
 import { plural, relativeTime, t } from '../i18n';
-import { CopyButton, ErrorText, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { CopyButton, ErrorText, LoadFailed, Notice, SettingRow, SettingsSection, StaleNotice, useAction } from '../ui';
+import { FORMS, useQuery } from '../lib/query';
 
 /**
  * Where an organization sends its activity log as it grows: an address of its own, which gets each new entry as a
@@ -10,7 +11,7 @@ import { CopyButton, ErrorText, LoadFailed, Notice, SettingRow, SettingsSection,
  */
 export function AuditSinkSetting({ org }: { org: string }) {
   const uid = useId();
-  const { data, error, reload } = useLoad(() => admin.auditSink(org), [org]);
+  const { data, error, reload } = useQuery(['admin', 'auditSink', org], () => admin.auditSink(org), FORMS);
   const action = useAction();
   const [url, setUrl] = useState('');
   const [editing, setEditing] = useState(false);

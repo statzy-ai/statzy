@@ -1,11 +1,12 @@
 import { useId, useState, type FormEvent } from 'react';
 import { BadgeCheck, Calculator, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
-import { METRIC_AGGREGATES, metricsApi, type Metric, type MetricAggregate, type MetricCatalog, type MetricInput, type MetricPreview } from '../api';
+import { activeTeamId, METRIC_AGGREGATES, metricsApi, type Metric, type MetricAggregate, type MetricCatalog, type MetricInput, type MetricPreview } from '../api';
 import { FORMATS, formatValue, parseFormatSpec } from '../../../src/shared/template';
 import { currentLanguage, plural, t, type MessageKey } from '../i18n';
 import { useLocation } from '../router';
 import { metricFigure, MetricStatusTag } from './metric-parts';
-import { Dialog, ErrorText, Icon, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { Dialog, ErrorText, Icon, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 const empty = (datasets: MetricCatalog['datasets']): MetricInput => ({
   name: '',
@@ -52,7 +53,7 @@ const nameOf = (title: string) =>
  */
 export function MetricsPanel() {
   const { query } = useLocation();
-  const { data, error, reload } = useLoad(() => metricsApi.list(), []);
+  const { data, error, reload } = useQuery(['metrics', activeTeamId()], () => metricsApi.list(), ON_OPEN);
   /** The metric open in the form: null for none, '' for a new one. */
   const [open, setOpen] = useState<string | null>(null);
   const action = useAction();

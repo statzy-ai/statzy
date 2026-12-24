@@ -1,7 +1,8 @@
 import { useId, useState } from 'react';
-import { chat } from '../../api';
+import { activeTeamId, chat } from '../../api';
 import { relativeTime, t } from '../../i18n';
-import { ErrorText, LoadFailed, useAction, useLoad } from '../../ui';
+import { ErrorText, LoadFailed, useAction } from '../../ui';
+import { FORMS, useQuery } from '../../lib/query';
 
 /**
  * What the assistant should know about the person, in their words: their region, the figures they follow, how they
@@ -10,7 +11,7 @@ import { ErrorText, LoadFailed, useAction, useLoad } from '../../ui';
  */
 export function AssistantNotes({ onDone }: { onDone?: () => void }) {
   const id = useId();
-  const { data, error, reload } = useLoad(() => chat.notes(), []);
+  const { data, error, reload } = useQuery(['assistantNotes', activeTeamId()], () => chat.notes(), FORMS);
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const action = useAction();

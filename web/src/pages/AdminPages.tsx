@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { CircleCheck, ExternalLink, ShieldCheck } from 'lucide-react';
 import { admin, type PendingPage } from '../api';
 import { plural, relativeTime, t } from '../i18n';
-import { ErrorText, Icon, SettingsSection, useAction, useLoad, LoadFailed, StaleNotice, PageLoading } from '../ui';
+import { ErrorText, Icon, SettingsSection, useAction, LoadFailed, StaleNotice, PageLoading } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -12,7 +13,7 @@ const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(b
  * it runs closed and is not published, so nobody but its editors sees it.
  */
 export function AdminPages({ team, reload }: { team: string; reload: () => Promise<void> }) {
-  const { data, error, reload: again } = useLoad(() => admin.pendingPages(team), [team]);
+  const { data, error, reload: again } = useQuery(['admin', 'pendingPages', team], () => admin.pendingPages(team), ON_OPEN);
   const action = useAction();
   const [preview, setPreview] = useState<string | null>(null);
 

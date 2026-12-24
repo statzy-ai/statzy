@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { Trash2, TriangleAlert } from 'lucide-react';
-import { api, type Me } from '../api';
+import { activeTeamId, api, type Me } from '../api';
 import { relativeTime, t, type MessageKey } from '../i18n';
-import { CopyButton, ErrorText, formatDay, Icon, useAction, useLoad } from '../ui';
+import { CopyButton, ErrorText, formatDay, Icon, useAction } from '../ui';
 import { TOKEN_EXPIRY_DAYS } from '../../../src/shared/limits';
 import { Segmented } from '../choices';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /** How long a new token lasts: days, or 0 until revoked (as the server accepts them). 90 unless chosen otherwise. */
 const EXPIRY_DAYS = TOKEN_EXPIRY_DAYS;
@@ -42,23 +43,16 @@ function setupFor(client: Client, url: string, token: string): string {
 export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The platform's MCP address, for the instructions before a token exists. */ mcpUrl: string }) {
   const [client, setClient] = useState<Client>('code');
   const [name, setName] = useState('Claude Code');
-  const [days, setDays] = useState<number>(90);
+  const [chosenDays, setDays] = useState<number>(90);
   const [readOnly, setReadOnly] = useState(false);
   const [created, setCreated] = useState<{ token: string; mcp_url: string } | null>(null);
   const [notice, setNotice] = useState('');
-  const [maxDays, setMaxDays] = useState<number | null>(null);
-  const tokens = useLoad(
-    () =>
-      api.tokens().then((r) => {
-        // An organization that limits tokens: only the lengths within it, and the longest of them chosen when 90 days is too long.
-        // A server from before says nothing: no limit.
-        const max = r.max_days ?? null;
-        setMaxDays(max);
-        if (max !== null) setDays((d) => (d === 0 || d > max ? max : d));
-        return r.tokens;
-      }),
-    [],
-  );
+  const { data: read, error: failed, reload } = useQuery(['tokens', activeTeamId()], () => api.tokens(), ON_OPEN);
+  const tokens = read?.tokens;
+  // An organization that limits tokens: only the lengths within it, and the longest of them when the chosen one is too
+  // long. A server from before says nothing: no limit.
+  const maxDays = read?.max_days ?? null;
+  const days = maxDays !== null && (chosenDays === 0 || chosenDays > maxDays) ? maxDays : chosenDays;
   const choices = EXPIRY_DAYS.filter((d) => maxDays === null || (d !== 0 && d <= maxDays));
   const creating = useAction();
   const revoking = useAction();
@@ -68,7 +62,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
     void creating.run(async () => {
       const r = await api.createToken(name, days, 'mcp', readOnly);
       setCreated({ token: r.token, mcp_url: r.mcp_url });
-      await tokens.reload();
+      await reload();
     });
   };
 
@@ -77,7 +71,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
       setNotice('');
       await api.revokeToken(prefix);
       setNotice(t('connect.revoked'));
-      await tokens.reload();
+      await reload();
     });
 
   const setup = setupFor(client, created?.mcp_url ?? mcpUrl, created?.token ?? '<token>');
@@ -189,7 +183,7 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
         </li>
       </ol>
 
-      <ApiTokens choices={choices} days={days} onCreated={() => void tokens.reload()} />
+      <ApiTokens choices={choices} days={days} onCreated={() => void reload()} />
 
       <div className="panel">
         <h2>{t('connect.tokens', { team: team.name })}</h2>
@@ -199,23 +193,23 @@ export function Connect({ team, mcpUrl }: { team: Me['teams'][number]; /** The p
           </p>
         )}
         <ErrorText>{revoking.error}</ErrorText>
-        {tokens.error ? (
+        {failed ? (
           <ErrorText
             action={
-              <button type="button" className="btn btn-small" onClick={() => void tokens.reload()}>
+              <button type="button" className="btn btn-small" onClick={() => void reload()}>
                 {t('common.retry')}
               </button>
             }
           >
-            {tokens.error}
+            {failed}
           </ErrorText>
-        ) : tokens.data === null ? (
+        ) : !tokens ? (
           <p className="muted">{t('app.loading')}</p>
-        ) : tokens.data.length === 0 ? (
+        ) : tokens.length === 0 ? (
           <p className="muted">{t('connect.noTokens')}</p>
         ) : (
           <ul className="token-list">
-            {tokens.data.map((tk) => (
+            {tokens.map((tk) => (
               <li key={tk.prefix}>
                 <span>
                   <strong>{tk.name}</strong> <span className="muted small">{tk.prefix}…</span>{' '}

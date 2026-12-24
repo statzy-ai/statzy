@@ -2,7 +2,8 @@ import { useId, useState, type FormEvent } from 'react';
 import { Hash, Pencil, Send, Trash2, TriangleAlert, Webhook } from 'lucide-react';
 import { admin, CHANNEL_EVENTS, type ChannelEvent, type ChannelKind, type TeamChannel } from '../api';
 import { plural, relativeTime, t } from '../i18n';
-import { CopyButton, Dialog, ErrorText, Icon, ListTable, LoadFailed, Notice, PageLoading, SettingsSection, useAction, useLoad } from '../ui';
+import { CopyButton, Dialog, ErrorText, Icon, ListTable, LoadFailed, Notice, PageLoading, SettingsSection, useAction } from '../ui';
+import { FORMS, useQuery } from '../lib/query';
 
 const KINDS: ChannelKind[] = ['slack', 'teams', 'webhook'];
 
@@ -24,7 +25,7 @@ const EVENT_GROUPS: { key: 'dashboards' | 'scheduled' | 'data' | 'components'; e
  * them on.
  */
 export function Channels({ team }: { team: string }) {
-  const { data, error, reload } = useLoad(() => admin.channels(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'channels', team], () => admin.channels(team), FORMS);
   const action = useAction();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<ChannelKind>('slack');

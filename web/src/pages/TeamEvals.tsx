@@ -1,10 +1,11 @@
 import { useEffect, useState, useId } from 'react';
 import { admin, type MonthlyChecks, type TeamEvalRun } from '../api';
-import { formatDate, formatUsd, ErrorText, Icon, ListTable, LoadFailed, SettingRow, SettingsSection, Switch, useAction, useLoad, WarnTag } from '../ui';
+import { formatDate, formatUsd, ErrorText, Icon, ListTable, LoadFailed, SettingRow, SettingsSection, Switch, useAction, WarnTag } from '../ui';
 import { currentLanguage, plural, t } from '../i18n';
 import { TriangleAlert } from 'lucide-react';
 import { Link } from '../router';
 import { pageChatHref } from './chat/links';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /** A share as the reader's language writes a whole percent ("80 %" in French, "80%" in English). */
 const percent = (share: number) => new Intl.NumberFormat(currentLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(share);
@@ -24,7 +25,7 @@ const number = (n: number) => new Intl.NumberFormat(currentLanguage(), { maximum
 /** active: the team is the one open in the app; an answer's conversation opens only there. */
 export function TeamEvals({ team, active = true }: { team: string; active?: boolean }) {
   const uid = useId();
-  const { data, error, reload } = useLoad(() => admin.teamEvals(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'evals', team], () => admin.teamEvals(team), ON_OPEN);
   const action = useAction();
   const [model, setModel] = useState('');
   const [repeats, setRepeats] = useState(1);

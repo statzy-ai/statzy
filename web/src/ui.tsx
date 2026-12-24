@@ -108,41 +108,6 @@ export function CopyButton({ text, label, icon, className }: { text: string; lab
 }
 
 /**
- * Loads data once and on demand; keeps the last good value while reloading. An older answer never replaces a newer
- * one. When deps change (another team, another month), what was loaded for the old ones is no longer given: the
- * page shows it is loading, or that the load failed, instead of the old figures under the new name.
- */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
-  // The caller lists what load reads, as for useCallback (the lint checks each call of useLoad the same way).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const run = useCallback(load, deps);
-  // What was loaded, with the load it came from: run changes with deps.
-  const [got, setGot] = useState<{ of: () => Promise<T>; data: T | null; error: string } | null>(null);
-  const seq = useRef(0);
-  const reload = useCallback(async () => {
-    const mine = ++seq.current;
-    try {
-      const value = await run();
-      if (mine !== seq.current) return;
-      setGot({ of: run, data: value, error: '' });
-    } catch (err) {
-      if (mine === seq.current) setGot((was) => ({ of: run, data: was?.of === run ? was.data : null, error: errorText(err) }));
-    }
-  }, [run]);
-  useEffect(() => {
-    void reload();
-    // Answers that arrive after the page went away are dropped. seq counts loads (it is no element): moving
-    // past the latest count, whatever it is by then, is the point.
-    return () => {
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      seq.current++;
-    };
-  }, [reload]);
-  const mine = got?.of === run ? got : null;
-  return { data: mine?.data ?? null, error: mine?.error ?? '', reload };
-}
-
-/**
  * A dialog over the page: the focus moves into it when it opens (to the element
  * marked data-autofocus, else the first control), Tab stays inside it, and the
  * focus goes back where it was when it closes. Off while its page is behind.

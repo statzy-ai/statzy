@@ -3,8 +3,9 @@ import { Search } from 'lucide-react';
 import { admin, errorText, type InstallationPerson, type Me } from '../api';
 import { t } from '../i18n';
 import { Link, useNavigate } from '../router';
-import { CopyButton, EmptyState, ErrorText, formatDate, Icon, ListTable, Notice, SettingsSection, useAction, useLoad, WarnTag, LoadFailed, StaleNotice, PageLoading } from '../ui';
+import { CopyButton, EmptyState, ErrorText, formatDate, Icon, ListTable, Notice, SettingsSection, useAction, WarnTag, LoadFailed, StaleNotice, PageLoading } from '../ui';
 import { PluginsSetting } from './AdminPlugins';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /** Teams the home lists at a time; with more, a field finds them. */
 const TEAMS_SHOWN = 20;
@@ -105,7 +106,7 @@ export function AdminHome({ me }: { me: Me }) {
 
 function Installation() {
   const navigate = useNavigate();
-  const { data, error, reload } = useLoad(() => admin.installation(), []);
+  const { data, error, reload } = useQuery(['admin', 'installation'], () => admin.installation(), ON_OPEN);
   const [name, setName] = useState('');
   const [id, setId] = useState('');
   // Creating an organization is rare: its form opens from a button.

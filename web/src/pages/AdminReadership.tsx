@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { admin, api, errorText, type DashboardReadership } from '../api';
 import { plural, relativeTime, someNames, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { ErrorText, ListTable, LoadFailed, Notice, PageLoading, SectionIntro, SettingsSection, StaleNotice, useAction, useLoad, type ListColumn } from '../ui';
+import { ErrorText, ListTable, LoadFailed, Notice, PageLoading, SectionIntro, SettingsSection, StaleNotice, useAction, type ListColumn } from '../ui';
+import { ON_OPEN, useQuery } from '../lib/query';
 
 /**
  * Who reads what in the team (a lead's view): each dashboard's opens and readers over the last 30 or 90 days, those
@@ -47,7 +48,7 @@ function TeamLink({ team, active, href, onFailed, children }: { team: string; ac
 /** active: the team is the one open in the app; links to its dashboards and datasets open it first when not. */
 export function Readership({ team, active = true }: { team: string; active?: boolean }) {
   const [days, setDays] = useState<30 | 90>(30);
-  const { data, error, reload } = useLoad(() => admin.readership(team, days), [team, days]);
+  const { data, error, reload } = useQuery(['admin', 'readership', team, days], () => admin.readership(team, days), ON_OPEN);
   const [filter, setFilter] = useState<Filter>('all');
   const [picked, setPicked] = useState<string[]>([]);
   const [done, setDone] = useState('');

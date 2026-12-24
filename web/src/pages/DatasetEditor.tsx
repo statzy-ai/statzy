@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, useId } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, useId } from 'react';
 import { BadgeCheck, Play, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
-import { api, datasets, errorText, PARAM_TYPES, type DatasetDetail, type ParamDeclaration, type ParamType, type QueryPreview, type SchemaCheck, type TeamData } from '../api';
+import { activeTeamId, datasets, errorText, PARAM_TYPES, type DatasetDetail, type ParamDeclaration, type ParamType, type QueryPreview, type SchemaCheck } from '../api';
 import { plural, relativeTime, t } from '../i18n';
 import { lineDiff } from '../lib/line-diff';
+import { FORMS, useQuery } from '../lib/query';
+import { useTeamData } from '../queries';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTabTitle, useUnsaved } from '../tabs';
-import { Breadcrumbs, ErrorText, formatDay, Icon, LoadFailed, Notice, PageLoading, useAction, useLoad } from '../ui';
+import { Breadcrumbs, ErrorText, formatDay, Icon, LoadFailed, Notice, PageLoading, StaleNotice, useAction } from '../ui';
 import { ChecksSection } from './DatasetChecks';
 import { DATASET_NAME } from '../../../src/shared/limits';
 
@@ -114,10 +116,11 @@ const rowOf = (p?: ParamDeclaration): ParamRow => ({
   original: p,
 });
 
-const formOf = (detail: DatasetDetail | null, data: TeamData): Form => ({
+/** What the form starts from: the dataset as saved, or an empty one on the team's first connection. */
+const formOf = (detail: DatasetDetail | null, connection: string): Form => ({
   name: detail?.name ?? '',
   description: detail?.description ?? '',
-  connection: detail?.connection ?? data.connections[0]?.name ?? '',
+  connection: detail?.connection ?? connection,
   sql: detail?.sql ?? '',
   params: (detail?.parameters ?? []).map(rowOf),
 });
@@ -136,27 +139,29 @@ export function DatasetEditor({ name }: { name: string | null }) {
   const uid = useId();
   const go = useNavigate();
   const { query } = useLocation();
-  const { data, error, reload } = useLoad(() => Promise.all([api.teamData(), name ? datasets.get(name) : Promise.resolve(null)]), [name]);
-  const [team, detail] = data ?? [null, null];
-  const [form, setForm] = useState<Form | null>(null);
+  const teamData = useTeamData();
+  const read = useQuery(name ? ['dataset', activeTeamId(), name] : null, () => datasets.get(name ?? ''), FORMS);
+  const team = teamData.data;
+  const detail = read.data ?? null;
+  const loaded = Boolean(team && (detail || !name));
+  // What the form starts from, and what was typed over it, which stays whatever is read again meanwhile (the notes of
+  // its columns are saved on their own). Once saved (over is the version it was typed over), until the new one is read.
+  const connection = team?.connections[0]?.name ?? '';
+  const start = useMemo(() => (loaded ? formOf(detail, connection) : null), [loaded, detail, connection]);
+  const [typed, setTyped] = useState<{ form: Form; over?: DatasetDetail | null } | null>(null);
+  const form = start && typed && (typed.over === undefined || typed.over === detail) ? typed.form : start;
   const [preview, setPreview] = useState<QueryPreview | null>(null);
   const [failure, setFailure] = useState('');
   const [running, setRunning] = useState(false);
   const runs = useRef(0);
   // A dataset just created comes here with ?created: it says so, once (the flag leaves the address, so a reload does not).
   const [done, setDone] = useState(() => (name && query.has('created') ? t('dsEditor.saved.created', { name }) : ''));
-  useEffect(() => {
+  const arrived = useEffectEvent(() => {
     if (name && query.has('created')) go(`/data/dataset/${encodeURIComponent(name)}`, { replace: true });
-    // On arriving only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => arrived(), []);
   const save = useAction();
   useTabTitle(name ?? t('dsEditor.new'));
-
-  // The form starts from the dataset as saved, once it is read (and again after a save reads it anew).
-  useEffect(() => {
-    if (team) setForm(formOf(detail, team));
-  }, [team, detail]);
 
   const diff = useMemo(() => (detail && form && form.sql !== detail.sql ? lineDiff(detail.sql, form.sql) : null), [detail, form]);
   // What makes a new version on the server, and takes the certification away: the query, its connection or its
@@ -171,10 +176,11 @@ export function DatasetEditor({ name }: { name: string | null }) {
   // Changes not saved: closing the tab asks first. A saved one is the start again (detail follows it).
   const markSaved = useUnsaved(Boolean(form) && (detail ? newVersion || form!.description !== detail.description : Boolean(form!.sql.trim() || form!.name.trim())));
 
-  if (error) return <LoadFailed error={error} retry={reload} compact={false} />;
-  if (!team || !form) return <PageLoading />;
+  const error = teamData.error || read.error;
+  const reload = async () => void (await Promise.all([teamData.reload(), read.reload()]));
+  if (!team || !form) return error ? <LoadFailed error={error} retry={reload} compact={false} /> : <PageLoading />;
   const canEdit = detail ? detail.can_edit : team.can_edit;
-  const set = (patch: Partial<Form>) => setForm({ ...form, ...patch });
+  const set = (patch: Partial<Form>) => setTyped({ form: { ...form, ...patch } });
   const setParam = (key: number, patch: Partial<ParamRow>) => set({ params: form.params.map((p) => (p.key === key ? { ...p, ...patch } : p)) });
 
   const run = async () => {
@@ -221,8 +227,10 @@ export function DatasetEditor({ name }: { name: string | null }) {
             : t('dsEditor.saved.updated', { n: saved.version });
       setDone(saved.note ? `${said} ${saved.note}` : said);
       markSaved();
+      // What was typed while it was being saved is not saved: it stays.
+      setTyped((now) => (now === typed ? { form, over: detail } : now));
       if (!detail) go(`/data/dataset/${encodeURIComponent(saved.name)}?created`, { replace: true });
-      else await reload();
+      else await read.reload();
     });
   };
 
@@ -296,6 +304,7 @@ export function DatasetEditor({ name }: { name: string | null }) {
           ))}
         </p>
       )}
+      {error && <StaleNotice error={error} retry={reload} />}
       {!canEdit && <Notice live={false}>{t('dsEditor.readOnly')}</Notice>}
       {done && <Notice tone="good" onClose={() => setDone('')}>{done}</Notice>}
 
@@ -413,7 +422,7 @@ export function DatasetEditor({ name }: { name: string | null }) {
         </section>
       )}
 
-      {detail && <ColumnNotes key={`${detail.name}:${detail.version}`} detail={detail} canEdit={canEdit} onSaved={reload} />}
+      {detail && <ColumnNotes key={`${detail.name}:${detail.version}`} detail={detail} canEdit={canEdit} onSaved={read.reload} />}
       {detail && <FreshnessSection key={`${detail.name}:fresh`} detail={detail} canEdit={canEdit} />}
       {detail && <SchemaSection key={`${detail.name}:schema`} detail={detail} canEdit={canEdit} />}
       {detail && <ChecksSection key={`${detail.name}:checks`} detail={detail} canEdit={canEdit} />}

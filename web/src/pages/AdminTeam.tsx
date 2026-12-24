@@ -6,7 +6,7 @@ import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } 
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
 import { TEAM_HOME_TAB, TEAM_TAB_GROUPS, TEAM_TABS, teamSettingsHref, type TeamTab } from '../settings-tabs';
-import { Breadcrumbs, ErrorText, formatUsd, Icon, Notice, SavedMark, useAction, useLoad, useSavedMark, WarnTag, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
+import { Breadcrumbs, ErrorText, formatUsd, Icon, Notice, SavedMark, useAction, useSavedMark, WarnTag, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
 import { SECTION_PARAM, SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
 import { FILES_HOME } from '../shell';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
@@ -14,6 +14,7 @@ import { AreaAccess } from './AreaAccess';
 import { PowersNotice } from './CredentialPowers';
 import { GoogleAccount } from './GoogleAccount';
 import { Areas, Members } from './TeamPeople';
+import { FORMS, useQuery } from '../lib/query';
 
 // The tabs a lead opens now and then come in files of their own, when opened: the page opens on its members.
 const Guides = lazy(() => import('./AdminGuides').then((m) => ({ default: m.Guides })));
@@ -226,7 +227,7 @@ const WAITING = new Set<Tab>(['components', 'apps', 'pages']);
 export function AdminTeam({ team, me, onChanged }: { team: string; me: Me; onChanged: () => Promise<void> }) {
   const { query } = useLocation();
   const tab: Tab = (TEAM_TABS as readonly string[]).includes(query.get('tab') ?? '') ? (query.get('tab') as Tab) : TEAM_HOME_TAB;
-  const { data, error, reload } = useLoad(() => admin.team(team), [team]);
+  const { data, error, reload } = useQuery(['admin', 'team', team], () => admin.team(team), FORMS);
   // The tab and the window say which team and which part of its settings, not just "Settings".
   useTabTitle(data ? `${data.name} · ${t(`team.tab.${tab}` as MessageKey)}` : null);
   const teamAudit = useCallback((before?: number, filters?: AuditFilters) => admin.teamAudit(team, before, filters), [team]);

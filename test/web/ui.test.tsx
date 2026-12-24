@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { t } from '../../web/src/i18n';
 import { Link, navigate, safeDecode, ScopeContext, useAddress, type Navigate } from '../../web/src/router';
 import { applyStoredTheme, useTheme } from '../../web/src/theme';
-import { ConfirmHost, confirmAction, CopyButton, copyText, formatDay, initials, introSplit, LoadFailed, Popover, StaleNotice, useLoad } from '../../web/src/ui';
+import { ConfirmHost, confirmAction, CopyButton, copyText, formatDay, initials, introSplit, LoadFailed, Popover, StaleNotice } from '../../web/src/ui';
+import { FORMS, useQuery } from '../../web/src/lib/query';
 
 /** Small pieces every page uses: loading, confirming, copying, menus, links and the theme. */
 
@@ -13,61 +14,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A promise the test settles when it wants. */
-function later<T>() {
-  let settle!: { resolve: (v: T) => void; reject: (e: unknown) => void };
-  const promise = new Promise<T>((resolve, reject) => (settle = { resolve, reject }));
-  return { promise, ...settle };
-}
-
-describe('useLoad', () => {
-  it('never lets an older answer replace a newer one', async () => {
-    const answers = new Map<string, ReturnType<typeof later<string>>>();
-    const load = (key: string) => {
-      const p = later<string>();
-      answers.set(key, p);
-      return p.promise;
-    };
-    const { result, rerender } = renderHook(({ key }: { key: string }) => useLoad(() => load(key), [key]), { initialProps: { key: 'a' } });
-    rerender({ key: 'b' });
-    await act(async () => answers.get('b')!.resolve('B'));
-    await act(async () => answers.get('a')!.resolve('A'));
-    expect(result.current.data).toBe('B');
-  });
-
-  it('gives nothing of the old key once the key changes, even when the new load fails', async () => {
-    const answers = new Map<string, ReturnType<typeof later<string>>>();
-    const load = (key: string) => {
-      const p = later<string>();
-      answers.set(key, p);
-      return p.promise;
-    };
-    const { result, rerender } = renderHook(({ key }: { key: string }) => useLoad(() => load(key), [key]), { initialProps: { key: 'march' } });
-    await act(async () => answers.get('march')!.resolve('March figures'));
-    expect(result.current.data).toBe('March figures');
-    rerender({ key: 'april' });
-    expect(result.current).toMatchObject({ data: null, error: '' });
-    await act(async () => answers.get('april')!.reject(new Error('Offline')));
-    expect(result.current).toMatchObject({ data: null, error: 'Offline' });
-  });
-
-  it('keeps the last good value while a reload fails, and says why', async () => {
-    let fail = false;
-    const { result } = renderHook(() => useLoad(() => (fail ? Promise.reject(new Error('Offline')) : Promise.resolve(42)), []));
-    await waitFor(() => expect(result.current.data).toBe(42));
-    fail = true;
-    await act(() => result.current.reload());
-    expect(result.current).toMatchObject({ data: 42, error: 'Offline' });
-    fail = false;
-    await act(() => result.current.reload());
-    expect(result.current.error).toBe('');
-  });
-});
-
 describe('a page whose data could not be read', () => {
   /** A settings page as they are written: nothing yet, a failure with nothing to show, or data with a failed reload. */
   function Settings({ load }: { load: () => Promise<string> }) {
-    const { data, error, reload } = useLoad(() => load(), [load]);
+    const { data, error, reload } = useQuery(['settings'], load, FORMS);
     const [typed, setTyped] = useState('');
     if (!data) return error ? <LoadFailed error={error} retry={reload} /> : <p>{t('app.loading')}</p>;
     return (

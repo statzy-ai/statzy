@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { activeTeamId, api, chat, isApiError, sharing, teamSharing, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
-import { invalidate, invalidateOn, setQueryData, useQuery, type Query } from './lib/query';
+import { invalidate, invalidateOn, ON_OPEN, setQueryData, useQuery, type Query } from './lib/query';
 import type { DashboardScope } from '../../src/shared/api/dashboards';
 
 /**
@@ -29,6 +29,28 @@ invalidateOn(/^\/api\/admin\/plugins(\/|$)|^\/api\/admin\/teams\/[^/]+\/[^/]+\/p
 // A team's own component proposed, approved, rejected or deleted.
 invalidateOn(/^\/api\/admin\/teams\/[^/]+\/[^/]+\/components(\/|$)/, ['components']);
 
+/*
+ * The administration's pages keep what they read under ['admin', …], and any change made there reads again those on
+ * screen: the page itself, and those of other tabs. Archiving is the exception: the usage page archives many, one
+ * after the other, and reads once at the end. A page about one thing (a guide, a component) keeps it under a key of
+ * its own and reads it again itself: the change may be that it is gone.
+ */
+invalidateOn(/^\/api\/admin\/(?!teams\/[^/]+\/[^/]+\/dashboards\/)/, ['admin']);
+
+// The team's data: its connections and datasets, the files that are its tables, the metrics said over its datasets
+// (certified for a version of one) and its calendar. Trying a query or a metric changes nothing.
+invalidateOn(/^\/api\/datasets\/(?!preview$)/, ['teamData'], ['metrics']);
+invalidateOn(/^\/api\/files([/?]|$)/, ['files'], ['teamData']);
+invalidateOn(/^\/api\/admin\/teams\/[^/]+\/[^/]+\/(connections|datasets|areas|members)(\/|$)/, ['teamData'], ['files'], ['metrics']);
+invalidateOn(/^\/api\/metrics(\/(?!preview$)|$)/, ['metrics']);
+invalidateOn(/^\/api\/events(\/|$)/, ['events']);
+
+// The person's own: the notes the assistant keeps (one it proposed is saved by confirming its card), their tokens and
+// their accounts in the team's applications.
+invalidateOn(/^\/api\/assistant\/notes$|^\/api\/chat\/[^/]+\/actions\/[^/]+$/, ['assistantNotes']);
+invalidateOn(/^\/api\/tokens(\/|$)/, ['tokens']);
+invalidateOn(/^\/api\/me\/apps\/|^\/api\/admin\/teams\/[^/]+\/[^/]+\/apps(\/|$)/, ['myApps']);
+
 /** Whether the assistant is on for the person, and what the team spent of its budget. */
 export function useChatStatus() {
   return useQuery(['chatStatus', activeTeamId()], () => chat.status(), { staleMs: 60_000 });
@@ -51,6 +73,11 @@ export function markFavourite(name: string, on: boolean) {
 /** The template gallery of the active team: its own templates, those other teams share with it and those plugins offer. Off: not shown. */
 export function useTemplates(on: boolean) {
   return useQuery(on ? ['templates', activeTeamId()] : null, () => api.templates());
+}
+
+/** Where the active team's data comes from: its connections and datasets, and what the person may do with them. */
+export function useTeamData() {
+  return useQuery(['teamData', activeTeamId()], () => api.teamData(), ON_OPEN);
 }
 
 /** The components the active team's dashboards can use, with their attributes: they change only with plugins and the team's own components. */

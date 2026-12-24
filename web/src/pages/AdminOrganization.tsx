@@ -3,7 +3,7 @@ import { admin, RETENTION_CHOICES, SESSION_IDLE_CHOICES, TOKEN_MAX_CHOICES, type
 import { plural, t, type MessageKey } from '../i18n';
 import { Link, useLocation } from '../router';
 import { useTabTitle } from '../tabs';
-import { Breadcrumbs, DeliveryNote, ErrorText, Icon, InfoTip, ListTable, SavedMark, useAction, useLoad, useSavedMark, confirmAction, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
+import { Breadcrumbs, DeliveryNote, ErrorText, Icon, InfoTip, ListTable, SavedMark, useAction, useSavedMark, confirmAction, PageLoading, SettingRow, SettingsSection, Switch, LoadFailed, StaleNotice } from '../ui';
 import { ORG_HOME_TAB, ORG_TAB_ICONS, ORG_TABS, orgSettingsHref, type OrgTab } from '../settings-tabs';
 import { InvitationActions, InvitationName } from './TeamPeople';
 import { AssistantSettings } from './AdminAssistant';
@@ -13,6 +13,7 @@ import { DesignSystemsSetting } from './AdminDesignSystems';
 import { SsoSetting } from './AdminSso';
 import { DomainsSetting } from './AdminDomains';
 import { ScimSetting } from './AdminScim';
+import { FORMS, useQuery } from '../lib/query';
 
 /** Share links on or off for every team of the organization; while off, the links that exist stop working (asked first). */
 function ShareLinksRow({ org, enabled, active, reload }: { org: string; enabled: boolean; active: number; reload: () => Promise<void> | void }) {
@@ -374,7 +375,7 @@ export function AdminOrganization({ org, me, onChanged }: { org: string; me?: st
   const { query } = useLocation();
   const asked = query.get('tab');
   const tab: OrgTab = (ORG_TABS as readonly string[]).includes(asked ?? '') ? (asked as OrgTab) : ORG_HOME_TAB;
-  const { data, error, reload } = useLoad(() => admin.organization(org), [org]);
+  const { data, error, reload } = useQuery(['admin', 'organization', org], () => admin.organization(org), FORMS);
   useTabTitle(data ? `${data.name} · ${t(`org.tab.${tab}` as MessageKey)}` : null);
   const orgAudit = useCallback((before?: number, filters?: AuditFilters) => admin.organizationAudit(org, before, filters), [org]);
   const orgAuditCsv = useCallback((filters: AuditFilters) => admin.organizationAuditCsv(org, filters), [org]);
