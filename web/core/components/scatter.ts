@@ -10,7 +10,7 @@ const SCATTER_LIMIT = 3000;
 
 define('pt-scatter', {
   skeleton: { height: 320 },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const x = ctx.attr('x');

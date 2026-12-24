@@ -55,6 +55,9 @@ const FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 const brotli = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
 
+/** The chart library, and its lighter build with what the core components use (web/frame/echarts-basic.ts). */
+const CHART_FILES = { all: 'echarts.min.js', basic: 'echarts.basic.min.js' };
+
 function echartsFile(): string {
   // The build puts it next to the frame (pnpm run build:web); in development it comes from node_modules.
   const built = fileURLToPath(new URL('../web/frame/echarts.min.js', import.meta.url));
@@ -379,6 +382,8 @@ export interface EmbedSites {
 
 export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSites, publicUrl?: string) {
   const echarts = echartsFile();
+  /** The lighter one is only there once built: without it, every page with charts has the whole library. */
+  const echartsBasic = join(WEB_DIR, 'frame', CHART_FILES.basic);
   /** Where the app's pages are asked from: the request's origin, and the public address's. */
   const publicOrigin = publicUrl ? new URL(publicUrl).origin : null;
   const appOrigins = (c: Context) => [new URL(c.req.url).origin, ...(publicOrigin ? [publicOrigin] : [])];
@@ -421,10 +426,12 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
     c.body(EMBED_SCRIPT, 200, { ...PUBLIC_ASSET, 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=3600' }),
   );
 
-  app.get('/static/vendor/echarts.min.js', async (c) => {
-    const res = await sendFile(c, dirname(echarts), 'echarts.min.js', { ...PUBLIC_ASSET, 'cache-control': versioned(c, 'public, max-age=86400') });
-    return res ?? new Response('Not found', { status: 404 });
-  });
+  for (const file of [echarts, echartsBasic]) {
+    app.get(`/static/vendor/${basename(file)}`, async (c) => {
+      const res = await sendFile(c, dirname(file), basename(file), { ...PUBLIC_ASSET, 'cache-control': versioned(c, 'public, max-age=86400') });
+      return res ?? new Response('Not found', { status: 404 });
+    });
+  }
 
   app.get('/plugins/:name/*', async (c) => {
     const name = c.req.param('name');
@@ -505,11 +512,12 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
         if (cached) data.push({ name: f.name, src: `/plugin-files/${n}/${f.name}`, v: cached.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_') });
       }
     }
-    const chartsFile = await load(echarts);
-    const charts = chartsFile
-      ? { src: '/static/vendor/echarts.min.js', v: chartsFile.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_'), sha256: chartsFile.sha256 }
-      : { src: '/static/vendor/echarts.min.js', v: 'missing', sha256: null };
-    const allowed = [...scripts, charts];
+    const library = async (path: string) => {
+      const file = await load(path);
+      return { src: `/static/vendor/${basename(path)}`, v: file ? file.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_') : 'missing', sha256: file?.sha256 ?? null };
+    };
+    const [charts, basicCharts] = await Promise.all([library(echarts), library(echartsBasic)]);
+    const allowed = [...scripts, charts, ...(basicCharts.sha256 ? [basicCharts] : [])];
     const csp = [
       "default-src 'none'",
       `script-src '${BOOT_HASH}' ${allowed.flatMap((x) => (x.sha256 ? [`'sha256-${x.sha256}'`] : [])).join(' ')} ${allowed.flatMap((x) => origins.map((o) => o + x.src)).join(' ')}`,
@@ -527,6 +535,7 @@ export function staticRoutes(app: Hono, plugins: PluginRegistry, embed?: EmbedSi
     const boot = JSON.stringify({
       scripts: scripts.map(({ src, v }) => ({ src, v })),
       charts: { src: charts.src, v: charts.v },
+      ...(basicCharts.sha256 ? { basicCharts: { src: basicCharts.src, v: basicCharts.v } } : {}),
       files: data,
       style: stylesheet ? { src: '/static/frame/frame.css', v: stylesheet.sha256.slice(0, 16).replace(/\+/g, '-').replace(/\//g, '_') } : null,
       fonts: stylesheet ? await frameFonts(stylesheet) : [],

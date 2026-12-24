@@ -20,9 +20,11 @@
  *    adds a plugin's style sheet.
  * 3.3: a connector's connect gets a third value, network: the lookup and the
  *    fetch that check where each of its connections goes.
+ * 3.4: a component's definition may say charts: 'basic', when what the core
+ *    components draw with is enough; an older frame loads the whole library.
  */
 export const PLATFORM_CONTRACT = 3;
-export const PLATFORM_CONTRACT_MINOR = 3;
+export const PLATFORM_CONTRACT_MINOR = 4;
 
 export interface ContractVersion {
   major: number;

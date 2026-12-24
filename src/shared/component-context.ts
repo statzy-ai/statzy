@@ -153,9 +153,10 @@ export interface ComponentImpl {
   render(ctx: ComponentContext): void | (() => void) | Promise<void | (() => void)>;
   /**
    * Whether it draws with ctx.libs.echarts. A page whose components all say false starts without the chart library
-   * (about a megabyte to read); left out, the frame loads it before drawing a page with this component.
+   * (about a megabyte to read); left out, the frame loads it before drawing a page with this component. 'basic'
+   * (contract 3.4): it draws only with what the core components do (web/frame/echarts-basic.ts), a third less.
    */
-  charts?: boolean;
+  charts?: boolean | 'basic';
   /**
    * Its own words, by language ({ en: { 'x.empty': 'Nothing yet' }, es: { … } }): ctx.t reads them before the
    * frame's, in the viewer's language and then in English. {name} and {name|one|other} work as in the frame's.

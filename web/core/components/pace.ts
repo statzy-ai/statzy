@@ -25,7 +25,7 @@ function dayAttr(ctx, name) {
 define('pt-pace', {
   // While its data is on the way: its three figures and its sentence above a chart of 220 px.
   skeleton: { height: 320 },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const xCol = ctx.attr('x');

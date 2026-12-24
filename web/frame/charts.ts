@@ -1,27 +1,38 @@
 import type { ComponentImpl } from '../../src/shared/component-context.js';
 import type { FrameFile, FromFrameMessage, ToFrameType } from '../../src/shared/frame-protocol.js';
 
+/** How much of the chart library: what the core components draw with (echarts-basic.ts), or all of it. */
+export type ChartLibrary = 'basic' | 'all';
+
 /**
  * The chart library, listed apart by the frame's page (src/http/static.ts): asked of the parent only when a page
- * has a component that draws charts, so a page of tables and figures starts without reading a megabyte of it.
+ * has a component that draws charts, so a page of tables and figures starts without reading a megabyte of it. A
+ * server without the lighter one gives all of it.
  */
-export function chartsLater(): { src: string; v: string } | null {
+export function chartsLater(library: ChartLibrary): { library: ChartLibrary; file: FrameFile } | null {
+  type Listed = { src?: unknown; v?: unknown };
+  const fileOf = (c: Listed | undefined) => (c && typeof c.src === 'string' && typeof c.v === 'string' ? { src: c.src, v: c.v } : null);
   try {
-    const boot = JSON.parse(document.getElementById('pt-boot')?.textContent ?? 'null') as { charts?: { src?: unknown; v?: unknown } } | null;
-    const c = boot?.charts;
-    return c && typeof c.src === 'string' && typeof c.v === 'string' ? { src: c.src, v: c.v } : null;
+    const boot = JSON.parse(document.getElementById('pt-boot')?.textContent ?? 'null') as { charts?: Listed; basicCharts?: Listed } | null;
+    const basic = library === 'basic' ? fileOf(boot?.basicCharts) : null;
+    if (basic) return { library: 'basic', file: basic };
+    const all = fileOf(boot?.charts);
+    return all && { library: 'all', file: all };
   } catch {
     return null;
   }
 }
 
-/** Whether a page has a component that draws with the chart library; one that does not say counts as one that does. */
-export function needsCharts(html: string, registry: ReadonlyMap<string, ComponentImpl>): boolean {
+/** How much of the chart library a page's components need, if any; a component that does not say may use all of it. */
+export function chartsNeeded(html: string, registry: ReadonlyMap<string, ComponentImpl>): ChartLibrary | null {
+  let needed: ChartLibrary | null = null;
   for (const m of html.matchAll(/<(pt-[a-z][a-z0-9-]*)/g)) {
     const impl = registry.get(m[1]!);
-    if (impl && impl.charts !== false) return true;
+    if (!impl || impl.charts === false) continue;
+    if (impl.charts !== 'basic') return 'all';
+    needed = 'basic';
   }
-  return false;
+  return needed;
 }
 
 /**

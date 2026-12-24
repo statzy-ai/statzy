@@ -46,7 +46,7 @@ import { ALLOWED_TAGS, TEXT_TAGS, WIDTH_ORDER } from '../../src/shared/blocks.js
 import { linkHost, linkTarget } from '../../src/shared/links.js';
 import { MESSAGES } from './messages.js';
 import { pictureOf, SNAPSHOT_MAX_ELEMENTS, SNAPSHOT_MAX_SIDE, styledCopy } from './snapshot.js';
-import { chartsLater, loadCharts, needsCharts } from './charts.js';
+import { chartsLater, chartsNeeded, loadCharts, type ChartLibrary } from './charts.js';
 import { dataFile } from './files.js';
 export type { ColumnKind, ComponentContext, ComponentImpl, ComponentSize, DownloadView, SelectionPoint, Table, Theme };
 
@@ -1919,28 +1919,32 @@ window.addEventListener('message', (event: MessageEvent) => {
   applyRender(msg);
 });
 
-let chartsAsked = false;
+/** What of the chart library was asked for: nothing until a page has charts, and each at most once. */
+let chartsAsked: ChartLibrary | null = null;
 /** The page that waits for the chart library, the latest one sent. */
 let chartsWaiting: RenderMessage | null = null;
 
 function applyRender(msg: RenderMessage) {
   // A page with charts waits for the chart library, asked for once; meanwhile the latest page sent is the one drawn.
-  if (!window.echarts && !chartsAsked && needsCharts(msg.html, registry)) {
-    const file = chartsLater();
-    if (file) {
-      chartsAsked = true;
+  if (chartsWaiting) {
+    chartsWaiting = msg;
+    return;
+  }
+  // A page that needs more than the one before has the whole library take the lighter one's place: a chart already
+  // drawn keeps working with the one that drew it, which its cleanup holds.
+  const needed = chartsNeeded(msg.html, registry);
+  if (needed && (chartsAsked ? chartsAsked === 'basic' && needed === 'all' : !window.echarts)) {
+    const later = chartsLater(needed);
+    if (later) {
+      chartsAsked = later.library;
       chartsWaiting = msg;
-      void loadCharts(file).then(() => {
+      void loadCharts(later.file).then(() => {
         const waiting = chartsWaiting;
         chartsWaiting = null;
         if (waiting) applyRender(waiting);
       });
       return;
     }
-  }
-  if (chartsWaiting) {
-    chartsWaiting = msg;
-    return;
   }
   try {
     render(msg);

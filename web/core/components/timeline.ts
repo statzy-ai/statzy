@@ -10,7 +10,7 @@ const TIMELINE_PEOPLE = 40;
 
 define('pt-timeline', {
   skeleton: { height: 200 },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const personCol = ctx.attr('person');

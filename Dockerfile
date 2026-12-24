@@ -8,7 +8,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 # pnpm, in the version package.json names (packageManager): the only place that says it.
 RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
  && pnpm install --frozen-lockfile
-COPY tsconfig.json tsconfig.build.json vite.config.ts vite.texts.ts vite.frame.config.ts vite.core.config.ts ./
+COPY tsconfig.json tsconfig.build.json vite.config.ts vite.texts.ts vite.frame.config.ts vite.charts.config.ts vite.core.config.ts ./
 COPY src ./src
 COPY web ./web
 # The server and the web app only. The core plugin is kept built in the repository (plugins/core/index.js,

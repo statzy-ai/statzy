@@ -10,7 +10,7 @@ import { keepLargest } from '../shared/rows';
 const TREEMAP_LIMIT = 30;
 
 define('pt-treemap', {
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const groupCol = ctx.attr('group');

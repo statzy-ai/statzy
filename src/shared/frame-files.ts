@@ -5,8 +5,8 @@
  * src/http/static.ts serves them.
  */
 
-/** Its scripts: the chart library, the frame's own, and a plugin's, whose names may have dots (index.min.js, dist/v1.2/index.js), never a `..`. */
-export const FRAME_SCRIPT = /^\/(static\/vendor\/echarts\.min\.js|static\/frame\/frame\.js|plugins\/[a-z0-9][a-z0-9_-]*\/[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*)*\.m?js)$/;
+/** Its scripts: the chart library (all of it, or what the core components use), the frame's own, and a plugin's, whose names may have dots (index.min.js, dist/v1.2/index.js), never a `..`. */
+export const FRAME_SCRIPT = /^\/(static\/vendor\/echarts(\.basic)?\.min\.js|static\/frame\/frame\.js|plugins\/[a-z0-9][a-z0-9_-]*\/[\w-]+(\.[\w-]+)*(\/[\w-]+(\.[\w-]+)*)*\.m?js)$/;
 /** Its stylesheet. */
 export const FRAME_STYLE = /^\/static\/frame\/frame\.css$/;
 /** A plugin's data file (a map's geography), by the plugin's name, which the match captures, and the file's. */

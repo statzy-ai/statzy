@@ -14,7 +14,7 @@ function width0(chart) {
 
 define('pt-bar-chart', {
   skeleton: { shape: 'bars' },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const x = ctx.attr('x');

@@ -59,6 +59,7 @@ The built-in `core` plugin is enabled for every team; team leads enable the othe
 | 3.1 | The figures a component writes itself (`figures`), so a page that says them again beside it is warned |
 | 3.2 | A component's own words (`messages`) and its shape while its data is on the way (`skeleton`) in its definition; `ctx.language`; `platform.addStyle` |
 | 3.3 | What a connector reaches its database through (`network`: `lookup` and `fetch`), which checks where each connection goes |
+| 3.4 | `charts: 'basic'` in a component's definition, for one that draws with what the core components do; an older server loads the whole chart library, so nothing has to ask for this version |
 
 The minor number rises with each addition older plugins do not need, such as a manifest field or a member of the render context; the major, when something older plugins relied on changes. In the frame, `window.platform.version` and `window.platform.minor` say which contract a page is drawn under, so a component can use an addition where it is there and do without it elsewhere. A plugin that needs an addition says so, `"platform": "3.1"`, and an older server or gallery install says to update the platform instead of refusing what it does not know.
 
@@ -322,6 +323,8 @@ Next to render, a definition may carry (contract 3.2: say "platform": "3.2"):
 - messages: its own words, by language: { en: { 'x.empty': 'Nothing yet' }, es: { 'x.empty': 'Nada todavía' } }. ctx.t reads them before the platform's, in the viewer's language and then in English.
 - skeleton: how it looks while its data is on the way: { shape: 'figure' } for a card with its label, 'rows' (rows: how many, six when left out), 'line' or 'bars' (lying across when the element says orientation="horizontal"); with no shape, a plain area. height: its height in pixels when the page gives none (280 when left out), so the block does not jump when the data arrives.
 - platform.addStyle(css), called once, adds a style sheet for its components after the frame's, instead of a style element of its own.
+
+A component whose charts are the usual ones may say `charts: 'basic'` (contract 3.4): a page where every component says it, or `false`, loads a chart library a third smaller. It has the bar, line, scatter, heatmap, treemap, sankey and custom series, with grid, tooltip, legend, visualMap, calendar, markLine and markArea, drawn as SVG. Another series or part is left out of the drawing without an error, so when in doubt, `true`.
 
 The whole contract, with each member described, is `src/shared/component-context.ts` (`ComponentContext`, `ComponentImpl`). Plain JavaScript can still be checked against it, with a JSDoc line on the function that registers the components (`@param {import('…/component-context').ComponentImpl} impl`) and `checkJs`. The core plugin is written in TypeScript in `web/core` (a file per component, shared helpers in `web/core/shared`) and built into its `index.js` with `pnpm run build:core`.
 

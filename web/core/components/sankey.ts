@@ -10,7 +10,7 @@ const SANKEY_NODES = 60;
 
 define('pt-sankey', {
   skeleton: { height: 320 },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const fromCol = ctx.attr('from');

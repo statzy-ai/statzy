@@ -184,6 +184,11 @@ test('the sample data loads and its dashboard draws in the frame', async () => {
   // While the steps lead the way, the empty library below says one quiet line instead of a second call to action.
   await expect(page.getByText('No dashboards yet. The steps above lead to the first one.')).toBeVisible();
   const firstData = page.waitForResponse((r) => isDataRequest(r.url()) && r.ok());
+  const charts: string[] = [];
+  page.on('response', (r) => {
+    const { pathname } = new URL(r.url());
+    if (pathname.startsWith('/static/vendor/')) charts.push(pathname);
+  });
   // One click from the steps: the sample data, then its dashboard.
   await start.getByRole('button', { name: 'Try with sample data' }).click();
   await expect(page).toHaveURL(new RegExp(`/d/${DASHBOARD}`));
@@ -192,6 +197,8 @@ test('the sample data loads and its dashboard draws in the frame', async () => {
   await expectSampleDrawn(page);
   // The dashboard's page came in its own file, when it was opened.
   expect(downloaded(scripts, EDITOR)).toBe(true);
+  // Its charts are the usual ones: the lighter chart library is enough for them.
+  expect(charts).toEqual(['/static/vendor/echarts.basic.min.js']);
 });
 
 test('an MCP client of the official SDK connects with OAuth: the person allows it, and it calls the tools as them', async () => {

@@ -12,7 +12,7 @@ import { categoryLabels, inOrder } from '../shared/rows';
 
 define('pt-combo-chart', {
   skeleton: { shape: 'line' },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const x = ctx.attr('x');

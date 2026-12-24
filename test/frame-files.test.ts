@@ -8,6 +8,7 @@ describe('the frame files', () => {
       '/static/frame/frame.js',
       '/static/frame/frame.css',
       '/static/vendor/echarts.min.js',
+      '/static/vendor/echarts.basic.min.js',
       '/plugins/charts-extra/index.min.js',
       '/plugins/charts-extra/dist/v1.2/index.mjs',
       '/plugin-files/maps/world',

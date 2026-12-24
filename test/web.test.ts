@@ -194,11 +194,14 @@ describe('frame and plugin files', () => {
     const sources = /script-src ([^;]*)/.exec(csp)?.[1]?.split(' ') ?? [];
     const addresses = sources.filter((s) => s.startsWith('http'));
     // Each at the address the page was asked at and at the public one (a proxy may serve either).
+    // The lighter chart library is there once the web app is built.
+    const lighter = existsSync(join(WEB_DIR, 'frame', 'echarts.basic.min.js')) ? ['/static/vendor/echarts.basic.min.js'] : [];
     expect([...new Set(addresses.map((s) => new URL(s).pathname))]).toEqual([
       '/static/frame/frame.js',
       '/plugins/core/index.js',
       '/plugins/funnel/index.js',
       '/static/vendor/echarts.min.js',
+      ...lighter,
     ]);
     expect(new Set(addresses.map((s) => new URL(s).origin)).size).toBe(2);
     expect(sources.every((s) => s.startsWith('http') || /^'sha256-[A-Za-z0-9+/=]+'$/.test(s))).toBe(true);
@@ -213,15 +216,18 @@ describe('frame and plugin files', () => {
     const boot = JSON.parse(/<script type="application\/json" id="pt-boot">([^<]*)<\/script>/.exec(res.text)![1]!) as {
       scripts: { src: string; v: string }[];
       charts: { src: string; v: string };
+      basicCharts?: { src: string; v: string };
       fonts: { src: string; eager: boolean; family: string; unicodeRange: string }[];
     };
     // The chart library is listed apart: the frame asks for it only for a page that draws charts.
     expect(boot.scripts.map((x) => x.src)).toEqual(['/static/frame/frame.js', '/plugins/core/index.js', '/plugins/funnel/index.js']);
-    const echarts = boot.charts;
-    expect(echarts.src).toBe('/static/vendor/echarts.min.js');
-    const served = await new Browser().req('GET', `${echarts.src}?v=${echarts.v}`);
-    expect(served.headers.get('cache-control')).toContain('immutable');
-    expect(sources).toContain(`'sha256-${createHash('sha256').update(served.text).digest('base64')}'`);
+    expect(boot.charts.src).toBe('/static/vendor/echarts.min.js');
+    expect(boot.basicCharts ? [boot.basicCharts.src] : []).toEqual(lighter);
+    for (const echarts of [boot.charts, ...(boot.basicCharts ? [boot.basicCharts] : [])]) {
+      const served = await new Browser().req('GET', `${echarts.src}?v=${echarts.v}`);
+      expect(served.headers.get('cache-control')).toContain('immutable');
+      expect(sources).toContain(`'sha256-${createHash('sha256').update(served.text).digest('base64')}'`);
+    }
     // The stylesheet and its fonts come from the parent as well: no link the frame would load itself.
     expect(res.text).not.toContain('rel="stylesheet"');
     if (existsSync(join(WEB_DIR, 'frame', 'frame.css'))) {

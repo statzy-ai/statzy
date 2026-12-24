@@ -7,7 +7,7 @@ import { niceStep, quantile } from '../shared/rows';
 // ---- pt-histogram ----------------------------------------------------------
 
 define('pt-histogram', {
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const col = ctx.attr('value');

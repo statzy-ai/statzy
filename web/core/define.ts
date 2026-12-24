@@ -35,7 +35,8 @@ export function define(tag: string, impl: ComponentImpl) {
   if (!platform) return;
   const attributes = COLUMN_ATTRIBUTES[tag] || [];
   platform.defineComponent(tag, {
-    charts: impl.charts === true,
+    // Most core components draw without the chart library: they say nothing, and here that means none.
+    charts: impl.charts ?? false,
     messages: MESSAGES,
     ...(impl.skeleton ? { skeleton: impl.skeleton } : {}),
     render: function (ctx) {

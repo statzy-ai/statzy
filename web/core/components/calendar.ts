@@ -10,7 +10,7 @@ const CALENDAR_DAYS = 371;
 
 define('pt-calendar', {
   skeleton: { height: 200 },
-  charts: true,
+  charts: 'basic',
   render: function (ctx) {
     const table = ctx.data();
     const dateCol = ctx.attr('date');
