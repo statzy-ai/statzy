@@ -14,7 +14,7 @@
   "engines": {
     "node": ">=22.19"
   },
-  "packageManager": "pnpm@12.9.1",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "dev:web": "vite",
@@ -50,7 +50,7 @@
     "@modelcontextprotocol/server": "^2.4.0",
     "@node-saml/node-saml": "5.2.0",
     "domhandler": "6.0.1",
-    "hono": "^4.13.23",
+    "hono": "^4.13.28",
     "htmlparser2": "^12.0.0",
     "jose": "^6.2.19",
     "mysql2": "^3.26.1",

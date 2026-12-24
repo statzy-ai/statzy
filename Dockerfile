@@ -4,9 +4,10 @@
 # Built once on the builder's own platform: the JavaScript it makes is the same for every architecture.
 FROM --platform=$BUILDPLATFORM node:24-slim AS build
 WORKDIR /app
-RUN npm install -g pnpm@12.9.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# pnpm, in the version package.json names (packageManager): the only place that says it.
+RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
+ && pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.build.json vite.config.ts vite.frame.config.ts vite.core.config.ts ./
 COPY src ./src
 COPY web ./web
@@ -50,7 +51,7 @@ ENV NODE_ENV=production \
     PDF_BROWSER=/usr/bin/chromium
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN npm install -g pnpm@12.9.1 \
+RUN npm install -g "$(node -p "require('./package.json').packageManager")" \
  && pnpm install --prod --frozen-lockfile \
  && npm uninstall -g pnpm \
  && rm -rf /root/.local/share/pnpm /root/.cache /root/.npm
