@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { wizardLines } from '../src/ai/create.js';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -10,7 +9,7 @@ import { addsOf } from '../src/plugin-gallery.js';
 import { addPluginGuide, offeredGuides, offeredTemplates, readTemplate, samplePrefix, shiftSample, templateForAssistant, tryTemplate } from '../src/plugin-templates.js';
 import { parseManifest, PluginRegistry } from '../src/plugins.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, type World } from './helpers.js';
+import { buildWorld, testFolder, type World } from './helpers.js';
 
 /**
  * Template packs (FEAT-23): plugins that bring a dashboard to start from as a bundle, sample data to try it on,
@@ -66,7 +65,7 @@ describe('the manifest of a template pack', () => {
 
   it('names its sample after the plugin, and refuses a template whose tables or datasets are named otherwise', () => {
     expect(samplePrefix('support-desk')).toBe('sample_support_desk_');
-    const dir = mkdtempSync(join(tmpdir(), 'pack-'));
+    const dir = testFolder('pack');
     const folder = join(dir, 'acme-pack');
     mkdirSync(join(folder, 'templates/desk/sample'), { recursive: true });
     mkdirSync(join(folder, 'templates/desk/datasets'), { recursive: true });

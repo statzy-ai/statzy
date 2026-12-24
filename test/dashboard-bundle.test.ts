@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp } from '../src/app.js';
 import { setMember } from '../src/admin.js';
@@ -15,7 +14,7 @@ import { savePage } from '../src/page-upload.js';
 import { MemoryResults } from '../src/results.js';
 import { TeamComponents } from '../src/team-components.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, fakeSales, PASSWORD, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, fakeSales, PASSWORD, sampleDashboard, testFolder, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
 
 /**
@@ -378,7 +377,7 @@ describe('the command line', () => {
   });
 
   it('writes a bundle into a folder, and again into the same one, keeping what is not the bundle', async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), 'bundle-')), 'sales');
+    const dir = join(testFolder('bundle'), 'sales');
     writeFolder(dir, (await exportBundle(world.services, ana, 'sales', 'published')).files);
     expect(readFileSync(join(dir, 'datasets', 'valid_orders.sql'), 'utf8')).toContain('FROM orders');
     // A repository's own files stay; a file of the bundle that is no longer in it goes.
@@ -395,7 +394,7 @@ describe('the command line', () => {
     expect(back.datasets.map((d) => d.name)).toEqual(['valid_orders', 'sales_by_campaign']);
     expect(readBundleFrom(dir).some((f) => f.path.startsWith('.git'))).toBe(false);
     // A folder with other things in it and no bundle is not written over.
-    const other = mkdtempSync(join(tmpdir(), 'other-'));
+    const other = testFolder('other');
     writeFileSync(join(other, 'notes.txt'), 'mine');
     expect(() => writeFolder(other, [])).toThrow(/not empty and holds no dashboard bundle/);
   });

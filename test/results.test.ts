@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { authenticate, type Principal } from '../src/auth.js';
 import { loadConfig } from '../src/config.js';
 import { ConnectorPool } from '../src/connectors/pool.js';
@@ -13,7 +10,7 @@ import { metrics } from '../src/metrics.js';
 import { MemoryResults, SharedResults, trimResults, weightOf } from '../src/results.js';
 import { defaultSharing, openRuntime, sharedState } from '../src/runtime.js';
 import { Workspace } from '../src/workspace.js';
-import { buildWorld, DATASET, fakeFactory, sampleDashboard, type World } from './helpers.js';
+import { buildWorld, DATASET, fakeFactory, sampleDashboard, testFolder, type World } from './helpers.js';
 import { TEST_DATABASE } from './support/pg.js';
 
 /**
@@ -272,7 +269,7 @@ describe.skipIf(Boolean(TEST_DATABASE))('dashboard results with the embedded dat
   });
 
   it('are what a process opened on it keeps', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'platform-runtime-'));
+    const dir = testFolder('runtime');
     const runtime = await openRuntime(loadConfig({ SECRET_KEY: Buffer.alloc(32, 7).toString('base64'), DATA_DIR: dir, PLUGINS_DIR: 'plugins' }));
     try {
       expect(runtime.db.kind).toBe('pglite');

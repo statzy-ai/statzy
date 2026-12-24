@@ -89,13 +89,14 @@ export interface World {
 }
 
 /**
- * The folder the worlds of this test file keep their imported files in, one inside it per world, removed when the
- * file's tests are done. A file still open there (a world whose database a test left open) stays for the system.
+ * The folder everything this test file writes goes in, one inside it per use, removed when the file's tests are
+ * done. A file still open there (a world whose database a test left open) stays for the system.
  */
 let filesRoot: string | undefined;
-function worldFilesDir(): string {
+/** A new empty folder for a test, which need not delete it. */
+export function testFolder(name: string): string {
   filesRoot ??= mkdtempSync(join(tmpdir(), 'platform-files-'));
-  return mkdtempSync(join(filesRoot, 'world-'));
+  return mkdtempSync(join(filesRoot, `${name}-`));
 }
 afterAll(() => {
   if (!filesRoot) return;
@@ -151,7 +152,7 @@ export async function buildWorld(options: { rows?: (sql: string) => unknown[][] 
   const box = new SecretBox(randomBytes(32));
   const calls: Call[] = [];
   // Imported files live in a real file store, in a folder of its own for each world.
-  const files = new FileStore(worldFilesDir());
+  const files = new FileStore(testFolder('world'));
   // On PostgreSQL, results, query slots and the agents' relay are kept in the database, as the platform keeps them there.
   const { results, slots, relay } = sharedState(db, defaultSharing(db), box);
   const pool = new ConnectorPool({ clickhouse: fakeFactory(calls, options.rows), files: (settings) => fileConnector(files, settings) }, box, { slots, relay });

@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DuckDBInstance } from '@duckdb/node-api';
 import { authenticate, type Principal } from '../src/auth.js';
@@ -12,7 +11,7 @@ import { PluginRegistry } from '../src/plugins.js';
 import { loadSample, sampleDashboard } from '../src/files/sample.js';
 import { Workspace } from '../src/workspace.js';
 import { excelDate, plainNumber, readFirstSheet } from '../src/files/xlsx.js';
-import { buildWorld, type World, zip } from './helpers.js';
+import { buildWorld, testFolder, type World, zip } from './helpers.js';
 
 /** Files imported as tables: reading CSV, Excel and JSON, the team's file store, sample data and plugins. */
 
@@ -357,7 +356,7 @@ describe('the team file store', () => {
 
   it('leaves nothing half done: a failed import lists no table, and a table can be deleted whatever is left of it', async () => {
     // The store's folder is a file: the table cannot be made.
-    const blocker = join(mkdtempSync(join(tmpdir(), 'platform-blocked-')), 'files');
+    const blocker = join(testFolder('blocked'), 'files');
     writeFileSync(blocker, 'in the way');
     const blocked = new FileStore(blocker);
     await expect(
@@ -388,7 +387,7 @@ describe('the team file store', () => {
   });
 
   it('drops tables of an import that never finished when a store opens, and closes stores nobody uses', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'platform-left-'));
+    const dir = testFolder('left');
     const team = '00000000-0000-4000-8000-000000000001';
     const raw = await DuckDBInstance.create(join(dir, `${team}.duckdb`));
     const conn = await raw.connect();
@@ -453,7 +452,7 @@ describe('plugins', () => {
   };
 
   it('loads core first, keeps entries inside their folder and skips folders it cannot read', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'platform-plugins-'));
+    const dir = testFolder('plugins');
     plugin(dir, 'core', 'pt-kpi');
     plugin(dir, 'aaa', 'pt-kpi');
     plugin(dir, 'escape', 'pt-escape', '../core/index.js');
