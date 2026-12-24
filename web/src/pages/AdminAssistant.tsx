@@ -220,7 +220,7 @@ export function AssistantSettings({ org }: { org: string }) {
                   <button type="button" className="btn btn-small" onClick={() => setReplacing(true)}>
                     {t('ai.replaceKey')}
                   </button>
-                  <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" onClick={remove} disabled={action.busy}>
+                  <button type="button" className="btn btn-small btn-ghost btn-danger-quiet" onClick={() => void remove()} disabled={action.busy}>
                     {t('ai.turnOff')}
                   </button>
                 </>

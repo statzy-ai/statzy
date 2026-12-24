@@ -41,6 +41,7 @@ export const texts: Translated<typeof english> = {
   'sec.conn.one': '{n} conexão',
   'sec.conn.other': '{n} conexões',
   'common.actions': 'Ações',
+  'common.fileUnreadable': 'Não foi possível ler o arquivo: ele pode ter sido movido, alterado ou excluído desde que você o escolheu. Escolha-o novamente.',
   'usage.period': 'Período',
   'usage.days': 'Últimos {n} dias',
   'usage.col.opens': 'Aberturas',

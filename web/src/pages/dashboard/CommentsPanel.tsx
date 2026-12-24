@@ -185,6 +185,9 @@ function Thread(props: {
       (err: unknown) => setError(errorText(err)),
     );
   };
+  const remove = async (c: CommentThread['comments'][number]) => {
+    if (await confirmAction(t(c.mine ? 'cm.confirmDelete' : 'cm.confirmDeleteOther', { who: c.author ?? '' }), { danger: true, confirm: t('common.delete') })) await run(() => api.deleteComment(props.name, c.id));
+  };
   // A reply or an edit that fails stays in its box, with the reason, for the person to send again.
   const submit = async (work: () => Promise<{ thread: CommentThread | null }>) => {
     const r = await work();
@@ -228,10 +231,7 @@ function Thread(props: {
                 <button
                   type="button"
                   className="btn btn-small btn-ghost"
-                  onClick={async () => {
-                    if (!(await confirmAction(t(c.mine ? 'cm.confirmDelete' : 'cm.confirmDeleteOther', { who: c.author ?? '' }), { danger: true, confirm: t('common.delete') }))) return;
-                    void run(() => api.deleteComment(props.name, c.id));
-                  }}
+                  onClick={() => void remove(c)}
                 >
                   {t('common.delete')}
                 </button>

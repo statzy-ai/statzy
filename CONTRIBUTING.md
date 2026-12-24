@@ -18,7 +18,7 @@ The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/
 
 ## Before you open a pull request
 
-- `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves the tests out). Tests that need a database server (ClickHouse, PostgreSQL, MySQL…) are skipped without one; CI runs them, and [docs/development.md](docs/development.md#tests) says how to run them here. `pnpm run hooks` makes `git push` run `check:fast` first.
+- `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves out the tests and the slower lint). Tests that need a database server (ClickHouse, PostgreSQL, MySQL…) are skipped without one; CI runs them, and [docs/development.md](docs/development.md#tests) says how to run them here. `pnpm run hooks` makes `git push` run `check:fast` first.
 - `pnpm run test:e2e` passes when the change touches the web app or the frame.
 - `pnpm run check:plugins` passes when the change touches the core plugin's components (`web/core`), the frame or a plugin of `plugins/` or `gallery/src/`: it checks each as `plugin check` does, drawing the components with the real ECharts in a browser, light, dark and at a phone's width (about half a minute).
 - A change to the platform's own database is a new file in `src/migrations/`, named with the next free number and what it creates or changes (`0119-what-it-does.ts`). Released migrations are never edited: the server warns when one was, and refuses two files with the same number.

@@ -201,7 +201,7 @@ interface LogProps {
   /** In one's own analysis: branch before a turn, to change its question (again: false) or ask it again. */
   onBranch?: ((turn: number, text: string, again: boolean) => void) | undefined;
   onEvidence: (id: string) => void;
-  onUndo: (item: Extract<ChatItem, { kind: 'change' }>) => void;
+  onUndo: (item: Extract<ChatItem, { kind: 'change' }>) => Promise<void>;
   onShow: (change: ChatChange) => void;
   onPinned: (change: ChatChange) => void;
   onOpen: (url: string) => void;
@@ -471,7 +471,7 @@ const ChangeCard = memo(function ChangeCard(props: {
   conv: string | null;
   running: boolean;
   onShow: (change: ChatChange) => void;
-  onUndo: (item: Extract<ChatItem, { kind: 'change' }>) => void;
+  onUndo: (item: Extract<ChatItem, { kind: 'change' }>) => Promise<void>;
   onOpen: (url: string) => void;
 }) {
   const { item, conv } = props;
@@ -498,7 +498,7 @@ const ChangeCard = memo(function ChangeCard(props: {
             </button>
           )}
           {item.undoable && (
-            <button type="button" className="btn btn-small btn-ghost" onClick={() => props.onUndo(item)} disabled={props.running}>
+            <button type="button" className="btn btn-small btn-ghost" onClick={() => void props.onUndo(item)} disabled={props.running}>
               {t('chat.change.undo')}
             </button>
           )}

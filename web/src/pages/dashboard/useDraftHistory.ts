@@ -190,7 +190,7 @@ export function useDraftHistory(o: {
     if (!last) return;
     // Off the stack now, so a second undo goes one further back instead of repeating this one.
     setStack({ undo: stack.current.undo.slice(0, -1), redo: stack.current.redo });
-    change((base) => api.revert(name, last.from, base), {
+    void change((base) => api.revert(name, last.from, base), {
       saved: (_base, saved) => setStack({ undo: stack.current.undo, redo: [...stack.current.redo, { from: saved, to: last.to }] }),
       failed: (stale) => {
         if (!stale) setStack({ undo: [...stack.current.undo, last], redo: stack.current.redo });
@@ -202,7 +202,7 @@ export function useDraftHistory(o: {
     const next = stack.current.redo.at(-1);
     if (!next) return;
     setStack({ undo: stack.current.undo, redo: stack.current.redo.slice(0, -1) });
-    change((base) => api.revert(name, next.to, base), {
+    void change((base) => api.revert(name, next.to, base), {
       saved: (base, saved) => setStack({ undo: [...stack.current.undo, { from: base, to: saved }], redo: stack.current.redo }),
       failed: (stale) => {
         if (!stale) setStack({ undo: stack.current.undo, redo: [...stack.current.redo, next] });
@@ -212,7 +212,7 @@ export function useDraftHistory(o: {
 
   /** Brings an earlier version back as the new draft; the history keeps everything. */
   const restore = (n: number) =>
-    change((base) => api.revert(name, n, base), {
+    void change((base) => api.revert(name, n, base), {
       saved: (base, saved) => setStack({ undo: [...stack.current.undo, { from: base, to: saved }], redo: [] }),
     });
 

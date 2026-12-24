@@ -41,6 +41,13 @@ const plan = (over: Partial<BundlePlan> = {}): BundlePlan => ({
 const zipFile = () => new File([new Uint8Array([0x50, 0x4b, 0x05, 0x06])], 'sales.zip', { type: 'application/zip' });
 
 describe('importing a dashboard exported as files', () => {
+  it('says when the file picked cannot be read any more', async () => {
+    const gone = zipFile();
+    gone.arrayBuffer = () => Promise.reject(new DOMException('A requested file or directory could not be found.', 'NotFoundError'));
+    render(<BundleImport file={gone} onClose={() => undefined} onOpen={() => undefined} />);
+    expect(await screen.findByText(t('common.fileUnreadable'))).toBeTruthy();
+  });
+
   it('says what it would do, and waits until each connection is chosen', async () => {
     const server = fakeServer({
       'POST /api/bundles/plan': (req) => {

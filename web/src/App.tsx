@@ -123,7 +123,7 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
 
   useEffect(() => {
     let live = true;
-    (first ?? api.me().then((m): FirstMe => ({ me: m }), (error: unknown): FirstMe => ({ error }))).then((r) => {
+    void (first ?? api.me().then((m): FirstMe => ({ me: m }), (error: unknown): FirstMe => ({ error }))).then((r) => {
       if (!live) return;
       if ('me' in r) accept(r.me);
       else {

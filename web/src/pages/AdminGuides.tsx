@@ -22,6 +22,7 @@ import {
 import { admin, downloadFile, saveBlob, type GuideImport, type GuideSuggestion, type TeamAdmin, type TeamGuideSummary } from '../api';
 import { compactSize, guideUrl, tokensOf } from '../guideReader';
 import { currentLanguage, localized, plural, relativeTime, t, type MessageKey } from '../i18n';
+import { readText } from '../lib/files';
 import { Link } from '../router';
 import { confirmAction, ErrorText, formatDate, formatUsd, Icon, Notice, SettingsSection, useAction, useLoad } from '../ui';
 import { Menu, type MenuEntry } from '../menu';
@@ -98,7 +99,7 @@ async function readFolder(picked: File[]) {
   for (const [i, f] of picked.entries()) {
     const path = paths[i]!;
     if (path === skill.path) {
-      files.push({ path, text: await f.text() });
+      files.push({ path, text: await readText(f) });
       continue;
     }
     const inside = path.startsWith(skill.prefix) ? path.slice(skill.prefix.length) : '';
@@ -108,7 +109,7 @@ async function readFolder(picked: File[]) {
       skipped.push({ path, reason: problem });
       continue;
     }
-    const text = await f.text();
+    const text = await readText(f);
     if (guideFileProblem(inside, text) === 'binary') skipped.push({ path, reason: 'binary' });
     else files.push({ path, text });
   }
@@ -694,16 +695,17 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
     });
   };
 
-  const importFile = async (f: File) => {
-    const parsed = parseSkillFile(await f.text());
-    setForm((cur) => ({
-      name: parsed.name || cur?.name || guideNameFrom(f.name.replace(/(\.skill)?\.md$/i, '')),
-      description: parsed.description || cur?.description || '',
-      body: parsed.body,
-    }));
-    setNote(t('team.guides.imported', { file: f.name }));
-    setTouched(true);
-  };
+  const importFile = (f: File) =>
+    void save.run(async () => {
+      const parsed = parseSkillFile(await readText(f));
+      setForm((cur) => ({
+        name: parsed.name || cur?.name || guideNameFrom(f.name.replace(/(\.skill)?\.md$/i, '')),
+        description: parsed.description || cur?.description || '',
+        body: parsed.body,
+      }));
+      setNote(t('team.guides.imported', { file: f.name }));
+      setTouched(true);
+    });
 
   if (!form) {
     return (
@@ -736,7 +738,7 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) void importFile(f);
+              if (f) importFile(f);
               e.target.value = '';
             }}
           />

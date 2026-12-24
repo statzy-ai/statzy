@@ -195,7 +195,7 @@ describe('CopyButton', () => {
       expect(live.textContent).toBe('');
       fireEvent.click(screen.getByRole('button', { name: t('connect.copy') }));
       await waitFor(() => expect(live.textContent).toBe(t('connect.copied')));
-      act(() => vi.advanceTimersByTime(1600));
+      act(() => void vi.advanceTimersByTime(1600));
       expect(live.textContent).toBe('');
       expect(screen.getByRole('button', { name: t('connect.copy') })).toBeTruthy();
     } finally {

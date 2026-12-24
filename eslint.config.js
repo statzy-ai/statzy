@@ -7,10 +7,16 @@ import reactHooks from 'eslint-plugin-react-hooks';
 /*
  * typescript-eslint reads TypeScript with TypeScript's own parser, through its
  * JavaScript API. TypeScript 7, which builds and checks this project, is the
- * native compiler and has no such API yet, so typescript-eslint gets
+ * native compiler, whose API is another one, so typescript-eslint gets
  * TypeScript 6 (the devDependency typescript-6): every require('typescript')
- * made while ESLint runs resolves to it. Only parsing uses it; the rules below
- * need no type information.
+ * made while ESLint runs resolves to it. Here only parsing uses it, for the
+ * rules below need no type information; eslint.types.config.js has the two that
+ * do.
+ *
+ * This goes, with typescript-6, at the first release of typescript-eslint whose
+ * peer dependency on typescript takes version 7 (8.77.0 asks for less than
+ * 6.1.0). Until then reading types from TypeScript 7.1 is an experimental option
+ * of it: https://github.com/typescript-eslint/typescript-eslint/issues/10940
  */
 const require = createRequire(import.meta.url);
 const typescript6 = require.resolve('typescript-6');

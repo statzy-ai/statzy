@@ -88,7 +88,7 @@ describe('AnalysisAnswer', () => {
     return Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe.ana-frame')).map((frame) => {
       const win = frame.contentWindow!;
       const post = vi.spyOn(win, 'postMessage').mockImplementation(() => undefined);
-      const say = (data: unknown) => act(() => window.dispatchEvent(new MessageEvent('message', { data, source: win })));
+      const say = (data: unknown) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, source: win })));
       return { frame, post, say };
     });
   }
@@ -127,7 +127,7 @@ describe('AnalysisAnswer', () => {
     line!.say({ type: 'height', height: 5000 });
     expect(line!.frame.style.height).toBe('900px');
     // A message from any other window is not the frame's.
-    act(() => window.dispatchEvent(new MessageEvent('message', { data: { type: 'height', height: 300 }, source: window })));
+    act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type: 'height', height: 300 }, source: window })));
     expect(line!.frame.style.height).toBe('900px');
   });
 

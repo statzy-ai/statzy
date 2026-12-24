@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { FileInput, TriangleAlert } from 'lucide-react';
 import { bundles, errorText, type BundleImported, type BundlePlan, type BundleStatus } from '../api';
 import { plural, t, translateError, useErrorTexts, type MessageKey } from '../i18n';
+import { readBytes } from '../lib/files';
 import { Dialog, ErrorText, Icon, Notice } from '../ui';
 import { base64 } from './PageUpload';
 
@@ -45,11 +46,14 @@ export function BundleImport({ file, onClose, onOpen }: { file: File; onClose: (
       setError(t('page.upload.tooLarge', { max: '26 MB' }));
       return;
     }
-    void file.arrayBuffer().then((bytes) => {
-      const body = base64(bytes);
-      setZip(body);
-      void check(body, {});
-    });
+    void readBytes(file).then(
+      (bytes) => {
+        const body = base64(bytes);
+        setZip(body);
+        void check(body, {});
+      },
+      (err: unknown) => setError(errorText(err)),
+    );
     // The file is chosen once, when the dialog opens.
   }, [file]);
 

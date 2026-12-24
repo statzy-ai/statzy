@@ -39,6 +39,7 @@ export const texts = {
   'sec.conn.one': '{n} connection',
   'sec.conn.other': '{n} connections',
   'common.actions': 'Actions',
+  'common.fileUnreadable': 'The file could not be read: it may have been moved, changed or deleted since you chose it. Choose it again.',
   'usage.period': 'Period',
   'usage.days': 'Last {n} days',
   'usage.col.opens': 'Opens',

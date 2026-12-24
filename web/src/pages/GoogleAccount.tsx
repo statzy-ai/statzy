@@ -3,6 +3,7 @@ import { FileUp, KeyRound, TriangleAlert } from 'lucide-react';
 import { admin } from '../api/admin';
 import { formatDay, ErrorText, Icon, useAction, useLoad } from '../ui';
 import { t } from '../i18n';
+import { readText } from '../lib/files';
 
 /**
  * The team's Google service account, in the card of its files' connection: for importing Google sheets shared with
@@ -30,11 +31,11 @@ export function GoogleAccount({ team }: { team: string }) {
       await admin.removeGoogleAccount(team);
       await reload();
     });
-  const pick = async (file: File | undefined) => {
+  const pick = (file: File | undefined) => {
     if (!file) return;
     // A key file is a few KB: anything much larger is not one.
     if (file.size > 20_000) return action.setError(t('google.keyFile.large'));
-    setKey(await file.text());
+    void action.run(async () => setKey(await readText(file)));
   };
 
   return (
@@ -99,7 +100,7 @@ export function GoogleAccount({ team }: { team: string }) {
             <label className="btn btn-small">
               <Icon icon={FileUp} />
               {t('google.keyFile')}
-              <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void pick(e.target.files?.[0])} />
+              <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => pick(e.target.files?.[0])} />
             </label>
             <span className="grow" />
             <button

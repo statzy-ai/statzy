@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { FileInput, FileUp, FolderUp, Upload } from 'lucide-react';
 import { api, type PageSaved } from '../api';
 import { t } from '../i18n';
+import { readBytes } from '../lib/files';
 import { ErrorText, Icon, Popover, useAction } from '../ui';
 import { cleanPath, PAGE_LIMITS, pathSkip } from '../../../src/shared/page-files';
 
@@ -32,7 +33,7 @@ export async function pageUpload(picked: File[]): Promise<{ files?: { path: stri
   const only = picked.length === 1 ? picked[0]! : null;
   if (only && /\.zip$/i.test(only.name)) {
     if (only.size > PAGE_MAX_BYTES) throw new Error(t('page.upload.tooLarge', { max: MAX_TEXT }));
-    return { zip: base64(await only.arrayBuffer()), left: [] };
+    return { zip: base64(await readBytes(only)), left: [] };
   }
   const left: PageSaved['skipped'] = [];
   const hidden = new Set<string>();
@@ -62,7 +63,7 @@ export async function pageUpload(picked: File[]): Promise<{ files?: { path: stri
   const total = kept.reduce((n, k) => n + k.file.size, 0);
   if (total > PAGE_MAX_BYTES) throw new Error(t('page.upload.tooLarge', { max: MAX_TEXT }));
   const files: { path: string; data: string }[] = [];
-  for (const k of kept) files.push({ path: k.path, data: base64(await k.file.arrayBuffer()) });
+  for (const k of kept) files.push({ path: k.path, data: base64(await readBytes(k.file)) });
   return { files, left };
 }
 

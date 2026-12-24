@@ -50,6 +50,17 @@ describe('a team’s Google service account', () => {
     expect(screen.queryByRole('textbox', { name: t('google.key') })).toBeNull();
   });
 
+  it('says when the key file picked cannot be read any more', async () => {
+    fakeServer({ 'GET /api/admin/teams/demo/spain/google': () => ({ account: null }) });
+    render(<GoogleAccount team="demo/spain" />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: t('google.add') }));
+    const gone = new File([KEY], 'key.json', { type: 'application/json' });
+    gone.text = () => Promise.reject(new DOMException('A requested file or directory could not be found.', 'NotFoundError'));
+    await user.upload(screen.getByLabelText(t('google.keyFile')), gone);
+    expect(await screen.findByText(t('common.fileUnreadable'))).toBeTruthy();
+  });
+
   it('is removed after the lead confirms what stops being read', async () => {
     let account: unknown = { email: EMAIL, set_by: null, set_at: '2026-12-11T10:00:00Z' };
     const asked = vi.fn(() => true);

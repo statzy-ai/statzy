@@ -94,6 +94,21 @@ jobs:
           TEST_MYSQL: mysql://root:test@127.0.0.1:53306/mysql
           TEST_MARIADB: mysql://root:test@127.0.0.1:53307/mysql
 
+  # The two lint rules that read types (eslint.types.config.js): a promise whose failure nobody would see. Apart from the
+  # others, for they take longer than all of them together.
+  promises:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run lint:types
+
   # The server's tests with the platform's own data on a PostgreSQL server, as an installation with Docker or with
   # several processes runs, instead of the embedded database; and what only several real connections show.
   postgres:

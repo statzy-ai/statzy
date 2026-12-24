@@ -459,6 +459,9 @@ function SourceLine(props: { table: string; source: FileSourceView; canChange: b
   const { source } = props;
   const value = source.paused ? 'paused' : String(source.every_minutes);
   const label = t('files.source.every', { name: props.table });
+  const stop = async () => {
+    if (await confirmAction(t('files.source.confirmStop', { name: props.table, host: source.host }), { confirm: t('files.source.stop') })) props.act(() => filesApi.stopSource(props.table));
+  };
   return (
     <div className="muted small files-source">
       <span className="files-source-from">
@@ -470,12 +473,11 @@ function SourceLine(props: { table: string; source: FileSourceView; canChange: b
           aria-label={label}
           value={value}
           disabled={props.busy}
-          onChange={async (e) => {
+          onChange={(e) => {
             const v = e.target.value;
             if (v === 'stop') {
               e.target.value = value;
-              if (!(await confirmAction(t('files.source.confirmStop', { name: props.table, host: source.host }), { confirm: t('files.source.stop') }))) return;
-              props.act(() => filesApi.stopSource(props.table));
+              void stop();
             } else if (v === 'paused') props.act(() => filesApi.setSource(props.table, { paused: true }));
             else props.act(() => filesApi.setSource(props.table, { every_minutes: Number(v), paused: false }));
           }}

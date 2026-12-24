@@ -41,6 +41,7 @@ export const texts: Translated<typeof english> = {
   'sec.conn.one': '{n} connexion',
   'sec.conn.other': '{n} connexions',
   'common.actions': 'Actions',
+  'common.fileUnreadable': 'Impossible de lire le fichier : il a peut-être été déplacé, modifié ou supprimé depuis que vous l’avez choisi. Choisissez-le à nouveau.',
   'usage.period': 'Période',
   'usage.days': '{n} derniers jours',
   'usage.col.opens': 'Ouvertures',

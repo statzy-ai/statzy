@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
-import { confirmAction, ErrorText, formatEvery, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
+import { ErrorText, formatEvery, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
 import { useForm } from '../forms';
 
 /**
@@ -200,10 +200,12 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                     type="button"
                     className="btn btn-small btn-ghost btn-danger-quiet"
                     disabled={action.busy}
-                    onClick={async () => {
-                      if (!(await confirmAction(t('ext.confirmDelete', { table: e.table }), { danger: true, confirm: t('common.delete') }))) return;
-                      act(() => admin.deleteExtract(team, e.id));
-                    }}
+                    onClick={() =>
+                      void action.confirmRun(t('ext.confirmDelete', { table: e.table }), { danger: true, confirm: t('common.delete') }, async () => {
+                        await admin.deleteExtract(team, e.id);
+                        await reload();
+                      })
+                    }
                   >
                     <Icon icon={Trash2} />
                     {t('common.delete')}
