@@ -1,11 +1,13 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { decodeCbor, parseAuthenticatorData, verifyAssertion, verifyRegistration, WebAuthnError, type Site } from '../src/webauthn.js';
 import { cbor, TestAuthenticator, type Bend, type TestAlgorithm } from './support/authenticator.js';
 
 /**
  * The server's half of a passkey, checked against a test authenticator with
- * real keys: each thing the specification asks a relying party to check,
- * refused one at a time.
+ * real keys (each thing the specification asks a relying party to check,
+ * refused one at a time) and against the examples the specification
+ * publishes, made by somebody else.
  */
 
 const site: Site = { rpId: 'statzy.example', origin: 'https://statzy.example' };
@@ -102,6 +104,56 @@ describe('a passkey created', () => {
   });
 });
 
+describe('the test vectors of WebAuthn Level 3 (section 16)', () => {
+  type Parts<K extends string> = Record<K, string>;
+  const published = JSON.parse(readFileSync(new URL('./fixtures/webauthn-vectors.json', import.meta.url), 'utf8')) as {
+    rp_id: string;
+    origin: string;
+    vectors: {
+      name: string;
+      registration: Parts<'challenge' | 'credential_id' | 'clientDataJSON' | 'attestationObject'>;
+      authentication: Parts<'challenge' | 'authenticatorData' | 'clientDataJSON' | 'signature'>;
+    }[];
+  };
+  const there: Site = { rpId: published.rp_id, origin: published.origin };
+  const url = (h: string) => Buffer.from(h, 'hex').toString('base64url');
+  // Not taken, and why. Everything else must pass whole: whatever attestation it carries, which is not checked.
+  const REFUSED: Record<string, RegExp> = {
+    'ES256 Credential with "crossOrigin": true in clientDataJSON': /inside another site/,
+    'ES256 Credential with "topOrigin" in clientDataJSON': /inside another site/,
+    'Packed Attestation with ES384 Credential': /Algorithm not accepted/,
+    'Packed Attestation with ES512 Credential': /Algorithm not accepted/,
+    'Packed Attestation with Ed448 Credential': /Algorithm not accepted/,
+  };
+
+  it('has the fifteen the specification lists', () => {
+    expect(published.vectors).toHaveLength(15);
+    for (const name of Object.keys(REFUSED)) expect(published.vectors.map((v) => v.name)).toContain(name);
+  });
+
+  it.each(published.vectors.map((v) => [v.name, v] as const))('%s', (name, { registration: made, authentication: used }) => {
+    const id = url(made.credential_id);
+    const created = { id, rawId: id, type: 'public-key', response: { clientDataJSON: url(made.clientDataJSON), attestationObject: url(made.attestationObject) } };
+    const register = () => verifyRegistration(created, url(made.challenge), there);
+    if (REFUSED[name]) {
+      expect(register).toThrow(REFUSED[name]);
+      return;
+    }
+    const passkey = register();
+    expect(passkey.credentialId.toString('hex')).toBe(made.credential_id);
+    const asserted = (signature: string) => ({
+      id,
+      rawId: id,
+      type: 'public-key',
+      response: { clientDataJSON: url(used.clientDataJSON), authenticatorData: url(used.authenticatorData), signature: url(signature) },
+    });
+    expect(verifyAssertion(asserted(used.signature), url(used.challenge), there, passkey)).toEqual({ counter: 0 });
+    // One bit of the signature changed, at its end.
+    const broken = used.signature.slice(0, -1) + (parseInt(used.signature.slice(-1), 16) ^ 1).toString(16);
+    expect(() => verifyAssertion(asserted(broken), url(used.challenge), there, passkey)).toThrow(/Signature/);
+  });
+});
+
 describe('a passkey used', () => {
   const keep = (a: TestAuthenticator) => {
     const made = verifyRegistration(a.create(creating, site.origin), challenge, site);
@@ -145,6 +197,10 @@ describe('authenticator data', () => {
     expect(parseAuthenticatorData(withExtensions)).toMatchObject({ userPresent: true, counter: 7 });
     expect(() => parseAuthenticatorData(Buffer.concat([withExtensions, Buffer.from([0])]))).toThrow(/left over/);
     expect(() => parseAuthenticatorData(Buffer.alloc(36))).toThrow(/too short/);
+    // Synced to other devices: said by two bits, and the second one means nothing without the first.
+    const flagged = (flags: number) => Buffer.concat([Buffer.alloc(32), Buffer.from([flags]), Buffer.alloc(4)]);
+    expect(parseAuthenticatorData(flagged(0x19))).toMatchObject({ userPresent: true });
+    expect(() => parseAuthenticatorData(flagged(0x11))).toThrow(/Backed up/);
     const attested = Buffer.concat([Buffer.alloc(32), Buffer.from([0x41]), Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, 40]), Buffer.alloc(10)]);
     expect(() => parseAuthenticatorData(attested)).toThrow(/wrong length/);
   });

@@ -2,8 +2,8 @@ import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto
 import { z } from 'zod';
 
 /**
- * The server's half of a passkey (WebAuthn Level 2,
- * https://www.w3.org/TR/webauthn-2/): what a browser sends when a person
+ * The server's half of a passkey (WebAuthn Level 3,
+ * https://www.w3.org/TR/webauthn-3/): what a browser sends when a person
  * creates one, and when they use it, checked here with node:crypto alone.
  *
  * Narrow on purpose. Passkeys are a second step after the password, so:
@@ -17,7 +17,7 @@ import { z } from 'zod';
  * Every check the specification asks of a relying party that does not verify
  * attestation is made: the type and challenge of the client data, its origin
  * (and not inside another site's frame), the hash of the site's name, the
- * user-present flag, the signature over the authenticator data and the hash of
+ * user-present flag, a backup only of a passkey that can have one, the signature over the authenticator data and the hash of
  * the client data, and a signature counter that only moves forward.
  */
 
@@ -133,6 +133,9 @@ export function decodeCbor(b: Buffer, at = 0, depth = 0): { value: unknown; end:
 
 const FLAG_UP = 0x01;
 const FLAG_UV = 0x04;
+/** The passkey can be kept in more places than the authenticator (synced), and it is. */
+const FLAG_BE = 0x08;
+const FLAG_BS = 0x10;
 const FLAG_AT = 0x40;
 const FLAG_ED = 0x80;
 
@@ -148,6 +151,7 @@ export interface AuthenticatorData {
 export function parseAuthenticatorData(b: Buffer): AuthenticatorData {
   if (b.length < 37) throw bad('Authenticator data too short.');
   const flags = b[32]!;
+  if ((flags & FLAG_BS) !== 0 && (flags & FLAG_BE) === 0) throw bad('Backed up, though it says it cannot be.');
   const out: AuthenticatorData = {
     rpIdHash: b.subarray(0, 32),
     userPresent: (flags & FLAG_UP) !== 0,

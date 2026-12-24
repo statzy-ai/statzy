@@ -96,9 +96,11 @@ The documentation is published, with search, at [statzy.app/docs](https://statzy
 | [Embedding](docs/embedding.md) | Showing a dashboard inside another site |
 | [Read API](docs/api.md) | Reading datasets and dashboards from scripts and spreadsheets |
 | [Pages](docs/pages.md) | Publishing an HTML page made outside the platform |
+| [Dashboards as files](docs/dashboards-as-files.md) | Taking a dashboard to another installation, or keeping it in a repository |
 | [Plugins](docs/plugins.md) | Writing components, themes, connectors and formats |
 | [Versions](docs/versioning.md) | What you can count on from one version to the next, and how settled each part is |
 | [How it is built](docs/architecture.md) | The programs, the way a query takes, what is trusted, where to start |
+| [Written here, or taken](docs/in-house.md) | The parts other projects take from a library: what each one follows, leaves out and is tested with |
 | [Development](docs/development.md) | Running from the source code, tests, where things are |
 
 ## Security

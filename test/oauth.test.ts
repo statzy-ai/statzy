@@ -51,9 +51,9 @@ const tokenCall = async (form: Record<string, string>) => {
 };
 
 /** The whole way to tokens: registered, asked, allowed by Ana for a team, the code exchanged. */
-async function connect(team = 'demo/spain', redirect = CALLBACK, readOnly = false) {
+async function connect(team = 'demo/spain', redirect = CALLBACK, readOnly = false, pair = pkce()) {
   const client = (await register({ client_name: 'Example Assistant', redirect_uris: [redirect] })).json;
-  const { verifier, challenge } = pkce();
+  const { verifier, challenge } = pair;
   const asked = await authorize({ response_type: 'code', client_id: client['client_id'], redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', state: 'xyz', resource: `${BASE}/mcp` });
   const request = new URL(asked.location!, 'http://localhost').searchParams.get('request')!;
   const answer = await ana.req('POST', `/api/oauth/requests/${request}`, { allow: true, team, ...(readOnly ? { read_only: true } : {}) });
@@ -193,6 +193,11 @@ describe('tokens', () => {
     expect((await listTokens(world.db, { userId: who!.userId, teamId: who!.teamId })).map((t) => t.prefix)).not.toContain(tokens['access_token'].slice(0, 11));
     const [granted] = await world.db.query<{ action: string; target: string }>("SELECT action, target FROM audit_log WHERE action = 'oauth.grant' ORDER BY id DESC LIMIT 1");
     expect(granted).toEqual({ action: 'oauth.grant', target: 'Example Assistant' });
+  });
+
+  it('takes the verifier and challenge RFC 7636 gives as its example (appendix B)', async () => {
+    const example = { verifier: 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk', challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM' };
+    expect((await connect('demo/spain', CALLBACK, false, example)).tokens).toMatchObject({ token_type: 'Bearer', access_token: expect.stringMatching(/^pt_/) });
   });
 
   it('a permission that only reads gives tokens that only read, refreshed or not, and says so', async () => {

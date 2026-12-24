@@ -48,6 +48,12 @@ const NAMEID_EMAIL = 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress';
 const NAMEID_TRANSIENT = 'urn:oasis:names:tc:SAML:2.0:nameid-format:transient';
 const BINDING_REDIRECT = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect';
 
+/**
+ * A document type declares entities and defaults for attributes, and says where to read more of them. No provider's
+ * XML needs one, and a reader that heeds it can be made to read files or to work for minutes: text with one is refused.
+ */
+const DOCUMENT_TYPE = /<!DOCTYPE|<!ENTITY/i;
+
 const fail = (message: string, code: string, params?: Record<string, string | number>) => new UserError(message, 'invalid', code, params);
 
 export function serviceProvider(publicUrl: string): ServiceProvider {
@@ -122,7 +128,7 @@ function* elements(nodes: ChildNode[]): Generator<Element> {
  */
 export function readIdpMetadata(xml: string): SamlProvider {
   if (xml.length > MAX_METADATA_BYTES) throw fail('The metadata is too large to be a provider’s.', 'sso.saml_metadata');
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw fail('The metadata has a document type declaration, which a provider’s metadata does not need.', 'sso.saml_metadata');
+  if (DOCUMENT_TYPE.test(xml)) throw fail('The metadata has a document type declaration, which a provider’s metadata does not need.', 'sso.saml_metadata');
   let doc: ReturnType<typeof parseMarkup>;
   try {
     doc = parseMarkup(xml, { xmlMode: true });
@@ -288,6 +294,7 @@ export async function checkSamlResponse(
 ): Promise<SamlPerson> {
   let profile: Profile | null;
   try {
+    if (DOCUMENT_TYPE.test(Buffer.from(o.response, 'base64').toString('utf8'))) throw new Error('It declares a document type.');
     ({ profile } = await client(provider, o.publicUrl, o.requestId, o.requestedAt).validatePostResponseAsync({ SAMLResponse: o.response }));
   } catch (err) {
     if (err instanceof SamlStatusError) {

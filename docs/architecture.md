@@ -86,6 +86,8 @@ The loop, its tools and everything else that asks a model speak the platform's o
 
 The lint holds these lines, so server code never ends in a browser's bundle.
 
+Several parts that other projects take from a library are written here: passkeys, the reader of Excel files, the menus of the web app. [in-house.md](in-house.md) says why, what each one leaves out of its standard, and which tests hold it to it.
+
 The largest and most delicate file is `src/sql-guard.ts`. It reads SQL as text in seven dialects and decides whether it only reads: a change there needs a test of the query it now refuses or lets through, and the suites against real servers ([development.md](development.md#tests)).
 
 ## Where to start
