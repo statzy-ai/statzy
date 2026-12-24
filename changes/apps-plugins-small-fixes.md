@@ -1,5 +1,0 @@
----
-section: Fixes
-upgrade: false
----
-A blocked tool of an application that the server describes differently stays blocked, instead of asking a lead to block it again. Two tools whose names differ only in characters a model's tool name cannot have, or past its 64 characters, are now both offered (such a name ends with a short code of its own). A live tile's result is let go from memory ten seconds after it came, even when nothing else is read. The plugins page offers a gallery's plugin as an update only when its version is newer, and `plugin install --upgrade` refuses to go back to an older version. The funnel shows a stage without a volume as – with no bar and no rate from it, and its rate lines are read with their stage. A BigQuery project or dataset with more than 20,000 entries says in the server's log that its list was cut. The assistant's notes on BigQuery and Snowflake SQL no longer repeat the dialect's name. The documentation names **Settings** as the web app does, and says when applications' tool changes are noticed.
