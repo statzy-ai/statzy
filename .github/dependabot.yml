@@ -1,0 +1,38 @@
+# Newer versions of what Statzy is built with, as pull requests that CI checks. Small updates come together once a
+# week; a major version comes alone, since it needs reading. Security updates come when they are published.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The compiler the lint reads types with: typescript-eslint does not take 7 yet (eslint.config.js).
+      - dependency-name: typescript-6
+      # The types of the oldest Node the platform runs on (engines in package.json).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # Node's major version is chosen by hand, with .nvmrc and engines.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
