@@ -1,10 +1,10 @@
 # Contributing
 
-Thank you for helping. This page says how to set up the project, what a change needs before it is merged, and under which terms contributions are accepted.
+Thank you for helping. This page says how to set up the project, what a change needs before it is merged, and under which terms contributions are accepted. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Set up
 
-You need Node 22.19 or later (24, the version in `.nvmrc`, is the one the image runs) and pnpm 12.9.1, the version `packageManager` in `package.json` names (`corepack enable` picks it up, or `npm install -g pnpm@12.9.1`).
+You need Node 22.19 or later (24, the version in `.nvmrc`, is the one the image runs) and pnpm 12 (`npm install -g pnpm@12`), which switches by itself to the exact version `packageManager` in `package.json` names.
 
 ```sh
 pnpm install
@@ -18,7 +18,7 @@ The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/
 
 ## Before you open a pull request
 
-- `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves the tests out). Tests that need a local ClickHouse are skipped when there is none. `pnpm run hooks` makes `git push` run `check:fast` first.
+- `pnpm run check` passes: the types, the lint and the tests (`pnpm run check:fast` leaves the tests out). Tests that need a database server (ClickHouse, PostgreSQL, MySQL…) are skipped without one; CI runs them, and [docs/development.md](docs/development.md#tests) says how to run them here. `pnpm run hooks` makes `git push` run `check:fast` first.
 - `pnpm run test:e2e` passes when the change touches the web app or the frame.
 - `pnpm run check:plugins` passes when the change touches the core plugin's components (`web/core`), the frame or a plugin of `plugins/` or `gallery/src/`: it checks each as `plugin check` does, drawing the components with the real ECharts in a browser, light, dark and at a phone's width (about half a minute).
 - A change to the platform's own database is a new file in `src/migrations/`, named with the next free number and what it creates or changes (`0119-what-it-does.ts`). Released migrations are never edited: the server warns when one was, and refuses two files with the same number.
@@ -33,7 +33,7 @@ The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/
 
 - A change people will notice adds a file to [changes/](changes/README.md) saying what changes for them; `CHANGELOG.md` is written from those files when a version is released (`pnpm run release <version>`).
 
-Describe in the pull request what changes for the people who use the platform, and how you checked it.
+Describe in the pull request what changes for the people who use the platform, and how you checked it. CI runs all of the above on it, and the pull request is merged once it passes.
 
 ## Security
 

@@ -4,7 +4,7 @@ Running the platform from its source code, its tests, and where things are. How 
 
 ## Run it from the source code
 
-Node 22.19 or later and pnpm 12 (`npm install -g pnpm@12.9.1`, the version the Dockerfile and CI use).
+Node 22.19 or later and pnpm 12 (`npm install -g pnpm@12`), which switches by itself to the exact version `packageManager` in `package.json` names; the Dockerfile and CI use that one too.
 
 ```bash
 pnpm install
@@ -81,7 +81,7 @@ TEST_SQLSERVER='sqlserver://sa:Test_pass_2026!@127.0.0.1:14330/?trustServerCerti
 
 `pnpm run check:plugins` checks every plugin in `plugins/` and `gallery/src/` as `pnpm run cli plugin check` checks one: the components are drawn in the server's browser with the real ECharts (the unit tests draw against a fake one), light, dark and at a phone's width, templates are tried on their sample, formats write a file and connectors load. It fails when one has a problem; `--pictures <folder>` keeps the drawings, and folders given as arguments are checked instead of all.
 
-`pnpm run test:coverage` runs the tests with coverage of `src/`, `web/` and `plugins/` (report in `coverage/`). `pnpm lint` runs ESLint. `pnpm run typecheck` checks the server, the web app, the end-to-end suite and the core plugin's sources (`web/core`, against the components' contract). `.github/workflows/ci.yml` runs on every push: types, lint, the tests (against a real ClickHouse), the ClickHouse tests on each of those versions, the end-to-end suite with the plugins' check and a Docker build, started on a real PostgreSQL. The suites against PostgreSQL, MySQL, MariaDB, SQL Server and BigQuery, and the run on a PostgreSQL instead of the embedded database, are run by hand, as above.
+`pnpm run test:coverage` runs the tests with coverage of `src/`, `web/` and `plugins/` (report in `coverage/`). `pnpm lint` runs ESLint. `pnpm run typecheck` checks the server, the web app, the end-to-end suite and the core plugin's sources (`web/core`, against the components' contract). `.github/workflows/ci.yml` runs on every pull request and every push to `master`: types, lint, the tests (against real ClickHouse, PostgreSQL, MySQL and MariaDB servers), the server's tests on a PostgreSQL instead of the embedded database, the ClickHouse tests on each of those versions, the end-to-end suite with the plugins' check, `pnpm audit` of what ships, and a Docker build, started on a real PostgreSQL. The suites against SQL Server and BigQuery are run by hand, as above.
 
 Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run test:e2e` for web changes.
 

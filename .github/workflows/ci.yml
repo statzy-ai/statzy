@@ -1,21 +1,31 @@
-# Checks every push and pull request: types, lint, tests (also against a real
-# ClickHouse, on each version a team may run), the web build, the end-to-end
-# suite in a real browser and the Docker image, started on a real PostgreSQL.
-# The suites against PostgreSQL, MySQL, MariaDB, SQL Server and BigQuery, and
-# the tests on a PostgreSQL instead of the embedded database, run by hand
-# (docs/development.md).
+# Checks every pull request and every push to master: types, lint, tests (also
+# against real ClickHouse, PostgreSQL, MySQL and MariaDB servers, and with the
+# platform's own data on a PostgreSQL), the web build, the end-to-end suite in a
+# real browser, known vulnerabilities in what ships, and the Docker image,
+# started on a real PostgreSQL. The suites against SQL Server and BigQuery run by
+# hand (docs/development.md).
+#
+# Actions are named by commit: a tag can be moved to other code, a commit cannot.
+# pnpm is the version package.json names (packageManager), here and in the Dockerfile.
 name: CI
 
 on:
   push:
+    branches: [master]
   pull_request:
 
 permissions:
   contents: read
 
+# A new push to a pull request stops the run of the one before; every commit of master gets its own.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       matrix:
         node: [22, 24]
@@ -31,12 +41,37 @@ jobs:
         options: >-
           --health-cmd "wget --spider -q http://127.0.0.1:8123/ping"
           --health-interval 5s --health-timeout 5s --health-retries 30
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test
+        ports:
+          - 53306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: test
+        ports:
+          - 53307:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.9.1
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
@@ -53,12 +88,56 @@ jobs:
           CLICKHOUSE_TEST_URL: http://127.0.0.1:18123
           CLICKHOUSE_TEST_USER: admin
           CLICKHOUSE_TEST_PASSWORD: admin
+          TEST_POSTGRES: postgres://postgres:test@127.0.0.1:55432/postgres
+          TEST_MYSQL: mysql://root:test@127.0.0.1:53306/mysql
+          TEST_MARIADB: mysql://root:test@127.0.0.1:53307/mysql
+
+  # The server's tests with the platform's own data on a PostgreSQL server, as an installation with Docker or with
+  # several processes runs, instead of the embedded database; and what only several real connections show.
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --project server
+        env:
+          PLATFORM_TEST_DATABASE: postgres://postgres:test@127.0.0.1:55432/postgres
+
+  # Known vulnerabilities in what the platform ships (not the tools that build it). One that does not reach the
+  # platform goes in auditConfig.ignoreGhsas (pnpm-workspace.yaml), with the reason, or in overrides.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm audit --prod --audit-level high
 
   # The query checks read how ClickHouse itself parses a query (EXPLAIN AST):
   # every version a team may run gets the queries dashboards write and the
   # ways out of a team's databases.
   clickhouse-versions:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -76,16 +155,14 @@ jobs:
           --health-cmd "wget --spider -q http://127.0.0.1:8123/ping"
           --health-interval 5s --health-timeout 5s --health-retries 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.9.1
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx vitest run test/clickhouse-queries.test.ts test/clickhouse.test.ts test/guard.test.ts test/clickhouse-explain.test.ts
+      - run: pnpm exec vitest run test/clickhouse-queries.test.ts test/clickhouse.test.ts test/guard.test.ts test/clickhouse-explain.test.ts
         env:
           CLICKHOUSE_TEST_URL: http://127.0.0.1:18123
           CLICKHOUSE_TEST_USER: admin
@@ -93,23 +170,22 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12.9.1
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: npx playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm run test:e2e
       # The plugins the project ships, drawn with the real ECharts (the unit tests use a fake one).
       - run: pnpm run check:plugins
       - name: Keep the traces of a failed run
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-results
           path: dist/e2e-results
@@ -117,8 +193,9 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t statzy:ci .
       - name: The image starts and answers its health check
         run: |
