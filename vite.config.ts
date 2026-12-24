@@ -10,6 +10,8 @@ export default defineConfig({
     outDir: '../dist/web',
     emptyOutDir: false,
     assetsDir: 'assets',
+    // The licenses of what is bundled, which ask to go with it.
+    license: { fileName: 'licenses.md' },
     rollupOptions: {
       output: {
         // The texts' files say their language and part: every language has a file of each name.

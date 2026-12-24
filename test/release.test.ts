@@ -31,6 +31,9 @@ describe('a release', () => {
       upgrade: true,
       text: 'Datasets can be written by hand.',
     });
+    // Several changes told as a list are an entry each.
+    const list = parseFragment('l.md', '---\nsection: Fixes\nupgrade: false\n---\n- One thing,\n  and its end.\n- Another.\n');
+    expect(release(CHANGELOG, '0.3.0', '2026-12-10', [list])).toContain('\n- One thing, and its end.\n- Another.\n');
     expect(() => parseFragment('b.md', 'No front matter')).toThrow(/front matter/);
     expect(() => parseFragment('c.md', '---\nupgrade: false\n---\nText')).toThrow(/section/);
     expect(() => parseFragment('d.md', '---\nsection: Data\n---\n  \n')).toThrow(/says nothing/);

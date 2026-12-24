@@ -140,6 +140,23 @@ jobs:
 
   # Known vulnerabilities in what the platform ships (not the tools that build it). One that does not reach the
   # platform goes in auditConfig.ignoreGhsas (pnpm-workspace.yaml), with the reason, or in overrides.
+  # Whoever sends a change says, commit by commit, that they may (DCO, CONTRIBUTING.md). A bot signs nothing.
+  signoff:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/signoff.ts "$BASE" "$HEAD"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 10

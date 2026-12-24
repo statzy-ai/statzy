@@ -35,7 +35,10 @@ export function parseFragment(file: string, source: string): Fragment {
   );
   const section = fields['section'] ?? '';
   if (!SECTIONS.includes(section) || section === 'Upgrade notes') throw new Error(`${file}: "section" must be one of ${SECTIONS.slice(1).join(', ')}; "${section}" is not.`);
-  const text = m[2]!.trim().replace(/\s*\n\s*/g, ' ');
+  const body = m[2]!.trim();
+  // On one line. Several changes told as a list are an entry each.
+  const line = (s: string) => s.trim().replace(/\s*\n\s*/g, ' ');
+  const text = body.startsWith('- ') ? body.slice(2).split(/\r?\n- /).map(line).join('\n- ') : line(body);
   if (!text) throw new Error(`${file}: it says nothing.`);
   return { file, section, upgrade: fields['upgrade'] === 'true', text };
 }

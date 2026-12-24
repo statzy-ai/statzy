@@ -10,6 +10,7 @@
 
 - [ ] `pnpm run check` passes, and `pnpm run test:e2e` if this touches the web app or the frame
 - [ ] New behaviour has tests
+- [ ] Every commit is signed off (`git commit -s`), which says you may send it: [what it certifies](https://github.com/statzy-ai/statzy/blob/master/DCO)
 - [ ] A change people will notice has a file in [`changes/`](https://github.com/statzy-ai/statzy/blob/master/changes/README.md)
 - [ ] Examples, tests and screenshots name no real company, customer or person
 

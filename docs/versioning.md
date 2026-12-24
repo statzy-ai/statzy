@@ -25,6 +25,20 @@ Fixes, those of security included, go into the latest version. Older ones are no
 
 Everything else is the platform's own and changes without notice: the web app's API (`/api/…` other than `/api/v1`), the tables of its database, the messages between the app and the frame.
 
+## Names that stay
+
+Some names are older than the project's own, and they are permanent. Dashboards, scripts and alert rules hold them, and a new name would break those for nothing. They will not become `statzy`, not at 1.0 either.
+
+| Name | Where it is |
+|---|---|
+| `pt-…` | The components in a dashboard's page (`<pt-table>`), and the messages between an embedded dashboard and the site that shows it (`pt-embed-ready`) |
+| `pt_…` | How the tokens of people and service accounts begin, and the cookies of a session (`pt_session`) |
+| `platform_…` | The metrics of `/metrics` |
+| `platform` | The contract's number in a plugin's manifest, and `window.platform` in the frame |
+| `dashboards` | The project, the database and its user in `deploy/compose.yaml`, and so the volumes where Docker keeps the data |
+
+What is added from now on takes the name `statzy` where it needs one, as the `X-Statzy-Signature` header of the webhooks does.
+
 ## How settled each part is
 
 **Settled** means people rely on it, and a change that breaks it needs a strong reason and an upgrade note. **May change** means it works and is tested, and we are still learning how it should be. **On trial** means it may be changed at will, or taken out.

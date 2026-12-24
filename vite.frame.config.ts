@@ -12,6 +12,8 @@ export default defineConfig({
     outDir: 'dist/web/frame',
     emptyOutDir: true,
     assetsDir: '.',
+    // The licenses of what is bundled, as in the web app.
+    license: { fileName: 'licenses.md' },
     cssCodeSplit: false,
     rollupOptions: {
       input: 'web/frame/runtime.ts',

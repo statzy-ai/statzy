@@ -10,6 +10,7 @@ export default defineConfig({
     outDir: 'dist/web/frame',
     // The frame's files are there already.
     emptyOutDir: false,
+    license: { fileName: 'licenses-charts.md' },
     rollupOptions: {
       input: 'web/frame/echarts-basic.ts',
       preserveEntrySignatures: 'strict',

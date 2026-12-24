@@ -42,6 +42,14 @@ Do not open a public issue for a security problem. Report it privately as [SECUR
 
 ## License of contributions
 
-The project is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE). By sending a contribution you agree that it is distributed under the same license, and you confirm that you have the right to contribute it.
+The project is licensed under the [GNU Affero General Public License v3.0 or later](LICENSE), and what you send is distributed under the same license. You keep your rights over it, and there is no agreement to sign.
+
+What is asked is that each commit of a pull request is **signed off**: its message ends with a line that `git commit -s` writes for you.
+
+```
+Signed-off-by: Your Name <you@example.com>
+```
+
+With it you certify the [Developer Certificate of Origin](DCO). In short: you wrote the change, or you have the right to send it, and you know that it and your line stay public. Use a name you are known by and the address the commit has; the one GitHub gives you to keep yours private will do. CI checks it. For commits you already made: `git rebase --signoff origin/master`, then `git push --force-with-lease`.
 
 The maintainers may offer the platform under other terms in the future (for example a commercial license or a hosted service). Before that, contributors would be asked for their agreement; contributions already accepted stay available under the AGPL.
