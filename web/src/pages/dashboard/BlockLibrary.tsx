@@ -6,6 +6,7 @@ import { matches } from '../../lib/text';
 import { useTabActive } from '../../tabs';
 import { Dialog, ErrorText, Icon } from '../../ui';
 import { frameAddress } from './frame';
+import { FrameLeft } from './FrameLeft';
 import { useFrameHost } from './useFrameHost';
 import { blockContent, freeName, sourceName, widthFor } from './insert';
 import { WIDTH_ORDER } from '../../../../src/shared/blocks';
@@ -350,9 +351,10 @@ function ExampleFrame({ spec, plugins, components, locale }: { spec: ComponentEx
         : null,
     [spec, locale],
   );
-  const { height } = useFrameHost(ref, { message, maxHeight: 520, initialHeight: 220 });
+  const { height, left, again } = useFrameHost(ref, { message, maxHeight: 520, initialHeight: 220 });
 
   if (!spec.example) return <p className="muted small">{t('lib.noExample')}</p>;
+  if (left) return <FrameLeft again={again} />;
   return (
     <iframe
       ref={ref}

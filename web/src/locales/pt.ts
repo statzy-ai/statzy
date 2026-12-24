@@ -4036,6 +4036,8 @@ export const pt: Record<MessageKey, string> = {
   'tabs.pinsFull': 'No máximo {n} abas podem ser fixadas: um lugar sempre fica livre. Desafixe uma primeiro.',
   'dash.frameError': 'Esta página não pôde ser desenhada: {message}',
   'dash.frameError.unknown': 'um erro na página',
+  'dash.frameLeft': 'Esta página foi parada: tentou abrir outro endereço no seu lugar. Pode ser um dos seus componentes; peça a quem a gere que o verifique.',
+  'dash.frameAgain': 'Desenhar de novo',
   'dash.dataEditRefused': 'Esta página não pode alterar isso.',
   'share.createdDone': 'Concluído',
   'share.passwordShow': 'Mostrar a senha',

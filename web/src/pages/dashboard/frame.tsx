@@ -4,6 +4,7 @@ import { FRAME_MAX_HEIGHT, type FrameClick, type FromFrameType, type ToFrameMess
 import { toFrame } from '../../frameScripts';
 import { t } from '../../i18n';
 import type { FramePayload } from './payload';
+import { FrameLeft } from './FrameLeft';
 import { useFrameHost } from './useFrameHost';
 import { WIDTH_ORDER } from '../../../../src/shared/blocks';
 import { linkTarget } from '../../../../src/shared/links';
@@ -382,7 +383,7 @@ export function DashboardFrame({
 
   // bleed: the frame keeps 8 px around its blocks, which .dash-frame takes back, for the rings drawn around them.
   const message = useMemo(() => (payload ? { bleed: true, ...payload, ...(clicks ? { clicks: true } : {}) } : null), [payload, clicks]);
-  const { ready, height } = useFrameHost(ref, { message, minHeight: 120, maxHeight: FRAME_MAX_HEIGHT, initialHeight: 360, onMessage });
+  const { ready, height, left, again } = useFrameHost(ref, { message, minHeight: 120, maxHeight: FRAME_MAX_HEIGHT, initialHeight: 360, onMessage });
 
   useEffect(() => {
     if (ready) toFrame(ref.current?.contentWindow, { type: 'select-mode', on: selecting });
@@ -428,6 +429,7 @@ export function DashboardFrame({
     toFrame(ref.current?.contentWindow, command.msg);
   }, [ready, command]);
 
+  if (left) return <FrameLeft again={again} />;
   return (
     <iframe
       ref={ref}

@@ -4034,6 +4034,8 @@ export const en = {
   'tabs.pinsFull': 'At most {n} tabs can be pinned: one place always stays free. Unpin one first.',
   'dash.frameError': 'This page could not be drawn: {message}',
   'dash.frameError.unknown': 'an error in the page',
+  'dash.frameLeft': 'This page was stopped: it tried to open another address in its place. One of its components may be doing it, so ask whoever manages it to look.',
+  'dash.frameAgain': 'Draw it again',
   'dash.dataEditRefused': 'This page cannot change that.',
   'share.createdDone': 'Done',
   'share.passwordShow': 'Show the password',

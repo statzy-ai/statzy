@@ -4036,6 +4036,8 @@ export const fr: Record<MessageKey, string> = {
   'tabs.pinsFull': 'Au maximum {n} onglets peuvent être épinglés : une place reste toujours libre. Désépinglez-en un d’abord.',
   'dash.frameError': 'Cette page n’a pas pu être dessinée : {message}',
   'dash.frameError.unknown': 'une erreur dans la page',
+  'dash.frameLeft': 'Cette page a été arrêtée : elle a tenté d’ouvrir une autre adresse à sa place. L’un de ses composants en est peut-être la cause ; demandez à la personne qui la gère de vérifier.',
+  'dash.frameAgain': 'La dessiner à nouveau',
   'dash.dataEditRefused': 'Cette page ne peut pas modifier cela.',
   'share.createdDone': 'Terminé',
   'share.passwordShow': 'Afficher le mot de passe',

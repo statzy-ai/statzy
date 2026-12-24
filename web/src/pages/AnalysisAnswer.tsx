@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, useMemo, useId } from 'react';
 import { CircleAlert, CircleCheck, CircleHelp, ThumbsDown, ThumbsUp, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { FrameLeft } from './dashboard/FrameLeft';
 import { useFrameHost } from './dashboard/useFrameHost';
 import { useDashboards } from '../queries';
 import { api, chat, errorText, type AnalysisAnswer as Answer, type ChatChange, type Evidence, type RatingSummary } from '../api';
@@ -133,9 +134,10 @@ function VisualFrame({
       maxHeight: wide ? 4000 : 900,
     };
   }, [evidence, visual, locale, wide, theme, language]);
-  const { height } = useFrameHost(ref, { message, maxHeight: wide ? 4000 : 900 });
+  const { height, left, again } = useFrameHost(ref, { message, maxHeight: wide ? 4000 : 900 });
 
   if (error) return <ErrorText small>{error}</ErrorText>;
+  if (left) return <FrameLeft again={again} />;
   // Far down a long conversation, a frame loads when it comes near the screen.
   return <iframe ref={ref} className="ana-frame" title={visual.title} sandbox="allow-scripts" loading="lazy" src="/frame?plugins=core" style={{ height }} />;
 }

@@ -4,6 +4,7 @@ import { admin, type OwnComponentVersion, type TeamAdmin } from '../api';
 import { currentLanguage, relativeTime, t, type MessageKey } from '../i18n';
 import { ErrorText, Icon, useAction, useLoad, WarnTag, PageLoading, ListTable, SettingsSection, LoadFailed, StaleNotice } from '../ui';
 import { frameAddress } from './dashboard/frame';
+import { FrameLeft } from './dashboard/FrameLeft';
 import { useFrameHost } from './dashboard/useFrameHost';
 import { useLocation, useNavigate } from '../router';
 import { useShownTheme } from '../theme';
@@ -243,8 +244,9 @@ function Preview({ version, locale }: { version: OwnComponentVersion; locale: st
     }),
     [version, locale, theme],
   );
-  const { height } = useFrameHost(ref, { message, maxHeight: 1200 });
+  const { height, left, again } = useFrameHost(ref, { message, maxHeight: 1200 });
 
+  if (left) return <FrameLeft again={again} />;
   return (
     <iframe
       ref={ref}

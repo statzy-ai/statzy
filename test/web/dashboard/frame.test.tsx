@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { DashboardFrame, openLink, type FrameCommand, type SelectionEvents } from '../../../web/src/pages/dashboard/frame';
 import type { FramePayload } from '../../../web/src/pages/dashboard/payload';
 
@@ -91,6 +91,42 @@ describe('DashboardFrame', () => {
     f.fromFrame({ type: 'ready' }, window);
     f.fromFrame({ type: 'ready' }, null);
     expect(f.sentToFrame()).toEqual([]);
+  });
+
+  it.each([
+    ['says it is ready', (f: ReturnType<typeof setup>) => f.fromFrame({ type: 'ready' })],
+    ['loads', (f: ReturnType<typeof setup>) => fireEvent.load(f.iframe)],
+  ])('sends nothing more once a second document %s in the frame, and can draw the page again', (_, second) => {
+    const f = setup();
+    fireEvent.load(f.iframe);
+    f.fromFrame({ type: 'ready' });
+    const sent = f.sentToFrame().length;
+    expect(sent).toBeGreaterThan(0);
+    // The page's code took the frame to another site: what reads its messages now is that site.
+    second(f);
+    f.rerender({ payload: { ...payload, theme: 'dark' } });
+    f.fromFrame({ type: 'height', height: 900 });
+    expect(f.sentToFrame()).toHaveLength(sent);
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('This page was stopped');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Draw it again' }));
+    const fresh = document.querySelector('iframe')!;
+    const toFresh = vi.spyOn(fresh.contentWindow!, 'postMessage').mockImplementation(() => undefined);
+    fireEvent.load(fresh);
+    f.fromFrame({ type: 'ready' }, fresh.contentWindow);
+    expect(toFresh.mock.calls[0]![0]).toEqual({ type: 'render', bleed: true, ...payload, theme: 'dark' });
+    expect(document.querySelector('iframe')).toBe(fresh);
+  });
+
+  it('takes another address given to the frame as a first document again', () => {
+    const f = setup();
+    fireEvent.load(f.iframe);
+    f.fromFrame({ type: 'ready' });
+    f.rerender({ plugins: ['core'] });
+    fireEvent.load(f.iframe);
+    f.fromFrame({ type: 'ready' });
+    expect(document.querySelector('iframe')).toBe(f.iframe);
   });
 
   it('grows with the page, within bounds, and scrolls to what the frame points at', () => {

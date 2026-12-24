@@ -4036,6 +4036,8 @@ export const es: Record<MessageKey, string> = {
   'tabs.pinsFull': 'Se pueden fijar {n} pestañas como mucho: siempre queda un sitio libre. Quita antes alguna.',
   'dash.frameError': 'No se pudo dibujar esta página: {message}',
   'dash.frameError.unknown': 'un error en la página',
+  'dash.frameLeft': 'Esta página se ha detenido: intentó abrir otra dirección en su lugar. Puede ser cosa de uno de sus componentes; pide que lo revise quien la gestiona.',
+  'dash.frameAgain': 'Volver a dibujarla',
   'dash.dataEditRefused': 'Esta página no puede cambiar eso.',
   'share.createdDone': 'Hecho',
   'share.passwordShow': 'Mostrar la contraseña',
