@@ -70,6 +70,13 @@ export const texts: Translated<typeof english> = {
   'team.conn.chooseSchemas': 'Esquemas que a equipe usa',
   'team.conn.reachesSchemas': 'Esquemas que a credencial alcança neste banco de dados: {n}. Escolha os que a equipe usa.',
   'team.conn.urlHint': 'ClickHouse: http://host:8123 ou https://host:8443 · PostgreSQL: postgres://host:5432/banco · MySQL ou MariaDB: mysql://host:3306. Adicione ?sslmode=require (PostgreSQL) ou ?ssl=true (MySQL) para uma conexão criptografada.',
+  'team.conn.powers.title': 'Este usuário do banco de dados pode fazer mais do que ler',
+  'team.conn.powers.body':
+    'O servidor diz que ele pode: {list}. A plataforma nunca faz nada disso, mas o que protege os dados é um usuário que não possa. Crie um que só leia os bancos da equipe (as instruções estão em docs/connections.md) e mude a credencial.',
+  'team.conn.powers.write': 'alterar ou apagar dados',
+  'team.conn.powers.outside': 'ler arquivos do servidor ou acessar outros servidores a partir dele',
+  'team.conn.powers.admin': 'gerenciar usuários ou o próprio servidor',
+  'team.conn.powers.system': 'ler o que outros executam no servidor',
   'team.conn.extraWarn':
     'A credencial também alcança {dbs}. A plataforma só usa os bancos escolhidos, mas o isolamento real depende da credencial.',
   'team.conn.timeout': 'Tempo limite por consulta (segundos)',

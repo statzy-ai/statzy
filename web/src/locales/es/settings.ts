@@ -20,6 +20,7 @@ export const texts: Translated<typeof english> = {
   'connAccess.password': 'Contraseña',
   'connAccess.ownHint': 'Crea el usuario en la base de datos con solo lo que el área puede leer: las tablas que ve y reglas de filas (en ClickHouse, CREATE ROW POLICY; en PostgreSQL, seguridad a nivel de fila). Se prueba antes de guardarlo.',
   'connAccess.tryAndSave': 'Probar y guardar',
+  'connAccess.powers': 'El usuario de base de datos de {area} puede hacer más que leer: {list}.',
   'connAccess.missing': 'El usuario de {area} no llega a {dbs}: ahí fallarán las consultas de sus miembros.',
   'audit.action.connection.access': 'Cambiado el acceso de un área a una conexión',
   'audit.action.connection.access_clear': 'Área de vuelta al usuario del equipo',

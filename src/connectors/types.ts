@@ -1,5 +1,6 @@
 import type { Gate, Silence } from './pool.js';
 import type { QuerySlots } from './slots.js';
+import type { CredentialPower } from '../shared/credential-powers.js';
 import type { SqlDialect } from '../shared/sql-dialects.js';
 
 /** What every data source plugs into: ClickHouse, PostgreSQL and MySQL databases, the kinds plugins add, and the files a team imported (DuckDB). */
@@ -101,6 +102,8 @@ export interface Connector {
    * files, plugins) leave it out, and their rows are read with query.
    */
   stream?(sql: string, options: QueryOptions, sink: ExportSink): Promise<StreamResult>;
+  /** What the credential may do besides reading, as the server says it. Connectors that cannot tell (plugins, imported files) leave it out. */
+  credentialPowers?(options?: CatalogOptions): Promise<CredentialPower[]>;
   close(): Promise<void>;
 }
 

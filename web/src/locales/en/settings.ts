@@ -18,6 +18,7 @@ export const texts = {
   'connAccess.password': 'Password',
   'connAccess.ownHint': 'Create the user in the database with only what the area may read: the tables it may see, and row policies (in ClickHouse, CREATE ROW POLICY; in PostgreSQL, row-level security). It is tried before it is saved.',
   'connAccess.tryAndSave': 'Try and save',
+  'connAccess.powers': 'The database user of {area} can do more than read: {list}.',
   'connAccess.missing': 'The user of {area} does not reach {dbs}: its members’ queries there will fail.',
   'audit.action.connection.access': 'Access of an area to a connection changed',
   'audit.action.connection.access_clear': 'Area back to the team’s database user',

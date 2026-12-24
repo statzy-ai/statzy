@@ -45,6 +45,13 @@ const CLICKHOUSE_TABLE_FUNCTIONS = new Set([
   'timeseriesmetrics', 'timeseriessamples', 'timeseriesselector', 'timeseriestags', 'url', 'urlcluster', 'values', 'view', 'viewexplain',
   'viewifpermitted', 'ytsaurus', 'zeros', 'zeros_mt',
 ]);
+/**
+ * The table functions a server has that are not in the list above: those of a version newer than it. The connection
+ * asks its server, and checkParsedQuery refuses them, so the check follows the server's version by itself.
+ */
+export function unknownTableFunctions(names: Iterable<string>): Set<string> {
+  return new Set([...names].map((n) => n.toLowerCase()).filter((n) => !CLICKHOUSE_TABLE_FUNCTIONS.has(n)));
+}
 /** What SHOW CREATE also shows besides tables: users, roles, quotas, profiles and policies. */
 const ACCESS_ENTITY_WORDS = ['USER', 'USERS', 'ROLE', 'ROLES', 'QUOTA', 'QUOTAS', 'PROFILE', 'PROFILES', 'SETTINGS', 'POLICY', 'POLICIES', 'ROW', 'MASKING', 'NAMED'];
 
@@ -2064,9 +2071,10 @@ export function checkPostgresPlan(plan: unknown, schemas: readonly string[]): vo
  * tables only in the team's databases, table functions from the allowed
  * list, and dictionaries and IN tables in the team's databases. It sees the
  * query exactly as the server does, parameters included, so it backs the
- * text checks above where they could be read another way.
+ * text checks above where they could be read another way. newer: the table
+ * functions its server has and the platform does not know (unknownTableFunctions).
  */
-export function checkParsedQuery(lines: readonly string[], databases: readonly string[]): void {
+export function checkParsedQuery(lines: readonly string[], databases: readonly string[], newer: ReadonlySet<string> = new Set()): void {
   interface Node {
     type: string;
     detail: string;
@@ -2232,7 +2240,7 @@ export function checkParsedQuery(lines: readonly string[], databases: readonly s
           if (parts.length === 2) checkTable(parts[0]!, parts[1]!, databases);
         }
         // "IN f(…)" reads a table function's rows: only those that make rows are allowed, as in FROM.
-        if (/^(global)?(not)?(null)?in$/.test(fn) && args[1]?.type === 'Function' && refusedAfterIn(args[1].detail.toLowerCase())) {
+        if (/^(global)?(not)?(null)?in$/.test(fn) && args[1]?.type === 'Function' && (refusedAfterIn(args[1].detail.toLowerCase()) || newer.has(args[1].detail.toLowerCase()))) {
           throw refuse(`The table function ${args[1].detail}() is not allowed: queries may only read the databases of this connection.`, 'query.table_function', { p1: args[1].detail });
         }
         // "IN x.y" reads the table y of the database x; when x names a table of the query in scope, older servers still do.

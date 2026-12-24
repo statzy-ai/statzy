@@ -65,7 +65,7 @@ describe('an area with a database user of its own', () => {
     // The fake database shows this user other databases than the team's.
     expect(set.json).toEqual({ access: 'own', missing: ['sales_es'] });
     const view = (await req('GET', '/api/admin/teams/demo/spain')).json;
-    expect(view.connections.find((c: { name: string }) => c.name === 'replica').access).toEqual([{ area: 'brand-a', area_name: 'Brand A', access: 'own', username: 'reader_a' }]);
+    expect(view.connections.find((c: { name: string }) => c.name === 'replica').access).toEqual([{ area: 'brand-a', area_name: 'Brand A', access: 'own', username: 'reader_a', powers: [] }]);
     // The activity log keeps who set it, never the password.
     const [logged] = await world.db.query<{ details: unknown }>("SELECT details FROM audit_log WHERE action = 'connection.access'");
     expect(JSON.stringify(logged!.details)).not.toContain('secret-brand-a');

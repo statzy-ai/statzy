@@ -3,6 +3,7 @@ import type { ConnectionRow } from './admin.js';
 import type { SecretBox } from './crypto.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
+import type { CredentialPower } from './shared/credential-powers.js';
 
 /**
  * Who reads what on a connection, by area. The members of an area may query
@@ -113,8 +114,8 @@ export async function readOtherwise(db: Db, teamId: string, userId: string, othe
 
 /** Every area's access to the team's connections, for its leads: never a password. */
 export async function teamAccess(db: Db, teamId: string) {
-  return db.query<{ connection: string; area: string; area_name: string; access: AccessKind; username: string | null }>(
-    `SELECT c.name AS connection, a.slug AS area, a.name AS area_name, x.access, x.username
+  return db.query<{ connection: string; area: string; area_name: string; access: AccessKind; username: string | null; powers: CredentialPower[] | null }>(
+    `SELECT c.name AS connection, a.slug AS area, a.name AS area_name, x.access, x.username, x.credential_powers AS powers
        FROM connection_access x
        JOIN connections c ON c.id = x.connection_id
        JOIN areas a ON a.id = x.area_id
@@ -134,7 +135,7 @@ async function areaId(db: Db, teamId: string, area: string): Promise<string> {
 export async function setAreaAccess(
   db: Db,
   box: SecretBox,
-  input: { teamId: string; conn: ConnectionRow; area: string; access: AccessKind; username?: string; password?: string; by: string },
+  input: { teamId: string; conn: ConnectionRow; area: string; access: AccessKind; username?: string; password?: string; powers?: CredentialPower[] | null; by: string },
 ) {
   const area = await areaId(db, input.teamId, input.area);
   const own = input.access === 'own';
@@ -142,11 +143,11 @@ export async function setAreaAccess(
     throw new UserError('Give the database user of the area, and its password.', 'invalid', 'connection.access_credential');
   }
   await db.query(
-    `INSERT INTO connection_access (id, connection_id, area_id, access, username, secret, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO connection_access (id, connection_id, area_id, access, username, secret, created_by, credential_powers)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (connection_id, area_id) DO UPDATE SET
-       access = EXCLUDED.access, username = EXCLUDED.username, secret = EXCLUDED.secret, updated_at = now()`,
-    [randomUUID(), input.conn.id, area, input.access, own ? input.username!.trim() : null, own ? box.seal(input.password!) : null, input.by],
+       access = EXCLUDED.access, username = EXCLUDED.username, secret = EXCLUDED.secret, credential_powers = EXCLUDED.credential_powers, updated_at = now()`,
+    [randomUUID(), input.conn.id, area, input.access, own ? input.username!.trim() : null, own ? box.seal(input.password!) : null, input.by, own ? (input.powers ?? null) : null],
   );
 }
 

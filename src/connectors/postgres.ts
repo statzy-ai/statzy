@@ -4,6 +4,7 @@ import { log } from '../log.js';
 import { databaseLookup } from '../outbound.js';
 import { checkPostgresPlan, replacePlaceholders } from '../sql-guard.js';
 import { parseValueType } from '../shared/value-type.js';
+import { POSTGRES_POWERS_SQL, postgresPowers } from './credential-powers.js';
 import { guarded, hexOf, type Driver } from './kernel.js';
 import { exactDecimal, exactInteger, missingParam, postgresError, quoteName, tlsMode } from './sql-values.js';
 import type { ColumnInfo, ConnectionSettings, Connector, ConnectorContext } from './types.js';
@@ -249,6 +250,7 @@ export function postgresDriver(settings: ConnectionSettings, password: string): 
     sampleQuery: (database, table, rows) => ({ sql: `SELECT * FROM ${quoteName(database, 'postgres')}.${quoteName(table, 'postgres')} LIMIT ${Math.max(0, Math.floor(rows))}` }),
     // A view runs with its owner's rights: its first rows are checked like a query, or a view could show another schema's.
     checkSamples: true,
+    powers: async (rows) => postgresPowers((await rows(POSTGRES_POWERS_SQL))[0]),
     explain: postgresError,
     async close() {
       await pool.end();

@@ -20,6 +20,7 @@ const replica: TeamAdmin['connections'][number] = {
   url: 'http://10.0.0.5:8123',
   username: 'reader',
   databases: ['sales'],
+  powers: [],
   timeout_s: 60,
   max_rows: 10000,
   max_concurrent: 4,

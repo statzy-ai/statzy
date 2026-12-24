@@ -29,6 +29,7 @@ import type {
   ChannelKind,
   ChannelSaved,
   ConnectionInput,
+  ConnectionReach,
   CreatedServiceToken,
   DatasetExtract,
   DatasetRuns,
@@ -96,6 +97,7 @@ export type {
   ChannelSaved,
   ConnectionHealth,
   ConnectionInput,
+  ConnectionReach,
   CreatedServiceToken,
   DatabaseAgent,
   DatasetExtract,
@@ -193,7 +195,7 @@ export const admin = {
   addToArea: (team: string, area: string, email: string) => request<{ ok: true }>('PUT', `${teamPath(team)}/areas/${enc(area)}/members/${enc(email)}`),
   removeFromArea: (team: string, area: string, email: string) =>
     request<{ ok: true }>('DELETE', `${teamPath(team)}/areas/${enc(area)}/members/${enc(email)}`),
-  checkConnection: (team: string, input: ConnectionInput) => request<{ databases: string[] }>('POST', `${teamPath(team)}/connections/check`, input),
+  checkConnection: (team: string, input: ConnectionInput) => request<ConnectionReach>('POST', `${teamPath(team)}/connections/check`, input),
   createConnection: (team: string, input: ConnectionInput) => request<{ ok: true; extra: string[] }>('POST', `${teamPath(team)}/connections`, input),
   updateConnection: (team: string, name: string, input: ConnectionInput) =>
     request<{ ok: true; extra: string[] }>('PATCH', `${teamPath(team)}/connections/${enc(name)}`, input),

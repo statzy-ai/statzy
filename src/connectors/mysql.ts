@@ -4,6 +4,7 @@ import type { Connection as CoreConnection, FieldPacket } from 'mysql2';
 import { replacePlaceholders } from '../sql-guard.js';
 import { UserError } from '../errors.js';
 import { databaseLookup } from '../outbound.js';
+import { mysqlPowers } from './credential-powers.js';
 import { guarded, hexOf, TimeUp, type Driver } from './kernel.js';
 import { exactDecimal, exactInteger, missingParam, mysqlError, quoteName, tlsMode } from './sql-values.js';
 import type { ConnectionSettings, Connector, ConnectorContext } from './types.js';
@@ -252,6 +253,8 @@ export function mysqlDriver(settings: ConnectionSettings, password: string): Dri
       },
     },
     sampleQuery: (database, table, rows) => ({ sql: `SELECT * FROM ${quoteName(database, 'mysql')}.${quoteName(table, 'mysql')} LIMIT ${Math.max(0, Math.floor(rows))}` }),
+    // Roles the user has by default are in it, as what they give.
+    powers: async (rows) => mysqlPowers((await rows('SHOW GRANTS')).map((r) => String(r[0]))),
     explain: mysqlError,
     async close() {
       await pool.end();

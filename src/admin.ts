@@ -31,6 +31,7 @@ export const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 export { MIN_PASSWORD_LENGTH } from './shared/limits.js';
 import { MAX_NAME_LENGTH, MIN_PASSWORD_LENGTH, TOKEN_EXPIRY_DAYS } from './shared/limits.js';
 import type { Role } from './shared/api/access.js';
+import type { CredentialPower } from './shared/credential-powers.js';
 import { notify, teamLeads } from './notifications.js';
 import { channelEvent } from './channel-queue.js';
 export type { Role } from './shared/api/access.js';
@@ -451,6 +452,8 @@ export interface ConnectionInput {
   maxConcurrent?: number;
   /** The team's database agent that reaches it (agents/service.ts), if any. */
   agentId?: string | null;
+  /** What its database user may do besides reading, when its server told (connections.ts). */
+  powers?: CredentialPower[] | null;
 }
 
 export interface ConnectionRow {
@@ -463,6 +466,8 @@ export interface ConnectionRow {
   databases: string[];
   /** The database agent that reaches its database, or null when the platform reaches it itself. */
   agent_id?: string | null;
+  /** What its database user may do besides reading; null when it is not known (connections.ts). */
+  credential_powers?: CredentialPower[] | null;
   updated_at: Date | string;
 }
 
@@ -508,9 +513,9 @@ export async function createConnection(db: Db, box: SecretBox, input: Connection
   const id = randomUUID();
   try {
     await db.query(
-      `INSERT INTO connections (id, team_id, name, kind, settings, secret, databases, agent_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [id, team.id, input.name, input.kind, JSON.stringify(settings), box.seal(input.password), input.databases ?? [], input.agentId ?? null],
+      `INSERT INTO connections (id, team_id, name, kind, settings, secret, databases, agent_id, credential_powers, credential_checked_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text[], CASE WHEN $9::text[] IS NOT NULL THEN now() END)`,
+      [id, team.id, input.name, input.kind, JSON.stringify(settings), box.seal(input.password), input.databases ?? [], input.agentId ?? null, input.powers ?? null],
     );
   } catch (err) {
     if (isUniqueViolation(err)) throw new UserError(`The team already has a connection named "${input.name}".`, 'invalid', 'connection.exists', { p1: input.name });
@@ -640,6 +645,8 @@ export async function updateConnection(
     maxConcurrent?: number;
     /** The agent that reaches it now; null: the platform reaches it itself. */
     agentId?: string | null;
+    /** What the user it now has may do besides reading; left out, as it was. */
+    powers?: CredentialPower[] | null;
   },
 ) {
   const conn = await getConnection(db, input.team, input.name);
@@ -667,6 +674,12 @@ export async function updateConnection(
     input.databases ?? conn.databases,
     input.agentId !== undefined ? input.agentId : (conn.agent_id ?? null),
   ]);
+  if (input.powers !== undefined) await recordPowers(db, conn.id, input.powers);
+}
+
+/** Keeps what the connection's database user may do besides reading, as its server said now. */
+export async function recordPowers(db: Db, connectionId: string, powers: CredentialPower[] | null): Promise<void> {
+  await db.query('UPDATE connections SET credential_powers = $2, credential_checked_at = now() WHERE id = $1', [connectionId, powers]);
 }
 
 export type { ConnectionKind } from './shared/connection-kind.js';
@@ -849,6 +862,7 @@ export async function teamAdminView(db: Db, plugins: PluginRegistry, teamId: str
         url: c.settings.url,
         username: c.settings.username,
         databases: c.databases,
+        powers: c.credential_powers ?? [],
         timeout_s: Math.round(c.settings.timeoutMs / 1000),
         max_rows: c.settings.maxRows,
         max_concurrent: c.settings.maxConcurrent,
@@ -857,7 +871,7 @@ export async function teamAdminView(db: Db, plugins: PluginRegistry, teamId: str
         agent: c.agent_id ? (agentNames.get(c.agent_id) ?? null) : null,
         health: await connectionHealth(db, c.id),
         // Areas that query it otherwise than with the team's credential: their own database user, or none.
-        access: access.filter((x) => x.connection === c.name).map(({ area, area_name, access: kind, username }) => ({ area, area_name, access: kind, username })),
+        access: access.filter((x) => x.connection === c.name).map(({ area, area_name, access: kind, username, powers }) => ({ area, area_name, access: kind, username, powers: powers ?? [] })),
       })),
     ),
     // The team's database agents (agents/service.ts).

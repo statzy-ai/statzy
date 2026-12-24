@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { admin, installationExtras, type AreaConnectionAccess, type TeamAdmin } from '../api';
 import { t } from '../i18n';
-import { ErrorText, Notice, useAction } from '../ui';
+import { powersText } from './CredentialPowers';
+import { ErrorText, Notice, useAction, WarnTag } from '../ui';
 
 /**
  * How each area of the team queries a connection: with the team's database
@@ -52,6 +53,11 @@ export function AreaAccess({
                     </button>
                   )}
                 </div>
+                {now?.powers.length ? (
+                  <p className="small">
+                    <WarnTag>{t('connAccess.powers', { area: a.name, list: powersText(now.powers) })}</WarnTag>
+                  </p>
+                ) : null}
                 {editing === a.id && (
                   <AccessForm
                     team={team}

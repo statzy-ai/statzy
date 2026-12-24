@@ -70,6 +70,13 @@ export const texts: Translated<typeof english> = {
   'team.conn.chooseSchemas': 'Schémas utilisés par l’équipe',
   'team.conn.reachesSchemas': 'Schémas que l’identifiant atteint dans cette base de données : {n}. Choisissez ceux que l’équipe utilise.',
   'team.conn.urlHint': 'ClickHouse : http://hôte:8123 ou https://hôte:8443 · PostgreSQL : postgres://hôte:5432/base · MySQL ou MariaDB : mysql://hôte:3306. Ajoutez ?sslmode=require (PostgreSQL) ou ?ssl=true (MySQL) pour une connexion chiffrée.',
+  'team.conn.powers.title': 'Cet utilisateur de la base de données peut faire plus que lire',
+  'team.conn.powers.body':
+    'Le serveur dit qu’il peut : {list}. La plateforme ne fait jamais rien de tout cela, mais ce qui protège les données, c’est un utilisateur qui ne le peut pas. Créez-en un qui lit seulement les bases de l’équipe (les instructions sont dans docs/connections.md) et changez les identifiants.',
+  'team.conn.powers.write': 'modifier ou supprimer des données',
+  'team.conn.powers.outside': 'lire des fichiers du serveur ou atteindre d’autres serveurs depuis celui-ci',
+  'team.conn.powers.admin': 'gérer les utilisateurs ou le serveur lui-même',
+  'team.conn.powers.system': 'lire ce que d’autres exécutent sur le serveur',
   'team.conn.extraWarn':
     'L’identifiant atteint aussi {dbs}. La plateforme n’utilise que les bases choisies, mais la véritable isolation dépend de l’identifiant.',
   'team.conn.timeout': 'Délai maximal par requête (secondes)',

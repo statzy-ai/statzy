@@ -2,6 +2,7 @@ import { UserError } from '../errors.js';
 import { pluginKind } from '../connectors/kinds.js';
 import { Gate } from '../connectors/pool.js';
 import type { ConnectionSettings, Connector, QueryResult, SqlDialect, TableInfo, ColumnInfo, Lane } from '../connectors/types.js';
+import { CREDENTIAL_POWERS } from '../shared/credential-powers.js';
 import type { AgentOp } from './protocol.js';
 import { agentOffline, isOnline, type AgentRelay } from './relay.js';
 
@@ -83,6 +84,16 @@ export function agentConnector(relay: AgentRelay, agentId: string, kind: string,
       const { signal, tables: _tables, lane, ...rest } = options;
       return resultOf(await call('query', [sql, rest], { signal, timeoutMs: options.timeoutMs, lane }));
     },
+    // Only the platform's own kinds tell. An agent of an earlier version does not know the question, and says so: whoever asks takes it as not known.
+    ...(kind in DIALECTS
+      ? {
+          credentialPowers: async (options) => {
+            const v = await call('credentialPowers', [], { signal: options?.signal });
+            if (!Array.isArray(v)) throw unreadable();
+            return CREDENTIAL_POWERS.filter((p) => v.includes(p));
+          },
+        }
+      : {}),
     // The agent keeps its own connectors, and closes those it no longer uses.
     close: async () => undefined,
   };

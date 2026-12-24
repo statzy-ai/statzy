@@ -650,6 +650,50 @@ describe('ClickHouse connector', () => {
     }
   });
 
+  it('asks once for the table functions of the server, before the query is checked and never beside it', async () => {
+    const [asks, other] = ['SELECT name FROM system.table_functions', 'SELECT 2 AS x'];
+    const run = async (functions: (nth: number, res: ServerResponse) => void, queries: (ch: ReturnType<typeof createClickHouseConnector>) => Promise<unknown>) => {
+      let [running, most, nth] = [0, 0, 0];
+      const server = await standIn((q, res) => {
+        if (q.sql === 'SELECT 1') return res.end(lines([[1]]));
+        running += 1;
+        most = Math.max(most, running);
+        res.on('close', () => (running -= 1));
+        if (q.sql === asks) return functions(++nth, res);
+        if (q.sql.startsWith('EXPLAIN AST')) return void setTimeout(() => res.end(astOf(SELECT_ONE_AST)), 20);
+        res.end(lines([['x'], ['UInt8'], [1]]));
+      });
+      const ch = createClickHouseConnector({ ...base, url: server.url, databases: ['sales_db'] }, 'secret');
+      try {
+        await queries(ch);
+        return { most, asked: server.seen.filter((q) => q.sql === asks).length };
+      } finally {
+        await ch.close();
+        await server.close();
+      }
+    };
+    const limits = { maxRows: 10, timeoutMs: 5_000 };
+    const told = (res: ServerResponse) => void res.end(lines([['name'], ['String'], ['numbers']]));
+    const oneByOne = async (ch: ReturnType<typeof createClickHouseConnector>) => {
+      for (const sql of ['SELECT 1 AS x', other]) expect((await ch.query(sql, limits)).rows).toEqual([[1]]);
+    };
+    expect(await run((_nth, res) => told(res), oneByOne)).toEqual({ most: 1, asked: 1 });
+    // A server that refuses to say is not asked with every query.
+    expect(await run((_nth, res) => fail(res, 497, 'reader: Not enough privileges. (ACCESS_DENIED)'), oneByOne)).toEqual({ most: 1, asked: 1 });
+    // The query that was asking is cancelled: the one that waited for the same answer asks for itself.
+    const cancel = new AbortController();
+    const { asked } = await run(
+      (nth, res) => (nth === 1 ? void setTimeout(() => cancel.abort(), 50) : told(res)),
+      async (ch) => {
+        const first = ch.query('SELECT 1 AS x', { ...limits, signal: cancel.signal }).catch(() => 'cancelled');
+        const second = ch.query(other, limits);
+        expect(await first).toBe('cancelled');
+        expect((await second).rows).toEqual([[1]]);
+      },
+    );
+    expect(asked).toBe(2);
+  });
+
   it('keeps every digit of the numbers a server writes bare, when the profile takes no settings', async () => {
     const server = await standIn((q, res) => {
       if (q.settings.has('readonly')) return fail(res, 164, "Cannot modify 'readonly' setting in readonly mode. (READONLY)");

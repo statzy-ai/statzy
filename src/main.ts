@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { loadConfig, loadDotEnv } from './config.js';
 import { createApp } from './app.js';
+import { startCredentialReviews } from './connections.js';
 import { openRuntime } from './runtime.js';
 import { countedMailer, createSmtpMailer } from './mail.js';
 import { createPageRenderer } from './render.js';
@@ -137,6 +138,8 @@ if (config.background) {
   // Datasets in use are asked for their columns once a day: one gone or changed is told to the team's leads.
   timers.push(startSchemaChecks(services));
   timers.push(startDatasetChecks(services));
+  // What each connection's database user may do besides reading is asked again once a week, checked every hour.
+  timers.push(startCredentialReviews(services));
   // Teams that asked for it have their verified answers asked again on the first of each month, checked every hour.
   timers.push(startMonthlyChecks(services));
   // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come.

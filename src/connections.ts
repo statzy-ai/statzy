@@ -8,9 +8,11 @@ import {
   createConnection,
   getConnection,
   updateConnection,
+  recordPowers,
+  type ConnectionRow,
   type TeamRef,
 } from './admin.js';
-import { agentReaches } from './agents/protocol.js';
+import { AGENT_KINDS, agentReaches } from './agents/protocol.js';
 import { findAgent } from './agents/service.js';
 import { setAreaAccess } from './connection-access.js';
 import type { ConnectorPool } from './connectors/pool.js';
@@ -19,6 +21,7 @@ import { MYSQL_NEEDS_TLS } from './connectors/sql-values.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
 import { errorText, log } from './log.js';
+import type { CredentialPower } from './shared/credential-powers.js';
 
 /**
  * The rules of a team's connections to its databases, whoever asks: the
@@ -108,12 +111,18 @@ function hostOf(url: string): string {
   }
 }
 
+/** What a credential reaches and may do: the databases it can read, and what it can do besides reading (null: its server does not tell). */
+export interface Reach {
+  databases: string[];
+  powers: CredentialPower[] | null;
+}
+
 /**
- * The databases a credential reaches, directly or through an agent, without
- * saving anything. Its address is checked first, every time: one saved before
+ * What a credential reaches, directly or through an agent, without saving
+ * anything. Its address is checked first, every time: one saved before
  * an address was refused (a link-local one) is not reached by a test either.
  */
-export async function reachableDatabases(pool: ConnectorPool, target: ConnectionTarget, asker: ConnectionAsker = {}): Promise<string[]> {
+export async function reachOf(pool: ConnectorPool, target: ConnectionTarget, asker: ConnectionAsker = {}): Promise<Reach> {
   await checkConnectionHost(target.url);
   const probe = pool.probe(
     connectionKind(target.url),
@@ -121,8 +130,15 @@ export async function reachableDatabases(pool: ConnectorPool, target: Connection
     target.password,
     target.agentId,
   );
+  const heard = asker.signal ? { signal: asker.signal } : {};
   try {
-    return await probe.listDatabases(asker.signal ? { signal: asker.signal } : {});
+    const databases = await probe.listDatabases(heard);
+    // Said beside the rest and never in its way: a server (or an agent of an earlier version) that does not answer this leaves it unknown.
+    const powers = await (probe.credentialPowers?.(heard) ?? Promise.resolve(null)).catch((err: unknown) => {
+      log.info('connection-check', 'What a database user may do could not be read', { kind: connectionKind(target.url), error: errorText(err) });
+      return null;
+    });
+    return { databases, powers };
   } catch (err) {
     // The agent's own words: it is not connected, or does not reach that address.
     if (err instanceof UserError && /^(agent\.|connection\.agent_)/.test(err.code ?? '')) throw err;
@@ -200,10 +216,10 @@ export async function credentialOf(services: ConnectionServices, team: TeamRef, 
   return { url, username, password, agentId };
 }
 
-/** The databases a credential reaches, typed now or stored, saving nothing. */
-export async function checkConnection(services: ConnectionServices, team: TeamRef, change: ConnectionChange, asker: ConnectionAsker = {}): Promise<{ databases: string[] }> {
+/** What a credential reaches and may do, typed now or stored, saving nothing. */
+export async function checkConnection(services: ConnectionServices, team: TeamRef, change: ConnectionChange, asker: ConnectionAsker = {}): Promise<Reach> {
   const target = await credentialOf(services, team, change);
-  return { databases: await reachableDatabases(services.pool, target, asker) };
+  return reachOf(services.pool, target, asker);
 }
 
 const noDatabases = () => new UserError('Choose at least one database for the team.', 'invalid', 'connection.no_databases');
@@ -218,7 +234,7 @@ export async function createCheckedConnection(
   team: TeamRef,
   change: ConnectionChange & { name: string; url: string },
   asker: ConnectionAsker = {},
-): Promise<{ found: string[]; extra: string[] }> {
+): Promise<{ found: string[]; extra: string[]; powers: CredentialPower[] | null }> {
   const url = connectionUrl(change.url);
   const kind = connectionKind(url);
   const credentials = usesCredentials(kind);
@@ -231,7 +247,7 @@ export async function createCheckedConnection(
   checkConnectionLimits(change);
   if (credentials && !username) throw new UserError('The connection needs a database user.', 'invalid', 'connection.user_required');
   const agentId = await agentOf(services.db, team, change, url);
-  const found = await reachableDatabases(services.pool, { url, username, password, agentId }, asker);
+  const { databases: found, powers } = await reachOf(services.pool, { url, username, password, agentId }, asker);
   const extra = otherDatabases(found, databases);
   await createConnection(services.db, services.pool.box, {
     team,
@@ -242,11 +258,12 @@ export async function createCheckedConnection(
     password,
     databases,
     agentId,
+    powers,
     ...(change.timeoutMs ? { timeoutMs: change.timeoutMs } : {}),
     ...(change.maxRows ? { maxRows: change.maxRows } : {}),
     ...(change.maxConcurrent ? { maxConcurrent: change.maxConcurrent } : {}),
   });
-  return { found, extra: databases.length ? extra : [] };
+  return { found, extra: databases.length ? extra : [], powers };
 }
 
 /**
@@ -260,13 +277,13 @@ export async function updateCheckedConnection(
   name: string,
   change: ConnectionChange,
   asker: ConnectionAsker = {},
-): Promise<{ found: string[]; extra: string[] }> {
+): Promise<{ found: string[]; extra: string[]; powers: CredentialPower[] | null }> {
   const conn = await getConnection(services.db, team, name);
   if (conn.kind === 'files') throw filesConnection();
   if (change.databases && !change.databases.length) throw noDatabases();
   checkConnectionLimits(change);
   const target = await credentialOf(services, team, { ...change, name });
-  const found = await reachableDatabases(services.pool, target, asker);
+  const { databases: found, powers } = await reachOf(services.pool, target, asker);
   const extra = otherDatabases(found, change.databases ?? conn.databases);
   await updateConnection(services.db, services.pool.box, {
     team,
@@ -276,12 +293,16 @@ export async function updateCheckedConnection(
     ...(change.password !== undefined ? { password: target.password } : {}),
     ...(change.databases ? { databases: change.databases } : {}),
     ...(change.agent !== undefined ? { agentId: target.agentId } : {}),
+    powers,
     ...(change.timeoutMs ? { timeoutMs: change.timeoutMs } : {}),
     ...(change.maxRows ? { maxRows: change.maxRows } : {}),
     ...(change.maxConcurrent ? { maxConcurrent: change.maxConcurrent } : {}),
   });
-  return { found, extra };
+  return { found, extra, powers };
 }
+
+/** A stored connection's own credential, to try it. */
+const storedTarget = (pool: ConnectorPool, conn: ConnectionRow): ConnectionTarget => ({ url: conn.settings.url, username: conn.settings.username, password: pool.box.open(conn.secret), agentId: conn.agent_id ?? null });
 
 /** What a stored connection reaches now: the databases the team uses that it no longer reaches, and the others it reaches. */
 export async function testConnection(
@@ -289,11 +310,12 @@ export async function testConnection(
   team: TeamRef,
   name: string,
   asker: ConnectionAsker = {},
-): Promise<{ found: string[]; missing: string[]; extra: string[] }> {
+): Promise<{ found: string[]; missing: string[]; extra: string[]; powers: CredentialPower[] | null }> {
   const conn = await getConnection(services.db, team, name);
-  if (conn.kind === 'files') return { found: conn.databases, missing: [], extra: [] };
-  const found = await reachableDatabases(services.pool, { ...conn.settings, password: services.pool.box.open(conn.secret), agentId: conn.agent_id ?? null }, asker);
-  return { found, missing: conn.databases.filter((d) => !found.includes(d)), extra: found.filter((d) => !conn.databases.includes(d)) };
+  if (conn.kind === 'files') return { found: conn.databases, missing: [], extra: [], powers: null };
+  const { databases: found, powers } = await reachOf(services.pool, storedTarget(services.pool, conn), asker);
+  await recordPowers(services.db, conn.id, powers);
+  return { found, missing: conn.databases.filter((d) => !found.includes(d)), extra: found.filter((d) => !conn.databases.includes(d)), powers };
 }
 
 /**
@@ -320,12 +342,59 @@ export async function setAreaCredential(
     const username = input.username?.trim() ?? '';
     const password = input.password ?? '';
     if (!username || !password) throw new UserError('Give the database user of the area, and its password.', 'invalid', 'connection.access_credential');
-    const found = await reachableDatabases(pool, { url: conn.settings.url, username, password, agentId: conn.agent_id ?? null });
+    const { databases: found, powers } = await reachOf(pool, { url: conn.settings.url, username, password, agentId: conn.agent_id ?? null });
     missing = conn.databases.filter((d) => !found.includes(d));
-    await setAreaAccess(db, pool.box, { teamId: team.id, conn, area: input.area, access, username, password, by: input.by });
+    await setAreaAccess(db, pool.box, { teamId: team.id, conn, area: input.area, access, username, password, powers, by: input.by });
   } else {
     await setAreaAccess(db, pool.box, { teamId: team.id, conn, area: input.area, access, by: input.by });
   }
   pool.forget(conn.id);
   return { access, missing };
+}
+
+/** How often what a stored connection's database user may do is asked again: grants change where the platform does not see it. */
+const POWERS_EVERY_DAYS = 7;
+/** Connections asked in one go: the others wait for the next look. */
+const POWERS_BATCH = 5;
+
+/**
+ * Asks again what the database users of stored connections may do, those not asked in a week (or ever: connections
+ * from before the platform asked). Each is claimed by the process that takes it, so two of them never ask for the
+ * same one. A database that does not answer keeps what was known, until its turn comes again.
+ */
+export async function reviewCredentials(services: ConnectionServices): Promise<number> {
+  const due = await services.db.query<ConnectionRow>(
+    `UPDATE connections SET credential_checked_at = now()
+      WHERE id IN (SELECT id FROM connections
+                    WHERE kind = ANY($1::text[]) AND (credential_checked_at IS NULL OR credential_checked_at < now() - make_interval(days => $2))
+                    ORDER BY credential_checked_at NULLS FIRST LIMIT $3 FOR UPDATE SKIP LOCKED)
+      RETURNING *`,
+    [AGENT_KINDS, POWERS_EVERY_DAYS, POWERS_BATCH],
+  );
+  for (const conn of due) {
+    try {
+      const { powers } = await reachOf(services.pool, storedTarget(services.pool, conn));
+      // A server that answers and does not say leaves what was known, as one that does not answer.
+      if (powers) await recordPowers(services.db, conn.id, powers);
+    } catch (err) {
+      log.info('connection-check', 'What a connection may do could not be asked now', { connection: conn.id, error: errorText(err) });
+    }
+  }
+  return due.length;
+}
+
+/** Looks for connections to ask every hour. The timer never keeps the process alive. */
+export function startCredentialReviews(services: ConnectionServices, everyMs = 60 * 60_000): NodeJS.Timeout {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    void reviewCredentials(services)
+      .catch((err: unknown) => log.error('connection-check', 'The review of database users failed', err))
+      .finally(() => {
+        running = false;
+      });
+  }, everyMs);
+  timer.unref();
+  return timer;
 }

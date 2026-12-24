@@ -68,6 +68,13 @@ export const texts = {
   'team.conn.chooseSchemas': 'Schemas the team uses',
   'team.conn.reachesSchemas': 'Schemas the credential reaches in this database: {n}. Choose the ones the team uses.',
   'team.conn.urlHint': 'ClickHouse: http://host:8123 or https://host:8443 · PostgreSQL: postgres://host:5432/database · MySQL or MariaDB: mysql://host:3306. Add ?sslmode=require (PostgreSQL) or ?ssl=true (MySQL) for an encrypted connection.',
+  'team.conn.powers.title': 'This database user can do more than read',
+  'team.conn.powers.body':
+    'The server says it can: {list}. The platform never does any of it, but what keeps the data safe is a user that cannot. Create one that only reads the team’s databases (docs/connections.md has the statements) and change the credential.',
+  'team.conn.powers.write': 'change or delete data',
+  'team.conn.powers.outside': 'read files of the server, or reach other servers from it',
+  'team.conn.powers.admin': 'manage users or the server itself',
+  'team.conn.powers.system': 'read what others run on the server',
   'team.conn.extraWarn':
     'The credential also reaches {dbs}. The platform only uses the chosen databases, but real isolation depends on the credential.',
   'team.conn.timeout': 'Time limit per query (seconds)',

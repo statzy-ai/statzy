@@ -20,6 +20,7 @@ export const texts: Translated<typeof english> = {
   'connAccess.password': 'Mot de passe',
   'connAccess.ownHint': 'Créez l’utilisateur dans la base de données avec uniquement ce que la zone peut lire : les tables qu’elle peut voir, et des politiques de lignes (dans ClickHouse, CREATE ROW POLICY ; dans PostgreSQL, row-level security). Il est testé avant d’être enregistré.',
   'connAccess.tryAndSave': 'Tester et enregistrer',
+  'connAccess.powers': 'L’utilisateur de base de données de {area} peut faire plus que lire : {list}.',
   'connAccess.missing': 'L’utilisateur de {area} n’atteint pas {dbs} : les requêtes de ses membres y échoueront.',
   'audit.action.connection.access': 'Accès d’une zone à une connexion modifié',
   'audit.action.connection.access_clear': 'Zone revenue à l’utilisateur de base de données de l’équipe',

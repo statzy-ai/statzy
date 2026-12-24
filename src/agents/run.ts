@@ -202,6 +202,9 @@ export async function runAgent(o: AgentOptions): Promise<void> {
         return c.sampleRows(a as string, b as string, rows as number, { ...(opts as { maxBytes?: number }), signal: stop });
       case 'query':
         return c.query(a as string, { ...(b as QueryOptions), signal: stop });
+      case 'credentialPowers':
+        // Null: this kind of database cannot tell.
+        return c.credentialPowers ? c.credentialPowers({ signal: stop }) : null;
       default:
         throw new UserError(`Unknown operation "${String(job.op)}".`);
     }

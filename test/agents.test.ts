@@ -345,6 +345,10 @@ async function privateClickHouse() {
     if (sql.includes('system.databases')) return res.end(lines([['name'], ['String'], ['other'], ['sales_es']]));
     if (sql === 'SELECT 1') return res.end(lines([[1]]));
     if (sql.startsWith('EXPLAIN AST')) return res.end(lines([['explain'], ['String'], ...SELECT_ONE_AST.map((l) => [l])]));
+    // What the platform asks of the server itself, beside the queries: the user's grants, and the table functions it has.
+    if (sql.startsWith('SHOW GRANTS')) return res.end(lines([['GRANTS'], ['String'], ['GRANT SELECT, INSERT ON sales_es.* TO reader']]));
+    if (sql.includes("getSetting('readonly')")) return res.end(lines([['0']]));
+    if (sql.includes('system.table_functions')) return res.end(lines([['name'], ['String'], ['numbers']]));
     state.queries += 1;
     res.end(lines([['campaign', 'sales'], ['String', 'UInt64'], ['a', 1], ['b', 2]]));
   });
@@ -465,7 +469,7 @@ describe('a connection through an agent', () => {
     const seen = await waitOnline();
     expect(seen).toMatchObject({ allow: [`127.0.0.1:${db.port}`], version: expect.any(String) });
     const check = await req('POST', '/api/admin/teams/demo/spain/connections/check', { url: db.url, username: 'reader', password: 'secret', agent: 'office' });
-    expect(check.json).toEqual({ databases: ['other', 'sales_es'] });
+    expect(check.json).toEqual({ databases: ['other', 'sales_es'], powers: ['write'] });
     // An address the agent was not told to allow is refused there, whatever the platform asks.
     const other = await req('POST', '/api/admin/teams/demo/spain/connections/check', { url: 'http://127.0.0.1:1', username: 'reader', password: 'secret', agent: 'office' });
     expect(other.json).toMatchObject({ code: 'agent.not_allowed', params: { p1: '127.0.0.1:1' } });
@@ -477,7 +481,7 @@ describe('a connection through an agent', () => {
   it('reaches the kinds plugins add on a server (SQL Server), with the plugin on its machine, not their files', async () => {
     expect(agent!.log.some((l) => l.includes('(ClickHouse, PostgreSQL, MySQL, NetDB)'))).toBe(true);
     const check = await req('POST', '/api/admin/teams/demo/spain/connections/check', { url: `netdb://127.0.0.1:${db.port}/x`, username: 'reader', password: 'secret', agent: 'office' });
-    expect(check.json).toEqual({ databases: ['n1', 'n2'] });
+    expect(check.json).toEqual({ databases: ['n1', 'n2'], powers: null });
     // An address without a port has the plugin's, which the agent must allow too.
     const noPort = await req('POST', '/api/admin/teams/demo/spain/connections/check', { url: 'netdb://127.0.0.1/x', username: 'reader', password: 'secret', agent: 'office' });
     expect(noPort.json).toMatchObject({ code: 'agent.not_allowed', params: { p1: '127.0.0.1:7777' } });
@@ -490,7 +494,7 @@ describe('a connection through an agent', () => {
     const created = await req('POST', '/api/admin/teams/demo/spain/connections', { name: 'remote', url: db.url, username: 'reader', password: 'secret', agent: 'office', databases: ['sales_es'] });
     expect(created.json).toEqual({ ok: true, extra: ['other'] });
     const view = await req('GET', '/api/admin/teams/demo/spain');
-    expect(view.json.connections.find((c: { name: string }) => c.name === 'remote')).toMatchObject({ agent: 'office' });
+    expect(view.json.connections.find((c: { name: string }) => c.name === 'remote')).toMatchObject({ agent: 'office', powers: ['write'] });
     expect(view.json.agents[0].connections).toEqual(['remote']);
 
     const conn = await getConnection(world.db, 'demo/spain', 'remote');

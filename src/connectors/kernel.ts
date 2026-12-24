@@ -1,7 +1,8 @@
 import { UserError } from '../errors.js';
 import { log } from '../log.js';
+import type { CredentialPower } from '../shared/credential-powers.js';
 import { cancelled, Gate, notAnswering, notAnsweredWithin, silenceFor } from './pool.js';
-import { RESULT_BYTES, type ColumnInfo, type ConnectionSettings, type Connector, type ConnectorContext, type QueryOptions, type QueryResult, type SqlDialect, type TableInfo } from './types.js';
+import { RESULT_BYTES, type CatalogOptions, type ColumnInfo, type ConnectionSettings, type Connector, type ConnectorContext, type QueryOptions, type QueryResult, type SqlDialect, type TableInfo } from './types.js';
 
 /**
  * What every connection to a database does the same way, written once: the
@@ -117,6 +118,8 @@ export interface Driver<S = unknown> {
   sample?(database: string, table: string, rows: number, control: RunControl, sink: RowSink): Promise<boolean>;
   /** Its sample query is checked as a query a person wrote: a view in a schema it may read can read past it (PostgreSQL's plan shows that). */
   checkSamples?: boolean;
+  /** What the credential may do besides reading its tables; `rows` runs a statement of the driver's own and gives its rows. */
+  powers?(rows: (sql: string) => Promise<unknown[][]>, signal?: AbortSignal): Promise<CredentialPower[]>;
   /** An error as the person and the assistant can act on it. */
   explain(err: unknown): Error;
   /** Statements one query sends (a check first, then the query): the time it may hold its turn. Default 1. */
@@ -395,6 +398,7 @@ export function guarded<S>(driver: Driver<S>, settings: ConnectionSettings, cont
         return { rows, truncated, elapsedMs: Math.round(performance.now() - started) };
       });
     },
+    ...(driver.powers ? { credentialPowers: (options: CatalogOptions = {}) => driver.powers!(async (sql) => (await internal(sql, {}, options.signal)).rows, options.signal) } : {}),
     close: () => driver.close(),
   };
 }

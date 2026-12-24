@@ -7,7 +7,7 @@ import { clearAreaAccess } from '../../../connection-access.js';
 import { createExtract, deleteExtract, listExtracts, queueExtractRun, updateExtract } from '../../../extracts.js';
 import { principalFor } from '../../../auth.js';
 import { list, int, type AdminContext } from './context.js';
-import type { AgentToken, DatasetExtract } from '../../../shared/api/admin.js';
+import type { AgentToken, ConnectionReach, DatasetExtract } from '../../../shared/api/admin.js';
 
 /** Administration of a team's data: connections, agents, access by area and scheduled extracts. */
 export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
@@ -34,7 +34,7 @@ export function dataAdminRoutes(app: ApiApp, k: AdminContext) {
     audited('connection.check'),
     guarded(async (c, s) => {
       const team = await managedTeam(c, s.userId);
-      return c.json((await checkConnection(services, team, changeOf(await body(c)), { signal: c.req.raw.signal })) satisfies { databases: string[] });
+      return c.json((await checkConnection(services, team, changeOf(await body(c)), { signal: c.req.raw.signal })) satisfies ConnectionReach);
     }),
   );
 

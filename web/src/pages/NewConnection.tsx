@@ -1,5 +1,6 @@
 import { useState, type FormEvent, useId } from 'react';
-import { admin, installationExtras, type DatabaseAgent } from '../api';
+import { admin, installationExtras, type ConnectionReach, type DatabaseAgent } from '../api';
+import { PowersNotice } from './CredentialPowers';
 import { localized, t } from '../i18n';
 import { ErrorText, Notice, useAction, WarnTag } from '../ui';
 import { CONNECTION_KIND_NAMES, connectionKind, type ConnectionKind } from '../../../src/shared/connection-kind';
@@ -122,6 +123,7 @@ export function NewConnection({
   const agentsReach = !added || Boolean(added.port);
   const agent = agentsReach ? form.agent : '';
   const [found, setFound] = useState<string[] | null>(null);
+  const [powers, setPowers] = useState<ConnectionReach['powers']>(null);
   const [chosen, setChosen] = useState<string[]>([]);
   const action = useAction();
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
@@ -133,6 +135,7 @@ export function NewConnection({
     void action.run(async () => {
       const r = await admin.checkConnection(team, { url: form.url, username: form.username, password: form.password, ...(agent ? { agent } : {}) });
       setFound(r.databases);
+      setPowers(r.powers);
       setChosen([]);
     });
 
@@ -213,6 +216,7 @@ export function NewConnection({
       {found && (
         <>
           <p className="muted small">{t(kind === 'postgres' ? 'team.conn.reachesSchemas' : 'team.conn.reaches', { n: found.length })}</p>
+          <PowersNotice powers={powers} />
           <DatabasePicker found={found} chosen={chosen} onChange={setChosen} kind={kind as ConnectionKind} />
           {chosen.length > 0 && found.length > chosen.length && (
             <Notice tone="warn" live={false}>

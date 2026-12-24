@@ -11,6 +11,7 @@ import { SECTION_PARAM, SHOW_PARAM, SHOW_UNMENTIONED } from '../guideReader';
 import { FILES_HOME } from '../shell';
 import { CONNECTION_KIND_NAMES, type ConnectionKind } from '../../../src/shared/connection-kind';
 import { AreaAccess } from './AreaAccess';
+import { PowersNotice } from './CredentialPowers';
 import { GoogleAccount } from './GoogleAccount';
 import { Areas, Members } from './TeamPeople';
 
@@ -551,6 +552,8 @@ export function ConnectionCard({
                     ? { ok: false, text: t('team.conn.testMissing', { dbs: r.missing.join(', ') }) }
                     : { ok: true, text: t('team.conn.testOk') },
                 );
+                // Its server was asked again what the user may do: the warning comes, or goes.
+                await reload();
               })
             }
           >
@@ -612,6 +615,7 @@ export function ConnectionCard({
         {t('team.conn.limits', { timeout: conn.timeout_s, rows: conn.max_rows.toLocaleString(currentLanguage()), atOnce: conn.max_concurrent })} ·{' '}
         {t('team.conn.datasets', { n: conn.datasets })}
       </p>
+      <PowersNotice powers={conn.powers} />
       {test && (
         <Notice tone={test.ok ? 'good' : 'warn'}>
           <p>{test.text}</p>

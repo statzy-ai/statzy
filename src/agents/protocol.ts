@@ -33,7 +33,7 @@ export function agentReaches(kind: string): boolean {
   return (AGENT_KINDS as readonly string[]).includes(kind) || Boolean(pluginKind(kind)?.port);
 }
 
-export type AgentOp = 'listDatabases' | 'listTables' | 'describeTable' | 'sampleRows' | 'query';
+export type AgentOp = 'listDatabases' | 'listTables' | 'describeTable' | 'sampleRows' | 'query' | 'credentialPowers';
 
 export interface AgentJob {
   op: AgentOp;

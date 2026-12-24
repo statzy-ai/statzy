@@ -6,6 +6,7 @@
  */
 
 import type { AiRole, ProbeCheck, ServerKind } from '../ai.js';
+import type { CredentialPower } from '../credential-powers.js';
 import type { DesignTokens } from '../design.js';
 import type { GuideFileProblem, GuideReadMode } from '../skill.js';
 import type { Retention, Role, ServiceProvider, SessionLimits, SsoProtocol, SsoRule } from './access.js';
@@ -214,6 +215,8 @@ export interface TeamAdmin {
     url: string;
     username: string;
     databases: string[];
+    /** What its database user may do besides reading, as its server said when it was last asked; none when it only reads, or is not known. */
+    powers: CredentialPower[];
     timeout_s: number;
     max_rows: number;
     /** How many of its queries run at the same time. */
@@ -691,6 +694,8 @@ export interface AreaConnectionAccess {
   area_name: string;
   access: 'own' | 'none';
   username: string | null;
+  /** What that database user may do besides reading. */
+  powers: CredentialPower[];
 }
 
 export interface OrganizationAdmin {
@@ -834,6 +839,12 @@ export interface DatabaseAgent {
   /** The addresses it says it reaches. */
   allow: string[];
   connections: string[];
+}
+
+/** What a credential reaches and may do: the databases it reads, and what it can do besides reading (null: its server does not tell). */
+export interface ConnectionReach {
+  databases: string[];
+  powers: CredentialPower[] | null;
 }
 
 export interface ConnectionInput {

@@ -5,8 +5,9 @@ import { ClickHouseError, ClickHouseLogLevel, createClient, type ClickHouseSetti
 import { UserError } from '../errors.js';
 import { log } from '../log.js';
 import { databaseLookup } from '../outbound.js';
-import { checkParsedQuery } from '../sql-guard.js';
+import { checkParsedQuery, unknownTableFunctions } from '../sql-guard.js';
 import { nameParameters, plainValue } from './clickhouse-params.js';
+import { clickHousePowers } from './credential-powers.js';
 import { cannotReach, guarded, isUnreachable, type Driver, type RowSink, type RunControl } from './kernel.js';
 import { parseValueType } from '../shared/value-type.js';
 import { cancelled } from './pool.js';
@@ -384,6 +385,37 @@ export function clickHouseDriver(settings: ConnectionSettings, password: string)
     return lines;
   }
 
+  // Table functions this server has and the platform does not know (a newer version's): asked once for the
+  // connection, with the first query a person writes and before anything else of it is sent, so a query never has
+  // two statements running. A server that refuses to say is not asked again; one that was not reached is, with the
+  // next query. Either way the check goes on with the ones the platform knows.
+  let newer: Promise<ReadonlySet<string>> | undefined;
+  const newerFunctions = (control: RunControl, current: SettingsMode): Promise<ReadonlySet<string>> => {
+    if (newer) return newer;
+    const names: string[] = [];
+    const sink: RowSink = { columns: () => undefined, row: (values) => names.push(String(values[0])) > 0 };
+    const asked = stream('SELECT name FROM system.table_functions', {}, { ...control, maxRows: 10_000, maxBytes: 1024 * 1024 }, sink, current).then(() => {
+      const found = unknownTableFunctions(names);
+      if (found.size) log.info('clickhouse', 'The server has table functions this version of the platform does not know: queries that read from them are refused.', { host: new URL(settings.url).host, functions: [...found].join(', ') });
+      return found;
+    });
+    newer = asked.catch((err: unknown) => {
+      if (err instanceof ClickHouseError) return new Set<string>();
+      newer = undefined;
+      throw err;
+    });
+    return newer;
+  };
+  const functionsToRefuse = async (control: RunControl, current: SettingsMode): Promise<ReadonlySet<string>> => {
+    const asker = newer === undefined;
+    try {
+      return await newerFunctions(control, current);
+    } catch {
+      // Another query was asking, and was cancelled: this one asks for itself.
+      return asker ? new Set() : newerFunctions(control, current).catch(() => new Set<string>());
+    }
+  };
+
   return {
     dialect: 'clickhouse',
     // The server binds the values itself (query_params).
@@ -396,7 +428,8 @@ export function clickHouseDriver(settings: ConnectionSettings, password: string)
       if (databases) {
         const key = passKey(statement.sql, databases, statement.params);
         if (!hasPassed(key)) {
-          checkParsedQuery(await parsedTree(statement, control, current), databases);
+          const unknown = await functionsToRefuse(control, current);
+          checkParsedQuery(await parsedTree(statement, control, current), databases, unknown);
           remember(key);
           control.next();
         }
@@ -420,6 +453,18 @@ export function clickHouseDriver(settings: ConnectionSettings, password: string)
       },
     },
     sampleQuery: (database, table, rows) => ({ sql: 'SELECT * FROM {db:Identifier}.{t:Identifier} LIMIT {n:UInt32}', params: { db: database, t: table, n: rows } }),
+    async powers(rows, signal) {
+      const text = async (sql: string) => (await rows(sql)).map((r) => String(r[0]));
+      // With what the user's roles give (25.x); a server that does not know FINAL is asked for each role.
+      const lines = await text('SHOW GRANTS FINAL').catch(async () => {
+        const roles = await text('SELECT arrayJoin(enabledRoles())');
+        const given = await Promise.all(['', ...roles.map((r) => ` FOR \`${r.replace(/[\\`]/g, '\\$&')}\``)].map((who) => text(`SHOW GRANTS${who}`)));
+        return given.flat();
+      });
+      // Asked with none of the platform's settings, which say readonly themselves: the user's own profile.
+      const own = await client.query({ query: "SELECT getSetting('readonly')", format: 'JSONCompactEachRow', ...(signal ? { abort_signal: signal } : {}) });
+      return clickHousePowers(lines, Number((await own.json<[unknown]>())[0]?.[0]) || 0);
+    },
     explain: translate,
     async close() {
       await Promise.all([client.close(), packed.close()]);

@@ -40,6 +40,7 @@ import { installedRecords, installPlugin, packPlugin, readGallery, removePlugin 
 import { clearTwoFactor } from './two-factor.js';
 import { parseAllow, runAgent } from './agents/run.js';
 import { PluginRegistry } from './plugins.js';
+import type { CredentialPower } from './shared/credential-powers.js';
 import { ServerPlugins } from './server-plugins.js';
 
 import { addOrganizationAdmin, createPasswordReset, findOrganization, listPeopleAdmins, removeOrganizationAdmin, setInstallationAdmin } from './access.js';
@@ -295,6 +296,12 @@ async function askHidden(question: string): Promise<string> {
 
 const reached = (found: string[]) => `The credential reaches ${found.length} database(s): ${found.join(', ') || '(none)'}`;
 
+/** Said when the database user can do more than read (docs/connections.md). */
+const POWER_WORDS = { write: 'change or delete data', outside: "read the server's files or reach other servers", admin: 'manage users or the server', system: 'read what others run on the server' } as const;
+function reportPowers(powers: readonly CredentialPower[] | null) {
+  if (powers?.length) console.warn(`Warning: this database user can do more than read: ${powers.map((p) => POWER_WORDS[p]).join('; ')}. Use one that only reads the team's databases (docs/connections.md).`);
+}
+
 /** What the credential reaches, checked already against what the team will use, and a warning when it reaches more. */
 function reportDatabases(found: string[], chosen: string[]) {
   console.log(reached(found));
@@ -496,13 +503,14 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       const atOnce = queriesAtOnce(flags['at-once']);
       const password = withCredentials ? (process.env['CONNECTION_PASSWORD'] ?? (await askHidden(`Password for ${username}: `))) : '';
       // The same checks as the administration's; an operator reads the driver's own words and may choose the databases after.
-      const { found } = await createCheckedConnection(
+      const { found, powers } = await createCheckedConnection(
         rt,
         team,
         { name, url, username, password, databases, timeoutMs: timeoutS ? timeoutS * 1000 : undefined, maxRows: positiveInt(flags.rows, 'rows'), maxConcurrent: atOnce },
         { operator: true },
       );
       reportDatabases(found, databases);
+      reportPowers(powers);
       await recorded(rt.db, 'connection.create', name, { team: teamName }, { kind, databases });
       console.log(`Connection "${name}" saved in ${teamName}. The password is stored encrypted.`);
       if (!databases.length) {
@@ -515,8 +523,9 @@ export async function run(rt: Runtime, command: string, action: string | undefin
       const team = await findTeam(rt.db, teamName);
       const name = need(flags, 'name');
       const databases = list(need(flags, 'databases'));
-      const { found } = await updateCheckedConnection(rt, team, name, { databases }, { operator: true });
+      const { found, powers } = await updateCheckedConnection(rt, team, name, { databases }, { operator: true });
       reportDatabases(found, databases);
+      reportPowers(powers);
       await recorded(rt.db, 'connection.update', name, { team: teamName }, { databases });
       console.log(`Team ${teamName} will use: ${databases.join(', ')}.`);
       return;
@@ -543,8 +552,9 @@ export async function run(rt: Runtime, command: string, action: string | undefin
     case 'connection test': {
       const team = await findTeam(rt.db, need(flags, 'team'));
       const name = need(flags, 'name');
-      const { found, missing } = await testConnection(rt, team, name, { operator: true });
+      const { found, missing, powers } = await testConnection(rt, team, name, { operator: true });
       console.log(reached(found));
+      reportPowers(powers);
       if (missing.length) throw new UserError(`The credential does not reach: ${missing.join(', ')}.`, 'invalid', 'connection.missing_dbs', { p1: missing.join(', ') });
       const conn = await getConnection(rt.db, team, name);
       const tables = await rt.pool.get(conn).listTables(conn.databases);

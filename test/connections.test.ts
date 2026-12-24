@@ -46,7 +46,7 @@ const codeOf = (p: Promise<unknown>) => p.then(() => 'none', (err: { code?: stri
 describe('a team’s connections', () => {
   it('sends a stored password only to the address, user and agent it was saved for', async () => {
     tried.length = 0;
-    expect(await checkConnection(services, spain, { name: 'replica' })).toEqual({ databases: ['sales_es', 'hr'] });
+    expect(await checkConnection(services, spain, { name: 'replica' })).toEqual({ databases: ['sales_es', 'hr'], powers: null });
     expect(tried).toEqual([{ url: 'http://ch.local:8123', username: 'reader_es', password: 'secret-spain' }]);
 
     // Another address, another user or an agent: the password must be typed again, and nothing is tried.
@@ -56,7 +56,7 @@ describe('a team’s connections', () => {
     expect(await codeOf(checkConnection(services, spain, { name: 'replica', agent: 'office' }))).toBe('agent.not_found');
     expect(tried).toEqual([]);
 
-    expect(await checkConnection(services, spain, { name: 'replica', url: 'http://other.local:8123', password: 'typed' })).toEqual({ databases: ['sales_es', 'hr'] });
+    expect(await checkConnection(services, spain, { name: 'replica', url: 'http://other.local:8123', password: 'typed' })).toEqual({ databases: ['sales_es', 'hr'], powers: null });
     expect(tried).toEqual([{ url: 'http://other.local:8123', username: 'reader_es', password: 'typed' }]);
     // Without a stored connection, the whole credential is needed.
     expect(await codeOf(checkConnection(services, spain, { url: 'http://ch.local:8123', username: 'reader_es' }))).toBe('connection.credential_required');
@@ -75,10 +75,10 @@ describe('a team’s connections', () => {
     expect(await codeOf(createCheckedConnection(services, spain, { ...base, name: 'partial', databases: ['sales_es', 'sales_co'] }))).toBe('connection.missing_dbs');
     expect(await saved('partial')).toBe(false);
 
-    expect(await createCheckedConnection(services, spain, { ...base, name: 'archive', databases: ['sales_es'] })).toEqual({ found: ['sales_es', 'hr'], extra: ['hr'] });
+    expect(await createCheckedConnection(services, spain, { ...base, name: 'archive', databases: ['sales_es'] })).toEqual({ found: ['sales_es', 'hr'], extra: ['hr'], powers: null });
     expect(await saved('archive')).toBe(true);
     // The command line may save first and choose the databases after.
-    expect(await createCheckedConnection(services, spain, { ...base, name: 'later' }, { operator: true })).toEqual({ found: ['sales_es', 'hr'], extra: [] });
+    expect(await createCheckedConnection(services, spain, { ...base, name: 'later' }, { operator: true })).toEqual({ found: ['sales_es', 'hr'], extra: [], powers: null });
     expect((await getConnection(world.db, spain, 'later')).databases).toEqual([]);
   });
 
@@ -93,9 +93,9 @@ describe('a team’s connections', () => {
 
   it('changes and tests a stored connection against what its credential reaches', async () => {
     tried.length = 0;
-    expect(await updateCheckedConnection(services, spain, 'archive', { databases: ['hr'] })).toEqual({ found: ['sales_es', 'hr'], extra: ['sales_es'] });
+    expect(await updateCheckedConnection(services, spain, 'archive', { databases: ['hr'] })).toEqual({ found: ['sales_es', 'hr'], extra: ['sales_es'], powers: null });
     expect(tried.map((t) => t.password)).toEqual(['secret-spain']);
-    expect(await testConnection(services, spain, 'archive')).toEqual({ found: ['sales_es', 'hr'], missing: [], extra: ['sales_es'] });
+    expect(await testConnection(services, spain, 'archive')).toEqual({ found: ['sales_es', 'hr'], missing: [], extra: ['sales_es'], powers: null });
     expect(await codeOf(updateCheckedConnection(services, spain, 'archive', { databases: [] }))).toBe('connection.no_databases');
     expect(await codeOf(updateCheckedConnection(services, spain, 'archive', { databases: ['sales_co'] }))).toBe('connection.missing_dbs');
     expect((await getConnection(world.db, spain, 'archive')).databases).toEqual(['hr']);

@@ -19,6 +19,18 @@ const areas: TeamAdmin['areas'] = [
 ];
 
 describe('AreaAccess', () => {
+  it('says when an area’s own database user can do more than read', () => {
+    render(
+      <AreaAccess
+        team="demo/spain"
+        conn={{ name: 'replica', kind: 'clickhouse', access: [{ area: 'brand-a', area_name: 'Brand A', access: 'own', username: 'reader_a', powers: ['write', 'admin'] }] }}
+        areas={areas}
+        reload={async () => undefined}
+      />,
+    );
+    expect(screen.getByText(t('connAccess.powers', { area: 'Brand A', list: `${t('team.conn.powers.write')} and ${t('team.conn.powers.admin')}` }))).toBeTruthy();
+  });
+
   it('says how each area queries the connection, and gives one a database user of its own', async () => {
     const server = fakeServer({
       'PUT /api/admin/teams/demo/spain/connections/replica/access/brand-b': () => ({ access: 'own', missing: ['hr'] }),
@@ -27,7 +39,7 @@ describe('AreaAccess', () => {
     render(
       <AreaAccess
         team="demo/spain"
-        conn={{ name: 'replica', kind: 'clickhouse', access: [{ area: 'brand-a', area_name: 'Brand A', access: 'none', username: null }] }}
+        conn={{ name: 'replica', kind: 'clickhouse', access: [{ area: 'brand-a', area_name: 'Brand A', access: 'none', username: null, powers: [] }] }}
         areas={areas}
         reload={reload}
       />,
@@ -52,7 +64,7 @@ describe('AreaAccess', () => {
     render(
       <AreaAccess
         team="demo/spain"
-        conn={{ name: 'files', kind: 'files', access: [{ area: 'brand-a', area_name: 'Brand A', access: 'none', username: null }] }}
+        conn={{ name: 'files', kind: 'files', access: [{ area: 'brand-a', area_name: 'Brand A', access: 'none', username: null, powers: [] }] }}
         areas={areas}
         reload={async () => undefined}
       />,
