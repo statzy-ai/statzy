@@ -3,7 +3,7 @@ import type { Language } from '../../src/shared/languages.js';
 /**
  * The frame's own words (its notes, errors, block controls and the presentation's), and those the platform offers
  * every plugin (data.empty, money.mixedChart, chart.showTable…), by language: English, Spanish, Portuguese and
- * French. Every language has every key (MESSAGES's type checks it). A component's own words come with its
+ * French. `pnpm run texts` says which words a language does not have yet. A component's own words come with its
  * definition (core's: web/core/messages.ts) and are read first; plugins pass a fallback for keys nobody knows
  * (runtime.ts, translate).
  */
@@ -60,7 +60,8 @@ const en = {
 export type FrameKey = keyof typeof en;
 
 /** Every language has every key, and no other: a missing or a stray one does not compile. */
-export const MESSAGES: Record<Language, Record<FrameKey, string>> = {
+/** English has every word; one another language does not have yet is said in English (runtime.ts, translate). */
+export const MESSAGES: Record<'en', Record<FrameKey, string>> & Record<Exclude<Language, 'en'>, Partial<Record<FrameKey, string>>> = {
   en,
   es: {
     'data.empty': 'No hay datos para esta selección.',

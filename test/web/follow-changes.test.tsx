@@ -29,7 +29,7 @@ describe('an answer of the analysis assistant', () => {
       await applyLanguage('es');
     });
     const { es } = await import('../../web/src/locales/es');
-    expect(screen.getByText(es['ana.rate.ask'])).toBeTruthy();
+    expect(screen.getByText(es['ana.rate.ask']!)).toBeTruthy();
   });
 
   it('draws its charts in the theme the page shows now', async () => {

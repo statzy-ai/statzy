@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { FileInput, TriangleAlert } from 'lucide-react';
 import { bundles, errorText, type BundleImported, type BundlePlan, type BundleStatus } from '../api';
-import { plural, t, translateError, type MessageKey } from '../i18n';
+import { plural, t, translateError, useErrorTexts, type MessageKey } from '../i18n';
 import { Dialog, ErrorText, Icon, Notice } from '../ui';
 import { base64 } from './PageUpload';
 
@@ -222,6 +222,7 @@ function Result({ done, onOpen }: { done: BundleImported; onOpen: (name: string)
   const said = (e: { message: string; code: string | null; params: Record<string, string | number> | null } | null) =>
     e ? translateError(e.message, e.code ?? undefined, e.params ?? undefined) : '';
   const failed = done.dashboard.status === 'failed';
+  useErrorTexts([done.dashboard, ...done.datasets, ...done.components].some((x) => x.error));
   return (
     <>
       {done.datasets.length > 0 && (

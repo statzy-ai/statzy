@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import type { FirstMe } from './App';
 import { signedIn, startOptions } from './api/account';
 import { BootLoading } from './brand';
-import { askedLanguage, chooseLanguage, hasMessage, keptLanguage, loadLanguage, setLanguage, t, type MessageKey } from './i18n';
+import { askedLanguage, chooseLanguage, hasMessage, keptLanguage, loadLanguage, needTexts, setLanguage, t, wantTexts, type MessageKey, type TextPart } from './i18n';
 import { preloadPage, sharedLinkAt } from './routes';
 import { sizeSelects } from './selectWidth';
 import { watchStrips } from './stripFades';
@@ -42,7 +42,11 @@ const shared = sharedLinkAt(location.pathname) !== null;
 let firstMe: Promise<FirstMe | null> = Promise.resolve(null);
 // Each page is a file of its own: the one at this address starts loading now, while the rest is asked.
 let draw: Promise<() => void>;
+/** The parts of the texts that page shows, beyond those of every page. */
+let parts: readonly TextPart[] = [];
 if (shared) {
+  // The dashboard is drawn at once: its texts come before the first paint too.
+  wantTexts('view');
   draw = import('./startShared').then((m) => () => m.startShared(root));
 } else {
   const me = signedIn().then(
@@ -51,13 +55,14 @@ if (shared) {
   );
   firstMe = me;
   draw = import('./startApp').then((m) => () => m.startApp(root, me));
-  preloadPage(location.pathname);
+  parts = preloadPage(location.pathname);
 }
 
 /**
  * The language the person keeps with their account, else the installation's,
  * decides the default, so both are read before the first paint, and so is
- * that language's text. If it cannot be loaded, the page starts in English.
+ * the text of every page in that language. If it cannot be loaded, the page
+ * starts in English.
  */
 async function chooseFirstLanguage(installationLocale: string | null, accountLanguage: string | null) {
   // A page embedded in another site may be asked for a language (?lang=es), whatever this browser chose.
@@ -76,7 +81,7 @@ async function chooseFirstLanguage(installationLocale: string | null, accountLan
 // an earlier visit) starts loading now, while the installation's options and the account are asked. A first visit
 // waits for the options: the installation's language comes before the browser's.
 const likely = askedLanguage() ?? keptLanguage();
-if (likely) loadLanguage(likely).catch(() => undefined);
+if (likely) loadLanguage(likely, parts).catch(() => undefined);
 
 // The options only say the installation's language: a server slow to give them does not hold the page back for long,
 // and a page asked for a language (?lang=) does not ask for them.
@@ -86,6 +91,9 @@ const options = askedLanguage()
 const language = Promise.all([options, firstMe]).then(([o, first]) =>
   chooseFirstLanguage(o?.language ?? null, first && 'me' in first ? (first.me.user.language ?? null) : null),
 );
+
+// The texts of the page at this address, for whoever is signed in: whoever is not sees the sign-in page instead.
+void Promise.all([language, firstMe]).then(([, first]) => (first && 'me' in first ? needTexts(...parts) : undefined)).catch(() => undefined);
 
 void Promise.all([draw, language]).then(
   ([start]) => start(),

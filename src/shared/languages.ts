@@ -1,11 +1,13 @@
 /**
  * The languages of the platform, for the web app and the server alike: the
  * interface, the emails, the server's own pages and the sample data come in
- * each of them. English is the reference; every other language has the same
- * texts, and a missing one does not compile.
+ * each of them. English is the reference. A text of the web app or of a
+ * dashboard that another language does not have yet is shown in English
+ * (vite.texts.ts); one of the server's does not compile.
  *
- * To add a language: its code and name here, then its catalogs (the web app's
- * web/src/locales, and the server's TEXT objects, which TypeScript lists).
+ * To add a language: its code and name here, then its texts: the web app's
+ * (a folder in web/src/locales, and vite.texts.ts), and those TypeScript lists
+ * (the server's TEXT objects, the words of the frame and of the core plugin).
  */
 
 /** Each language named in its own language. */

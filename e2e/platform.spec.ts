@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import AxeBuilder from '@axe-core/playwright';
@@ -43,8 +43,14 @@ let adminRecovery: string[] = [];
 /** Script files of the web app the signed-in browser downloaded (each page and language is a file of its own). */
 const scripts: string[] = [];
 const downloaded = (list: string[], file: RegExp) => list.some((url) => file.test(new URL(url).pathname));
-/** The Spanish catalog, and the parts of the app only editors' pages use. */
-const SPANISH = /^\/assets\/es-[\w-]+\.js$/;
+/** The settings' sections, as their addresses name them, and the key of every text of the interface, read from their sources. */
+const listed = (file: string, name: string) => [...new RegExp(`export const ${name} = \\[([^\\]]*)\\]`).exec(readFileSync(file, 'utf8'))![1]!.matchAll(/'([\w-]+)'/g)].map((m) => m[1]!);
+const TEAM_SECTIONS = listed('web/src/settings-tabs.ts', 'TEAM_TABS');
+const ORG_SECTIONS = listed('web/src/settings-tabs.ts', 'ORG_TABS');
+const TEXT_KEYS = new Set(readdirSync('web/src/locales/en').flatMap((file) => [...readFileSync(`web/src/locales/en/${file}`, 'utf8').matchAll(/^ {2}'([\w.-]+)':/gm)].map((m) => m[1]!)));
+/** The Spanish texts, those only the settings show, and the parts of the app only editors' pages use. */
+const SPANISH = /^\/assets\/text-es-[\w-]+\.js$/;
+const SETTINGS_TEXTS = /^\/assets\/text-en-(settings|chat|dashboard)-[\w-]+\.js$/;
 const EDITOR = /^\/assets\/(DashboardView|ChatPanel)-[\w-]+\.js$/;
 
 const newContext = (browser: Browser) => browser.newContext({ baseURL: BASE_URL, locale: 'en-US', timezoneId: 'UTC' });
@@ -148,8 +154,9 @@ test('the admin chooses a password with the one-time link and signs in', async (
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
-  // An English page never downloads the Spanish catalog, and signing in no dashboard editor.
+  // An English page never downloads the Spanish texts, and signing in neither a dashboard editor nor its texts.
   expect(downloaded(scripts, SPANISH)).toBe(false);
+  expect(downloaded(scripts, SETTINGS_TEXTS)).toBe(false);
   expect(downloaded(scripts, EDITOR)).toBe(false);
 });
 
@@ -847,6 +854,42 @@ test('the interface switches to Spanish, keeps it after a reload, and back to En
   await page.getByRole('menuitemradio', { name: 'English' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
+});
+
+test('every page and every section of the settings has its texts, opened first and in Spanish', async ({ browser }) => {
+  // Opened as each window's first page, with only the texts it asks for: one that shows a text of a part it does not
+  // load would show its key ("team.guides.intro"). Several windows at once, all with the session of this one.
+  const team = ((await (await page.request.get('/api/me')).json()) as { active_team: string }).active_team;
+  const headers = { origin: new URL(BASE_URL).origin };
+  const sample = new URL(page.url()).pathname;
+  const pages = [
+    ...['/', '/data', '/data/dataset', '/connect', '/security', '/new', '/analysis', '/assistant', '/admin', sample],
+    ...TEAM_SECTIONS.map((tab) => `/admin/t/${team}?tab=${tab}`),
+    ...ORG_SECTIONS.map((tab) => `/admin/o/${team.split('/')[0]!}?tab=${tab}`),
+  ];
+  const context = await newContext(browser);
+  await context.addCookies(await page.context().cookies());
+  expect((await page.request.put('/api/me/language', { data: { language: 'es' }, headers })).ok()).toBe(true);
+  const shown: string[] = [];
+  const visit = async (path: string) => {
+    const tab = await context.newPage();
+    const failed: string[] = [];
+    tab.on('pageerror', (e) => failed.push(e.message));
+    await tab.goto(path);
+    await expect(tab.locator('main h1, main h2').first(), path).toBeVisible();
+    await tab.waitForLoadState('networkidle');
+    const words = await tab.locator('body').innerText();
+    expect(await tab.locator('html').getAttribute('lang'), path).toBe('es');
+    shown.push(...words.split(/\s+/).filter((word) => TEXT_KEYS.has(word)).map((key) => `${path}: ${key}`), ...failed.map((m) => `${path}: ${m}`));
+    await tab.close();
+  };
+  const waiting = [...pages];
+  await Promise.all(Array.from({ length: 4 }, async () => {
+    for (let path = waiting.shift(); path; path = waiting.shift()) await visit(path);
+  }));
+  await context.close();
+  expect((await page.request.put('/api/me/language', { data: { language: 'en' }, headers })).ok()).toBe(true);
+  expect(shown).toEqual([]);
 });
 
 test('a skill folder imported as a guide reads in its reader: the tree, a link to a file, a search', async () => {

@@ -144,4 +144,14 @@ Before committing: `pnpm lint`, `pnpm run typecheck`, `pnpm test`, and `pnpm run
 - **Administration refuses with 404.** Something a person cannot manage answers as if it did not exist (`admin.not_found`), so the API does not reveal which organizations, teams or people there are.
 - **Every change in the administration is in the activity log.** A changing admin route has `audited('action')`, which records it once it worked, or `unaudited('why')`; `test/audit.test.ts` fails when it has neither.
 - **The body is read with `body(c)`.** The API's middleware parses a JSON body once and refuses one that is not JSON (`request.bad_json`); `body(c)` and the audit read it from the context.
-- **Each error code is translated.** `test/web/error-codes.test.ts` fails when a code a person can meet is missing from a language's catalog (`web/src/locales`).
+- **Each error has a code.** `test/web/error-codes.test.ts` fails when a mistake a person can meet has none, and when a translation of it (`web/src/locales/<language>/errors.ts`) asks for a value the server does not send. A code not translated yet is said in English.
+
+## Interface texts
+
+The web app's texts are in `web/src/locales/`, a folder for each language and a file for each part of the app. English (`en/`) says which texts there are. A page loads only the parts it shows, so opening the sign-in page does not download the settings' texts.
+
+- **Where a new text goes.** In `web/src/locales/en/`, in the file of the page that shows it (`home`, `dashboard`, `chat`, `data`, `settings`, `account`); in `view` when a dashboard opened from a link shows it too; in `common` when more than one part of the app does; in `start` when the sidebar, the tabs, the search or the sign-in page do.
+- **How a page gets its parts.** Every file loaded on its own (`import()`) says which parts it shows with `withTexts` (`web/src/i18n.ts`; the pages' are in `web/src/routes.ts`). `test/web/texts-by-page.test.ts` fails when a page shows a text of a part it does not load, and when no page shows a text.
+- **Translations.** The same key in the same file of `es/`, `pt/` and `fr/`, in the English order. The server's errors are in `errors.ts`, by code: they come in English from the server. A dashboard's own words are in `web/frame/messages.ts` and the core components' in `web/core/messages.ts`, every language in one file.
+- **What is missing.** `pnpm run texts` lists what is not translated yet, with its file and its English text. The built app shows those in English, CI lists them in the run's summary, and `pnpm run release` refuses to go on until there are none.
+- **A new language.** `src/shared/languages.ts` says what to add.

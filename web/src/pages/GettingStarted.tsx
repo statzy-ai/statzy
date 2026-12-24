@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { files as filesApi, gettingStarted, type GettingStartedStatus } from '../api';
-import { t, type MessageKey } from '../i18n';
+import { t, withTexts, type MessageKey } from '../i18n';
 import { Link, useNavigate } from '../router';
 import { useTabReturns } from '../tabs';
 import { Info, X } from 'lucide-react';
@@ -10,7 +10,8 @@ import { userKey } from '../shell';
 import { FilesPanel } from './FilesPanel';
 
 /** The assistant's settings, for the organization's admin only: loaded when that step opens, not with the library. */
-const AssistantSettings = lazy(() => import('./AdminAssistant').then((m) => ({ default: m.AssistantSettings })));
+const loadAssistant = withTexts(() => import('./AdminAssistant'), 'settings');
+const AssistantSettings = lazy(() => loadAssistant().then((m) => ({ default: m.AssistantSettings })));
 const Assistant = ({ org }: { org: string }) => (
   <Suspense fallback={<PageLoading />}>
     <AssistantSettings org={org} />

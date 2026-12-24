@@ -1,6 +1,6 @@
 /** How the web app calls the server: the session, the active team, errors in the person's language, downloads. */
 
-import { t, translateError } from '../i18n';
+import { needTexts, t, translateError } from '../i18n';
 export type { DataFormat } from '../../../src/shared/api/session';
 
 /** Calls to the platform API. Session cookies travel automatically. */
@@ -97,7 +97,8 @@ async function failure(res: Response, path: string): Promise<ApiError> {
     if (res.status === 401) for (const l of [...sessionListeners]) l();
     if (res.status === 409 && data.code === 'team.changed') for (const l of [...teamListeners]) l();
   }
-  // Errors come in English with a code; people read them in their language.
+  // Errors come in English with a code; people read them in their language, whose texts load with the first one.
+  if (data.code) await needTexts('errors').catch(() => undefined);
   return new ApiError(res.status, translateError(data.error ?? res.statusText, data.code, data.params), data.code, data.params);
 }
 

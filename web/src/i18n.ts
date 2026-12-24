@@ -2,17 +2,21 @@ import { useEffect, useState } from 'react';
 import type { PluginTexts } from '../../src/shared/api/session';
 import { LANGUAGES, toLanguage, type Language } from '../../src/shared/languages';
 import type { MessageKey } from './locales/en';
+import type { TextPart } from './locales/parts';
 import { showToast } from './toast';
 
 /**
- * Interface text. English is the reference catalog; every language has the
- * same keys. Errors from the server come in English with a code, and are
- * shown in the interface language when a translation exists.
+ * Interface text. English is the reference: it says which texts there are.
+ * Errors from the server come in English with a code, and are shown in the
+ * interface language when a translation exists.
  *
- * Every language, English too, is a file of its own, loaded once, when it is
- * chosen: before the first paint for the language the page starts in, before
- * the switch for one picked later. A page in Spanish never downloads the
- * English text: every catalog has every key (test/web/i18n.test.ts).
+ * The texts of each language, English too, are files of their own, one for
+ * each part of the app (locales/parts.ts), loaded once, when they are needed:
+ * the ones of every page before the first paint, a page's own with the page
+ * (withTexts), and all those already needed before a switch to another
+ * language. A page in Spanish never downloads the English text: a text
+ * Spanish does not have yet is put in its file, in English, when the app is
+ * built (vite.texts.ts).
  *
  * A signed-in person's choice is kept with their account: every browser they
  * sign in from follows it, and so do the emails they get.
@@ -24,20 +28,21 @@ export type { MessageKey };
 export { LANGUAGES, toLanguage, type Language };
 export type { PluginTexts };
 
+export type { TextPart };
+
 interface Catalog {
-  messages: Record<MessageKey, string>;
+  /** The parts loaded so far. */
+  parts: Set<TextPart>;
+  /** Their texts, together. */
+  messages: Record<string, string>;
   /** Server errors by code; English needs none (the server writes in English). */
-  errors?: Record<string, string>;
+  errors: Record<string, string>;
 }
 
 const catalogs: Partial<Record<Language, Catalog>> = {};
-const loaders: Record<Language, () => Promise<Catalog>> = {
-  en: () => import('./locales/en').then((m) => ({ messages: m.en })),
-  es: () => import('./locales/es').then((m) => ({ messages: m.es, errors: m.errorsEs })),
-  pt: () => import('./locales/pt').then((m) => ({ messages: m.pt, errors: m.errorsPt })),
-  fr: () => import('./locales/fr').then((m) => ({ messages: m.fr, errors: m.errorsFr })),
-};
-const loading = new Map<Language, Promise<void>>();
+/** The parts the pages opened so far need: a language is loaded once it has them all. */
+const needed = new Set<TextPart>(['start']);
+const loading = new Map<string, Promise<void>>();
 const STORAGE_KEY = 'language';
 /** A pick made in this browser that could not be kept with the account yet: it stays here, and is kept when it can be. */
 const UNSAVED_KEY = 'language-unsaved';
@@ -45,23 +50,61 @@ const CHANGE_EVENT = 'app-language';
 
 let current: Language = 'en';
 
-/** Loads a language's text, once; a failed load can be tried again. */
-export function loadLanguage(language: Language): Promise<void> {
-  if (catalogs[language]) return Promise.resolve();
-  let pending = loading.get(language);
+/** Loads a part of a language's texts, once; a failed load can be tried again. */
+function loadPart(language: Language, part: TextPart): Promise<void> {
+  const file = `${language}/${part}`;
+  let pending = loading.get(file);
   if (!pending) {
-    pending = loaders[language]().then(
-      (catalog) => {
-        catalogs[language] = catalog;
+    const read: Promise<{ texts: Record<string, string> }> =
+      language === 'en' && part === 'errors' ? Promise.resolve({ texts: {} }) : (import(`./locales/${language}/${part}.ts`) as Promise<{ texts: Record<string, string> }>);
+    pending = read.then(
+      ({ texts }) => {
+        const catalog = (catalogs[language] ??= { parts: new Set(), messages: {}, errors: {} });
+        Object.assign(part === 'errors' ? catalog.errors : catalog.messages, texts);
+        catalog.parts.add(part);
       },
       (err: unknown) => {
-        loading.delete(language);
+        loading.delete(file);
         throw err;
       },
     );
-    loading.set(language, pending);
+    loading.set(file, pending);
   }
   return pending;
+}
+
+const missing = (language: Language) => [...needed].filter((part) => !catalogs[language]?.parts.has(part));
+
+/** Loads the texts of a language that the pages opened so far need, and those of `ahead`: a page about to open. */
+export async function loadLanguage(language: Language, ahead: readonly TextPart[] = []): Promise<void> {
+  await Promise.all(ahead.map((part) => loadPart(language, part)));
+  // A page may open, with a part of its own, while the others load.
+  for (let parts = missing(language); parts.length; parts = missing(language)) await Promise.all(parts.map((part) => loadPart(language, part)));
+}
+
+/** Says that this window shows these parts, before its language is known: the first load brings them. */
+export function wantTexts(...parts: TextPart[]) {
+  for (const part of parts) needed.add(part);
+}
+
+/** Loads these parts in the interface language, and from now on in any it changes to. */
+export async function needTexts(...parts: TextPart[]): Promise<void> {
+  wantTexts(...parts);
+  // The language may change while they load: they are needed in that one.
+  while (missing(current).length) await loadLanguage(current);
+}
+
+/** A page's file, loaded with the texts it shows. */
+export interface PageFile<Page> {
+  (): Promise<Page>;
+  /** The file alone, to load it before the language is known. */
+  file: () => Promise<Page>;
+  parts: readonly TextPart[];
+}
+
+/** A page (or a part of one) in a file of its own, with the parts of the texts it shows beyond those of every page. */
+export function withTexts<Page>(file: () => Promise<Page>, ...parts: TextPart[]): PageFile<Page> {
+  return Object.assign(() => Promise.all([file(), needTexts(...parts)]).then(([page]) => page), { file, parts });
 }
 
 /** The language this person picked in this browser, if any. */
@@ -119,7 +162,7 @@ export function chooseLanguage(installationLocale?: string | null, accountLangua
   );
 }
 
-/** Sets the language of the interface; its text must be loaded already (loadLanguage), else English shows. */
+/** Sets the language of the interface; its texts must be loaded already (loadLanguage), else English shows. */
 export function setLanguage(language: Language) {
   current = language;
   document.documentElement.lang = language;
@@ -225,6 +268,22 @@ export function useLanguage(): Language {
   return language;
 }
 
+/** Loads the texts of the server's errors when there is one to show, and draws again once they are here: until then it shows in English. */
+export function useErrorTexts(shows: boolean) {
+  const [, arrived] = useState(false);
+  useEffect(() => {
+    if (!shows) return;
+    let live = true;
+    needTexts('errors').then(
+      () => live && arrived(true),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [shows]);
+}
+
 function fill(template: string, vars: Record<string, unknown>): string {
   return template.replace(/\{(\w+)\}/g, (_m, name: string) => String(vars[name] ?? `{${name}}`));
 }
@@ -232,7 +291,7 @@ function fill(template: string, vars: Record<string, unknown>): string {
 /** Own keys only: a key built from data ("role." + something) must never reach Object.prototype. */
 const lookup = (catalog: Record<string, string>, key: string): string | undefined => (Object.hasOwn(catalog, key) ? catalog[key] : undefined);
 
-/** Whether the interface has a message for a key built from data (an action, a status): every language has the same keys. */
+/** Whether the interface has a message for a key built from data (an action, a status), among the parts loaded. */
 export function hasMessage(key: string): key is MessageKey {
   const messages = catalogs[current]?.messages ?? catalogs.en?.messages;
   return messages !== undefined && lookup(messages, key) !== undefined;
@@ -271,7 +330,10 @@ export function keptFor(seconds: number | null): string {
   return plural(seconds / 86400, 'team.datasets.keep.days.one', 'team.datasets.keep.days.other');
 }
 
-/** A server error in the interface language, when there is a translation for its code. */
+/**
+ * A server error in the interface language, when there is a translation for its code and the errors' part is loaded:
+ * a failed call waits for it (api/client.ts), and what shows an error kept with something asks for it (useErrorTexts).
+ */
 export function translateError(message: string, code?: string, params?: Record<string, unknown>): string {
   const catalog = catalogs[current]?.errors;
   const template = code && catalog ? lookup(catalog, code) : undefined;

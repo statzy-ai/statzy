@@ -1,5 +1,5 @@
 import { CircleHelp, Database, FileSpreadsheet, House, LayoutDashboard, Plug, ScanSearch, Settings, ShieldCheck, Sparkles, WandSparkles, type LucideIcon } from 'lucide-react';
-import { t } from './i18n';
+import { t, withTexts, type PageFile, type TextPart } from './i18n';
 import { safeDecode } from './router';
 
 /**
@@ -12,25 +12,26 @@ import { safeDecode } from './router';
 /**
  * Each page is a file of its own, loaded the first time it is shown: the
  * sign-in page, a shared dashboard or a page of the administration do not
- * download the rest of the app.
+ * download the rest of the app, nor its texts: each says which parts of them
+ * it shows (locales/parts.ts).
  */
 export const pageFiles = {
-  login: () => import('./pages/Login'),
-  account: () => import('./pages/Account'),
-  shared: () => import('./pages/SharedView'),
-  setup: () => import('./pages/Setup'),
-  home: () => import('./pages/Home'),
-  connect: () => import('./pages/Connect'),
-  data: () => import('./pages/DataPage'),
-  datasetEditor: () => import('./pages/DatasetEditor'),
-  dashboard: () => import('./pages/DashboardView'),
-  wizard: () => import('./pages/CreateWizard'),
-  chat: () => import('./pages/ChatPanel'),
-  adminHome: () => import('./pages/AdminHome'),
-  adminOrganization: () => import('./pages/AdminOrganization'),
-  adminTeam: () => import('./pages/AdminTeam'),
-  security: () => import('./pages/TwoFactor'),
-  consent: () => import('./pages/OAuthConsent'),
+  login: withTexts(() => import('./pages/Login')),
+  account: withTexts(() => import('./pages/Account'), 'account'),
+  shared: withTexts(() => import('./pages/SharedView'), 'view'),
+  setup: withTexts(() => import('./pages/Setup'), 'account'),
+  home: withTexts(() => import('./pages/Home'), 'view', 'common', 'home'),
+  connect: withTexts(() => import('./pages/Connect'), 'common', 'account'),
+  data: withTexts(() => import('./pages/DataPage'), 'common', 'data'),
+  datasetEditor: withTexts(() => import('./pages/DatasetEditor'), 'common', 'data'),
+  dashboard: withTexts(() => import('./pages/DashboardView'), 'view', 'common', 'dashboard'),
+  wizard: withTexts(() => import('./pages/CreateWizard'), 'view', 'common', 'chat', 'errors'),
+  chat: withTexts(() => import('./pages/ChatPanel'), 'view', 'common', 'chat', 'errors'),
+  adminHome: withTexts(() => import('./pages/AdminHome'), 'view', 'common', 'settings'),
+  adminOrganization: withTexts(() => import('./pages/AdminOrganization'), 'common', 'settings'),
+  adminTeam: withTexts(() => import('./pages/AdminTeam'), 'view', 'common', 'settings'),
+  security: withTexts(() => import('./pages/TwoFactor'), 'view', 'common', 'account'),
+  consent: withTexts(() => import('./pages/OAuthConsent'), 'account'),
 };
 
 /** How a part of the app looks in the navigation and on its tabs: its icon and its colour. */
@@ -65,7 +66,7 @@ export type RouteId =
 interface Route {
   id: RouteId;
   match: (path: string) => boolean;
-  file: () => Promise<unknown>;
+  file: PageFile<unknown>;
   /** Pages of the signed-in app: the tab they open in, its name until the page gives one, their look and section. */
   tab?: (path: string) => string;
   title?: (path: string) => string;
@@ -126,10 +127,13 @@ export function routeAt(path: string): Route | undefined {
 /**
  * Starts loading the page of the address the app opens at, while the app asks
  * who is signed in, instead of after. A failure is left for the page to show.
+ * Its texts wait for the language: their parts are the answer.
  */
-export function preloadPage(path: string) {
+export function preloadPage(path: string): readonly TextPart[] {
   // Any other address loads home's: an unknown one shows NotFound there.
-  (routeAt(path)?.file ?? pageFiles.home)().catch(() => undefined);
+  const page = routeAt(path)?.file ?? pageFiles.home;
+  page.file().catch(() => undefined);
+  return page.parts;
 }
 
 /** What the address of a dashboard opened from a link says: its token, and whether it shows inside another site. */

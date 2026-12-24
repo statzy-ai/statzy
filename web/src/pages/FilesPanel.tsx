@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { files as filesApi, FILE_REFRESH_EVERY, type FileSourceView, type FilesState, type ImportedTable, type ImportResult } from '../api';
-import { currentLanguage, plural, relativeTime, t, translateError } from '../i18n';
+import { currentLanguage, plural, relativeTime, t } from '../i18n';
 import { Link } from '../router';
 import { Link2, RefreshCw, Trash2 } from 'lucide-react';
-import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, Notice, useAction, useLoad, LoadFailed, StaleNotice, WarnTag } from '../ui';
+import { confirmAction, ErrorText, FilePicker, formatDate, formatEvery, Icon, KeptError, Notice, useAction, useLoad, LoadFailed, StaleNotice, WarnTag } from '../ui';
 import { Segmented } from '../choices';
 
 const ACCEPT = '.csv,.tsv,.txt,.xlsx,.json';
@@ -295,7 +295,7 @@ function ImportDone({ done }: { done: ImportResult }) {
           <p>{t('files.warnings')}</p>
           <ul>
             {done.warnings.map((w) => (
-              <li key={w.column}>{translateError(w.message, w.code, w.params)}</li>
+              <li key={w.column}><KeptError message={w.message} code={w.code} params={w.params} /></li>
             ))}
           </ul>
         </Notice>
@@ -409,7 +409,7 @@ function TableList({ state, reload }: { state: FilesState; reload: () => Promise
                       <span>
                         <WarnTag>{t('files.source.failed')}</WarnTag> {x.source.last_refresh_at ? relativeTime(x.source.last_refresh_at) : ''}
                       </span>
-                      <span className="muted">{translateError(x.source.error ?? '', x.source.error_code ?? undefined, x.source.error_params ?? undefined)}</span>
+                      <span className="muted"><KeptError message={x.source.error} code={x.source.error_code} params={x.source.error_params} /></span>
                     </div>
                   )}
                 </td>

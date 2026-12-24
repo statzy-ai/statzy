@@ -4,11 +4,13 @@
  * The changelog's Unreleased section and the entries waiting in changes/ become
  * the section of the new version, with what people upgrading must do first
  * (Upgrade notes). The fragments are deleted, package.json and the README's
- * status line get the version, and the command to tag it is printed. Nothing
- * is committed, tagged or pushed: that is for whoever runs it.
+ * status line get the version, and the command to tag it is printed. Texts not
+ * translated yet stop it (scripts/texts.ts). Nothing is committed, tagged or
+ * pushed: that is for whoever runs it.
  */
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { missingTexts, report } from './texts.js';
 
 export const SECTIONS = ['Upgrade notes', 'Security', 'Assistant', 'Dashboards', 'Components', 'Data', 'Sharing', 'Administration', 'Plugins', 'Install', 'Fixes'];
 
@@ -85,7 +87,7 @@ export function isNewer(a: string, b: string): boolean {
   return false;
 }
 
-function main() {
+async function main() {
   const version = process.argv[2] ?? '';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
     console.error('Usage: pnpm run release <version>, such as 0.3.0');
@@ -95,6 +97,11 @@ function main() {
   const current = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { version: string }).version;
   if (!isNewer(version, current)) {
     console.error(`The version must come after the current one, ${current}.`);
+    process.exit(1);
+  }
+  const missing = await missingTexts();
+  if (missing.length) {
+    console.error(`These texts are not translated yet:\n\n${report(missing)}`);
     process.exit(1);
   }
   const dir = join(root, 'changes');
@@ -114,4 +121,4 @@ function main() {
   console.log(`Review the diff, commit it, then: git tag -a v${version} -m "Statzy ${version}"`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) main();
+if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) await main();

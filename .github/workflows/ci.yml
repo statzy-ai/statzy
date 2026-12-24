@@ -78,6 +78,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck
       - run: pnpm lint
+      # Which texts are still in English in another language: said in the run's summary, asked for only by a release.
+      - run: pnpm run texts
       - run: pnpm run build
       # The build writes the core plugin's files again (plugins/core, web/core/column-attributes.ts): the image ships
       # them as committed, so a build that changes them means they were committed stale. After a build, the test that

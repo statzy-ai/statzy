@@ -1,9 +1,9 @@
 import { useId, useState, type FormEvent } from 'react';
 import { CalendarClock, Mail, Sparkles, TriangleAlert, UserCog } from 'lucide-react';
 import { admin, type RunsAs, type TeamScheduled } from '../api';
-import { hasMessage, plural, relativeTime, t, translateError, type MessageKey } from '../i18n';
+import { hasMessage, plural, relativeTime, t, type MessageKey } from '../i18n';
 import { Link } from '../router';
-import { Dialog, ErrorText, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
+import { Dialog, ErrorText, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad } from '../ui';
 import { scheduleText } from './dashboard/SchedulePanel';
 
 type Delivery = TeamScheduled['deliveries'][number];
@@ -249,7 +249,7 @@ export function Scheduled({ team }: { team: string }) {
                         <Icon icon={TriangleAlert} />
                         {t('scheduled.failing')}
                       </span>
-                      <span className="muted small">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
+                      <span className="muted small"><KeptError message={e.last_error} code={e.last_error_code} params={e.last_error_params} /></span>
                     </span>
                   ) : e.last_run_at ? (
                     t('scheduled.lastRan', { when: relativeTime(e.last_run_at) })

@@ -1,13 +1,13 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from '../../web/src/locales/en';
 import { errorsEs, es } from '../../web/src/locales/es';
 import { errorsFr, fr } from '../../web/src/locales/fr';
 import { errorsPt, pt } from '../../web/src/locales/pt';
+import { PARTS } from '../../web/src/locales/parts';
 
 /*
- * Interface text: each language, English too, is loaded when chosen; server
+ * Interface text: each language, English too, is loaded when chosen, by the
+ * parts the pages need (which page needs which: texts-by-page.test.ts); server
  * errors come in English with a code and values, and are shown in the
  * interface language when there is a translation.
  */
@@ -19,13 +19,14 @@ beforeEach(async () => {
   // A fresh module each time: which languages are loaded, and the one on screen, start over.
   vi.resetModules();
   i18n = await import('../../web/src/i18n');
-  // As a page in English starts (main.tsx).
+  // As a page in English starts (main.tsx), here one that shows every text.
+  i18n.wantTexts(...PARTS, 'errors');
   await i18n.loadLanguage('en');
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.doUnmock('../../web/src/locales/es');
+  vi.doUnmock('../../web/src/locales/es/start');
   vi.restoreAllMocks();
 });
 
@@ -39,21 +40,19 @@ describe('catalogs', () => {
     expect(Object.keys(i18n.LANGUAGES)).toEqual(['en', ...Object.keys(catalogs)]);
   });
 
-  it.each(Object.entries(catalogs))('have the same keys in every language (%s)', (_, catalog) => {
-    expect(Object.keys(catalog).sort()).toEqual(Object.keys(en).sort());
+  // A text a language does not have yet is shown in English (vite.texts.ts), and `pnpm run texts` lists it.
+  it.each(Object.entries(catalogs))('have only texts English has, in its order (%s)', (_, catalog) => {
+    expect(Object.keys(catalog)).toEqual(Object.keys(en).filter((key) => Object.hasOwn(catalog, key)));
   });
 
-  // In one order, so the catalogs read side by side and merge cleanly: the English one's, and for the server's errors the Spanish one's.
-  it.each(Object.entries(catalogs))('keep the English order (%s)', (_, catalog) => {
-    expect(Object.keys(catalog)).toEqual(Object.keys(en));
-  });
-
+  // In one order, so the catalogs read side by side and merge cleanly: for the server's errors, the Spanish one's.
   it.each(Object.entries(errors))('keep the server errors in one order (%s)', (_, catalog) => {
-    expect(Object.keys(catalog)).toEqual(Object.keys(errorsEs));
+    const both = (a: object, b: object) => Object.keys(a).filter((code) => Object.hasOwn(b, code));
+    expect(both(catalog, errorsEs)).toEqual(both(errorsEs, catalog));
   });
 
   it.each(Object.entries(catalogs))('fill the same values in every language (%s)', (_, catalog) => {
-    const differ = Object.keys(en).filter((key) => placeholders(en[key as keyof typeof en]).join() !== placeholders(catalog[key as keyof typeof catalog]).join());
+    const differ = Object.entries(catalog).filter(([key, text]) => placeholders(en[key as keyof typeof en]).join() !== placeholders(text).join());
     expect(differ).toEqual([]);
   });
 
@@ -64,34 +63,62 @@ describe('catalogs', () => {
     // Said only for exactly one: chosen by the count itself, not by the language's rules.
     const exactlyOne = ['page.files.summary.one', 'ext.every.hours.one'];
     const singular = Object.keys(catalog).filter((k) => (k.endsWith('.one') || k === 'ctrl.change') && !exactlyOne.includes(k));
-    expect(singular.filter((k) => !catalog[k as keyof typeof catalog].includes('{n}'))).toEqual([]);
+    expect(singular.filter((k) => !catalog[k as keyof typeof catalog]!.includes('{n}'))).toEqual([]);
     await i18n.loadLanguage(language);
     i18n.setLanguage(language);
     expect(i18n.plural(0, 'usage.archived.one', 'usage.archived.other')).toContain('0');
   });
 
-  it.each(Object.entries(errors))('translate the same server errors, with the same values (%s)', (_, catalog) => {
-    expect(Object.keys(catalog).sort()).toEqual(Object.keys(errorsEs).sort());
-    const differ = Object.keys(errorsEs).filter((code) => placeholders(errorsEs[code]!).join() !== placeholders(catalog[code]!).join());
+  it.each(Object.entries(errors))('fill the same values in the server errors (%s)', (_, catalog) => {
+    const differ = Object.keys(errorsEs).filter((code) => Object.hasOwn(catalog, code) && placeholders(errorsEs[code]!).join() !== placeholders(catalog[code]!).join());
     expect(differ).toEqual([]);
   });
+});
 
-  it('hold no text the interface never shows', () => {
-    // Every key is written in the code as it is ('team.title'), or built from a prefix ('team.' + x, `team.${x}`) or
-    // ends a key built from a value (`${kind}.title`); the count's singular goes with its key. A key that is none of
-    // these is kept in four catalogs for nothing: take it out of all four.
-    const web = resolve(import.meta.dirname, '../../web/src');
-    const sources = (dir: string): string[] =>
-      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-        e.isDirectory() ? (e.name === 'locales' ? [] : sources(join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [readFileSync(join(dir, e.name), 'utf8')] : [],
-      );
-    const code = sources(web).join('\n');
-    const literals = new Set([...code.matchAll(/['"`]([\w.-]+)['"`]/g)].map((m) => m[1]!));
-    const prefixes = [...code.matchAll(/`([\w.-]+\.)\$\{/g), ...code.matchAll(/['"]([\w.-]+\.)['"]\s*\+/g)].map((m) => m[1]!);
-    const endings = [...code.matchAll(/\}(\.[\w.-]+)`/g)].map((m) => m[1]!);
-    const shown = (key: string) =>
-      literals.has(key) || (key.endsWith('.one') && literals.has(key.slice(0, -4))) || prefixes.some((p) => key.startsWith(p)) || endings.some((e) => key.endsWith(e));
-    expect(Object.keys(en).filter((key) => !shown(key))).toEqual([]);
+describe('the parts of the texts', () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    i18n = await import('../../web/src/i18n');
+  });
+
+  it('come with the page that shows them, in the language of the interface', async () => {
+    await i18n.loadLanguage('es');
+    i18n.setLanguage('es');
+    expect(i18n.t('app.error')).toBe(es['app.error']);
+    expect(i18n.hasMessage('chat.close')).toBe(false);
+    const page = i18n.withTexts(() => Promise.resolve({ Page: 'chat' }), 'chat');
+    // The file alone brings no texts.
+    await page.file();
+    expect(i18n.hasMessage('chat.close')).toBe(false);
+    expect(await page()).toEqual({ Page: 'chat' });
+    expect(i18n.t('chat.close')).toBe(es['chat.close']);
+    // The next language comes with every part shown so far.
+    await i18n.applyLanguage('fr');
+    expect(i18n.t('chat.close')).toBe(fr['chat.close']);
+    expect(i18n.hasMessage('files.intro')).toBe(false);
+  });
+
+  it('come in the language it changed to while they loaded', async () => {
+    await i18n.loadLanguage('es');
+    i18n.setLanguage('es');
+    const opening = i18n.needTexts('chat');
+    await i18n.applyLanguage('fr');
+    await opening;
+    expect(i18n.t('chat.close')).toBe(fr['chat.close']);
+  });
+
+  it('can be loaded ahead of their page', async () => {
+    await i18n.loadLanguage('pt', ['chat']);
+    i18n.setLanguage('pt');
+    expect(i18n.t('chat.close')).toBe(pt['chat.close']);
+  });
+
+  it('of the errors are none in English, and come in another language once asked for', async () => {
+    await i18n.loadLanguage('en');
+    await i18n.needTexts('errors');
+    expect(i18n.translateError('Not saved.', 'dashboard.stale')).toBe('Not saved.');
+    await i18n.applyLanguage('es');
+    expect(i18n.translateError('Area exists', 'area.exists', { p1: 'a', p2: 'b' })).toBe('Ya existe el área «a» en «b».');
   });
 });
 
@@ -115,7 +142,7 @@ describe('t and plural', () => {
 
   it('draw a page in another language without loading English', async () => {
     vi.resetModules();
-    vi.doMock('../../web/src/locales/en', () => {
+    vi.doMock('../../web/src/locales/en/start', () => {
       throw new Error('English was loaded');
     });
     try {
@@ -131,7 +158,7 @@ describe('t and plural', () => {
       // English was not loaded before: asked now, it is (and here the stand-in refuses).
       await expect(alone.loadLanguage('en')).rejects.toThrow();
     } finally {
-      vi.doUnmock('../../web/src/locales/en');
+      vi.doUnmock('../../web/src/locales/en/start');
     }
   });
 
@@ -307,7 +334,7 @@ describe('choosing the language', () => {
 
   it('stays in its language when the other cannot be loaded, and tries again next time', async () => {
     let fail = true;
-    vi.doMock('../../web/src/locales/es', async (original) => {
+    vi.doMock('../../web/src/locales/es/start', async (original) => {
       if (fail) throw new Error('offline');
       return original();
     });

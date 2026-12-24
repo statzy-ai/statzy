@@ -410,7 +410,7 @@ describe('ChatPanel', () => {
       ]),
     );
     await ask('¿Por qué?');
-    await waitFor(() => expect(within(log()).getByText(es['chat.notice.long_conversation'])).toBeTruthy());
+    await waitFor(() => expect(within(log()).getByText(es['chat.notice.long_conversation']!)).toBeTruthy());
     expect(within(log()).getByText(errorsEs['ai.rate_limited']!)).toBeTruthy();
   });
 

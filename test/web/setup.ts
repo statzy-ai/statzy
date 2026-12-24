@@ -1,7 +1,8 @@
 import { afterEach } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { clearQueries } from '../../web/src/lib/query';
-import { loadLanguage, setLanguage } from '../../web/src/i18n';
+import { needTexts, setLanguage } from '../../web/src/i18n';
+import { PARTS } from '../../web/src/locales/parts';
 
 /*
  * The web app's tests run in jsdom, which lacks a few things a browser has and
@@ -52,9 +53,10 @@ if (!('innerText' in HTMLElement.prototype)) {
  */
 configure({ asyncUtilTimeout: 5_000 });
 
-// English is a file of its own, as every language is (main.tsx loads the one a page starts in): read before the tests.
-await loadLanguage('en');
+// The texts come in files of their own, with each page (i18n.ts): the tests draw any piece of any page, so every part
+// is here before them, and comes with each language a test loads.
 setLanguage('en');
+await needTexts(...PARTS, 'errors');
 
 afterEach(() => {
   // What one test read from its fake server is not another's.

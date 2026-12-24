@@ -225,7 +225,8 @@ const en = {
 /** A key of the core components' words. */
 export type CoreKey = keyof typeof en;
 
-export const MESSAGES: Record<Language, Record<CoreKey, string>> = {
+/** English has every word; one another language does not have yet is said in English (web/frame/runtime.ts, translate). */
+export const MESSAGES: Record<'en', Record<CoreKey, string>> & Record<Exclude<Language, 'en'>, Partial<Record<CoreKey, string>>> = {
   en,
   es: {
     'image.missing': 'Aún no hay imagen: súbela en los ajustes del bloque.',

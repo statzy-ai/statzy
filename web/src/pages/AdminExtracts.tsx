@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
-import { currentLanguage, plural, relativeTime, t, translateError } from '../i18n';
-import { confirmAction, ErrorText, formatEvery, Icon, ListTable, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
+import { currentLanguage, plural, relativeTime, t } from '../i18n';
+import { confirmAction, ErrorText, formatEvery, Icon, ListTable, KeptError, LoadFailed, PageLoading, SettingsSection, StaleNotice, useAction, useLoad, WarnTag } from '../ui';
 import { useForm } from '../forms';
 
 /**
@@ -148,7 +148,7 @@ export function Extracts({ team, datasets }: { team: string; datasets: string[] 
                       <span>
                         <WarnTag>{t('ext.failed')}</WarnTag> {relativeTime(e.last_run_at!)}
                       </span>
-                      <span className="muted app-call-error">{translateError(e.last_error ?? '', e.last_error_code ?? undefined, e.last_error_params ?? undefined)}</span>
+                      <span className="muted app-call-error"><KeptError message={e.last_error} code={e.last_error_code} params={e.last_error_params} /></span>
                     </div>
                   )}
                 </div>

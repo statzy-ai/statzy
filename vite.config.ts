@@ -1,14 +1,24 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { englishForMissing } from './vite.texts';
 
 /** The web app. The server serves dist/web; in development, Vite proxies API calls to it. */
 export default defineConfig({
   root: 'web',
-  plugins: [react()],
+  plugins: [react(), englishForMissing()],
   build: {
     outDir: '../dist/web',
     emptyOutDir: false,
     assetsDir: 'assets',
+    rollupOptions: {
+      output: {
+        // The texts' files say their language and part: every language has a file of each name.
+        chunkFileNames: (chunk) => {
+          const text = /[\\/]locales[\\/](\w+)[\\/](\w+)\.ts$/.exec(chunk.facadeModuleId ?? '');
+          return text ? `assets/text-${text[1]}-${text[2]}-[hash].js` : 'assets/[name]-[hash].js';
+        },
+      },
+    },
   },
   server: {
     port: 5173,

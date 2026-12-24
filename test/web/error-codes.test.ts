@@ -1,38 +1,16 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import ts from 'typescript-6';
 import { describe, expect, it } from 'vitest';
+import { serverCodes, sources, thrown } from '../../scripts/server-codes';
 import { errorsEs } from '../../web/src/locales/es';
 import { errorsFr } from '../../web/src/locales/fr';
 import { errorsPt } from '../../web/src/locales/pt';
 
 /**
- * The server's error codes and the web app's translations of them: a code a
- * person can meet must be in every catalog, or the web app shows the English
- * text to someone who reads Spanish, Portuguese or French.
+ * The server's error codes and the web app's translations of them. A code a
+ * person can meet without its translation is shown in English: `pnpm run
+ * texts` lists those (test/texts.test.ts).
  */
-
-/** Codes only the assistant or the command line ever read: their English message is the one meant. */
-const NOT_FOR_PEOPLE = new Set(['picture.no_browser', 'picture.no_block', 'picture.other_tab', 'picture.no_tab', 'picture.failed', 'picture.too_many']);
-
-function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((f) => {
-    const p = join(dir, f);
-    return statSync(p).isDirectory() ? sources(p) : p.endsWith('.ts') ? [p] : [];
-  });
-}
-
-/** Every code written as a literal: the one after a UserError's kind, `code: '…'` in an answer, and a Refusal's. */
-function serverCodes(): Map<string, string> {
-  const codes = new Map<string, string>();
-  for (const file of sources('src')) {
-    const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/'(?:invalid|forbidden|not_found)',\s*'([a-z_]+(?:\.[a-z0-9_]+)+)'/g)) codes.set(m[1]!, file);
-    for (const m of text.matchAll(/\bcode:\s*'([a-z_]+(?:\.[a-z0-9_]+)+)'/g)) codes.set(m[1]!, file);
-    for (const m of text.matchAll(/new Refusal\(\d+,\s*'[^']*',\s*'([a-z_]+(?:\.[a-z0-9_]+)+)'/g)) codes.set(m[1]!, file);
-  }
-  return codes;
-}
 
 /** Answers of the web API's routes written as { error: '…' } without a code: the web app could only show the English. */
 function uncoded(): string[] {
@@ -113,49 +91,6 @@ function literals(): Set<string> {
   return out;
 }
 
-interface Thrown {
-  code: string;
-  /** The names of its values, or null when they are built elsewhere (spread from another object, passed in). */
-  values: string[] | null;
-  where: string;
-}
-
-/** Helpers that throw a UserError from (message, code, values): the SQL guard's refusals. */
-const THROWERS = new Set(['refuse']);
-
-/** The code and values of a `new UserError(message, kind, code, values)` or of a thrower's call. */
-function codeAndValues(node: ts.Node): readonly (ts.Expression | undefined)[] | null {
-  if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'UserError') return (node.arguments ?? []).slice(2);
-  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && THROWERS.has(node.expression.text)) return node.arguments.slice(1);
-  return null;
-}
-
-/** Every UserError the server throws with its code written there, and the names of the values it sends with it. */
-function thrown(): Thrown[] {
-  const out: Thrown[] = [];
-  for (const file of sources('src')) {
-    const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-    const visit = (node: ts.Node) => {
-      const args = codeAndValues(node);
-      if (args) {
-        const [code, values] = args;
-        if (code && ts.isStringLiteralLike(code)) {
-          const where = `${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
-          const names = !values
-            ? []
-            : ts.isObjectLiteralExpression(values) && values.properties.every((p) => !ts.isSpreadAssignment(p))
-              ? values.properties.map((p) => p.name?.getText(source) ?? '')
-              : null;
-          out.push({ code: code.text, values: names, where });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(source);
-  }
-  return out;
-}
-
 const placeholders = (text: string) => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))];
 
 const CATALOGS = [
@@ -166,8 +101,7 @@ const CATALOGS = [
 
 describe('error codes', () => {
   const sites = thrown();
-  const codes = serverCodes();
-  for (const site of sites) if (!codes.has(site.code)) codes.set(site.code, site.where);
+  const codes = serverCodes(sites);
 
   it('come with every mistake the data editor can show', () => {
     expect(SHOWN_IN_THE_EDITOR.flatMap((file) => userErrors(file).filter((e) => e.args.length < 3).map((e) => `${file}:${e.line}`))).toEqual([]);
@@ -188,13 +122,6 @@ describe('error codes', () => {
   it('are found in the server code', () => {
     expect(codes.size).toBeGreaterThan(300);
   });
-
-  for (const [language, catalog] of CATALOGS) {
-    it(`a person can meet are all translated into ${language}`, () => {
-      const missing = [...codes].filter(([code]) => !NOT_FOR_PEOPLE.has(code) && !Object.hasOwn(catalog, code)).map(([code, file]) => `${code} (${file})`);
-      expect(missing).toEqual([]);
-    });
-  }
 
   it('of every catalog are ones the server still uses', () => {
     const used = literals();

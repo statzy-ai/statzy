@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import { Link } from './router';
 import { Check, ChevronRight, CircleCheck, Copy, Info, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { errorText, type DataFormat, type InvitationSent } from './api';
-import { currentLanguage, LANGUAGES, localized, pickLanguage, t, type Language } from './i18n';
+import { currentLanguage, LANGUAGES, localized, pickLanguage, t, translateError, useErrorTexts, type Language } from './i18n';
 import { useEscapeLayer } from './layers';
 
 /** Small pieces shared by several pages. */
@@ -314,6 +314,15 @@ export function ErrorText({
       {action}
     </p>
   );
+}
+
+/**
+ * What the server kept of something that failed on its own (a schedule, a file read again, one piece of an import),
+ * in the person's language: the texts of the errors load when there is one to show.
+ */
+export function KeptError({ message, code, params }: { message: string | null | undefined; code?: string | null | undefined; params?: Record<string, unknown> | null | undefined }) {
+  useErrorTexts(Boolean(code));
+  return <>{translateError(message ?? '', code ?? undefined, params ?? undefined)}</>;
 }
 
 /*

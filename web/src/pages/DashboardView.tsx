@@ -6,7 +6,7 @@ import { useComponentSpecs } from './dashboard/ComponentControls';
 import { usePrintShortcut } from './dashboard/exportPage';
 import { useDesignChoices } from './LookPicker';
 import { selectionLabel } from './SelectionCard';
-import { currentLanguage, t, type Language } from '../i18n';
+import { currentLanguage, t, withTexts, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
 import { useTabActive, useTabTitle } from '../tabs';
 import { useMedia, useShell } from '../shell';
@@ -47,7 +47,7 @@ import { useDashboardExports } from './dashboard/useDashboardExports';
 export { CompareView } from './dashboard/CompareView';
 
 /** The assistant's panel: loaded when it opens (or once the page is idle, with the assistant on), not to read a dashboard. */
-const loadChat = () => import('./ChatPanel');
+const loadChat = withTexts(() => import('./ChatPanel'), 'chat', 'errors');
 const ChatPanel = lazy(() => loadChat().then((m) => ({ default: m.ChatPanel })));
 
 /** What a panel shows the first time it opens, while its code comes. */
