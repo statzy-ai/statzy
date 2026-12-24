@@ -1,6 +1,6 @@
 import { CHANNEL_EVENT_JOB, onChannelEventQueued, type ChannelEventInput } from './channel-queue.js';
 import { postToChannel, type ChannelNotice } from './channels.js';
-import { runNextJob, type JobHandler } from './jobs.js';
+import { requeueStale, runNextJob, type JobHandler } from './jobs.js';
 import { log } from './log.js';
 import { dateLocale, mailLanguage, type MailLocale } from './mail.js';
 import type { McpServices } from './mcp.js';
@@ -179,6 +179,8 @@ export function startChannelEvents(services: McpServices, everyMs = 15_000): Nod
     }
     running = true;
     try {
+      // An event whose process stopped is given up: never posted twice.
+      await requeueStale(services.db, [handler]);
       do {
         again = false;
         await Promise.all(

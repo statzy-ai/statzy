@@ -85,6 +85,19 @@ export async function enqueue(
   return rows[0]?.id ?? null;
 }
 
+/**
+ * Claims something whose time came and queues its run, both or neither. `claim` moves its time past now in one
+ * statement and gives back a row, or none when another process did it first. Together, so a process that stops
+ * between the two leaves it due, instead of skipped until its next time.
+ */
+export function claimAndQueue(db: Db, claim: (tx: Db) => Promise<unknown[]>, job: Parameters<typeof enqueue>[1]): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    if (!(await claim(tx)).length) return false;
+    await enqueue(tx, job);
+    return true;
+  });
+}
+
 /** Takes up to `limit` due jobs of a kind for this process; another process taking at the same time gets others. */
 async function claim(db: Db, kind: string, limit: number): Promise<Row[]> {
   if (limit <= 0) return [];
@@ -96,13 +109,19 @@ async function claim(db: Db, kind: string, limit: number): Promise<Row[]> {
   );
 }
 
-/** Jobs whose process stopped while running them: back to the queue, or given up past their attempts. */
-export async function requeueStale(db: Db, maxAttempts: (kind: string) => number): Promise<number> {
+/**
+ * Jobs of these kinds whose process stopped while running them: back to the queue, or given up past their attempts.
+ * Only of the kinds the caller runs, since only it knows how many attempts they have.
+ */
+export async function requeueStale(db: Db, handlers: readonly { kind: string; maxAttempts: number }[]): Promise<number> {
   const old = `heartbeat_at < now() - interval '${STALE_MS} milliseconds'`;
-  const stale = await db.query<{ id: string; kind: string; attempt: number }>(`SELECT id, kind, attempt FROM jobs WHERE state = 'running' AND ${old}`);
+  const attempts = new Map(handlers.map((h) => [h.kind, h.maxAttempts]));
+  const stale = await db.query<{ id: string; kind: string; attempt: number }>(`SELECT id, kind, attempt FROM jobs WHERE state = 'running' AND kind = ANY($1) AND ${old}`, [
+    [...attempts.keys()],
+  ]);
   let requeued = 0;
   for (const j of stale) {
-    const dead = j.attempt >= maxAttempts(j.kind);
+    const dead = j.attempt >= attempts.get(j.kind)!;
     // The heartbeat is read again: a process that came back to life since the select keeps its job.
     const rows = await db.query(
       `UPDATE jobs SET state = $2, locked_by = NULL, error = 'Its server process stopped while it ran.', finished_at = CASE WHEN $2 = 'dead' THEN now() END
@@ -179,7 +198,7 @@ export async function runNextJob<S>(db: Db, services: S, handler: JobHandler<S>,
  * for them. Each place takes the next job as soon as its own ends: a slow one holds only its place.
  */
 export async function runDueJobs<S>(db: Db, services: S, handlers: JobHandler<S>[], stopping?: AbortSignal): Promise<number> {
-  await requeueStale(db, (kind) => handlers.find((h) => h.kind === kind)?.maxAttempts ?? 1);
+  await requeueStale(db, handlers);
   let ran = 0;
   await Promise.all(
     handlers.flatMap((h) =>
@@ -191,7 +210,14 @@ export async function runDueJobs<S>(db: Db, services: S, handlers: JobHandler<S>
   return ran;
 }
 
-/** Finished jobs past KEEP_DAYS (housekeeping). */
+/**
+ * Finished jobs past KEEP_DAYS (housekeeping). A job left running for a day is given up first: its process stopped,
+ * and no loop runs its kind any more (deliveries, once email is turned off).
+ */
 export async function trimJobs(db: Db): Promise<number> {
+  await db.query(
+    `UPDATE jobs SET state = 'dead', locked_by = NULL, error = 'Its server process stopped while it ran.', finished_at = now()
+      WHERE state = 'running' AND heartbeat_at < now() - interval '1 day'`,
+  );
   return deleteInBatches(db, 'jobs', `SELECT ctid FROM jobs WHERE state IN ('done', 'failed', 'dead') AND finished_at < now() - make_interval(days => ${KEEP_DAYS})`);
 }

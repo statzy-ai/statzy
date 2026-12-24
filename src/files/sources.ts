@@ -7,7 +7,7 @@ import { UserError } from '../errors.js';
 import { readTableApart } from './reader.js';
 import { MAX_IMPORT_BYTES } from './reading.js';
 import { columnNames, importTable, type ImportWarning } from './import.js';
-import { enqueue, runNextJob, type JobHandler } from '../jobs.js';
+import { claimAndQueue, requeueStale, runNextJob, type JobHandler } from '../jobs.js';
 import { metrics } from '../metrics.js';
 import { notify } from '../notifications.js';
 import { channelEvent } from '../channel-queue.js';
@@ -469,14 +469,17 @@ export async function claimDueRefreshes(db: Db, now = new Date()): Promise<numbe
   );
   let queued = 0;
   for (const s of due) {
-    const claimed = await db.query('UPDATE file_tables SET next_refresh_at = $2 WHERE source_id = $1 AND next_refresh_at <= $3 RETURNING 1', [
-      s.source_id,
-      new Date(now.getTime() + s.refresh_minutes * 60_000),
-      now,
-    ]);
-    if (!claimed.length) continue;
-    await enqueue(db, { kind: fileRefreshJob.kind, subjectId: s.source_id, teamId: s.team_id, dedupeKey: `file_refresh:${s.source_id}:${now.toISOString()}` });
-    queued += 1;
+    const claimed = await claimAndQueue(
+      db,
+      (tx) =>
+        tx.query('UPDATE file_tables SET next_refresh_at = $2 WHERE source_id = $1 AND next_refresh_at <= $3 RETURNING 1', [
+          s.source_id,
+          new Date(now.getTime() + s.refresh_minutes * 60_000),
+          now,
+        ]),
+      { kind: fileRefreshJob.kind, subjectId: s.source_id, teamId: s.team_id, dedupeKey: `file_refresh:${s.source_id}:${now.toISOString()}` },
+    );
+    if (claimed) queued += 1;
   }
   return queued;
 }
@@ -507,8 +510,8 @@ function wakeRefreshes(services: FileServices): void {
 }
 
 /**
- * Checks for sources whose time came every so often (a minute by default) and refreshes them. Refreshes whose process
- * stopped go back to the queue with the extracts' check (src/extracts.ts). The timer never keeps the process alive.
+ * Checks for sources whose time came every so often (a minute by default) and refreshes them. A refresh whose process
+ * stopped is given up: the next one comes at its time. The timer never keeps the process alive.
  */
 export function startFileRefreshes(services: FileServices, everyMs = 60_000): NodeJS.Timeout {
   let checking = false;
@@ -516,6 +519,7 @@ export function startFileRefreshes(services: FileServices, everyMs = 60_000): No
     if (checking) return;
     checking = true;
     try {
+      await requeueStale(services.db, [fileRefreshJob]);
       await claimDueRefreshes(services.db);
     } catch (err) {
       log.error('file-sources', 'Refreshing tables from their addresses failed', err);

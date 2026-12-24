@@ -112,39 +112,50 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
 });
 
 // With BACKGROUND=off this process only answers requests: another one runs the work below.
+//
+// Several processes on one PostgreSQL may each run all of it, at the same moments. So each piece says below what makes
+// it happen once: a claim in the database, taken in one statement before the work (the time moved past now, or a job
+// taken with FOR UPDATE SKIP LOCKED: src/jobs.ts), or that doing it twice changes nothing.
+// test/two-processes.test.ts runs two of each on one database; a new one belongs there too.
 const timers: NodeJS.Timeout[] = [];
 if (config.background) {
-  // Old sessions, used links, ended brakes, assistant turns a stopped process left
-  // behind and old query logs are deleted now and once an hour.
+  // Old sessions, used links, ended brakes, assistant turns a stopped process left behind and old query logs are
+  // deleted now and once an hour. Twice changes nothing: what one deletes the other does not find.
   timers.push(startHousekeeping(runtime.db));
   if (mailer) {
-    // Scheduled deliveries whose time came are sent, checked every minute.
+    // Scheduled deliveries whose time came are sent, checked every minute. Claimed by their next time; each run a job.
     timers.push(startSchedules(services, mailer, pdf));
-    // Scheduled investigations whose time came are asked, checked every minute.
+    // Scheduled investigations whose time came are asked, checked every minute. Claimed the same way.
     timers.push(startInvestigations(services, mailer));
-    // Teams that passed 80 % or all of the month's assistant budget: their admins and leads are told, checked every five minutes.
+    // Teams that passed 80 % or all of the month's assistant budget: their admins and leads are told, checked every
+    // five minutes. Claimed by the row that says a team was told of that level this month.
     timers.push(startBudgetAlerts(services, mailer));
-    // Comment emails the mail server did not take at once are sent again, checked every minute.
+    // Comment emails the mail server did not take at once are sent again, checked every minute. Each a job.
     timers.push(startMailRetries(runtime.db, mailer));
   }
-  // Scheduled extracts whose time came save their dataset's rows, checked every minute.
+  // Scheduled extracts whose time came save their dataset's rows, checked every minute. Claimed by their next time;
+  // each run a job.
   timers.push(startExtracts(services));
-  // Tables imported from an address whose time came are read from it again, checked every minute.
+  // Tables imported from an address whose time came are read from it again, checked every minute. Claimed the same way.
   timers.push(startFileRefreshes(services));
-  // Organizations that send their activity log elsewhere get what it gained, every minute.
+  // Organizations that send their activity log elsewhere get what it gained, every minute. Each organization is held
+  // for two minutes, longer than one sending may take; past them the receiver tells entries apart by their id.
   timers.push(startAuditSinks(services));
-  // Datasets with an expected freshness are checked every hour: the newest row of the column that dates them.
+  // Datasets with an expected freshness are checked every hour: the newest row of the column that dates them. Claimed
+  // by when they were last checked, as the three below.
   timers.push(startDatasetHealth(services));
   // Datasets in use are asked for their columns once a day: one gone or changed is told to the team's leads.
   timers.push(startSchemaChecks(services));
+  // Datasets with rules (no empty names, no repeated ids) are checked once a day: one that turns false is told.
   timers.push(startDatasetChecks(services));
   // What each connection's database user may do besides reading is asked again once a week, checked every hour.
   timers.push(startCredentialReviews(services));
   // Teams that asked for it have their verified answers asked again on the first of each month, checked every hour.
+  // Claimed by when they last ran.
   timers.push(startMonthlyChecks(services));
-  // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come.
+  // Mentions, replies and alerts that also go as a push to the browsers people allowed, as soon as they come. Each a job.
   timers.push(startPush(services, config.locale));
-  // What happens in a team, posted to the channels that hear of it, as soon as it happens.
+  // What happens in a team, posted to the channels that hear of it, as soon as it happens. Each a job.
   timers.push(startChannelEvents(services));
 }
 

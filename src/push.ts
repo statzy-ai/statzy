@@ -4,7 +4,7 @@ import type { SecretBox } from './crypto.js';
 import type { Db } from './db.js';
 import { commentWords } from './dashboards/comment-mail.js';
 import { UserError } from './errors.js';
-import { runNextJob, type JobHandler } from './jobs.js';
+import { requeueStale, runNextJob, type JobHandler } from './jobs.js';
 import { log } from './log.js';
 import type { McpServices } from './mcp.js';
 import { outboundFetch } from './outbound.js';
@@ -275,10 +275,11 @@ export function startPush(services: McpServices, locale: string, everyMs = 10_00
     }
     running = true;
     try {
+      // A push whose process stopped is given up: never sent twice.
+      await requeueStale(services.db, [handler]);
       do {
         again = false;
-        // Each place takes the next push as soon as its own is sent. A push whose process stopped is left to the
-        // other loops' clean-up: never sent twice, it is given up.
+        // Each place takes the next push as soon as its own is sent.
         await Promise.all(
           Array.from({ length: handler.concurrency }, async () => {
             while (await runNextJob(services.db, services, handler));

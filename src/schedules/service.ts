@@ -10,7 +10,7 @@ import { Dashboards, MAX_SEARCH, type FilterState, type FilterValues } from '../
 import type { DashboardDoc } from '../dashboards/validate.js';
 import { UserError } from '../errors.js';
 import { csvFileName, dataFileName, toCsv } from '../shared/csv.js';
-import { enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from '../jobs.js';
+import { claimAndQueue, enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from '../jobs.js';
 import { Limiter } from '../limiter.js';
 import { chosenLanguages, type MailAttachment, type Mailer, type MailMessage } from '../mail.js';
 import type { McpServices } from '../mcp.js';
@@ -1395,13 +1395,18 @@ async function claimDueSchedules(services: McpServices, now: Date): Promise<numb
   let queued = 0;
   for (const r of due) {
     const region = await teamRegion(services, r.team_id);
-    const claimed = await services.db.query(
-      'UPDATE dashboard_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at = $3 AND NOT paused RETURNING id',
-      [r.id, nextRun(whenOf(r), region.timeZone, now), r.next_run_at],
+    const claimed = await claimAndQueue(
+      services.db,
+      // Due still, not "as it was read": the time comes back in milliseconds, which is not equal to one kept to the microsecond.
+      (tx) =>
+        tx.query('UPDATE dashboard_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at <= $3 AND NOT paused RETURNING id', [
+          r.id,
+          nextRun(whenOf(r), region.timeZone, now),
+          now,
+        ]),
+      { kind: 'delivery', subjectId: r.id, teamId: r.team_id },
     );
-    if (!claimed.length) continue;
-    await enqueue(services.db, { kind: 'delivery', subjectId: r.id, teamId: r.team_id });
-    queued++;
+    if (claimed) queued++;
   }
   return queued;
 }
@@ -1511,7 +1516,7 @@ export function startSchedules(services: McpServices, mailer: Mailer, pdf?: Page
     if (checking) return;
     checking = true;
     try {
-      await requeueStale(services.db, () => handler.maxAttempts);
+      await requeueStale(services.db, [handler]);
       await claimDueSchedules(services, new Date());
     } catch (err) {
       log.error('schedules', 'Running the due deliveries failed', err);

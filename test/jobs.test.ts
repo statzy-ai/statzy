@@ -103,7 +103,7 @@ describe('background jobs', () => {
   it('go back to the queue when their process stops or goes away', async () => {
     const id = (await enqueue(db, { kind: 'orphan' }))!;
     await db.query("UPDATE jobs SET state = 'running', attempt = 1, heartbeat_at = now() - interval '1 hour' WHERE id = $1", [id]);
-    expect(await requeueStale(db, () => 3)).toBe(1);
+    expect(await requeueStale(db, [{ kind: 'orphan', maxAttempts: 3 }])).toBe(1);
     expect(await state(id)).toMatchObject({ state: 'queued' });
     // A process stopping while it runs one: back in the queue, the attempt not counted.
     const stopping = new AbortController();
@@ -153,7 +153,7 @@ describe('background jobs', () => {
         return rows;
       }) as Db['query'],
     };
-    expect(await requeueStale(racing, () => 3)).toBe(0);
+    expect(await requeueStale(racing, [{ kind: 'revived', maxAttempts: 3 }])).toBe(0);
     expect(await state(id)).toMatchObject({ state: 'running' });
     await db.query("UPDATE jobs SET state = 'done', finished_at = now() WHERE id = $1", [id]);
   });

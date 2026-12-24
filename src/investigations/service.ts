@@ -16,7 +16,7 @@ import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
 import { listGuides } from '../guides.js';
 import { Limiter } from '../limiter.js';
-import { enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from '../jobs.js';
+import { claimAndQueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from '../jobs.js';
 import { chosenLanguages, type Mailer, type MailMessage } from '../mail.js';
 import type { McpServices } from '../mcp.js';
 import { describeWhen } from '../schedules/mail.js';
@@ -612,16 +612,20 @@ async function claimDueInvestigations(services: McpServices, now: Date): Promise
   let queued = 0;
   for (const r of due) {
     const region = await teamRegion(services, r.team_id);
-    const claimed = await db.query('UPDATE analysis_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at = $3 AND NOT paused RETURNING id', [
-      r.id,
-      nextRun(whenOf(r), region.timeZone, now),
-      r.next_run_at,
-    ]);
-    if (!claimed.length) continue;
-    // No dedupe key: the claim above lets one process through, and a schedule resumed or changed can come back to a
-    // time that already ran.
-    await enqueue(db, { kind: 'investigation', subjectId: r.id, teamId: r.team_id });
-    queued++;
+    const claimed = await claimAndQueue(
+      db,
+      // Due still, not "as it was read": "run now" keeps the time to the microsecond, and it comes back in milliseconds.
+      (tx) =>
+        tx.query('UPDATE analysis_schedules SET next_run_at = $2 WHERE id = $1 AND next_run_at <= $3 AND NOT paused RETURNING id', [
+          r.id,
+          nextRun(whenOf(r), region.timeZone, now),
+          now,
+        ]),
+      // No dedupe key: the claim lets one process through, and a schedule resumed or changed can come back to a time
+      // that already ran.
+      { kind: 'investigation', subjectId: r.id, teamId: r.team_id },
+    );
+    if (claimed) queued++;
   }
   return queued;
 }
@@ -657,7 +661,7 @@ export function startInvestigations(services: McpServices, mailer: Mailer, ai: I
     if (checking) return;
     checking = true;
     try {
-      await requeueStale(services.db, () => handler.maxAttempts);
+      await requeueStale(services.db, [handler]);
       await claimDueInvestigations(services, new Date());
     } catch (err) {
       log.error('investigations', 'Running the due investigations failed', err);

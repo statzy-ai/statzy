@@ -10,7 +10,7 @@ import { UserError } from './errors.js';
 import { checkTableUnused } from './catalog.js';
 import { filesConnection, MAX_TABLES_PER_TEAM, TABLE_NAME } from './files/import.js';
 import { metrics } from './metrics.js';
-import { enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from './jobs.js';
+import { claimAndQueue, enqueue, requeueStale, runDueJobs, runNextJob, type JobHandler } from './jobs.js';
 import { coerceValue, type ParamDef } from './params.js';
 import { bindValue, pageOf, WATERMARK_TYPES, WatermarkProblem, watermarkText, type Watermark, type WatermarkType } from './watermark.js';
 import { COMBINE_ROW_LIMIT, teamRegion, Workspace, type Services } from './workspace.js';
@@ -589,15 +589,17 @@ export async function claimDueExtracts(services: ExtractServices, now = new Date
   let queued = 0;
   for (const e of due) {
     // Claimed by moving its next run past now: another process that read it as due finds it is not any more.
-    const claimed = await db.query('UPDATE dataset_extracts SET next_run_at = $2 WHERE id = $1 AND next_run_at <= $3 AND NOT paused RETURNING id', [
-      e.id,
-      new Date(now.getTime() + e.every_minutes * 60_000),
-      now,
-    ]);
-    if (!claimed.length) continue;
-    // One job per extract and time it was due: a second process that claimed it too adds nothing.
-    await enqueue(db, { kind: 'extract', subjectId: e.id, teamId: e.team_id, dedupeKey: `extract:${e.id}:${now.toISOString()}` });
-    queued += 1;
+    const claimed = await claimAndQueue(
+      db,
+      (tx) =>
+        tx.query('UPDATE dataset_extracts SET next_run_at = $2 WHERE id = $1 AND next_run_at <= $3 AND NOT paused RETURNING id', [
+          e.id,
+          new Date(now.getTime() + e.every_minutes * 60_000),
+          now,
+        ]),
+      { kind: 'extract', subjectId: e.id, teamId: e.team_id, dedupeKey: `extract:${e.id}:${now.toISOString()}` },
+    );
+    if (claimed) queued += 1;
   }
   return queued;
 }
@@ -665,7 +667,7 @@ export function startExtracts(services: ExtractServices, everyMs = 60_000): Node
     if (checking) return;
     checking = true;
     try {
-      await requeueStale(services.db, () => extractJob.maxAttempts);
+      await requeueStale(services.db, [extractJob]);
       await claimDueExtracts(services);
     } catch (err) {
       log.error('extracts', 'Running the queued extracts failed', err);
