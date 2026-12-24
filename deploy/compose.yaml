@@ -58,7 +58,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_NAME: ${ADMIN_NAME:-}
       TIMEZONE: ${TIMEZONE:-UTC}
-      LOCALE: ${LOCALE:-en-US}
+      # Empty: each browser's own language, for people who have not chosen one.
+      LOCALE: ${LOCALE:-}
       CURRENCY: ${CURRENCY:-USD}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}

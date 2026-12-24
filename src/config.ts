@@ -7,8 +7,7 @@ import { z } from 'zod';
 
 const Env = z.object({
   HOST: z.string().default('127.0.0.1'),
-  // An empty PORT= is unset, not port 0 (a random port, with links built for it).
-  PORT: z.preprocess((v) => (v === '' ? undefined : v), z.coerce.number().int().min(1).max(65535).default(4000)),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   ALLOWED_HOSTS: z.string().optional(),
   DATABASE_URL: z.string().optional(),
   /** Connections to PostgreSQL each server process keeps at most (10 by default). */
@@ -135,7 +134,9 @@ export function loadDotEnv(path = '.env'): void {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = Env.safeParse(env);
+  // A blank setting is an unset one: `LOCALE=` in a .env file, or what Docker Compose passes for a variable nobody set.
+  const given = Object.fromEntries(ENV_NAMES.map((name) => [name, env[name]] as const).filter(([, value]) => value?.trim()));
+  const parsed = Env.safeParse(given);
   if (!parsed.success) {
     throw new Error(`Invalid configuration: ${z.prettifyError(parsed.error)}`);
   }
@@ -151,8 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // A locale that does not parse (es_ES, with an underscore) would only fail later, when numbers are formatted.
   const locale = canonicalLocale(e.LOCALE.replace(/_/g, '-'));
   if (!locale) throw new Error(`Invalid configuration: LOCALE "${e.LOCALE}" is not a language tag (e.g. en-US, es-ES).`);
-  // An empty TRUST_PROXY= is unset. Anything but a small whole number (true, a list of
-  // addresses) is refused: guessing what it meant could trust a header anyone can write.
+  // Anything but a small whole number (true, a list of addresses) is refused: guessing what it meant could trust a header anyone can write.
   const trustProxyText = e.TRUST_PROXY?.trim() ?? '';
   const trustProxy = trustProxyText === '' ? 0 : /^\d{1,2}$/.test(trustProxyText) ? Number(trustProxyText) : Number.NaN;
   if (!(trustProxy >= 0 && trustProxy <= MAX_TRUST_PROXY)) {
@@ -178,7 +178,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     serverPlugins: serverPluginsOf(e.SERVER_PLUGINS),
     timeZone: e.TIMEZONE,
     locale,
-    localeChosen: Boolean(env.LOCALE?.trim()),
+    localeChosen: given['LOCALE'] !== undefined,
     currency: e.CURRENCY,
     trustProxy,
     pdfBrowser: pdfBrowserOf(e.PDF_BROWSER, e.PDF_BROWSER_SANDBOX),
@@ -187,6 +187,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePoolSize: wholeNumber(e.DATABASE_POOL_SIZE, 'DATABASE_POOL_SIZE', { min: 1, max: 200, fallback: DEFAULT_POOL_SIZE }),
     databaseStatementTimeoutMs: statementTimeoutOf(e.DATABASE_STATEMENT_TIMEOUT),
   };
+  // PUBLIC_URL was checked above: only an address made from HOST can be wrong here.
+  if (!URL.canParse(config.publicUrl)) throw new Error(`Invalid configuration: HOST "${e.HOST}" is not a host name or an address (e.g. 127.0.0.1, 0.0.0.0).`);
   // Host names the server answers to: compared without port and case.
   const hostName = (h: string) => h.trim().toLowerCase().replace(/^\[(.*)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
   const extra = (e.ALLOWED_HOSTS ?? '').split(',').map(hostName).filter(Boolean);

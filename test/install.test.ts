@@ -43,6 +43,23 @@ describe('configuration', () => {
     expect(c.admin).toBeUndefined();
   });
 
+  it('takes every setting left empty, or blank, as unset', () => {
+    // SECRET_KEY aside: without one, a development key would be made in DATA_DIR.
+    const unset = loadConfig({ SECRET_KEY: KEY });
+    for (const blank of ['', '  ']) {
+      expect(loadConfig({ ...Object.fromEntries(ENV_NAMES.map((n) => [n, blank])), SECRET_KEY: KEY })).toEqual(unset);
+      // One at a time too, so a failure names the setting.
+      for (const name of ENV_NAMES.filter((n) => n !== 'SECRET_KEY')) expect(loadConfig({ SECRET_KEY: KEY, [name]: blank }), name).toEqual(unset);
+    }
+    expect(unset).toMatchObject({ host: '127.0.0.1', port: 4000, timeZone: 'UTC', locale: 'en-US', localeChosen: false, currency: 'USD' });
+  });
+
+  it('names HOST when it is not an address', () => {
+    expect(() => loadConfig({ SECRET_KEY: KEY, HOST: 'not a host' })).toThrow(/HOST "not a host" is not a host name/);
+    expect(loadConfig({ SECRET_KEY: KEY, HOST: '::' }).publicUrl).toBe('http://localhost:4000');
+    expect(loadConfig({ SECRET_KEY: KEY, HOST: '::1' }).publicUrl).toBe('http://[::1]:4000');
+  });
+
   it('refuses production without an encryption key', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/SECRET_KEY is missing/);
   });
@@ -68,6 +85,14 @@ describe('the Docker Compose install', () => {
     const notNamed = names.filter((n) => !new RegExp(`^(# )?${n}=`, 'm').test(example));
     expect(notPassed).toEqual([]);
     expect(notNamed).toEqual([]);
+  });
+
+  it("leaves the language to each person's browser unless whoever installs chooses one", () => {
+    // What compose.yaml passes for LOCALE when deploy/.env is a copy of the example.
+    const fallback = /^\s+LOCALE: \$\{LOCALE:-(.*)\}$/m.exec(compose)?.[1];
+    const copied = /^LOCALE=(.*)$/m.exec(example)?.[1];
+    expect([fallback, copied]).toEqual(['', '']);
+    expect(loadConfig({ SECRET_KEY: KEY, LOCALE: fallback }).localeChosen).toBe(false);
   });
 
   it('gives the server time to drain before Docker stops it', () => {

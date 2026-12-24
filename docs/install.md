@@ -74,7 +74,7 @@ Going back to an older version: it refuses a database a newer one changed ("upgr
 
 ## Configuration
 
-With Docker the variables go in `deploy/.env` (see its `.env.example`); from the source code, copy `.env.example` to `.env` at the root.
+With Docker the variables go in `deploy/.env` (see its `.env.example`); from the source code, copy `.env.example` to `.env` at the root. A variable left empty (`LOCALE=`) counts as unset.
 
 | Variable | Purpose |
 |---|---|
