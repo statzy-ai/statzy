@@ -163,6 +163,10 @@ describe('/metrics', () => {
   it('answers only a scraper with the token, and only when one is set', async () => {
     expect((await req('GET', '/metrics')).status).toBe(401);
     expect((await req('GET', '/metrics', undefined, { authorization: 'Bearer wrong-token-of-the-same-size-012' })).status).toBe(401);
+    // As many characters as the token, but more bytes: a wrong token like any other, not an error.
+    expect((await req('GET', '/metrics', undefined, { authorization: `Bearer ${'\u00e9'.repeat(TOKEN.length)}` })).status).toBe(401);
+    const read = await req('GET', '/metrics', undefined, { authorization: `Bearer ${TOKEN}` });
+    expect([read.status, await read.text()]).toEqual([200, expect.stringContaining('platform_info')]);
     const off = createApp(world.services, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
     expect((await off.request(`${ORIGIN}/metrics`, { headers: { host: 'localhost', authorization: `Bearer ${TOKEN}` } })).status).toBe(404);
     expect(() => loadConfig({ METRICS_TOKEN: 'short', NODE_ENV: 'test' } as NodeJS.ProcessEnv)).toThrow(/at least 24 characters/);

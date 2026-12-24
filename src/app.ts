@@ -32,9 +32,9 @@ import type { Mailer } from './mail.js';
 import type { PageRenderer } from './render.js';
 import { metrics, partOf, renderMetrics, statusClass } from './metrics.js';
 import { FRESH_SINCE } from './turns.js';
-import { timingSafeEqual } from 'node:crypto';
 import { log, requestIdFrom, withLogContext, type LogContext } from './log.js';
 import { UserError } from './errors.js';
+import { sameSecret } from './crypto.js';
 
 export interface AppOptions {
   host: string;
@@ -194,8 +194,7 @@ export function createApp(input: McpServices, options: AppOptions) {
     const expected = options.metricsToken;
     const given = bearer(c.req.header('authorization'));
     if (!expected) return c.notFound();
-    const same = given !== undefined && given.length === expected.length && timingSafeEqual(Buffer.from(given), Buffer.from(expected));
-    if (!same) return c.text('Unauthorized', 401, { 'WWW-Authenticate': 'Bearer realm="metrics"' });
+    if (given === undefined || !sameSecret(given, expected)) return c.text('Unauthorized', 401, { 'WWW-Authenticate': 'Bearer realm="metrics"' });
     const count = async (sql: string) =>
       Promise.race([
         services.db.query<{ n: number }>(sql).then(

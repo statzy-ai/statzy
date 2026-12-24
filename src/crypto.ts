@@ -1,4 +1,7 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+/** Bytes of AES-GCM's tag. Said when opening too: Node otherwise takes a shorter one, which is easier to forge. */
+const TAG_BYTES = 16;
 
 /**
  * Encrypts secrets at rest with AES-256-GCM, and signs texts, with the
@@ -50,9 +53,9 @@ export class SecretBox {
     // The current key opens what it sealed; a key being replaced, what it sealed before.
     for (const key of [this.#key, ...this.#previous]) {
       try {
-        const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
-        decipher.setAuthTag(raw.subarray(12, 28));
-        return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+        const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12), { authTagLength: TAG_BYTES });
+        decipher.setAuthTag(raw.subarray(12, 12 + TAG_BYTES));
+        return Buffer.concat([decipher.update(raw.subarray(12 + TAG_BYTES)), decipher.final()]).toString('utf8');
       } catch (err) {
         last = err;
       }
@@ -64,6 +67,15 @@ export class SecretBox {
 function macWith(key: Buffer, purpose: string, text: string): string {
   const derived = createHmac('sha256', key).update(`purpose:${purpose}`).digest();
   return createHmac('sha256', derived).update(text, 'utf8').digest('base64url');
+}
+
+/**
+ * Whether two secrets are the same, in a time that does not say how much of them matched. Their digests are
+ * compared: timingSafeEqual throws on inputs of different length, and a text's length is not its bytes'.
+ */
+export function sameSecret(a: string, b: string): boolean {
+  const digest = (text: string) => createHash('sha256').update(text, 'utf8').digest();
+  return timingSafeEqual(digest(a), digest(b));
 }
 
 /** Personal access tokens. Only the hash is stored; the token is shown once. */

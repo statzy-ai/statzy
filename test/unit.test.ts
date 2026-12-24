@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
-import { SecretBox, hashToken, newToken } from '../src/crypto.js';
+import { SecretBox, hashToken, newToken, sameSecret } from '../src/crypto.js';
 import { checkReadOnlySql, findPlaceholders } from '../src/sql-guard.js';
 import { checkParamDefs, coerceValue, resolveParams, type ParamDef } from '../src/params.js';
 import { slugify } from '../src/admin.js';
@@ -188,6 +188,29 @@ describe('secrets, tokens and passwords', () => {
     expect(sealed).not.toContain('db-secret');
     expect(box.open(sealed)).toBe('db-secret');
     expect(() => new SecretBox(randomBytes(32)).open(sealed)).toThrow();
+  });
+
+  it('refuses a sealed text that was changed or cut, a tag shorter than the one it wrote included', () => {
+    const key = randomBytes(32);
+    const box = new SecretBox(key);
+    const raw = Buffer.from(box.seal('db-secret').slice(3), 'base64');
+    const open = (bytes: Buffer) => () => box.open('v1:' + bytes.toString('base64'));
+    const changed = Buffer.from(raw);
+    changed[changed.length - 1]! ^= 1;
+    expect(open(changed)).toThrow();
+    // GCM takes tags down to 4 bytes unless told otherwise: an empty secret cut there would still open.
+    const empty = Buffer.from(box.seal('').slice(3), 'base64');
+    expect(open(empty)()).toBe('');
+    for (const tag of [4, 8, 12, 15]) expect(open(empty.subarray(0, 12 + tag))).toThrow();
+  });
+
+  it('compares secrets of any length and alphabet without throwing', () => {
+    expect(sameSecret('token-\u00e9', 'token-\u00e9')).toBe(true);
+    expect(sameSecret('abcd', 'abce')).toBe(false);
+    expect(sameSecret('abcd', 'abc')).toBe(false);
+    // The same number of characters, not of bytes.
+    expect(sameSecret('\u00e9\u00e9', 'ab')).toBe(false);
+    expect(sameSecret('', 'a')).toBe(false);
   });
 
   it('creates tokens that are stored only as hashes', () => {
