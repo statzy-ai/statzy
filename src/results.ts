@@ -1,7 +1,6 @@
-import { promisify } from 'node:util';
 import { log } from './log.js';
-import { gunzip, gzip } from 'node:zlib';
 import { hashToken } from './crypto.js';
+import { open, pack } from './gzip.js';
 import type { Db } from './db.js';
 import type { QueryResult } from './connectors/types.js';
 import { DEFAULT_CACHE_SECONDS } from './shared/limits.js';
@@ -150,16 +149,13 @@ export class MemoryResults implements ResultCache {
   }
 }
 
-const gzipAsync = promisify(gzip);
-const gunzipAsync = promisify(gunzip);
-
 /** A result as the database keeps it: JSON, compressed by a worker thread of Node's pool. */
 async function encode(result: QueryResult): Promise<Buffer> {
-  return gzipAsync(JSON.stringify({ columns: result.columns, rows: result.rows, truncated: result.truncated, elapsedMs: result.elapsedMs }));
+  return pack(JSON.stringify({ columns: result.columns, rows: result.rows, truncated: result.truncated, elapsedMs: result.elapsedMs }));
 }
 
 async function decode(payload: Uint8Array): Promise<QueryResult> {
-  return JSON.parse((await gunzipAsync(payload)).toString('utf8')) as QueryResult;
+  return JSON.parse((await open(payload)).toString('utf8')) as QueryResult;
 }
 
 /**
