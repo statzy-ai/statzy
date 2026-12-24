@@ -140,6 +140,37 @@ describe('the comments of a dashboard', () => {
     await waitFor(() => expect(screen.queryByRole('textbox', { name: t('cm.reply') })).toBeNull());
     expect(screen.queryByText('The server is busy.')).toBeNull();
   });
+
+  it('shows a reply, and an edit, in the list only once its box is closed: never in both', async () => {
+    const said = (body: string) => thread('t1', 'Summary', { comments: [{ id: 't1-1', author: 'Luis', mine: true, body, mentions: [], created_at: new Date().toISOString(), edited_at: null }] });
+    fakeServer({
+      [`GET ${BASE}`]: () => ({ threads: [said('First words')], can_moderate: false, people: PEOPLE }),
+      [`POST ${BASE}/t1/replies`]: () => ({ thread: { ...said('First words'), comments: [...said('First words').comments, { ...said('A reply').comments[0]!, id: 't1-2' }] } }),
+      [`PATCH ${BASE}/t1-1`]: () => ({ thread: said('Other words') }),
+    });
+    const { container } = render(<CommentsPanel name="sales" blocks={BLOCKS} startOn={null} onStarted={() => undefined} focus={null} onOpenCount={() => undefined} readOnly={false} />);
+    // Looked at after every change of the page, as a person's eyes would.
+    const twice: string[] = [];
+    const watch = new MutationObserver(() => {
+      const typed = container.querySelector('textarea')?.value;
+      if (typed && [...container.querySelectorAll('.comment-body')].some((p) => p.textContent === typed)) twice.push(typed);
+    });
+    watch.observe(container, { childList: true, subtree: true, characterData: true });
+    const user = userEvent.setup({ delay: null });
+    await user.click(await screen.findByRole('button', { name: t('cm.reply') }));
+    await user.type(screen.getByRole('textbox', { name: t('cm.reply') }), 'A reply');
+    await user.click(screen.getByRole('button', { name: t('cm.send') }));
+    await screen.findByText('A reply', { selector: '.comment-body' });
+    await user.click(screen.getAllByRole('button', { name: t('cm.edit') })[0]!);
+    const box = screen.getByRole('textbox', { name: t('cm.edit') });
+    await user.clear(box);
+    await user.type(box, 'Other words');
+    await user.click(screen.getByRole('button', { name: t('common.save') }));
+    await screen.findByText('Other words', { selector: '.comment-body' });
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    watch.disconnect();
+    expect(twice).toEqual([]);
+  });
 });
 
 describe('a dashboard with many threads', () => {

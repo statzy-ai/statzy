@@ -189,10 +189,12 @@ function Thread(props: {
   const remove = async (c: CommentThread['comments'][number]) => {
     if (await confirmAction(t(c.mine ? 'cm.confirmDelete' : 'cm.confirmDeleteOther', { who: c.author ?? '' }), { danger: true, confirm: t('common.delete') })) await run(() => api.deleteComment(props.name, c.id));
   };
-  // A reply or an edit that fails stays in its box, with the reason, for the person to send again.
-  const submit = async (work: () => Promise<{ thread: CommentThread | null }>) => {
+  // A reply or an edit that fails stays in its box, with the reason, for the person to send again. Once taken, the box
+  // closes in the same step as the list changes: the list is drawn at once, and the text would show in both.
+  const submit = async (work: () => Promise<{ thread: CommentThread | null }>, close: () => void) => {
     const r = await work();
     setError('');
+    close();
     props.onChanged(r.thread, thread.id);
   };
   return (
@@ -206,10 +208,7 @@ function Thread(props: {
             submitLabel={t('common.save')}
             initial={{ body: c.body ?? '', mentions: c.mentions.map((m) => m.id) }}
             autoFocus
-            onSubmit={async (input) => {
-              await submit(() => api.editComment(props.name, c.id, input));
-              setEditing(null);
-            }}
+            onSubmit={(input) => submit(() => api.editComment(props.name, c.id, input), () => setEditing(null))}
             onCancel={() => setEditing(null)}
           />
         ) : (
@@ -251,10 +250,7 @@ function Thread(props: {
               label={t('cm.reply')}
               submitLabel={t('cm.send')}
               autoFocus
-              onSubmit={async (input) => {
-                await submit(() => api.replyComment(props.name, thread.id, input));
-                setReplying(false);
-              }}
+              onSubmit={(input) => submit(() => api.replyComment(props.name, thread.id, input), () => setReplying(false))}
               onCancel={() => setReplying(false)}
             />
           ) : (

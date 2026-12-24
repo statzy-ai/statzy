@@ -107,7 +107,8 @@ export function DashboardHeader(props: {
             aria-label={props.comments ? plural(props.comments, 'cm.buttonCount.one', 'cm.buttonCount.other') : t('cm.title')}
           >
             <Icon icon={MessageSquare} />
-            <span className="btn-label">{t('cm.title')}</span>
+            {/* The space keeps the two apart for who reads the text and not the picture: «Comments 1», as its name says. */}
+            <span className="btn-label">{t('cm.title')}</span>{' '}
             {props.comments ? <span className="count" aria-hidden="true">{props.comments}</span> : null}
           </button>
         )}
