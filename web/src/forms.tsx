@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { useCallback, useId, useMemo, useState, type ChangeEvent, type ReactNode } from 'react';
 import { t } from './i18n';
 import { useUnsaved } from './tabs';
 import { ErrorText, SavedMark } from './ui';
@@ -98,12 +98,9 @@ export function FormActions(props: {
 type TextKeys<T> = { [K in keyof T]: T[K] extends string ? K : never }[keyof T];
 
 export function useForm<T extends object>(initial: T, options: { guard?: boolean } = {}) {
-  const start = useRef(initial);
-  // Bumped when the start moves (reset), so what changed is worked out again even when the values did not move.
-  const [started, setStarted] = useState(0);
-  const [values, setValues] = useState<T>(initial);
-  const set = useCallback(<K extends keyof T>(key: K, value: T[K]) => setValues((v) => ({ ...v, [key]: value })), []);
-  const patch = useCallback((change: Partial<T>) => setValues((v) => ({ ...v, ...change })), []);
+  const [{ start, values }, setForm] = useState({ start: initial, values: initial });
+  const patch = useCallback((change: Partial<T>) => setForm((f) => ({ ...f, values: { ...f.values, ...change } })), []);
+  const set = useCallback(<K extends keyof T>(key: K, value: T[K]) => patch({ [key]: value } as unknown as Partial<T>), [patch]);
   // Text fields only: a control gives text, so a number kept in the form would become "30" and look changed.
   const bind = useCallback(
     <K extends TextKeys<T>>(key: K) => ({
@@ -112,14 +109,11 @@ export function useForm<T extends object>(initial: T, options: { guard?: boolean
     }),
     [values, set],
   );
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- started says the start (a ref) moved.
-  const dirty = useMemo(() => (Object.keys(values) as (keyof T)[]).some((k) => !same(values[k], start.current[k])), [values, started]);
+  const dirty = useMemo(() => (Object.keys(values) as (keyof T)[]).some((k) => !same(values[k], start[k])), [values, start]);
   const saved = useUnsaved((options.guard ?? true) && dirty);
   const reset = useCallback(
     (next?: T) => {
-      start.current = next ?? start.current;
-      setValues(start.current);
-      setStarted((n) => n + 1);
+      setForm((f) => ({ start: next ?? f.start, values: next ?? f.start }));
       saved();
     },
     [saved],

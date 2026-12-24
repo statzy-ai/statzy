@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, useId } from 'react';
 import { AppWindow, ArrowRight, Eye, LayoutDashboard, LayoutGrid, LayoutList, LayoutTemplate, Plus, Search, Sparkles, X } from 'lucide-react';
-import { invalidate } from '../lib/query';
+import { invalidate, ON_OPEN, useQuery } from '../lib/query';
 import { useChatStatus, useDashboards, useTemplates } from '../queries';
 import { audienceLabel, teamSharing, type DashboardSummary, type Me, type ReceivedShare, type SharedTemplate, type TeamTemplate } from '../api';
 import { plural, relativeTime, t, type MessageKey } from '../i18n';
@@ -15,6 +15,9 @@ import { Wireframe } from './Wireframe';
 import { fold } from '../lib/text';
 import { FavouriteButton } from './dashboard/FavouriteButton';
 import { ChoiceGroup } from '../choices';
+
+/** Nothing shared by other teams, or not read yet. */
+const NONE_RECEIVED: ReceivedShare[] = [];
 
 /** Whose: the tabs. Templates are a tab of their own, the gallery to start from. */
 type Scope = 'all' | 'favourites' | 'mine' | 'shared' | 'templates';
@@ -125,7 +128,7 @@ export function Home({ team }: { team: Me['teams'][number] }) {
   const [startShown, setStartShown] = useState(false);
   /** A dashboard exported as files, picked to import. */
   const [importing, setImporting] = useState<File | null>(null);
-  const [received, setReceived] = useState<ReceivedShare[]>([]);
+  const received = useQuery(['receivedShares', team.id], () => teamSharing.received(), ON_OPEN).data?.shares ?? NONE_RECEIVED;
   /** The template gallery, read when its tab is open; why it could not be read is said on its tab only, until it is read. */
   const templates = useTemplates(scope === 'templates');
   const gallery = templates.data ?? null;
@@ -172,19 +175,9 @@ export function Home({ team }: { team: Me['teams'][number] }) {
     if (returns) {
       invalidate(['dashboards']);
       invalidate(['templates']);
+      invalidate(['receivedShares']);
     }
   }, [returns]);
-  useEffect(() => {
-    let live = true;
-    teamSharing.received().then(
-      (r) => live && setReceived(r.shares),
-      () => live && setReceived([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [team.id, returns]);
-
 
   const changeView = (v: View) => {
     setView(v);

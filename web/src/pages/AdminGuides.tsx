@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -658,32 +658,22 @@ function ImportSummary({ team, result, onClose }: { team: string; result: GuideI
   );
 }
 
+const NEW_GUIDE: GuideText = { name: '', description: '', body: '' };
+
 /** Writes a new guide, or changes one (name is '' for a new one); onDone gets the name it was saved with. */
 export function GuideForm({ team, name, onDone, onCancel }: { team: string; name: string; onDone: (saved: string) => Promise<void>; onCancel: () => void }) {
   const uid = useId();
   const isNew = name === '';
-  const [form, setForm] = useState<GuideText | null>(isNew ? { name: '', description: '', body: '' } : null);
+  // A guide to change is read once the form shows. What is typed or imported over it stays, whatever is read since.
+  const { data: guide, error: unread } = useQuery(isNew ? null : ['guide', team, name], () => admin.guide(team, name), FORMS);
+  const [typed, setTyped] = useState<GuideText | null>(null);
+  const form: GuideText | null = typed ?? (isNew ? NEW_GUIDE : guide ? { name: guide.name, description: guide.description, body: guide.body } : null);
   // Typed or imported and not saved: closing the tab asks first.
   const [touched, setTouched] = useState(false);
   const markSaved = useUnsaved(touched);
   const [note, setNote] = useState('');
-  const load = useAction();
   const save = useAction();
   const file = useRef<HTMLInputElement>(null);
-
-  // A guide to change is read once it shows; an answer for one closed meanwhile is dropped.
-  useEffect(() => {
-    if (isNew) return;
-    let live = true;
-    void load.run(async () => {
-      const g = await admin.guide(team, name);
-      if (live) setForm({ name: g.name, description: g.description, body: g.body });
-    });
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [team, name, isNew]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -699,9 +689,9 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
   const importFile = (f: File) =>
     void save.run(async () => {
       const parsed = parseSkillFile(await readText(f));
-      setForm((cur) => ({
-        name: parsed.name || cur?.name || guideNameFrom(f.name.replace(/(\.skill)?\.md$/i, '')),
-        description: parsed.description || cur?.description || '',
+      setTyped((cur) => ({
+        name: parsed.name || (cur ?? form)?.name || guideNameFrom(f.name.replace(/(\.skill)?\.md$/i, '')),
+        description: parsed.description || (cur ?? form)?.description || '',
         body: parsed.body,
       }));
       setNote(t('team.guides.imported', { file: f.name }));
@@ -711,8 +701,8 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
   if (!form) {
     return (
       <div className="panel">
-        <ErrorText>{load.error}</ErrorText>
-        {!load.error && <p className="muted">{t('app.loading')}</p>}
+        <ErrorText>{unread}</ErrorText>
+        {!unread && <p className="muted">{t('app.loading')}</p>}
         <div className="row">
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             {t('common.cancel')}
@@ -723,7 +713,7 @@ export function GuideForm({ team, name, onDone, onCancel }: { team: string; name
   }
 
   const set = (key: keyof GuideText) => (e: { target: { value: string } }) => {
-    setForm({ ...form, [key]: e.target.value });
+    setTyped({ ...form, [key]: e.target.value });
     setTouched(true);
   };
 

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, useId } from 'react';
 import { LayoutGrid, Plus, Search, Sparkles } from 'lucide-react';
-import { api, datasets, errorText, type ComponentExample, type FrameComponents } from '../../api';
+import { datasets, errorText, type ComponentExample, type FrameComponents } from '../../api';
 import { currentLanguage, t, type MessageKey } from '../../i18n';
 import { matches } from '../../lib/text';
+import { useComponentExamples, useTeamData } from '../../queries';
 import { useTabActive } from '../../tabs';
 import { Dialog, ErrorText, Icon } from '../../ui';
 import { frameAddress } from './frame';
@@ -69,23 +70,12 @@ export function BlockLibrary(props: {
 }) {
   const uid = useId();
   const active = useTabActive();
-  const [specs, setSpecs] = useState<ComponentExample[] | null>(null);
+  const { data: specs, error } = useComponentExamples();
   /** The team's datasets; null until they are read. */
-  const [teamDatasets, setTeamDatasets] = useState<string[] | null>(null);
-  const [teamError, setTeamError] = useState('');
-  const [error, setError] = useState('');
+  const { data: team, error: teamError } = useTeamData();
+  const teamDatasets = team?.datasets.map((d) => d.name) ?? null;
   const [query, setQuery] = useState('');
   const [focus, setFocus] = useState<string | null>(props.start ?? null);
-  useEffect(() => {
-    api.componentExamples().then(
-      (r) => setSpecs(r.components),
-      (err: unknown) => setError(errorText(err)),
-    );
-    api.teamData().then(
-      (r) => setTeamDatasets(r.datasets.map((d) => d.name)),
-      (err: unknown) => setTeamError(errorText(err)),
-    );
-  }, []);
 
   const groups = useMemo(() => {
     if (!specs) return [];

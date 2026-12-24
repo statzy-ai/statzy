@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import type { Dashboard, FilterValues } from '../../api';
 import { useNavigate } from '../../router';
 import { filterValuesFrom, toParams } from './filters';
@@ -30,8 +30,7 @@ export function useFilterAddress(o: {
   const activeTab = tabs.some((x) => x.id === tab) ? tab : tabs[0]?.id;
   const valuesKey = JSON.stringify(values);
 
-  useEffect(() => {
-    if (!shownVersion) return;
+  const write = useEffectEvent(() => {
     const url = toParams(values);
     if (version) url.set('version', version);
     if (activeTab && activeTab !== tabs[0]?.id) url.set('tab', activeTab);
@@ -39,8 +38,10 @@ export function useFilterAddress(o: {
     if (chat) url.set('chat', chat);
     const qs = url.toString();
     navigate(`/d/${encodeURIComponent(name)}${qs ? `?${qs}` : ''}`, { silent: true });
-    // The values are read through their key; the rest of the address goes with the version on screen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // The values are read through their key; the rest of the address goes with the version on screen.
+  useEffect(() => {
+    if (shownVersion) write();
   }, [shownVersion, valuesKey, activeTab, chat]);
 
   /** Goes to a version of the page (draft, a number, or the published one with null), with the filters on screen. */

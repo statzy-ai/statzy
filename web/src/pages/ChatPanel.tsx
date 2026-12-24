@@ -1,5 +1,6 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, useId } from 'react';
+import { Fragment, memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, useId } from 'react';
 import {
+  activeTeamId,
   chat,
   errorText,
   type AiUsage,
@@ -12,9 +13,10 @@ import {
   type ConversationUsage,
   type Mention,
   type Mentionables,
-  type ModelChoices,
   type SavedQuestion,
 } from '../api';
+import { ON_OPEN, setQueryData, useQuery } from '../lib/query';
+import { readMentionables, useChatModels, useMentionables } from '../queries';
 import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS } from '../../../src/shared/chat';
 import { ModelPicker } from './chat/ModelPicker';
 import { AnalysisAnswer, AnswerActions, EvidenceChip, EvidenceDialog, VisualCard } from './AnalysisAnswer';
@@ -42,6 +44,11 @@ import { draftChatHref, pageChatHref } from './chat/links';
 import { commandOptions, ComposerMenu, mentionOptions, mentionsIn, menuTrigger, type Command, type MenuOption } from './chat/composer';
 import { useSuggestions } from '../suggestions';
 import { Segmented } from '../choices';
+
+/** Nothing to name with @: what the menu offers when the team's could not be read. */
+const NOTHING_TO_NAME: Mentionables = { datasets: [], dashboards: [], guides: [] };
+/** No saved questions yet: the same empty list each time, so what is worked out from it is not again. */
+const NONE_SAVED: SavedQuestion[] = [];
 
 /** Reads of it in a row that may fail before the panel stops waiting and says why. */
 const ELSEWHERE_MISSES = 5;
@@ -508,6 +515,8 @@ const ChangeCard = memo(function ChangeCard(props: {
   );
 });
 
+const savedQuestions = () => ['savedQuestions', activeTeamId()];
+
 export function ChatPanel(props: ChatPanelProps) {
   const uid = useId();
   const navigate = useNavigate();
@@ -533,13 +542,10 @@ export function ChatPanel(props: ChatPanelProps) {
   /** An answer that did not finish: the message to ask again, or to say continue when something was kept. */
   const [retry, setRetry] = useState<{ text: string; files: { id: string; name: string; kind: 'image' | 'pdf' | 'text' }[]; stored: boolean } | null>(null);
   /** The models the team may choose, and the conversation's choice (null: its task's model). */
-  const [choices, setChoices] = useState<ModelChoices | null>(null);
+  const choices = useChatModels().data ?? null;
   const [chosen, setChosen] = useState<string | null>(null);
   /** What the open conversation has cost, and how full it is. */
   const [meter, setMeter] = useState<ConversationUsage | null>(null);
-  useEffect(() => {
-    chat.models().then(setChoices, () => setChoices(null));
-  }, []);
   const abort = useRef<AbortController | null>(null);
   const turn = useRef(0);
   const newBlock = useRef(true);
@@ -548,25 +554,11 @@ export function ChatPanel(props: ChatPanelProps) {
   /** Where the caret is in the box, and whether the box has the focus: what is typed there may open the menu. */
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
-  /** What the person may name with @, read the first time they type it; and what they picked from the menu. */
-  const [known, setKnown] = useState<Mentionables | null>(null);
-  const knownAsked = useRef(false);
+  /** What the person picked from the @ menu. */
   const [picked, setPicked] = useState<Mention[]>([]);
-  /** What may be named with @, read once (kept for the panel's life). */
-  const readKnown = async () => {
-    knownAsked.current = true;
-    const read = await chat.mentionables().catch(() => null);
-    if (read) setKnown(read);
-    return read;
-  };
-  /** The person's saved questions in this team. */
-  const [saved, setSaved] = useState<SavedQuestion[]>([]);
-  useEffect(() => {
-    chat.savedQuestions().then(
-      (r) => setSaved(r.questions),
-      () => setSaved([]),
-    );
-  }, []);
+  /** The person's saved questions in this team, the same in every conversation open. */
+  const saved = useQuery(savedQuestions(), () => chat.savedQuestions().then((r) => r.questions), ON_OPEN).data ?? NONE_SAVED;
+  const setSaved = (change: (now: SavedQuestion[]) => SavedQuestion[]) => setQueryData<SavedQuestion[]>(savedQuestions(), (now) => change(now ?? NONE_SAVED));
   /** The @ whose menu was closed with Escape: it stays closed until another is typed. */
   const [dismissed, setDismissed] = useState<number | null>(null);
   /** Where to put the caret once the box shows a pick. */
@@ -711,7 +703,7 @@ export function ChatPanel(props: ChatPanelProps) {
 
   useEffect(() => setUsage(props.usage), [props.usage]);
 
-  useEffect(() => {
+  const fill = useEffectEvent(() => {
     if (!props.draft) return;
     setText(props.draft.text);
     if (props.draft.mode) setNewMode(props.draft.mode);
@@ -721,10 +713,10 @@ export function ChatPanel(props: ChatPanelProps) {
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
     });
-    // Only a new request (a new seq) fills the box: the analysis page makes its draft object on every draw,
-    // and the person may have typed over the text since.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.draft?.seq]);
+  });
+  // Only a new request (a new seq) fills the box: the analysis page makes its draft object on every draw,
+  // and the person may have typed over the text since.
+  useEffect(() => fill(), [props.draft?.seq]);
 
   // Selecting something is the start of a question about it.
   useEffect(() => {
@@ -906,7 +898,7 @@ export function ChatPanel(props: ChatPanelProps) {
       setItems((prev) => [...prev, ...attached, bubble]);
       newBlock.current = true;
       // A name typed or brought back in full (a saved question) counts too: the list is read for it if it was not yet.
-      const names = known ?? (/(?:^|\s)@[a-z0-9]/i.test(body) ? await readKnown() : null);
+      const names = /(?:^|\s)@[a-z0-9]/i.test(body) ? ((await readMentionables()) ?? null) : null;
       const mentions = mentionsIn(body, pickedNow, names);
       const conversation = id;
       // A broken connection is followed again; another server process running it, read until the answer ends there.
@@ -959,11 +951,11 @@ export function ChatPanel(props: ChatPanelProps) {
    * draw, so with the files in the tray then and the page as it is then, not those of the message before.
    */
   const [next, setNext] = useState<string | null>(null);
+  const sendNow = useEffectEvent((message: string) => void send(message));
   useEffect(() => {
     if (next === null || running || loading || attachments.busy) return;
     setNext(null);
-    void send(next);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    sendNow(next);
   }, [next, running, loading, attachments.busy]);
 
   /** A copy of this analysis before a turn: its question in the box to change it, or asked again at once. */
@@ -1035,11 +1027,8 @@ export function ChatPanel(props: ChatPanelProps) {
   const trigger = useMemo(() => menuTrigger(text, caret), [text, caret]);
   const menuOpen = focused && trigger !== null && dismissed !== trigger.start;
   const mentioning = menuOpen && trigger?.char === '@';
-  useEffect(() => {
-    if (!mentioning || knownAsked.current) return;
-    knownAsked.current = true;
-    chat.mentionables().then(setKnown, () => setKnown({ datasets: [], dashboards: [], guides: [] }));
-  }, [mentioning]);
+  const nameable = useMentionables(mentioning);
+  const known = nameable.data ?? (nameable.error ? NOTHING_TO_NAME : null);
   // A menu closed with Escape opens again once what opened it is gone and typed again.
   const triggered = trigger !== null;
   useEffect(() => {

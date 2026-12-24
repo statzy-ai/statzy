@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
 import { AppWindow, Archive, CopyPlus, Ellipsis, Eye, FileArchive, FolderInput, History, Languages, Link as LinkIcon, MessageSquare, MousePointerClick, Share2, MonitorPlay } from 'lucide-react';
-import { api, type Dashboard } from '../../api';
+import { activeTeamId, api, type Dashboard } from '../../api';
 import { t } from '../../i18n';
+import { useQuery } from '../../lib/query';
 import { useNavigate, type Navigate } from '../../router';
 import { Icon } from '../../ui';
 import { Menu, type MenuEntry } from '../../menu';
@@ -74,10 +74,7 @@ export function MoreMenu(props: MoreMenuProps) {
   const { dash, busy } = props;
   const navigate = useNavigate();
   // The areas a dashboard can move to.
-  const [areas, setAreas] = useState<{ id: string; name: string }[] | null>(null);
-  useEffect(() => {
-    if (dash.can_edit && areas === null) api.areas().then((r) => setAreas(r.areas), () => setAreas([]));
-  }, [dash.can_edit, areas]);
+  const areas = useQuery(dash.can_edit ? ['areas', activeTeamId()] : null, () => api.areas()).data?.areas ?? [];
   const here = dash.area?.id ?? '';
 
   // Read when the menu opens: the areas may have come in since.
@@ -88,7 +85,7 @@ export function MoreMenu(props: MoreMenuProps) {
       if (i > 0 && items[i - 1]!.group !== item.group) list.push({ id: `sep-${item.id}`, separator: true });
       list.push({ id: item.id, label: item.label, icon: item.icon, title: item.title, disabled: item.disabled, className: item.narrow ? 'more-narrow' : undefined, onSelect: item.run });
       // A team without areas has nowhere to move a dashboard: no lone "No area" to pick.
-      if (item.id === 'duplicate' && dash.can_edit && areas !== null && areas.length > 0) {
+      if (item.id === 'duplicate' && dash.can_edit && areas.length > 0) {
         list.push({ id: 'move', heading: t('dash.moveTo'), icon: FolderInput });
         for (const a of [{ id: '', name: t('dash.move.none') }, ...areas]) {
           list.push({

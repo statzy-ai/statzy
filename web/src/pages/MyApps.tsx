@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { AppWindow, LogIn, Unplug } from 'lucide-react';
 import { activeTeamId, api, type MyAppAccount } from '../api';
 import { t } from '../i18n';
@@ -34,14 +34,15 @@ export function MyAppsSection() {
   }, [back, data]);
   const go = useNavigate();
   const { path } = useLocation();
-  useEffect(() => {
-    if (!back.app && !back.error) return;
+  const forget = useEffectEvent(() => {
     const toApps = location.hash === '#apps';
     // Through the tab, so the address it keeps for itself forgets the flags too.
     go(`${path}${location.hash}`, { replace: true });
     if (toApps) section.current?.scrollIntoView();
-    // Once, for what the address said on arriving.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // Once, for what the address said on arriving.
+  useEffect(() => {
+    if (back.app || back.error) forget();
   }, [back]);
 
   if (!data) return error ? <LoadFailed error={error} retry={reload} /> : null;

@@ -76,6 +76,9 @@ export default defineConfig(
    */
   {
     files: ['web/src/**/*.{ts,tsx}'],
+    // No comment turns a rule off here. An effect that must not run again for something it reads takes that from a
+    // useEffectEvent, which says so in the code and always sees the page as it is now.
+    linterOptions: { noInlineConfig: true },
     rules: {
       'no-restricted-imports': [
         'error',

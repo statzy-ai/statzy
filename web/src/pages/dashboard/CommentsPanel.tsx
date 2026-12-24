@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, MessageSquarePlus, RotateCcw } from 'lucide-react';
-import { api, errorText, type CommentInput, type CommentList, type CommentPerson, type CommentThread, type DashboardComment } from '../../api';
+import { activeTeamId, api, errorText, type CommentInput, type CommentList, type CommentPerson, type CommentThread, type DashboardComment } from '../../api';
 import { relativeTime, t } from '../../i18n';
 import { confirmAction, ErrorText, Icon } from '../../ui';
+import { ON_OPEN, setQueryData, useQuery } from '../../lib/query';
 import { matches } from '../../lib/text';
 import { Segmented } from '../../choices';
 import { useSuggestions } from '../../suggestions';
@@ -67,10 +68,10 @@ export function CommentBox(props: {
     area.current.setSelectionRange(caret, caret);
     setCaret(null);
   }, [caret]);
-  /** The people whose name matches what follows an @ just before the caret. */
-  const matching = (q: string | null) => (q === null ? [] : props.people.filter((p) => !p.me && matches(p.name, q)).slice(0, 6));
   const queryAt = (value: string, caret: number) => /(?:^|\s)@([^\s@]{0,30})$/.exec(value.slice(0, caret))?.[1] ?? null;
-  const suggestions = useMemo(() => matching(query), [query, props.people]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The people whose name matches what follows an @ just before the caret. */
+  const { people } = props;
+  const suggestions = useMemo(() => (query === null ? [] : people.filter((p) => !p.me && matches(p.name, query)).slice(0, 6)), [query, people]);
   const open = suggestions.length > 0;
 
   const look = (value: string, caret: number) => setQuery(queryAt(value, caret));
@@ -288,49 +289,40 @@ export function CommentsPanel(props: {
   /** An archived dashboard: comments are read, not written. */
   readOnly: boolean;
 }) {
-  const [data, setData] = useState<CommentList | null>(null);
-  const [error, setError] = useState('');
+  const key = ['comments', activeTeamId(), props.name];
+  const { data, error } = useQuery(key, () => api.comments(props.name), ON_OPEN);
+  /** What a change answered goes in the list, without reading it again. */
+  const setThreads = (change: (now: CommentThread[]) => CommentThread[]) => setQueryData<CommentList | undefined>(key, (now) => now && { ...now, threads: change(now.threads) });
   const [filter, setFilter] = useState<Filter>('open');
   const [composing, setComposing] = useState<string | null>(null);
-  const onCount = useRef(props.onOpenCount);
-  onCount.current = props.onOpenCount;
 
+  // A thread an email's link asks for, resolved since: its list is the one shown, once the threads are here.
+  const read = data !== undefined;
+  const showAsked = useEffectEvent((id: string) => {
+    if (data?.threads.find((th) => th.id === id)?.resolved) setFilter('resolved');
+  });
   useEffect(() => {
-    let live = true;
-    api.comments(props.name).then(
-      (d) => {
-        if (!live) return;
-        setData(d);
-        const focused = props.focus ? d.threads.find((th) => th.id === props.focus) : undefined;
-        if (focused?.resolved) setFilter('resolved');
-      },
-      (err: unknown) => live && setError(errorText(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [props.name, props.focus]);
+    if (read && props.focus) showAsked(props.focus);
+  }, [read, props.focus]);
 
+  const count = useEffectEvent((n: number) => props.onOpenCount(n));
   useEffect(() => {
-    if (data) onCount.current(data.threads.filter((th) => !th.resolved).length);
+    if (data) count(data.threads.filter((th) => !th.resolved).length);
   }, [data]);
 
   // A selection asks to comment on its block.
-  const started = useRef(props.onStarted);
-  started.current = props.onStarted;
+  const started = useEffectEvent(() => props.onStarted());
   useEffect(() => {
     if (props.startOn) {
       setComposing(props.startOn);
       setFilter('open');
-      started.current();
+      started();
     }
   }, [props.startOn]);
 
-  if (error) return <ErrorText>{error}</ErrorText>;
-  if (!data) return <p className="muted">{t('app.loading')}</p>;
+  if (!data) return error ? <ErrorText>{error}</ErrorText> : <p className="muted">{t('app.loading')}</p>;
 
-  const changed = (thread: CommentThread | null, id: string) =>
-    setData((now) => (now ? { ...now, threads: thread ? now.threads.map((th) => (th.id === id ? thread : th)) : now.threads.filter((th) => th.id !== id) } : now));
+  const changed = (thread: CommentThread | null, id: string) => setThreads((now) => (thread ? now.map((th) => (th.id === id ? thread : th)) : now.filter((th) => th.id !== id)));
   const shown = data.threads.filter((th) => th.resolved === (filter === 'resolved'));
   const known = new Set(props.blocks.map((b) => b.name));
   const groups = [
@@ -338,13 +330,13 @@ export function CommentsPanel(props: {
     // Blocks no longer in the version on screen keep their threads.
     { key: '', label: t('cm.otherBlocks'), threads: shown.filter((th) => !known.has(th.block)) },
   ].filter((g) => g.threads.length);
-  const count = (f: Filter) => data.threads.filter((th) => th.resolved === (f === 'resolved')).length;
+  const total = (f: Filter) => data.threads.filter((th) => th.resolved === (f === 'resolved')).length;
   const blockName = composing ?? props.blocks[0]?.name ?? '';
 
   return (
     <div className="stack comments-panel">
       <div className="row spread">
-        <Segmented label={t('cm.filter')} value={filter} options={['open', 'resolved'] as const} text={(f) => t(f === 'open' ? 'cm.open' : 'cm.resolved', { n: count(f) })} onChange={setFilter} />
+        <Segmented label={t('cm.filter')} value={filter} options={['open', 'resolved'] as const} text={(f) => t(f === 'open' ? 'cm.open' : 'cm.resolved', { n: total(f) })} onChange={setFilter} />
         {!props.readOnly && composing === null && props.blocks.length > 0 && (
           <button type="button" className="btn btn-small" onClick={() => setComposing(props.blocks[0]!.name)}>
             <Icon icon={MessageSquarePlus} />
@@ -371,7 +363,7 @@ export function CommentsPanel(props: {
             autoFocus
             onSubmit={async (input) => {
               const r = await api.startComment(props.name, blockName, input);
-              setData((now) => (now ? { ...now, threads: [...now.threads, r.thread] } : now));
+              setThreads((now) => [...now, r.thread]);
               setComposing(null);
             }}
             onCancel={() => setComposing(null)}

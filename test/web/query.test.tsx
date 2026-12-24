@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { request } from '../../web/src/api/client';
-import { clearQueries, FORMS, invalidate, invalidateOn, ON_OPEN, setQueryData, useQuery, type QueryOptions } from '../../web/src/lib/query';
+import { clearQueries, FORMS, invalidate, invalidateOn, ON_OPEN, readQuery, setQueryData, useQuery, type QueryOptions } from '../../web/src/lib/query';
 // The app's rules: which changes make which lists old.
-import { installationOptions, startOptions, useComponents, useTemplates } from '../../web/src/queries';
-import { account, api } from '../../web/src/api';
+import { installationOptions, startOptions, useComponents, useTemplates, useViews } from '../../web/src/queries';
+import { account, api, views } from '../../web/src/api';
 
 /** One read of the server per key, shared by whoever shows it, read again when invalidated. */
 
@@ -269,6 +269,29 @@ describe('what a page reads', () => {
   });
 });
 
+describe('what an action reads, outside the page', () => {
+  it('takes what a page already read, and asks when there is nothing or it is old', async () => {
+    const fn = vi.fn(async () => 'names');
+    expect(await readQuery(['names'], fn, 60_000)).toBe('names');
+    expect(await readQuery(['names'], fn, 60_000)).toBe('names');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(await readQuery(['names'], fn, 0)).toBe('names');
+    expect(fn).toHaveBeenCalledTimes(2);
+    // A page that shows the same key afterwards has it at once.
+    expect(renderHook(() => useQuery(['names'], fn, { staleMs: 60_000 })).result.current.data).toBe('names');
+  });
+
+  it('gives nothing when it could not be read, and does not say so to the page that shows it next', async () => {
+    const fails = vi.fn(async (): Promise<string> => {
+      throw new Error('no answer');
+    });
+    expect(await readQuery(['names'], fails, 60_000)).toBeUndefined();
+    const { result } = renderHook(() => useQuery(['names'], async () => 'names'));
+    expect(result.current.error).toBe('');
+    await waitFor(() => expect(result.current.data).toBe('names'));
+  });
+});
+
 describe('the reads several pages share', () => {
   const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
@@ -312,6 +335,26 @@ describe('the reads several pages share', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok({ tag: 'pt-x-a', versions: [] }));
     await act(() => request('POST', '/api/admin/teams/acme/sales/components/pt-x-a/2/review', { decision: 'approve' }));
     await waitFor(() => expect(components).toHaveBeenCalledTimes(2));
+    vi.restoreAllMocks();
+  });
+
+  it('lists a dashboard’s saved views once for its menu and for a delivery, and again when one is saved', async () => {
+    const list = vi.spyOn(views, 'list').mockResolvedValue({ views: [] });
+    function Views({ name }: { name: string }) {
+      const q = useViews('weekly');
+      return <p data-testid={name}>{q.data ? 'ready' : 'waiting'}</p>;
+    }
+    render(
+      <>
+        <Views name="menu" />
+        <Views name="delivery" />
+      </>,
+    );
+    await waitFor(() => expect(screen.getByTestId('delivery').textContent).toBe('ready'));
+    expect(list).toHaveBeenCalledTimes(1);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok({ view: {} }));
+    await act(() => request('POST', '/api/dashboards/weekly/views', { name: 'North' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     vi.restoreAllMocks();
   });
 

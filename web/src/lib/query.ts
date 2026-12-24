@@ -186,6 +186,20 @@ export function clearQueries() {
   }
 }
 
+/**
+ * What a key holds, asked first if it is not there or is old: for what an action needs, outside what is drawn. Nothing
+ * if it could not be read.
+ */
+export async function readQuery<T>(key: QueryKey, fn: (signal: AbortSignal) => Promise<T>, staleMs: number): Promise<T | undefined> {
+  const k = id(key);
+  const e = entryOf(k);
+  e.fn ??= fn;
+  if (!e.at || Date.now() - e.at >= staleMs) await fetchEntry(k);
+  // Shown by nobody: what failed is not said to whoever shows it next, and it is forgotten in its time.
+  if (!e.listeners.size) leave(k, e, true);
+  return e.data as T | undefined;
+}
+
 export interface Query<T> {
   data: T | undefined;
   error: string;

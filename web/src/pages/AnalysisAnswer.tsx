@@ -2,8 +2,9 @@ import { memo, useEffect, useRef, useState, useMemo, useId } from 'react';
 import { CircleAlert, CircleCheck, CircleHelp, ThumbsDown, ThumbsUp, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { FrameLeft } from './dashboard/FrameLeft';
 import { useFrameHost } from './dashboard/useFrameHost';
+import { FORMS, useQuery } from '../lib/query';
 import { useDashboards } from '../queries';
-import { api, chat, errorText, type AnalysisAnswer as Answer, type ChatChange, type Evidence, type RatingSummary } from '../api';
+import { activeTeamId, api, chat, errorText, type AnalysisAnswer as Answer, type ChatChange, type Evidence, type RatingSummary } from '../api';
 import { useNavigate } from '../router';
 import { useTabActive } from '../tabs';
 import { type MessageKey, plural, relativeTime, t, useLanguage, usualLocale } from '../i18n';
@@ -368,38 +369,17 @@ function PinMenu({
   const navigate = useNavigate();
   const all = useDashboards('all');
   const dashboards = useMemo(() => all.data?.filter((d) => d.can_edit) ?? null, [all.data]);
-  const [name, setName] = useState(current ?? '');
-  const [tabs, setTabs] = useState<{ id: string; label: string }[]>([]);
-  const [tab, setTab] = useState(currentTab ?? '');
+  // The dashboard on screen when it is one the person can edit, else the first that is.
+  const [chosen, setName] = useState(current ?? '');
+  const name = !dashboards || dashboards.some((d) => d.name === chosen) ? chosen : (dashboards[0]?.name ?? '');
+  const draft = useQuery(name ? ['draftToPin', activeTeamId(), name] : null, () => api.dashboard(name, 'draft'), FORMS);
+  const tabs = draft.data?.doc.tabs ?? [];
+  const [chosenTab, setTab] = useState(currentTab ?? '');
+  const tab = tabs.some((x) => x.id === chosenTab) ? chosenTab : (tabs[0]?.id ?? '');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, setError] = useState('');
+  const error = failed || all.error;
   const [done, setDone] = useState<{ dashboard: string; title: string; version: number } | null>(null);
-
-  useEffect(() => {
-    if (all.error) setError(all.error);
-  }, [all.error]);
-  useEffect(() => {
-    if (!dashboards) return;
-    // The dashboard on screen when it is one the person can edit, else the first that is.
-    setName((now) => (dashboards.some((d) => d.name === now) ? now : (dashboards[0]?.name ?? '')));
-  }, [dashboards]);
-
-  useEffect(() => {
-    if (!name) return;
-    let live = true;
-    api.dashboard(name, 'draft').then(
-      (d) => {
-        if (!live) return;
-        const list = d.doc.tabs ?? [];
-        setTabs(list);
-        setTab((t) => (list.some((x) => x.id === t) ? t : (list[0]?.id ?? '')));
-      },
-      () => live && setTabs([]),
-    );
-    return () => {
-      live = false;
-    };
-  }, [name]);
 
   const pin = async () => {
     setBusy(true);

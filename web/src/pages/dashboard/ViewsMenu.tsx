@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Bookmark, Trash2, Users, UserX } from 'lucide-react';
 import { errorText, views as viewsApi, type FilterValues, type SavedView } from '../../api';
 import { t } from '../../i18n';
+import { useViews } from '../../queries';
 import { confirmAction, ErrorText, Icon, Popover } from '../../ui';
 import { filterValuesFrom } from './filters';
 
@@ -30,39 +31,21 @@ export function ViewsMenu(props: {
   canShare: boolean;
   onApply: (choice: ViewChoice) => void;
 }) {
-  const [list, setList] = useState<SavedView[] | null>(null);
-  const [error, setError] = useState('');
+  const { data, error: unread, reload } = useViews(props.name);
+  const list = data ?? (unread ? [] : null);
+  const [failed, setError] = useState('');
+  const error = failed || unread;
   const [viewName, setViewName] = useState('');
   const [asDefault, setAsDefault] = useState(false);
   const [shared, setShared] = useState(false);
   const [busy, setBusy] = useState(false);
   const { name, onApply } = props;
 
-  const load = () =>
-    viewsApi.list(name).then(
-      (r) => setList(r.views),
-      (err: unknown) => setError(errorText(err)),
-    );
-  useEffect(() => {
-    let live = true;
-    viewsApi.list(name).then(
-      (r) => live && setList(r.views),
-      (err: unknown) => {
-        if (!live) return;
-        setList([]);
-        setError(errorText(err));
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [name]);
-
   const run = (action: () => Promise<unknown>) => {
     setBusy(true);
     setError('');
     action()
-      .then(load)
+      .then(reload)
       .catch((err: unknown) => setError(errorText(err)))
       .finally(() => setBusy(false));
   };

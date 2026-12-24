@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { activeTeamId, api, chat, isApiError, sharing, teamSharing, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
-import { invalidate, invalidateOn, ON_OPEN, setQueryData, useQuery, type Query } from './lib/query';
+import { activeTeamId, api, chat, isApiError, sharing, teamSharing, views, type ComponentSpec, type DashboardAccess, type DashboardSummary, type DashboardTeams } from './api';
+import { invalidate, invalidateOn, ON_OPEN, readQuery, setQueryData, useQuery, type Query } from './lib/query';
 import type { DashboardScope } from '../../src/shared/api/dashboards';
 
 /**
@@ -12,7 +12,7 @@ import type { DashboardScope } from '../../src/shared/api/dashboards';
  */
 
 // An organization's or a team's assistant settings change it (turning it on, its models, a budget).
-invalidateOn(/^\/api\/admin\/orgs\/[^/]+(\/teams\/[^/]+)?\/ai(\/|$)/, ['chatStatus']);
+invalidateOn(/^\/api\/admin\/orgs\/[^/]+(\/teams\/[^/]+)?\/ai(\/|$)/, ['chatStatus'], ['chatModels']);
 
 // What adds, removes, renames, moves or publishes a dashboard (the sample data makes one too): the lists read again.
 // Editing a draft does not, nor do comments, views or deliveries; a star changes the lists in place (markFavourite).
@@ -40,10 +40,16 @@ invalidateOn(/^\/api\/admin\/(?!teams\/[^/]+\/[^/]+\/dashboards\/)/, ['admin']);
 // The team's data: its connections and datasets, the files that are its tables, the metrics said over its datasets
 // (certified for a version of one) and its calendar. Trying a query or a metric changes nothing.
 invalidateOn(/^\/api\/datasets\/(?!preview$)/, ['teamData'], ['metrics']);
-invalidateOn(/^\/api\/files([/?]|$)/, ['files'], ['teamData']);
+invalidateOn(/^\/api\/files([/?]|$)/, ['files'], ['teamData'], ['createOptions']);
 invalidateOn(/^\/api\/admin\/teams\/[^/]+\/[^/]+\/(connections|datasets|areas|members)(\/|$)/, ['teamData'], ['files'], ['metrics']);
 invalidateOn(/^\/api\/metrics(\/(?!preview$)|$)/, ['metrics']);
 invalidateOn(/^\/api\/events(\/|$)/, ['events']);
+
+// What a dashboard's look and its menu offer: the organization's design systems and the team's areas.
+invalidateOn(/^\/api\/admin\/.*\/design-systems?(\/|$)/, ['designSystems']);
+invalidateOn(/^\/api\/admin\/teams\/[^/]+\/[^/]+\/areas(\/|$)/, ['areas']);
+// A dashboard's saved views, listed in its menu and offered for a delivery.
+invalidateOn(/^\/api\/dashboards\/[^/]+\/views(\/|$)/, ['views']);
 
 // The person's own: the notes the assistant keeps (one it proposed is saved by confirming its card), their tokens and
 // their accounts in the team's applications.
@@ -75,6 +81,37 @@ export function useTemplates(on: boolean) {
   return useQuery(on ? ['templates', activeTeamId()] : null, () => api.templates());
 }
 
+/** How long what changes seldom is taken as it was read: five minutes. */
+const SELDOM = { staleMs: 5 * 60_000 };
+
+/** The models the team may choose for a conversation. */
+export function useChatModels() {
+  return useQuery(['chatModels', activeTeamId()], () => chat.models(), { staleMs: 60_000 });
+}
+
+/** What the person may name with @ in a message: read the first time they type one (off: not asked). */
+export function useMentionables(on: boolean) {
+  return useQuery(on ? ['mentionables', activeTeamId()] : null, () => chat.mentionables(), SELDOM);
+}
+
+/** The same, for a message about to be sent. */
+export const readMentionables = () => readQuery(['mentionables', activeTeamId()], () => chat.mentionables(), SELDOM.staleMs);
+
+/** The saved views of a dashboard: the person's own, and those an editor shared. */
+export function useViews(name: string) {
+  return useQuery(['views', activeTeamId(), name], () => views.list(name).then((r) => r.views), ON_OPEN);
+}
+
+/** The components with an example of each, for the library of the studio. */
+export function useComponentExamples() {
+  return useQuery(['components', activeTeamId(), 'examples'], () => api.componentExamples().then((r) => r.components), SELDOM);
+}
+
+/** The design systems the active team's dashboards can pick. Off: not shown. */
+export function useDesignSystems(on: boolean) {
+  return useQuery(on ? ['designSystems', activeTeamId()] : null, () => api.designSystems(), SELDOM);
+}
+
 /** Where the active team's data comes from: its connections and datasets, and what the person may do with them. */
 export function useTeamData() {
   return useQuery(['teamData', activeTeamId()], () => api.teamData(), ON_OPEN);
@@ -82,7 +119,7 @@ export function useTeamData() {
 
 /** The components the active team's dashboards can use, with their attributes: they change only with plugins and the team's own components. */
 export function useComponents(on: boolean): Query<ComponentSpec[]> {
-  return useQuery(on ? ['components', activeTeamId()] : null, () => api.components().then((r) => r.components), { staleMs: 5 * 60_000 });
+  return useQuery(on ? ['components', activeTeamId()] : null, () => api.components().then((r) => r.components), SELDOM);
 }
 
 /*
@@ -125,8 +162,9 @@ export function useShareLinks(name: string, published: boolean) {
   return useQuery(published ? ['shareLinks', activeTeamId(), name] : null, () => sharing.links(name));
 }
 
-// "Send it to me" on a dashboard adds to the person's own deliveries, listed on their security page.
-invalidateOn(/^\/api\/dashboards\/[^/]+\/subscriptions$/, ['myDeliveries']);
+// "Send it to me" on a dashboard adds to the person's own deliveries, listed on their security page too; both can
+// stop one, or start it again.
+invalidateOn(/^\/api\/dashboards\/[^/]+\/subscriptions$|^\/api\/schedules\/[^/]+$/, ['myDeliveries'], ['personalDeliveries']);
 
 /** Every delivery the person sends to themselves, of the active team's dashboards; without a team, none. */
 export function useMyDeliveries() {

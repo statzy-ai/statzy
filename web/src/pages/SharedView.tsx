@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { ApiError, dataPaths, downloadFile, errorText, getJson, isApiError, linkBase, sharing, teamSharing, teamShareBase, type DashboardData, type FilterValues, type SharedDashboard } from '../api';
 import { StatzyMark } from '../brand';
@@ -136,28 +136,25 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   // In the reader's language when the page has translations into it, unless they ask for it as written.
   const [asWritten, setAsWritten] = useState(false);
   const lang = asWritten ? null : currentLanguage();
+  const open = useEffectEvent((): Promise<SharedDashboard> => (source.kind === 'link' ? sharing.open(source.token, key, lang) : teamSharing.open(source.id, lang)));
+  const notOpened = useEffectEvent((err: unknown) => {
+    if (isApiError(err, 401) && !fromTeam && err instanceof ApiError && err.code === 'share.token_needed') setDash('token');
+    else if (isApiError(err, 401) && !fromTeam) {
+      if (key) forgetKey(token);
+      setDash('password');
+    } else if (isApiError(err, 404)) setDash('gone');
+    else setDash({ failed: errorText(err) });
+  });
+  // The source by its key: the same link or share as a new object reads nothing again.
   useEffect(() => {
     let live = true;
-    (source.kind === 'link' ? sharing.open(source.token, key, lang) : teamSharing.open(source.id, lang)).then(
-      (d) => {
-        if (!live) return;
-        setDash(d);
-      },
-      (err: unknown) => {
-        if (!live) return;
-        if (isApiError(err, 401) && !fromTeam && err instanceof ApiError && err.code === 'share.token_needed') setDash('token');
-        else if (isApiError(err, 401) && !fromTeam) {
-          if (key) forgetKey(token);
-          setDash('password');
-        } else if (isApiError(err, 404)) setDash('gone');
-        else setDash({ failed: errorText(err) });
-      },
+    open().then(
+      (d) => live && setDash(d),
+      (err: unknown) => live && notOpened(err),
     );
     return () => {
       live = false;
     };
-    // The source by its key: the same link or share as a new object reads nothing again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceKey, key, attempt, lang]);
 
   const page = dash && typeof dash === 'object' && !('failed' in dash) ? dash : null;
@@ -170,7 +167,7 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   const shown = page ? String(page.version.number) : '';
 
   // The filters stay in a link's address, so it can be passed on as it is seen; an embedded page keeps how it looks, but not its token.
-  useEffect(() => {
+  const writeAddress = useEffectEvent(() => {
     if (!page || fromTeam) return;
     const url = toParams(values);
     if (activeTab && activeTab !== tabs[0]?.id) url.set('tab', activeTab);
@@ -178,8 +175,8 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
     for (const [k, v] of kept) url.set(k, v);
     const qs = url.toString();
     history.replaceState(null, '', `/${embed ? 'embed' : 's'}/${encodeURIComponent(token)}${qs ? `?${qs}` : ''}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown, valuesKey, activeTab]);
+  });
+  useEffect(() => writeAddress(), [shown, valuesKey, activeTab]);
 
   // The same reading as a dashboard's (debounced, other tabs loaded quietly, live data read again), from the share.
   const { data, loading, error, setError, reread } = usePageData({
@@ -227,8 +224,8 @@ export function SharedView({ source, theme, embed }: { source: SharedSource; the
   const hostFilters = useMemo(() => {
     if (!shownDash) return null;
     const fixedNames = new Set(shownDash.fixed ?? []);
-    return Object.fromEntries(Object.entries(values).filter(([k]) => !fixedNames.has(k.split('.')[0]!)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- valuesKey says the values changed.
+    // From their key, so the same filters as a new object tell the site nothing.
+    return Object.fromEntries(Object.entries(JSON.parse(valuesKey) as FilterValues).filter(([k]) => !fixedNames.has(k.split('.')[0]!)));
   }, [shownDash, valuesKey]);
   const told = useRef(false);
   useEffect(() => {

@@ -1,7 +1,8 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { errorText, oauthApi, type ConnectRequest } from '../api';
+import { errorText, oauthApi } from '../api';
 import { t } from '../i18n';
+import { FORMS, useQuery } from '../lib/query';
 import { ErrorText, Icon } from '../ui';
 import { AuthFrame } from './AuthFrame';
 
@@ -12,21 +13,13 @@ import { AuthFrame } from './AuthFrame';
  */
 export function OAuthConsent({ request, go = (url) => window.location.assign(url) }: { request: string; /** Where the browser goes with the answer (a test watches it). */ go?: (url: string) => void }) {
   const uid = useId();
-  const [view, setView] = useState<ConnectRequest | null>(null);
-  const [team, setTeam] = useState('');
+  const { data: view, error: unread } = useQuery(['connectRequest', request], () => oauthApi.request(request), FORMS);
+  const [chosen, setTeam] = useState<string | null>(null);
+  const team = chosen ?? view?.teams[0]?.ref ?? '';
   const [readOnly, setReadOnly] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, setError] = useState('');
+  const error = failed || unread;
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    oauthApi.request(request).then(
-      (v) => {
-        setView(v);
-        setTeam(v.teams[0]?.ref ?? '');
-      },
-      (err: unknown) => setError(errorText(err)),
-    );
-  }, [request]);
 
   const answer = async (allow: boolean) => {
     setBusy(true);

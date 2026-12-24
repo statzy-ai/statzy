@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { CalendarClock, History, Pause, Pencil, Play, RefreshCw, Trash2 } from 'lucide-react';
 import { admin, EXTRACT_EVERY, EXTRACT_KEEP, EXTRACT_OVERLAP, type DatasetExtract, type ExtractMode } from '../api';
 import { currentLanguage, plural, relativeTime, t } from '../i18n';
@@ -438,15 +438,16 @@ function IncrementalFields(props: { team: string; dataset: string; value: Increm
   const params = (data?.parameters ?? []).filter((p) => WATERMARK_TYPES.has(p.type));
   const columns = data?.columns ?? [];
   // Choose for the person what the dataset makes plain: its only such parameter, a column of the same type.
-  useEffect(() => {
-    if (!data) return;
+  const choose = useEffectEvent(() => {
     const param = params.find((p) => p.name === value.param) ?? (params.length === 1 ? params[0] : undefined);
     const fits = (c: { type: string }) => (param?.type === 'int' ? /INT/i.test(c.type) : /DATE|TIME/i.test(c.type));
     const column = columns.some((c) => c.name === value.column) ? value.column : (columns.find(fits)?.name ?? '');
     const keys = value.keys.filter((k) => columns.some((c) => c.name === k));
     if (param?.name !== value.param || column !== value.column || keys.length !== value.keys.length) onChange({ ...value, param: param?.name ?? '', column, keys });
-    // Only when the dataset's details arrive.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // When the dataset's details arrive; what the person chooses afterwards stays.
+  useEffect(() => {
+    if (data) choose();
   }, [data]);
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!data) return <p className="muted small">{t('app.loading')}</p>;

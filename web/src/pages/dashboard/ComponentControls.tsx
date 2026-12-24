@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, useId } from 'react';
+import { useMemo, useState, useId } from 'react';
 import { FORMATS } from '../../../../src/shared/template';
+import { ON_OPEN, setQueryData, useQuery } from '../../lib/query';
 import { useComponents } from '../../queries';
-import { api, errorText, type AssetInfo, type ComponentAttribute, type ComponentSpec, type DashboardData, type TouchEdit } from '../../api';
+import { activeTeamId, api, errorText, type AssetInfo, type ComponentAttribute, type ComponentSpec, type DashboardData, type TouchEdit } from '../../api';
 import { ASSET_TYPES, MAX_ASSET_BYTES } from '../../../../src/shared/assets';
 import { ErrorText, useAction } from '../../ui';
 import { plural, t } from '../../i18n';
@@ -319,26 +320,20 @@ function AttributeField(props: {
  */
 function AssetField(props: { id: string; label: string; hint: string; value: string | null; dashboard: string; context: ControlContext; busy: boolean; onChange: (value: string | null) => void }) {
   const { dashboard, value } = props;
-  const [assets, setAssets] = useState<AssetInfo[] | null>(null);
+  // One list for every image the component takes.
+  const key = ['assets', activeTeamId(), dashboard];
+  const { data: assets = null, error: unread } = useQuery(key, () => api.assets(dashboard).then((r) => r.assets), ON_OPEN);
+  const setAssets = (change: (now: AssetInfo[]) => AssetInfo[]) => setQueryData<AssetInfo[]>(key, (now) => change(now ?? []));
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let live = true;
-    api.assets(dashboard).then(
-      (r) => live && setAssets(r.assets),
-      (err: unknown) => live && setError(errorText(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [dashboard]);
+  const [failed, setError] = useState('');
+  const error = failed || unread;
   const upload = (file: File) => {
     setUploading(true);
     setError('');
     api
       .uploadAsset(dashboard, file)
       .then((saved) => {
-        setAssets((now) => [...(now ?? []).filter((a) => a.id !== saved.id), saved]);
+        setAssets((now) => [...now.filter((a) => a.id !== saved.id), saved]);
         props.onChange(saved.id);
       })
       .catch((err: unknown) => setError(errorText(err)))
@@ -353,7 +348,7 @@ function AssetField(props: { id: string; label: string; hint: string; value: str
   const remove = (a: AssetInfo) =>
     void removing.confirmRun(t('asset.removeConfirm', { name: a.name }), { confirm: t('asset.remove') }, async () => {
       await api.removeAsset(dashboard, a.id);
-      setAssets((now) => (now ?? []).filter((x) => x.id !== a.id));
+      setAssets((now) => now.filter((x) => x.id !== a.id));
     });
   return (
     <div className="field ctrl-asset" title={props.hint}>

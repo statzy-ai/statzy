@@ -1,29 +1,9 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { PLATFORM_SYSTEM, themeColors } from '../../../src/shared/design';
 import { ACCENT_NAMES, ACCENTS, DENSITIES, PAGE_FORMATS, PAGE_WIDTHS, type Look, type PageFormat } from '../../../src/shared/template';
-import { api, type DesignChoices, type DesignSystemInfo } from '../api';
+import type { DesignChoices, DesignSystemInfo } from '../api';
 import { t, type MessageKey } from '../i18n';
 import { ChoiceGroup, Segmented } from '../choices';
-
-/**
- * The design systems a team's dashboards can pick, loaded once while active; null until they come. Ones that
- * could not be read are asked for again the next time it turns active (the studio or the step opened again).
- */
-export function useDesignChoices(active: boolean): DesignChoices | null {
-  const [choices, setChoices] = useState<DesignChoices | null>(null);
-  useEffect(() => {
-    if (!active || choices) return;
-    let live = true;
-    api.designSystems().then(
-      (r) => live && setChoices(r),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [active, choices]);
-  return choices;
-}
 
 /** The design system a look is drawn with: the one it names, else the team's; null for the platform's look. */
 export function designOf(look: Look, choices: DesignChoices | null): DesignSystemInfo | null {

@@ -28,6 +28,7 @@ The files in `docs/` are also the pages of [statzy.app/docs](https://statzy.app/
 - Examples stay neutral: no company, customer or person names, and nothing that only fits one business.
 - Comments explain why, in plain words. Keep functions small and follow the naming around them.
 - The web app and the frame run in browsers: of the server's code they import only `src/shared`, which imports nothing but itself. The lint refuses any other import across those lines.
+- The web app reads the server through `useQuery` (`web/src/lib/query.ts`; what several pages read, and the changes that make it old, in `web/src/queries.ts`), not in an effect of its own. In `web/src` no comment turns the lint off: what an effect reads without waiting for it goes in a `useEffectEvent`.
 - A type both the server and the web app use (what an endpoint answers, what a request sends) is written once in `src/shared/api/`, not on each side. A server answer built in place can say so: `c.json({ … } satisfies Me)`.
 - New routes of the web API follow one convention, even where older ones differ: creating something answers 201 with what was made; something a person turns on and off (a favourite, a template, sharing) is `PUT` to turn it on and `DELETE` to turn it off, on a path of its own (`/api/dashboards/:name/favorite`); a mistake is a `UserError` with a code. In names, *scheduled questions* are what `/api/investigations` keeps, and *shared analyses* are conversations a member shared with the team: older routes call both "investigations".
 

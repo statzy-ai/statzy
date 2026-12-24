@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api, dashboardBase, dataPaths, downloadFile, errorText, type BlockChanges, type Dashboard, type DashboardComparison, type FilterValues } from '../../api';
+import { useState } from 'react';
+import { activeTeamId, api, dashboardBase, dataPaths, downloadFile, errorText, type BlockChanges, type Dashboard, type FilterValues } from '../../api';
 import { relativeTime, t } from '../../i18n';
+import { ON_OPEN, useQuery } from '../../lib/query';
 import { Link } from '../../router';
 import { useTabTitle } from '../../tabs';
 import { EmptyState, ErrorText } from '../../ui';
@@ -35,18 +36,13 @@ export function CompareView(props: {
   const older = before.dash && before.dash !== 'missing' ? before.dash : null;
   const newer = after.dash && after.dash !== 'missing' ? after.dash : null;
 
-  const [comparison, setComparison] = useState<DashboardComparison | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let live = true;
-    api.compareVersions(name, props.from ?? undefined, props.to === 'draft' ? undefined : Number(props.to)).then(
-      (c) => live && setComparison(c),
-      (err: unknown) => live && setError(errorText(err)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [name, props.from, props.to]);
+  const { data: comparison, error: unread } = useQuery(
+    ['comparison', activeTeamId(), name, props.from, props.to],
+    () => api.compareVersions(name, props.from ?? undefined, props.to === 'draft' ? undefined : Number(props.to)),
+    ON_OPEN,
+  );
+  const [failed, setError] = useState('');
+  const error = failed || unread;
 
   // The same filters on both sides, as the newer version offers them; the tab too, where the older one has it.
   const [values, setValues] = useState<FilterValues>({});

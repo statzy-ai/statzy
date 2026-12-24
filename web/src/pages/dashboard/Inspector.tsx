@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useId } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, MousePointerClick, PanelRightClose, Sparkles, Trash2, X } from 'lucide-react';
 import { useMedia } from '../../shell';
 import type { TouchEdit } from '../../api';
@@ -161,38 +161,37 @@ function InspectorTabs(props: {
   const [inRow, setInRow] = useState<Panel[] | null>(null);
   const key = panels.map((p) => `${p.id}:${p.label}:${p.count ?? ''}`).join('|');
 
+  const place = useEffectEvent((room: HTMLElement, copies: HTMLElement) => {
+    const widths = Array.from(copies.children, (c) => (c as HTMLElement).offsetWidth);
+    const more = widths.pop() ?? 0;
+    const gap = parseFloat(getComputedStyle(copies).columnGap) || 0;
+    const width = room.clientWidth;
+    if (widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1) <= width) return setInRow(null);
+    // The open one first, then the others in their order, while they fit beside «More».
+    const open = panels.findIndex((p) => p.id === shown);
+    const all = panels.map((_, i) => i);
+    const order = open > 0 ? [open, ...all.filter((i) => i !== open)] : all;
+    const keep = new Set<number>();
+    let used = more;
+    for (const i of order) {
+      const w = widths[i]! + gap;
+      if (keep.size && used + w > width) break;
+      keep.add(i);
+      used += w;
+    }
+    const next = panels.filter((_, i) => keep.has(i)).map((p) => p.id);
+    setInRow((was) => (was && was.join() === next.join() ? was : next));
+  });
+  // key stands for panels: their ids, names and counts.
   useLayoutEffect(() => {
     const room = row.current;
     const copies = measure.current;
     if (!room || !copies) return;
-    const place = () => {
-      const widths = Array.from(copies.children, (c) => (c as HTMLElement).offsetWidth);
-      const more = widths.pop() ?? 0;
-      const gap = parseFloat(getComputedStyle(copies).columnGap) || 0;
-      const width = room.clientWidth;
-      if (widths.reduce((a, b) => a + b, 0) + gap * (widths.length - 1) <= width) return setInRow(null);
-      // The open one first, then the others in their order, while they fit beside «More».
-      const open = panels.findIndex((p) => p.id === shown);
-      const all = panels.map((_, i) => i);
-      const order = open > 0 ? [open, ...all.filter((i) => i !== open)] : all;
-      const keep = new Set<number>();
-      let used = more;
-      for (const i of order) {
-        const w = widths[i]! + gap;
-        if (keep.size && used + w > width) break;
-        keep.add(i);
-        used += w;
-      }
-      const next = panels.filter((_, i) => keep.has(i)).map((p) => p.id);
-      setInRow((was) => (was && was.join() === next.join() ? was : next));
-    };
-    place();
-    const watch = new ResizeObserver(place);
+    place(room, copies);
+    const watch = new ResizeObserver(() => place(room, copies));
     watch.observe(room);
     watch.observe(copies);
     return () => watch.disconnect();
-    // key stands for panels: their ids, names and counts.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, shown]);
 
   const visible = inRow ? panels.filter((p) => inRow.includes(p.id)) : panels;

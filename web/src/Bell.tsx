@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useId, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useId, useState } from 'react';
 import { AtSign, Bell as BellIcon, Blocks, BookOpen, CalendarClock, Clock, Columns3, FileWarning, ListChecks, MessageSquare, Settings2, Share2, ShieldAlert, Sigma, TriangleAlert } from 'lucide-react';
 import { api, errorText } from './api';
 import type { NotificationItem, NotificationKind, NotificationPref } from './api/dashboards';
 import { plural, relativeTime, t, type MessageKey } from './i18n';
+import { FORMS, setQueryData, useQuery } from './lib/query';
 import { useNavigate } from './router';
 import { ErrorText, formatDay, Icon, Popover, Switch } from './ui';
 import { pushState, turnPushOff, turnPushOn, type PushState } from './push';
@@ -89,31 +90,25 @@ export function Bell(props: { unread: number; activeTeam: string | null }) {
   );
 }
 
+/** What the panel lists, of every team the person is in. */
+const NOTIFICATIONS = ['notifications'];
+
 function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => void; onClose: () => void }) {
   const go = useNavigate();
-  const [items, setItems] = useState<NotificationItem[] | null>(null);
-  const [error, setError] = useState('');
+  // Read as the panel opens, and not kept once it closes: the count beside the bell would go back to an old one.
+  const { data, error: unread } = useQuery(NOTIFICATIONS, () => api.notifications(), FORMS);
+  const items = data?.items;
+  const [failed, setError] = useState('');
+  const error = failed || unread;
   const [prefs, setPrefs] = useState<NotificationPref[] | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [device, setDevice] = useState<PushState | null>(null);
   const deviceHint = useId();
   const [deviceBusy, setDeviceBusy] = useState(false);
+  const count = useEffectEvent((n: number) => props.onUnread(n));
   useEffect(() => {
-    let live = true;
-    api.notifications().then(
-      (r) => {
-        if (!live) return;
-        setItems(r.items);
-        props.onUnread(r.unread);
-      },
-      (err: unknown) => live && setError(errorText(err)),
-    );
-    return () => {
-      live = false;
-    };
-    // Read once, when the panel opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (data) count(data.unread);
+  }, [data]);
 
   const open = (n: NotificationItem) => {
     if (!n.read) void api.readNotifications({ ids: [n.id] }).then((r) => props.onUnread(r.unread), () => undefined);
@@ -128,10 +123,7 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
 
   const readAll = () => {
     void api.readNotifications({ all: true }).then(
-      (r) => {
-        props.onUnread(r.unread);
-        setItems((now) => (now ?? []).map((n) => ({ ...n, read: true })));
-      },
+      (r) => setQueryData<typeof data>(NOTIFICATIONS, (now) => now && { unread: r.unread, items: now.items.map((n) => ({ ...n, read: true })) }),
       (err: unknown) => setError(errorText(err)),
     );
   };
@@ -231,7 +223,7 @@ function BellPanel(props: { activeTeam: string | null; onUnread: (n: number) => 
             );
           })}
         </div>
-      ) : items === null ? (
+      ) : !items ? (
         !error && <p className="muted small">{t('app.loading')}</p>
       ) : items.length === 0 ? (
         <p className="muted small bell-empty">{t('notif.none')}</p>

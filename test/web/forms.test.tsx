@@ -56,6 +56,19 @@ describe('useForm', () => {
     expect(result.current.values.tags).toEqual(['x', 'y']);
   });
 
+  it('goes back to what was last saved, not to what it opened with', async () => {
+    const { result } = renderHook(() => useForm({ name: 'a' }));
+    // Kept from before the save, as an open menu or a pending answer may: it goes back to the same start.
+    const { reset } = result.current;
+    act(() => result.current.set('name', 'b'));
+    act(() => result.current.reset(result.current.values));
+    act(() => result.current.set('name', 'c'));
+    expect(result.current.dirty).toBe(true);
+    act(() => reset());
+    expect(result.current.values.name).toBe('b');
+    expect(result.current.dirty).toBe(false);
+  });
+
   it('binds a text field to one of its values', async () => {
     function Form() {
       const form = useForm({ name: '' });

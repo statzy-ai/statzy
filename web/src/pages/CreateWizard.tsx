@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, useId } from 'react';
-import { useChatStatus, useDashboards, useTemplates } from '../queries';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, useId } from 'react';
+import { FORMS, useQuery } from '../lib/query';
+import { useChatStatus, useDashboards, useDesignSystems, useTemplates } from '../queries';
 import {
+  activeTeamId,
   api,
   audienceLabel,
   chat,
@@ -29,7 +31,7 @@ import { applyItems, nextCursor, type LiveItem } from './chat/events';
 import { followTurn, untilIdle } from './chat/stream';
 import { mb, megabytes } from './chat/attachments';
 import { StepMark, toolLabel } from './chat/steps';
-import { LookPicker, useDesignChoices } from './LookPicker';
+import { LookPicker } from './LookPicker';
 import { PlanCard, ProposalList } from './PlanCard';
 import { draftChatHref, pageChatHref } from './chat/links';
 import { ACCEPTED_FILES, MAX_IMAGE_BYTES, MAX_UPLOAD_BYTES } from '../../../src/shared/limits';
@@ -234,10 +236,11 @@ export function CreateWizard({
       return { ...next, look, formatByLayout: false };
     });
   // The organization's design systems, offered with the look.
-  const designChoices = useDesignChoices(s.step === 'look');
+  const designChoices = useDesignSystems(s.step === 'look').data ?? null;
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
-  const [options, setOptions] = useState<CreateOptions | null>(null);
+  /** What the team can start from: its connections and the templates shared with it. */
+  const { data: options, error: optionsError, reload: readOptions } = useQuery(['createOptions', activeTeamId()], () => chat.createOptions(), FORMS);
   const [usage, setUsage] = useState<AiUsage | null>(null);
   const [correction, setCorrection] = useState('');
   /** The assistant (or the upload before it) at work: set at once, so a second click cannot start another. */
@@ -245,7 +248,8 @@ export function CreateWizard({
   const busy = useRef(false);
   useTabBusy(running);
   const [live, setLive] = useState<Live>(idle);
-  const [error, setError] = useState('');
+  const [failed, setError] = useState('');
+  const error = failed || optionsError;
   const abort = useRef<AbortController | null>(null);
   // Coming back to a wizard as it was left (a reload) does not start a plan by itself again.
   const autoPlanned = useRef(restored !== null || described);
@@ -283,28 +287,25 @@ export function CreateWizard({
   const shownStep = useRef(s.step);
 
   useEffect(() => {
-    chat.createOptions().then(
-      (o) => {
-        setOptions(o);
-        setS((cur) => {
-          let next = cur.connection || !o.connections[0] ? cur : { ...cur, connection: o.connections[0].name };
-          // A plan restored before the options came counts as made for the connection chosen by default.
-          if (next !== cur && cur.plan && cur.planFor === planKeyOf(cur)) next = { ...next, planFor: planKeyOf(next) };
-          // Opened from another team's template in the library: it is the start, while nothing else was chosen.
-          const shared = startTemplate.current ? o.shared_templates.find((x) => x.id === startTemplate.current) : undefined;
-          return shared && next.step === 'start' && !next.template ? { ...next, start: 'template', template: { shared: shared.id, title: shared.title, team: shared.team } } : next;
-        });
-      },
-      (err: Error) => setError(err.message),
-    );
-    // Leaving the wizard stops what it was doing.
-    return () => stopTurn();
-  }, [stopTurn]);
+    if (!options) return;
+    // Opened from another team's template in the library: it is the start, while nothing else was chosen. Once: read
+    // again (a file was imported), the options choose nothing for whoever let it go.
+    const shared = startTemplate.current ? options.shared_templates.find((x) => x.id === startTemplate.current) : undefined;
+    startTemplate.current = null;
+    setS((cur) => {
+      let next = cur.connection || !options.connections[0] ? cur : { ...cur, connection: options.connections[0].name };
+      // A plan restored before the options came counts as made for the connection chosen by default.
+      if (next !== cur && cur.plan && cur.planFor === planKeyOf(cur)) next = { ...next, planFor: planKeyOf(next) };
+      return shared && next.step === 'start' && !next.template ? { ...next, start: 'template', template: { shared: shared.id, title: shared.title, team: shared.team } } : next;
+    });
+  }, [options]);
+  // Leaving the wizard stops what it was doing.
+  useEffect(() => () => stopTurn(), [stopTurn]);
 
   // Coming back from a link with a conversation this tab does not remember: show its last plan.
-  useEffect(() => {
-    if (!conversation || s.conv === conversation) return;
-    chat.get(conversation).then(
+  const restore = useEffectEvent((id: string) => {
+    if (s.conv === id) return;
+    chat.get(id).then(
       (c) => {
         const change = latest(c.items, 'change');
         if (change) {
@@ -320,8 +321,10 @@ export function CreateWizard({
       },
       () => navigate('/new', { replace: true }),
     );
-    // Only another conversation in the address restores: the wizard's own state changes with every step.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+  // Only another conversation in the address restores: the wizard's own state changes with every step.
+  useEffect(() => {
+    if (conversation) restore(conversation);
   }, [conversation]);
 
   useEffect(() => {
@@ -505,14 +508,14 @@ export function CreateWizard({
     });
 
   // Left while the assistant was at work: the turn ran on without this page, which catches up with it now.
+  // Once, for the wizard as it was restored.
   const caughtUp = useRef(false);
-  useEffect(() => {
+  const catchUpOnce = useEffectEvent(() => {
     if (caughtUp.current || !restored?.conv) return;
     caughtUp.current = true;
     void catchUp(restored.conv, restored);
-    // Once, for the wizard as it was restored.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  useEffect(() => catchUpOnce(), []);
 
   const explore = () =>
     act(async () => {
@@ -580,20 +583,22 @@ export function CreateWizard({
   const overLimit = usage ? usage.enabled && usage.used_usd >= usage.limit_usd : false;
   // The report to rebuild was not sent yet and is gone (a reload does not keep the file): it is asked for again.
   const reportGone = s.start === 'report' && file === null && !s.fileSent;
+  const askAgain = useEffectEvent(() => {
+    if (!s.plan) set({ step: 'start' });
+  });
   useEffect(() => {
-    if (s.step === 'data' && reportGone && !s.plan) set({ step: 'start' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (s.step === 'data' && reportGone) askAgain();
   }, [s.step, reportGone]);
   // Entering the data step with no plan for the choices made: with one connection, the plan starts at once (within the budget).
-  useEffect(() => {
+  const planAtOnce = useEffectEvent(() => {
     if (s.step !== 'data' || running || !options || overLimit || reportGone) return;
     if (!planCurrent && options.connections.length === 1 && !autoPlanned.current) {
       autoPlanned.current = true;
       void plan();
     }
-    // On entering the step (or when the options arrive) only: a turn ending or a plan going stale later starts nothing.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.step, options]);
+  });
+  // On entering the step (or when the options arrive) only: a turn ending or a plan going stale later starts nothing.
+  useEffect(() => planAtOnce(), [s.step, options]);
 
   const pickFile = (f: File | null) => {
     setFileError('');
@@ -942,8 +947,7 @@ export function CreateWizard({
             {options?.can_save_datasets && !running && (
               <ImportStep
                 onImported={async (connection) => {
-                  const o = await chat.createOptions();
-                  setOptions(o);
+                  await readOptions();
                   set({ connection, plan: null });
                 }}
               />

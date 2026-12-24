@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { api, errorText, type Dashboard, type DashboardData, type FilterValues } from '../../api';
 import { toParams } from './filters';
 import type { PageData } from './payload';
@@ -61,10 +61,14 @@ export function usePageData(o: {
   const failures = useRef(0);
   const valuesKey = JSON.stringify(values);
 
+  // The page and the filters are looked at when a read starts, not waited for: a page read again, or the same filters
+  // as a new object, asks for nothing. The version on screen and the filters' key say when there is something to ask.
+  const asking = useEffectEvent(() => (page ? { params: toParams(values), wait: data ? DATA_DEBOUNCE : 0 } : null));
   useEffect(() => {
-    if (!page) return;
+    const ask = asking();
+    if (!ask) return;
     const controller = new AbortController();
-    const params = toParams(values);
+    const { params } = ask;
     if (activeTab) params.set('tab', activeTab);
     // A Refresh is used up when its request goes out, not before: a filter changed within the wait still reads fresh.
     if (fresh.current) params.set('fresh', '1');
@@ -92,15 +96,12 @@ export function usePageData(o: {
             if (!controller.signal.aborted) setLoading(false);
           });
       },
-      data ? DATA_DEBOUNCE : 0,
+      ask.wait,
     );
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-    // The page and the filters are read through the version on screen and their key (a page read again, or
-    // the same filters as a new object, asks for nothing); whether data is on screen only sets the wait.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownVersion, valuesKey, reload, activeTab, sourceKey]);
 
   useEffect(() => {
@@ -113,24 +114,25 @@ export function usePageData(o: {
     return () => clearInterval(timer);
   }, [loading]);
 
+  const readOthers = useEffectEvent(() => {
+    for (const tab of tabs) {
+      if (tab.id === activeTab) continue;
+      const params = toParams(values);
+      params.set('tab', tab.id);
+      // The version on screen is part of it: a new draft may change what other tabs read.
+      const key = `${shownVersion}|${sourceKey}|${params.toString()}`;
+      if (prefetched.current.has(key)) continue;
+      prefetched.current.add(key);
+      void source.current.read(params).catch(() => prefetched.current.delete(key));
+    }
+  });
+  // Once per data that arrives: the filters and the tab it was read for are part of it.
+  const others = tabs.length > 1;
   useEffect(() => {
-    if (loading || !page || !data || tabs.length < 2) return;
-    const timer = setTimeout(() => {
-      for (const tab of tabs) {
-        if (tab.id === activeTab) continue;
-        const params = toParams(values);
-        params.set('tab', tab.id);
-        // The version on screen is part of it: a new draft may change what other tabs read.
-        const key = `${shownVersion}|${sourceKey}|${params.toString()}`;
-        if (prefetched.current.has(key)) continue;
-        prefetched.current.add(key);
-        void source.current.read(params).catch(() => prefetched.current.delete(key));
-      }
-    }, 1500);
+    if (loading || !data || !others) return;
+    const timer = setTimeout(() => readOthers(), 1500);
     return () => clearTimeout(timer);
-    // Once per data that arrives: the filters and the tab it was read for are part of it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, data]);
+  }, [loading, data, others]);
 
   // Live data (kept a minute or less on the server) is read again by itself, while the page is on screen:
   // from the server's cache, so many people looking at once ask the database (or the application) once.

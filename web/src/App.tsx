@@ -222,6 +222,8 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
   /** The page for an address: each tab draws its own. */
   const renderPage = useCallback(
     (loc: Location): ReactNode => {
+      // Its texts are looked up as each page is drawn: a new language is a new renderer, so every tab draws again.
+      void language;
       if (!me) return null;
       const team = me.teams.find((x) => x.id === me.active_team) ?? null;
       const canAdmin = me.admin.installation || me.admin.organizations.length > 0 || me.admin.teams.length > 0;
@@ -306,8 +308,6 @@ export function App({ first }: { first?: Promise<FirstMe> | undefined }) {
       // A mistyped or stale link says so, instead of looking like it worked.
       return <NotFound />;
     },
-    // The language is not read here, but a new one must draw every page again.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [me, theme.resolved, load, language],
   );
 

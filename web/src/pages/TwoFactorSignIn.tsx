@@ -87,6 +87,7 @@ export function TwoFactorEnroll(props: {
   const [code, setCode] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
   const action = useAction();
+  const { setError } = action;
 
   // One set-up per form: StrictMode runs effects twice in development, and a second call would make a second secret
   // (and use a second attempt of a sign-in ticket), the QR showing whichever answered last.
@@ -96,14 +97,12 @@ export function TwoFactorEnroll(props: {
     if (started.current?.start !== start) started.current = { start, setup: start() };
     started.current.setup.then(
       (s) => live && setSetup(s),
-      (err: unknown) => live && action.setError(errorText(err)),
+      (err: unknown) => live && setError(errorText(err)),
     );
     return () => {
       live = false;
     };
-    // The action's setError is a state setter: it never changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start]);
+  }, [start, setError]);
 
   if (codes) return <RecoveryCodes codes={codes} onDone={() => void props.onDone()} />;
 

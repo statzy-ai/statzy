@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent, useId } from 'react';
+import { useState, type FormEvent, useId } from 'react';
 import { Mail } from 'lucide-react';
-import { api, errorText, views as viewsApi, type Frequency, type PersonalDeliveries, type SavedView } from '../../api';
+import { activeTeamId, api, errorText, type Frequency } from '../../api';
 import { t, type MessageKey } from '../../i18n';
+import { ON_OPEN, useQuery } from '../../lib/query';
+import { useViews } from '../../queries';
 import { Dialog, ErrorText, Icon, Notice } from '../../ui';
 import { nextText, scheduleText, weekdayName } from './SchedulePanel';
 
@@ -19,9 +21,10 @@ export function pausedWhy(code: string): string {
  */
 export function SendToMe({ name, title, onClose }: { name: string; title: string; onClose: () => void }) {
   const uid = useId();
-  const [state, setState] = useState<PersonalDeliveries | null>(null);
-  const [views, setViews] = useState<SavedView[]>([]);
-  const [error, setError] = useState('');
+  const { data: state, error: unread, reload } = useQuery(['personalDeliveries', activeTeamId(), name], () => api.personalDeliveries(name), ON_OPEN);
+  const views = useViews(name).data ?? [];
+  const [failed, setError] = useState('');
+  const error = failed || unread;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
   const [frequency, setFrequency] = useState<Exclude<Frequency, 'hourly'>>('weekly');
@@ -31,28 +34,13 @@ export function SendToMe({ name, title, onClose }: { name: string; title: string
   const [view, setView] = useState('');
   const [pdf, setPdf] = useState(false);
 
-  const load = () =>
-    api.personalDeliveries(name).then(
-      (r) => setState(r),
-      (err: unknown) => setError(errorText(err)),
-    );
-  useEffect(() => {
-    void load();
-    viewsApi.list(name).then(
-      (r) => setViews(r.views),
-      () => setViews([]),
-    );
-    // Read once for the dashboard the dialog is for.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [name]);
-
   const run = (action: () => Promise<unknown>, said?: string) => {
     setBusy(true);
     setError('');
     setDone('');
     action()
       .then(async () => {
-        await load();
+        await reload();
         if (said) setDone(said);
       })
       .catch((err: unknown) => setError(errorText(err)))

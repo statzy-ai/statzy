@@ -1,10 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Check, Pencil, Sparkles } from 'lucide-react';
-import { useChatStatus } from '../queries';
+import { useChatStatus, useDesignSystems } from '../queries';
 import { api, dashboardBase, installationExtras, type AiUsage, type ChatChange, type ChatContext, type CreatedLink, type Me } from '../api';
 import { useComponentSpecs } from './dashboard/ComponentControls';
 import { usePrintShortcut } from './dashboard/exportPage';
-import { useDesignChoices } from './LookPicker';
 import { selectionLabel } from './SelectionCard';
 import { currentLanguage, t, withTexts, type Language } from '../i18n';
 import { Link, useLocation, useNavigate } from '../router';
@@ -91,6 +90,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   /** The assistant's conversation on screen: kept in the address while the assistant is open, so a reload comes back to it. */
   const [chatOn, setChatOn] = useState(chatId);
   const address = useFilterAddress({ name, query, version, tabs, shownVersion: shownVersionOf(page), chat: panel === 'assistant' ? chatOn : null });
+  const { values, setValues, setTab, activeTab } = address;
   // Opened without filters or a tab in its address: the person's default view, if they have one, applies.
   // It comes with the dashboard, and applies before any data is asked for: the data is read once, for the view.
   const [viewSettled, setViewSettled] = useState(() => query.has('tab') || Object.keys(filterValuesFrom(query)).length > 0);
@@ -98,14 +98,12 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
     if (viewSettled || !page) return;
     if (page.default_view && (page.doc.filters ?? []).length > 0) {
       const choice = choiceOf(page.default_view);
-      address.setValues(choice.values);
-      address.setTab(choice.tab ?? '');
+      setValues(choice.values);
+      setTab(choice.tab ?? '');
     }
-    setViewSettled(true);
     // Once, with the first page read.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, viewSettled]);
-  const { values, activeTab } = address;
+    setViewSettled(true);
+  }, [page, viewSettled, setValues, setTab]);
   const { data, loading, error, setError, waited, refresh, reread, params: dataParams, shownVersion } = useDashboardData({
     name,
     dash: viewSettled ? page : null,
@@ -144,7 +142,7 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   // The team's components and their attributes, for the controls of the studio; loaded the first time it opens.
   const componentSpecs = useComponentSpecs(editing && page?.version.kind === 'draft');
   // The organization's design systems, for the look panel; loaded the first time the studio opens.
-  const designChoices = useDesignChoices(editing && page?.version.kind === 'draft');
+  const designChoices = useDesignSystems(editing && page?.version.kind === 'draft').data ?? null;
 
   const [notice, setNotice] = useState('');
   const [drill, setDrill] = useState<Extract<FrameRequest, { type: 'drill' }> | null>(null);
@@ -349,12 +347,11 @@ export function DashboardView(props: { name: string; me: Me; team: Me['teams'][n
   const [sendToMe, setSendToMe] = useState(false);
   /** A block just added by hand: picked once the draft that has it is on screen. */
   const [inserted, setInserted] = useState<string | null>(null);
+  const pickAdded = useEffectEvent((block: string) => pick(block, true));
   useEffect(() => {
     if (!inserted || !outline.some((b) => b.name === inserted)) return;
     setInserted(null);
-    pick(inserted, true);
-    // pick is a new function on each draw; the block appearing is what this waits for.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    pickAdded(inserted);
   }, [inserted, outline]);
 
   const pick = (block: string, scroll: boolean) => {

@@ -120,10 +120,8 @@ export function useFramePayload(
     if (!hasPage || !waiting) return null;
     const look = lookKey ? (JSON.parse(lookKey) as Look) : undefined;
     const design = designKey ? { id: '', name: '', tokens: JSON.parse(designKey) as DesignTokens } : null;
-    return skeletonPayload({ frame_html: html, locale, currency, doc: look ? { look } : {}, design, assets: assetsRef.current }, theme, tab);
-    // A new language draws the pages again, so the placeholders' words follow without it here. The images are
-    // read through their ids (assetsKey): the ref holds the ones those ids name.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return skeletonPayload({ frame_html: html, locale, currency, doc: look ? { look } : {}, design, assets: assetsKey ? assetsRef.current : undefined }, theme, tab);
+    // A new language draws the pages again, so the placeholders' words follow without it here.
   }, [hasPage, html, locale, currency, lookKey, designKey, theme, tab, waiting, assetsKey]);
   const last = useRef<FramePayload | null>(null);
   if (drawn) last.current = drawn;

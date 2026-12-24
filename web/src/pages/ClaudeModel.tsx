@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { admin } from '../api';
 import { t } from '../i18n';
+import { useQuery } from '../lib/query';
 
 const OTHER = '__other__';
 
@@ -26,19 +27,8 @@ export function ClaudeModel({
 }) {
   const [chosen, setChosen] = useState(false);
   const other = chosen || known.length === 0 || (value !== '' && !known.some((m) => m.id === value));
-  const [names, setNames] = useState<{ id: string; label: string }[]>([]);
-  useEffect(() => {
-    if (!other || !provider) return;
-    let live = true;
-    // Without the list (the API does not answer), the name is written without suggestions.
-    admin.claudeModels(org, provider).then(
-      (r) => live && setNames(r.models),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [other, org, provider]);
+  // Without the list (the API does not answer), the name is written without suggestions.
+  const names = useQuery(other && provider ? ['claudeModels', org, provider] : null, () => admin.claudeModels(org, provider ?? '')).data?.models ?? [];
 
   return (
     <>
