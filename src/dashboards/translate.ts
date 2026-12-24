@@ -1,6 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { replayable, type ModelCall } from '../ai/agent.js';
+import { replayable } from '../ai/agent.js';
+import { ModelError, type Answer, type InputSchema, type Message, type ModelCall, type Tool } from '../ai/types.js';
 import { modelFor } from '../ai/models.js';
 import { capabilitiesOf } from '../ai/providers/capabilities.js';
 import { resolveModel } from '../ai/registry.js';
@@ -21,7 +20,7 @@ import type { PageText, Translations } from './texts.js';
 
 const SUBMIT = 'submit_translations';
 
-const TOOL: BetaTool = {
+const TOOL: Tool = {
   name: SUBMIT,
   description: 'The translation of each text, by its number.',
   input_schema: {
@@ -37,7 +36,7 @@ const TOOL: BetaTool = {
       },
     },
     required: ['translations'],
-  } as BetaTool['input_schema'],
+  } as InputSchema,
 };
 
 const SYSTEM = `You translate the texts of a business dashboard (its title, tabs, filter labels, headings, notes, chart and table labels) for the people who read it, by calling ${SUBMIT} once with every text.
@@ -66,7 +65,7 @@ export interface Asker {
 }
 
 function failure(err: unknown): UserError {
-  const status = err instanceof Anthropic.APIError ? err.status : undefined;
+  const status = err instanceof ModelError ? err.status : undefined;
   log.error('translate', status === 400 || status === 404 ? 'The model API refused the request' : 'The model could not translate the page', err);
   return new UserError('The assistant could not translate the page. Try again in a moment.', 'invalid', 'dashboard.translate_failed');
 }
@@ -80,7 +79,7 @@ async function translateBatch(
   request: { from: Language; to: Language; title: string; texts: PageText[]; offset: number },
 ): Promise<Map<number, string>> {
   const lines = request.texts.map((p, i) => `${request.offset + i + 1}. ${p.list ? '[item] ' : ''}${p.text}   (${p.where})`);
-  const messages: BetaMessageParam[] = [
+  const messages: Message[] = [
     {
       role: 'user',
       content: `Dashboard: ${request.title}\nTranslate these texts from ${LANGUAGE_IN_ENGLISH[request.from]} into ${LANGUAGE_IN_ENGLISH[request.to]}. Where each one is shown is in brackets, for context: do not translate it.\n\n${lines.join('\n')}`,
@@ -92,7 +91,7 @@ async function translateBatch(
   try {
     // One more request when the first answer did not call the tool: the model is asked again, with what it said kept.
     for (let attempt = 0; attempt < 2 && !call; attempt++) {
-      let message: BetaMessage;
+      let message: Answer;
       const started = Date.now();
       try {
         message = await model(

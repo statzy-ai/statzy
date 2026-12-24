@@ -1,15 +1,6 @@
-import type {
-  BetaContentBlock,
-  BetaMessage,
-  BetaMessageParam,
-  BetaMessageStreamParams,
-  BetaTool,
-  BetaToolResultBlockParam,
-  BetaToolUseBlock,
-  BetaUsage,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { z } from 'zod';
-import type { ModelCall, ToolOutput } from './agent.js';
+import type { ToolOutput } from './agent.js';
+import type { Answer, Block, InputSchema, Message, ModelCall, ModelRequest, Tool, ToolResultBlock, ToolUseBlock, Usage } from './types.js';
 import { evidenceFrom, evidenceLine, type EvidenceData } from './analysis.js';
 import type { TurnBudget } from './profiles.js';
 import { ANALYSIS_TOOLS, EVIDENCE_TOOLS, teamData } from './tool-policy.js';
@@ -50,7 +41,7 @@ const DelegateSchema = z
   })
   .strict();
 
-export const DELEGATE_TOOL: BetaTool = {
+export const DELEGATE_TOOL: Tool = {
   name: DELEGATE,
   description: [
     'Hand a side question to a helper that explores it on its own, with the reading tools only and a context of its own, and reports back in a short summary with the evidence it kept (E…), which you cite as your own.',
@@ -61,7 +52,7 @@ export const DELEGATE_TOOL: BetaTool = {
   input_schema: (() => {
     const schema = z.toJSONSchema(DelegateSchema) as Record<string, unknown>;
     delete schema['$schema'];
-    return schema as BetaTool['input_schema'];
+    return schema as InputSchema;
   })(),
   eager_input_streaming: true,
 };
@@ -127,11 +118,11 @@ export interface ExploreRun {
   context: string | null;
   model: ModelCall;
   /** The request for one call, built like the assistant's own. */
-  request(tools: BetaTool[], messages: BetaMessageParam[]): BetaMessageStreamParams;
+  request(tools: Tool[], messages: Message[]): ModelRequest;
   /** What of an answer goes back to the model (after a fallback, not what the declined attempt wrote). */
-  replay(content: BetaContentBlock[]): BetaContentBlock[];
+  replay(content: Block[]): Block[];
   /** The reading tools, as sent to the model. */
-  tools: BetaTool[];
+  tools: Tool[];
   /** Runs one of them. */
   call(name: string, input: unknown): Promise<ToolOutput>;
   /** A tool result short enough for the model. */
@@ -139,7 +130,7 @@ export interface ExploreRun {
   /** Keeps a result as evidence of the conversation and returns its id. */
   keep(tool: string, input: unknown, data: EvidenceData): Promise<string>;
   /** Counts what one call used, and returns its cost in US dollars. */
-  bill(usage: BetaUsage, call: { durationMs: number; stop?: string | undefined }): Promise<number>;
+  bill(usage: Usage, call: { durationMs: number; stop?: string | undefined }): Promise<number>;
   signal: AbortSignal;
 }
 
@@ -153,7 +144,7 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
   const allowed = new Set(run.tools.map((t) => t.name));
   /** What it wrote between its reads, in case it gives no report. */
   const notes: string[] = [];
-  let messages: BetaMessageParam[] = [
+  let messages: Message[] = [
     { role: 'user', content: `The assistant's side question for you:\n\n${run.task}` },
     ...(run.context ? [{ role: 'system' as const, content: run.context }] : []),
   ];
@@ -178,8 +169,8 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
       outcome = over;
       messages = [...messages, { role: 'system', content: LAST_CALL_NOTE }];
     }
-    let message: BetaMessage;
-    let partial: BetaUsage | null = null;
+    let message: Answer;
+    let partial: Usage | null = null;
     const callStarted = Date.now();
     try {
       message = await run.model(run.request(run.tools, messages), { ...silent, onUsage: (u) => (partial = u) }, run.signal);
@@ -206,7 +197,7 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
       .flatMap((b) => (b.type === 'text' ? [b.text] : []))
       .join('\n')
       .trim();
-    const uses = content.filter((b): b is BetaToolUseBlock => b.type === 'tool_use');
+    const uses = content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
     if (!uses.length || lastCall) {
       report = text;
       break;
@@ -231,7 +222,7 @@ export async function explore(run: ExploreRun): Promise<ExploreResult> {
         }
       }),
     );
-    const results: BetaToolResultBlockParam[] = [];
+    const results: ToolResultBlock[] = [];
     for (const [i, use] of uses.entries()) {
       const out = outs[i]!;
       let lead = '';

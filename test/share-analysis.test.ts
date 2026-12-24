@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { Answer, ModelCall } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { buildWorld, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
@@ -19,7 +18,7 @@ import { message } from './support/model.js';
 let world: World;
 let app: Hono;
 
-const replies: { content: unknown[]; stop_reason: BetaMessage['stop_reason'] }[] = [];
+const replies: { content: unknown[]; stop_reason: Answer['stop_reason'] }[] = [];
 const model = (): ModelCall => async (params, on) => {
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');

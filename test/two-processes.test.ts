@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import type { Principal } from '../src/auth.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
 import type { McpServices } from '../src/mcp.js';

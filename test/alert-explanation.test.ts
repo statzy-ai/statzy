@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';

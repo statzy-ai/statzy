@@ -1,16 +1,14 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { addOrganizationAdmin } from '../src/access.js';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall, ModelRequest } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { readableAccent, tokensFrom } from '../src/design-from-image.js';
 import { accentProblem, PLATFORM_DESIGN } from '../src/shared/design.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
-import { message } from './support/model.js';
+import { apiFailure, message } from './support/model.js';
 
 /**
  * A design system from a picture (CRE-14): the model reads the style of a
@@ -25,14 +23,14 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 let world: World;
 let app: Hono;
 let cookie = '';
-const sent: BetaMessageStreamParams[] = [];
+const sent: ModelRequest[] = [];
 let answer: Record<string, unknown> = {};
 /** What the next calls do before the usual answer: say something without the tool, or fail as the API would. */
 const before: ('words' | 'refused')[] = [];
 const model = (): ModelCall => async (params) => {
   sent.push(params);
   const next = before.shift();
-  if (next === 'refused') throw Anthropic.APIError.generate(400, { type: 'error', error: { type: 'invalid_request_error', message: 'not supported' } }, 'not supported', new Headers());
+  if (next === 'refused') throw apiFailure(400, 'invalid_request_error', 'not supported');
   return message(next === 'words' ? [{ type: 'text', text: 'A red and navy report.' }] : [{ type: 'tool_use', id: 'toolu_design', name: 'submit_design', input: answer }], next === 'words' ? 'end_turn' : 'tool_use', { model: params.model, usage: { input_tokens: 1800, output_tokens: 200 } });
 };
 

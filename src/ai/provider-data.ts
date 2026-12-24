@@ -1,8 +1,8 @@
-import type { BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Message } from './types.js';
 
 /**
- * A block a stored answer keeps for one provider's model only: what another provider's API sends that Claude's
- * message format has no place for. Today, an OpenAI-compatible model's reasoning, which some servers need sent back
+ * A block a stored answer keeps for one provider's model only: what another provider's API sends that the
+ * stored messages have no place for. Today, an OpenAI-compatible model's reasoning, which some servers need sent back
  * with the tool calls it led to. Its adapter sends it back only to the same model; Claude's adapter always leaves
  * it out (the API refuses a block it does not know), and the transcript shows it as the model's progress.
  */
@@ -26,8 +26,8 @@ export function providerDataOf(block: unknown): ProviderDataBlock | null {
 }
 
 /** The messages without other providers' blocks, for Claude's API. The same array when there were none. */
-export function withoutProviderData(messages: BetaMessageParam[]): BetaMessageParam[] {
-  const has = (m: BetaMessageParam) => m.role === 'assistant' && Array.isArray(m.content) && m.content.some((b) => providerDataOf(b) !== null);
+export function withoutProviderData(messages: Message[]): Message[] {
+  const has = (m: Message) => m.role === 'assistant' && Array.isArray(m.content) && m.content.some((b) => providerDataOf(b) !== null);
   if (!messages.some(has)) return messages;
-  return messages.map((m) => (has(m) ? ({ ...m, content: (m.content as unknown[]).filter((b) => providerDataOf(b) === null) } as BetaMessageParam) : m));
+  return messages.map((m) => (has(m) && Array.isArray(m.content) ? { ...m, content: m.content.filter((b) => providerDataOf(b) === null) } : m));
 }

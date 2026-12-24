@@ -57,7 +57,7 @@ A dashboard is a document (`src/dashboards/validate.ts` says what it may hold): 
 
 What it makes is a draft. Publishing takes a person, and so does an action in one of the team's applications (`src/apps/actions.ts`): the server keeps the exact call and runs it when the person confirms it.
 
-The loop speaks the format of Anthropic's API. Models of other providers go through an adapter (`src/ai/providers/`).
+The loop, its tools and everything else that asks a model speak the platform's own terms (`src/ai/types.ts`: messages and their blocks, a request, an answer, why a call failed). Each provider has an adapter in `src/ai/providers/` that turns them into its API's and back, and is the only code that knows its SDK: ESLint refuses the import anywhere else. What only Claude has (the cache, trimming a long conversation, a second model for a declined request) is asked for in its adapter.
 
 ## What is trusted
 

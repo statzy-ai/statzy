@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addAreaMember, createArea, createToken, createUser, getConnection, removeAreaMember, removeMember, setMember } from '../src/admin.js';
 import { clearAreaAccess, setAreaAccess } from '../src/connection-access.js';
 import { authenticate, type Principal } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { Answer, ModelCall, ModelRequest } from '../src/ai/types.js';
 import type { AnalysisAnswer } from '../src/ai/analysis.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { saveAiSettings } from '../src/ai/registry.js';
@@ -34,10 +33,10 @@ const mailer: Mailer = { send: async (m) => void outbox.push(m) };
 const of = (name: string, m: Mailer | null = mailer) => new Investigations(world.services, who[name]!, m ?? undefined);
 
 /** What the model says next, in order; and every request it got. */
-const replies: { content: unknown[]; stop_reason: BetaMessage['stop_reason'] }[] = [];
-const seen: BetaMessageStreamParams[] = [];
+const replies: { content: unknown[]; stop_reason: Answer['stop_reason'] }[] = [];
+const seen: ModelRequest[] = [];
 const model = (): ModelCall => async (params, on) => {
-  seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+  seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   for (const b of reply.content as { type: string; text?: string; id?: string; name?: string }[]) {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';

@@ -17,7 +17,7 @@ const { saveAiSettings } = await import('../src/ai/registry.js');
 const { createChannel } = await import('../src/channels.js');
 const { Investigations, runDueInvestigations } = await import('../src/investigations/service.js');
 const { buildWorld } = await import('./helpers.js');
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import type { AnalysisAnswer } from '../src/ai/analysis.js';
 import type { Principal } from '../src/auth.js';
 import type { Mailer, MailMessage } from '../src/mail.js';

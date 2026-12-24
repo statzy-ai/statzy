@@ -1,7 +1,6 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { log } from './log.js';
-import type { BetaMessage, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import { replayable, type ModelCall } from './ai/agent.js';
+import { replayable } from './ai/agent.js';
+import { ModelError, type Answer, type InputSchema, type Message, type ModelCall, type Tool } from './ai/types.js';
 import { modelFor } from './ai/models.js';
 import { capabilitiesOf } from './ai/providers/capabilities.js';
 import { costOf, recordUsage, teamToCount, teamUsage } from './ai/settings.js';
@@ -38,7 +37,7 @@ import {
 
 const SUBMIT = 'submit_design';
 
-const TOOL: BetaTool = {
+const TOOL: Tool = {
   name: SUBMIT,
   description: 'The visual style of the picture, as the design tokens of a dashboard platform.',
   input_schema: {
@@ -69,7 +68,7 @@ const TOOL: BetaTool = {
       notes: { type: 'string', description: 'One or two short sentences, in the person’s language, on what you saw and anything you could not match.' },
     },
     required: ['name', 'accent', 'palette', 'font', 'display', 'radius', 'cards', 'tables', 'notes'],
-  } as BetaTool['input_schema'],
+  } as InputSchema,
 };
 
 const SYSTEM = `You look at a picture of a report, a dashboard, a slide or a brand page, and describe its visual style as the design tokens of a dashboard platform, by calling ${SUBMIT} once.
@@ -127,7 +126,7 @@ export const MAX_OUTPUT = 8_000;
  * problem with the model or the platform, not with the picture, and says so.
  */
 function readFailure(err: unknown): UserError {
-  const status = err instanceof Anthropic.APIError ? err.status : undefined;
+  const status = err instanceof ModelError ? err.status : undefined;
   if (status === 400 || status === 404) {
     log.error('design', 'The model API refused the request', err);
     return new UserError(
@@ -168,7 +167,7 @@ export async function designFromImage(
   if (usage.used_usd >= usage.limit_usd) throw new UserError("This team has used this month's assistant budget.", 'invalid', 'ai.limit');
 
   const model = modelFor(creds, override);
-  const messages: BetaMessageParam[] = [
+  const messages: Message[] = [
     {
       role: 'user',
       content: [
@@ -184,7 +183,7 @@ export async function designFromImage(
   try {
     // One more request when the first answer did not call the tool: the model is asked again, with what it said kept.
     for (let attempt = 0; attempt < 2 && !call; attempt++) {
-      let message: BetaMessage;
+      let message: Answer;
       const callStarted = Date.now();
       try {
         message = await model(

@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall, ModelRequest } from '../src/ai/types.js';
 import { probeModel, solidPng } from '../src/ai/probe.js';
 import { openAiCompatibleModel, toChatRequest } from '../src/ai/providers/openai-compatible.js';
 import { addModel, addProvider, readAiSettings, resolveModel, saveAiSettings, setRoles, updateModel, updateProvider } from '../src/ai/registry.js';
@@ -18,7 +17,7 @@ import { message } from './support/model.js';
  * reads a picture and takes a system message in the middle of a conversation.
  */
 
-const params = (over: Partial<BetaMessageStreamParams> = {}) =>
+const params = (over: Partial<ModelRequest> = {}) =>
   ({
     model: 'm',
     max_tokens: 64_000,
@@ -27,7 +26,7 @@ const params = (over: Partial<BetaMessageStreamParams> = {}) =>
       { role: 'system', content: 'The person looks at the sales dashboard.' },
     ],
     ...over,
-  }) as BetaMessageStreamParams;
+  }) as ModelRequest;
 
 describe('kinds of server', () => {
   it('put the output limit where the server reads it, and never above what the model gives', () => {
@@ -60,10 +59,10 @@ describe('kinds of server', () => {
 });
 
 /** A model that answers each check as a good one would; `fail` names checks it gets wrong; `most`, the output it takes at most. */
-function fakeModel(fail: string[] = [], most = Infinity): ModelCall & { calls: BetaMessageStreamParams[] } {
-  const calls: BetaMessageStreamParams[] = [];
+function fakeModel(fail: string[] = [], most = Infinity): ModelCall & { calls: ModelRequest[] } {
+  const calls: ModelRequest[] = [];
   const reply = (content: unknown[]) => message(content, 'end_turn', { model: 'm', usage: { input_tokens: 10, output_tokens: 2 } });
-  const call = (async (p: BetaMessageStreamParams) => {
+  const call = (async (p: ModelRequest) => {
     calls.push(p);
     if (p.max_tokens > most) throw new Error(`max_tokens is too large: ${p.max_tokens}. This model supports at most ${most} completion tokens.`);
     const last = p.messages.at(-1)!;
@@ -79,7 +78,7 @@ function fakeModel(fail: string[] = [], most = Infinity): ModelCall & { calls: B
       return reply([{ type: 'tool_use', id: 't1', name: 'add', input: { a: 2, b: 3 } }]);
     }
     return reply([{ type: 'text', text: 'OK' }]);
-  }) as unknown as ModelCall & { calls: BetaMessageStreamParams[] };
+  }) as unknown as ModelCall & { calls: ModelRequest[] };
   call.calls = calls;
   return call;
 }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { BetaMessage, BetaMessageParam, BetaMessageStreamParams, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
-import { runTurn, type ChatEvent, type HelperModel, type ModelCall, type ToolBox } from '../src/ai/agent.js';
+import { runTurn, type ChatEvent, type HelperModel, type ToolBox } from '../src/ai/agent.js';
+import type { Answer, Message, ModelCall, ModelRequest, Tool } from '../src/ai/types.js';
 import { Conversations, type ConversationRow } from '../src/ai/conversations.js';
 import { DELEGATE, EXPLORE_BUDGET, helperBudget, helperEvidence, helperResult, parseDelegate } from '../src/ai/delegate.js';
 import { buildWorld, type World } from './helpers.js';
@@ -26,7 +26,7 @@ afterAll(async () => {
   await world?.db.close();
 });
 
-const tool = (name: string): BetaTool => ({ name, description: name, input_schema: { type: 'object', properties: {} } });
+const tool = (name: string): Tool => ({ name, description: name, input_schema: { type: 'object', properties: {} } });
 
 /** The platform's tools as the loop sees them: reading ones and one that writes. */
 function toolBox(calls: { name: string; input: unknown }[]): () => Promise<ToolBox> {
@@ -44,13 +44,13 @@ function toolBox(calls: { name: string; input: unknown }[]): () => Promise<ToolB
 /** Answers so far: the scripted tool calls take their ids from it. */
 let ids = 0;
 /** An answer to a call, in the model it asked for. */
-function message(params: BetaMessageStreamParams, content: unknown[], stop: string): BetaMessage {
+function message(params: ModelRequest, content: unknown[], stop: string): Answer {
   ids += 1;
   return answer(content, stop, { id: `msg_${ids}`, model: params.model, usage: { input_tokens: 1000, output_tokens: 100 }, context_management: null });
 }
 
-const isHelper = (params: BetaMessageStreamParams) => JSON.stringify(params.system).includes('You are a helper of a data assistant');
-const hasResults = (messages: BetaMessageParam[]) =>
+const isHelper = (params: ModelRequest) => JSON.stringify(params.system).includes('You are a helper of a data assistant');
+const hasResults = (messages: Message[]) =>
   messages.some((m) => Array.isArray(m.content) && m.content.some((b) => (b as { type: string }).type === 'tool_result'));
 
 interface Script {
@@ -61,9 +61,9 @@ interface Script {
 }
 
 /** A model that hands questions on in its first step and answers in its second; its helpers read once and report. */
-function scripted(script: Script, seen: { assistant: BetaMessageStreamParams[]; helper: BetaMessageStreamParams[] }): ModelCall {
+function scripted(script: Script, seen: { assistant: ModelRequest[]; helper: ModelRequest[] }): ModelCall {
   return async (params) => {
-    const copy = JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams;
+    const copy = JSON.parse(JSON.stringify(params)) as ModelRequest;
     if (isHelper(params)) {
       seen.helper.push(copy);
       if (!script.helperNeverReports && hasResults(params.messages)) return message(params, [{ type: 'text', text: 'There are 42 orders (E?).' }], 'end_turn');
@@ -91,8 +91,8 @@ async function turn(
   conv: ConversationRow,
   script: Script,
   options: { helper?: boolean; text?: string; context?: string } = {},
-): Promise<{ events: ChatEvent[]; seen: { assistant: BetaMessageStreamParams[]; helper: BetaMessageStreamParams[] }; calls: { name: string; input: unknown }[] }> {
-  const seen = { assistant: [] as BetaMessageStreamParams[], helper: [] as BetaMessageStreamParams[] };
+): Promise<{ events: ChatEvent[]; seen: { assistant: ModelRequest[]; helper: ModelRequest[] }; calls: { name: string; input: unknown }[] }> {
+  const seen = { assistant: [] as ModelRequest[], helper: [] as ModelRequest[] };
   const calls: { name: string; input: unknown }[] = [];
   const model = scripted(script, seen);
   const helper: HelperModel = { model, modelName: 'claude-haiku-5-5' };
@@ -114,7 +114,7 @@ async function turn(
   return { events, seen, calls };
 }
 
-const toolNames = (p: BetaMessageStreamParams) => (p.tools ?? []).map((t) => (t as { name: string }).name);
+const toolNames = (p: ModelRequest) => (p.tools ?? []).map((t) => (t as { name: string }).name);
 
 describe('a delegate call', () => {
   it('is checked, and a helper gets at most its own budget and what the answer has left', () => {

@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { errorText, log } from '../../log.js';
-import type { ModelCall } from '../agent.js';
+import type { ClaudeCall } from './anthropic.js';
+import { BETAS } from './claude-request.js';
 
 /**
  * What the platform asks of Claude's API and can do without. Betas come and go on the API's schedule, and models
@@ -9,20 +10,6 @@ import type { ModelCall } from '../agent.js';
  * a condition for an answer: when the API refuses one of these by its name, the same call is made again without it,
  * and that model is asked without it from then on (until the server starts again).
  */
-
-/** The beta headers of the options below. */
-export const BETAS = {
-  /** Short progress notes between tool calls, while the reasoning stays hidden. */
-  updates: 'thinking-display-updates-2026-08-18',
-  /** If earlier messages ever stop matching (for example after an upgrade changes a tool), old reasoning is dropped instead of failing. */
-  binding: 'thinking-binding-controls-2026-08-01',
-  /** A declined request is retried by the API on the recommended fallback model. */
-  fallback: 'server-side-fallback-2026-07-01',
-  /** Old tool results are cleared from what the model reads once a conversation is long (server side: the stored conversation stays as sent). */
-  contextEditing: 'context-management-2025-06-27',
-  /** What came before is summarized by the API before a conversation outgrows the model's context window. */
-  compaction: 'compact-2026-01-12',
-} as const;
 
 type Params = BetaMessageStreamParams;
 
@@ -103,7 +90,7 @@ export function refusedOptions(err: unknown, params: Params): string[] {
 const refused = new Map<string, Set<string>>();
 
 /** Makes each call with every option the model is not known to refuse, and again without the ones it refuses now. */
-export function withOptionalFeatures(call: ModelCall, key: string): ModelCall {
+export function withOptionalFeatures(call: ClaudeCall, key: string): ClaudeCall {
   return async (params, on, signal) => {
     const gone = refused.get(key) ?? new Set<string>();
     refused.set(key, gone);

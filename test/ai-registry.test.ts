@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { openDb } from '../src/db.js';
 import { loadMigrations, migrate } from '../src/migrations.js';
-import { runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import { runTurn, type ChatEvent } from '../src/ai/agent.js';
+import type { ModelCall, ModelRequest } from '../src/ai/types.js';
 import { Conversations } from '../src/ai/conversations.js';
 import {
   addModel,
@@ -115,14 +115,14 @@ let ana: Principal;
 let eva: Principal;
 const orgId = () => ana.organizationId;
 const box = () => world.services.pool.box;
-const seen: BetaMessageStreamParams[] = [];
+const seen: ModelRequest[] = [];
 /** Where the routes checked an OpenAI-compatible API, with which key and kind of server. */
 const probed: { baseUrl: string; apiKey?: string; server?: string }[] = [];
 let replies: string[] = [];
 
 /** Answers each call with the next queued text, and remembers the request. */
 const scripted: ModelCall = async (params, on) => {
-  seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+  seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
   const text = replies.shift() ?? 'Done.';
   on.onBlock('text', {});
   on.onText(text);

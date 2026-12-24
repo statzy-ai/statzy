@@ -6,7 +6,7 @@ import { Dashboards, DRILL_PAGE, DRILL_PAGE_MAX, type VersionRef } from '../../d
 import { mailAddressOf, trySend, twoFactorAlertMail, type Mailer } from '../../mail.js';
 import type { Session, SessionFrom } from '../../sessions.js';
 import { clientAddress, Limiter, socketAddress } from '../../limiter.js';
-import type { checkApiKey } from '../../ai/agent.js';
+import type { checkApiKey } from '../../ai/providers/anthropic.js';
 import type { findClaudeModel, listClaudeModels } from '../../ai/providers/anthropic.js';
 import type { checkOpenAiKey } from '../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../mcp.js';

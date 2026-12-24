@@ -2,8 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Hono } from 'hono';
-import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { ModelRequest } from '../src/ai/types.js';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate } from '../src/auth.js';
@@ -72,16 +71,16 @@ afterAll(async () => {
   await new Promise((r) => server.close(r));
 });
 
-const params = (over: Partial<BetaMessageStreamParams> = {}): BetaMessageStreamParams =>
+const params = (over: Partial<ModelRequest> = {}): ModelRequest =>
   ({
     model: 'test-model',
     max_tokens: 4096,
-    system: [{ type: 'text', text: 'You are helpful.', cache_control: { type: 'ephemeral' } }],
+    system: 'You are helpful.',
     messages: [{ role: 'user', content: 'Hi' }],
     tools: [{ name: 'list_datasets', description: 'Datasets', input_schema: { type: 'object', properties: { name: { type: 'string' } } } }],
-    thinking: { type: 'adaptive' },
+    conversation: { keepResultsOf: ['read_guide'] },
     ...over,
-  }) as unknown as BetaMessageStreamParams;
+  });
 
 describe('the request as a chat completion', () => {
   it('turns system, turns, tool calls and results, images and documents into chat messages', () => {
@@ -135,7 +134,7 @@ describe('the request as a chat completion', () => {
     expect(req.tool_choice).toEqual({ type: 'function', function: { name: 'list_datasets' } });
     expect(req).toMatchObject({ model: 'test-model', max_tokens: 4096, stream: true, stream_options: { include_usage: true } });
     // What only Claude has stays out.
-    expect(JSON.stringify(req)).not.toMatch(/cache_control|thinking|secret/);
+    expect(JSON.stringify(req)).not.toMatch(/cache_control|thinking|secret|read_guide/);
   });
 });
 
@@ -157,7 +156,7 @@ describe('the streamed answer as a message', () => {
     );
     expect(events).toEqual(['block:text', 'text:Let me look. ', 'block:tool:list_datasets']);
     expect(message.content).toEqual([
-      { type: 'text', text: 'Let me look. ', citations: null },
+      { type: 'text', text: 'Let me look. ' },
       { type: 'tool_use', id: 'call_abc', name: 'list_datasets', input: { name: 'sales' } },
     ]);
     expect(message.stop_reason).toBe('tool_use');
@@ -165,7 +164,7 @@ describe('the streamed answer as a message', () => {
 
     handlers.push((_b, _req, res) => stream(res, textChunks('All done here.')));
     const done = await call(params(), { onBlock: () => {}, onText: () => {}, onThinking: () => {} }, new AbortController().signal);
-    expect(done.content).toEqual([{ type: 'text', text: 'All done here.', citations: null }]);
+    expect(done.content).toEqual([{ type: 'text', text: 'All done here.' }]);
     expect(done.stop_reason).toBe('end_turn');
     // Cached input is counted apart, as Claude's cache reads are.
     expect(done.usage).toMatchObject({ input_tokens: 1000, output_tokens: 40, cache_read_input_tokens: 200 });
@@ -242,23 +241,29 @@ describe('the streamed answer as a message', () => {
     expect(estimate).toBeLessThan(PICTURE_TOKENS + 100);
   });
 
-  it('turns errors into the SDK’s classes, retrying the ones worth retrying', async () => {
+  it('says what went wrong in the platform’s terms, trying again what is worth it', async () => {
     const call = openAiCompatibleModel({ baseUrl: base, apiKey: 'sk-test' });
     const noop = { onBlock: () => {}, onText: () => {}, onThinking: () => {} };
     handlers.push((_b, _req, res) => res.writeHead(401, { 'content-type': 'application/json' }).end('{"error":{"message":"Incorrect API key"}}'));
-    await expect(call(params(), noop, new AbortController().signal)).rejects.toBeInstanceOf(Anthropic.AuthenticationError);
+    await expect(call(params(), noop, new AbortController().signal)).rejects.toMatchObject({ kind: 'key_rejected', status: 401, again: false, message: '401 Incorrect API key' });
     // Limited once, then answered.
     handlers.push((_b, _req, res) => res.writeHead(429).end('{"error":{"message":"slow down"}}'));
     handlers.push((_b, _req, res) => stream(res, textChunks('ok')));
-    expect((await call(params(), noop, new AbortController().signal)).content).toEqual([{ type: 'text', text: 'ok', citations: null }]);
+    expect((await call(params(), noop, new AbortController().signal)).content).toEqual([{ type: 'text', text: 'ok' }]);
     handlers.push((_b, _req, res) => res.writeHead(400).end('{"error":{"message":"This model\'s maximum context length is 8192 tokens"}}'));
-    await expect(call(params(), noop, new AbortController().signal)).rejects.toBeInstanceOf(Anthropic.BadRequestError);
+    await expect(call(params(), noop, new AbortController().signal)).rejects.toMatchObject({ kind: 'context_full', status: 400 });
+    // Some servers say it only in the error's code.
+    handlers.push((_b, _req, res) => res.writeHead(400).end('{"error":{"message":"Too many tokens","code":"context_length_exceeded"}}'));
+    await expect(call(params(), noop, new AbortController().signal)).rejects.toMatchObject({ kind: 'context_full' });
+    handlers.push((_b, _req, res) => res.writeHead(400).end('<html>Bad gateway page</html>'));
+    await expect(call(params(), noop, new AbortController().signal)).rejects.toMatchObject({ kind: 'refused', message: '400 <html>Bad gateway page</html>' });
     // Arguments that are not JSON: the loop asks again, as for Claude's broken tool input.
     handlers.push((_b, _req, res) => stream(res, toolChunks('call_x', 'list_datasets', '{"name": oops')));
-    await expect(call(params(), noop, new AbortController().signal)).rejects.toBeInstanceOf(Anthropic.AnthropicError);
-    await expect(openAiCompatibleModel({ baseUrl: 'http://127.0.0.1:9/v1', apiKey: '' })(params(), noop, new AbortController().signal)).rejects.toBeInstanceOf(
-      Anthropic.APIConnectionError,
-    );
+    await expect(call(params(), noop, new AbortController().signal)).rejects.toMatchObject({ kind: 'unreadable', again: true });
+    await expect(openAiCompatibleModel({ baseUrl: 'http://127.0.0.1:9/v1', apiKey: '' })(params(), noop, new AbortController().signal)).rejects.toMatchObject({
+      kind: 'unreachable',
+      again: true,
+    });
   });
 
   it('checks an address and key by listing the models', async () => {

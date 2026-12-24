@@ -1,8 +1,8 @@
-import type { HelperModel, ModelCall } from './agent.js';
+import type { HelperModel } from './agent.js';
+import type { ModelCall } from './types.js';
 import type { ResolvedModel } from './registry.js';
 import { anthropicModel } from './providers/anthropic.js';
 import { openAiCompatibleModel } from './providers/openai-compatible.js';
-import { withOptionalFeatures } from './providers/optional.js';
 import type { AiCredentials } from './settings.js';
 
 /**
@@ -15,7 +15,7 @@ export function modelFor(creds: AiCredentials & { modelId?: string }, override?:
     return override?.(creds.apiKey) ?? openAiCompatibleModel({ baseUrl: creds.baseUrl ?? '', apiKey: creds.apiKey, server: creds.server, maxOutputTokens: creds.maxOutputTokens });
   }
   // What this model refuses is remembered for the organization's model, not for others that use the same one.
-  return withOptionalFeatures(override?.(creds.apiKey) ?? anthropicModel(creds.apiKey, creds.maxOutputTokens), creds.modelId ?? creds.model);
+  return override?.(creds.apiKey) ?? anthropicModel(creds.apiKey, creds.modelId ?? creds.model, creds.maxOutputTokens);
 }
 
 /** A helper's model client (delegate.ts), from the explore task's credentials; none without them. */

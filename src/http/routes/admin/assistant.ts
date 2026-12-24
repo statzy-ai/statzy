@@ -1,6 +1,6 @@
 import { findTeam, type TeamRef } from '../../../admin.js';
 import { log } from '../../../log.js';
-import { checkApiKey } from '../../../ai/agent.js';
+import { checkApiKey } from '../../../ai/providers/anthropic.js';
 import { findClaudeModel, listClaudeModels } from '../../../ai/providers/anthropic.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
 import { checkBaseUrl, checkClaudeModel, checkKeyShape, checkProvider, costOf, DEFAULT_MODEL, knownModel, organizationSpending, organizationUsage, recordUsage, setTeamAiLimit, teamToCount, teamUsage, unknownModel, type ClaudeModelInfo } from '../../../ai/settings.js';

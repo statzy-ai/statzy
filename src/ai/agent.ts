@@ -1,16 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { audit } from '../audit.js';
 import { UserError } from '../errors.js';
-import type {
-  BetaContentBlock,
-  BetaInputTransformation,
-  BetaMessage,
-  BetaMessageParam,
-  BetaMessageStreamParams,
-  BetaTool,
-  BetaToolUseBlock,
-  BetaUsage,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import type { Principal } from '../auth.js';
 import { Dashboards } from '../dashboards/service.js';
@@ -19,29 +8,26 @@ import { buildMcpServer, SERVER_INFO, type McpServices } from '../mcp.js';
 import { Conversations, titleFrom, type ConversationRow } from './conversations.js';
 import { CHAT_SYSTEM_PROMPT, CONTEXT_HEADER } from './prompt.js';
 import { capabilitiesOf } from './providers/capabilities.js';
-import { BETAS } from './providers/optional.js';
 import { profileFor } from './profiles.js';
 import { KEEP_RESULTS_OF } from './tool-policy.js';
 import { DELEGATE_TOOL, EXPLORE_SYSTEM_PROMPT, exploreTools } from './delegate.js';
 import { COMPUTE, type Visual, type AnalysisAnswer, type EvidenceData } from './analysis.js';
 import {
-  AI_MODELS,
   conversationUsage,
   costOf,
   recordUsage,
   retiredModelError,
   teamUsage,
-  type AiModel,
   type AiProvider,
   type ModelPrice,
 } from './settings.js';
 import { resolveModel } from './registry.js';
+import { ModelError, type Answer, type Block, type FileRef, type InputSchema, type Message, type ModelCall, type ModelRequest, type ModelTool, type SetAside, type Tool, type ToolUseBlock, type Usage } from './types.js';
 import { PLATFORM_ACTIONS, SCHEDULE_ACTIONS } from './platform-actions.js';
 import type { AiRole } from '../shared/ai.js';
 import type { PlanView, Proposals, WizardPhase } from './create.js';
-import type { FileRef } from './conversations.js';
 import { NO_APPS, openAppTools, type AppTools } from '../apps/toolbox.js';
-import { appToolsFor, fitToTools, type ModelTool } from '../apps/search.js';
+import { appToolsFor, fitToTools } from '../apps/search.js';
 import type { ActionView } from '../apps/calls.js';
 
 /**
@@ -66,30 +52,12 @@ const retryDelay = (attempt: number) => 1_000 * 2 ** (attempt - 1) + Math.floor(
  */
 export const TOOL_TIMEOUT_MS = 11 * 60_000;
 
-/**
- * Long conversations. Every turn sends the whole stored conversation, so the
- * API trims what the model reads instead: past CLEAR_TOOL_RESULTS_AT tokens it
- * clears old tool results (query rows, dashboard documents read earlier),
- * keeping the latest ones, in steps of at least CLEAR_AT_LEAST so the cached
- * conversation is written again rarely; past COMPACT_AT it summarizes what
- * came before, well inside the 1M-token window and leaving room for a whole
- * dashboard document. Neither edits the stored conversation: the API applies
- * them to its own copy, and preserved reasoning stays valid.
- */
-export const CLEAR_TOOL_RESULTS_AT = CONTEXT_TRIM_AT;
-const CLEAR_AT_LEAST = 50_000;
-/** Tool calls whose results are kept when older ones are cleared. */
-const KEEP_TOOL_USES = 6;
-/** Past this many tokens, the API summarizes what came before. */
-export const COMPACT_AT = CONTEXT_SUMMARY_AT;
 /** A conversation whose request reaches this many tokens is long: the person is told, once a turn. */
 export const LONG_CONVERSATION_TOKENS = 150_000;
 
-/** How many tokens a request was, as sent: what the model read plus the old tool results the API cleared from it. */
-export function requestTokens(message: Pick<BetaMessage, 'usage' | 'context_management'>): number {
-  const u = message.usage;
-  const cleared = (message.context_management?.applied_edits ?? []).reduce((n, e) => n + ('cleared_input_tokens' in e ? e.cleared_input_tokens : 0), 0);
-  return (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + cleared;
+/** How many tokens a request was, as sent: what the model read plus the old tool results left out of it. */
+export function requestTokens({ usage: u, trimmed_tokens: trimmed = 0 }: Pick<Answer, 'usage' | 'trimmed_tokens'>): number {
+  return u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + trimmed;
 }
 
 const CONTEXT_FULL = 'This conversation has grown too long for the assistant. Start a new conversation to go on, and tell it what to pick up from this one.';
@@ -121,30 +89,11 @@ export type ChatEvent =
   | { type: 'done'; turn: number; stored?: boolean };
 
 export type { NoticeCode } from '../shared/chat.js';
-import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT, TURN_ENDINGS, type NoticeCode } from '../shared/chat.js';
+import { TURN_ENDINGS, type NoticeCode } from '../shared/chat.js';
 import { log, errorText } from '../log.js';
 import { stopNotice, TurnSpend } from './turn/budget.js';
 import { TurnChanges } from './turn/changes.js';
 import { TurnTools } from './turn/tools.js';
-
-export interface StreamHandlers {
-  /** A block starts; a tool the API runs itself (tool search) starts as 'tool' and ends with 'tool_done' when its result comes. */
-  onBlock(kind: 'text' | 'progress' | 'tool' | 'tool_done', block: { id?: string; name?: string; ok?: boolean }): void;
-  onText(delta: string): void;
-  onThinking(delta: string): void;
-  /**
-   * The usage so far: billed even when the call is stopped or breaks off. The
-   * API reports the final output count only at the end, so for a call that
-   * does not finish the last value is an estimate from what streamed.
-   */
-  onUsage?(usage: BetaUsage): void;
-}
-
-/** One streamed model call. Replaced by a fake in tests. */
-export type ModelCall = (params: BetaMessageStreamParams, on: StreamHandlers, signal: AbortSignal) => Promise<BetaMessage>;
-
-// The adapter of Anthropic's API lives in providers/anthropic.ts; these are kept here for the code that imports them from the loop.
-export { anthropicModel, checkApiKey, streamedTokens, streamingModel, unfinishedUsage } from './providers/anthropic.js';
 
 // ---------------------------------------------------------------- tools
 
@@ -164,7 +113,7 @@ export interface ToolOutput {
 }
 
 export interface ToolBox {
-  tools: BetaTool[];
+  tools: Tool[];
   /** Runs a tool; the signal stops it (the person pressed Stop). */
   call(name: string, input: unknown, signal?: AbortSignal): Promise<ToolOutput>;
   close(): Promise<void>;
@@ -183,7 +132,7 @@ export async function openToolBox(services: McpServices, who: Principal): Promis
     tools: tools.map((t) => ({
       name: t.name,
       description: [t.title, t.description].filter(Boolean).join('. '),
-      input_schema: t.inputSchema as BetaTool['input_schema'],
+      input_schema: t.inputSchema as InputSchema,
       eager_input_streaming: true,
     })),
     async call(name, input, signal) {
@@ -206,20 +155,6 @@ export async function openToolBox(services: McpServices, who: Principal): Promis
       await server.close().catch(() => undefined);
     },
   };
-}
-
-/**
- * An answer worth asking for again: the connection broke, the API ended a
- * stream it had started with an overloaded or internal error (the SDK only
- * retries errors that come before the stream starts), or the SDK could not
- * read the answer (a tool input that is not valid JSON, a stream that broke
- * off). Errors with an HTTP status were already retried by the SDK, and
- * errors of this platform's own code are not the API's: neither is asked again.
- */
-export function worthRetrying(err: unknown): boolean {
-  if (err instanceof Anthropic.APIConnectionError) return true;
-  if (err instanceof Anthropic.APIError) return err.status === undefined && (err.type === 'overloaded_error' || err.type === 'api_error');
-  return err instanceof Anthropic.AnthropicError;
 }
 
 /** Waits, unless the person stops the turn first. */
@@ -296,12 +231,6 @@ export interface TurnInput {
 
 
 /**
- * Cached for an hour: people read an answer and think before writing again,
- * and a 5-minute cache would expire between turns and be written again in full.
- */
-const CACHE = { type: 'ephemeral', ttl: '1h' } as const;
-
-/**
  * The models whose API refused the tool search the applications' tools are
  * deferred behind (MCP-8): their calls load every tool from then on.
  */
@@ -314,46 +243,12 @@ export function featureKey(organizationId: string, model: string, modelId: strin
 
 /** True when an API error is a refusal of the tool search or of deferred tools. */
 export function refusesToolSearch(err: unknown): boolean {
-  return err instanceof Anthropic.BadRequestError && /tool[_ ]search|defer_loading|tool reference/i.test(err.message);
+  return err instanceof ModelError && err.status === 400 && /tool[_ ]search|defer_loading|tool reference/i.test(err.message);
 }
 
 /** The request for one model call. Everything before `messages` is the same on every call. */
-export function buildRequest(
-  model: string,
-  tools: ModelTool[],
-  messages: BetaMessageParam[],
-  system = CHAT_SYSTEM_PROMPT,
-): BetaMessageStreamParams {
-  // A model this version does not know is asked for everything: what it does not take, the API refuses and the call
-  // goes again without (providers/optional.ts). Another provider's adapter leaves out what its API has no word for.
-  const { fallbacks, updates } = Object.hasOwn(AI_MODELS, model) ? AI_MODELS[model as AiModel] : { fallbacks: true, updates: true };
-  const names = new Set(tools.map((t) => t.name));
-  return {
-    model,
-    max_tokens: MAX_TOKENS,
-    thinking: { type: 'adaptive', ...(updates ? { display: 'updates' as const } : {}), block_binding: { prefix_mismatch_behavior: 'drop_block' } },
-    output_config: { effort: 'medium' },
-    system: [{ type: 'text', text: system, cache_control: CACHE }],
-    tools,
-    messages,
-    // The growing conversation is cached too, so each step only pays for what is new.
-    cache_control: CACHE,
-    // The same settings on every request, so they never change what is cached.
-    context_management: {
-      edits: [
-        {
-          type: 'clear_tool_uses_20250919',
-          trigger: { type: 'input_tokens', value: CLEAR_TOOL_RESULTS_AT },
-          keep: { type: 'tool_uses', value: KEEP_TOOL_USES },
-          clear_at_least: { type: 'input_tokens', value: CLEAR_AT_LEAST },
-          exclude_tools: KEEP_RESULTS_OF.filter((n) => names.has(n)),
-        },
-        { type: 'compact_20260112', trigger: { type: 'input_tokens', value: COMPACT_AT } },
-      ],
-    },
-    betas: [...(updates ? [BETAS.updates] : []), BETAS.binding, BETAS.contextEditing, BETAS.compaction, ...(fallbacks ? [BETAS.fallback] : [])],
-    ...(fallbacks ? { fallbacks: 'default' as const } : {}),
-  };
+export function buildRequest(model: string, tools: ModelTool[], messages: Message[], system = CHAT_SYSTEM_PROMPT): ModelRequest {
+  return { model, max_tokens: MAX_TOKENS, system, tools, messages, conversation: { keepResultsOf: KEEP_RESULTS_OF } };
 }
 
 /** Calls to tools the API runs itself; their results come back in the same answer. */
@@ -368,15 +263,15 @@ const SERVER_CALLS = new Set<string>(['server_tool_use', 'mcp_tool_use']);
  * server-tool calls paired with their results stay. Only the tool calls that
  * remain are run.
  */
-export function replayable(content: BetaContentBlock[]): BetaContentBlock[] {
+export function replayable(content: Block[]): Block[] {
   const boundary = content.findLastIndex((b) => b.type === 'fallback');
   if (boundary < 0) return content;
   const before = content.slice(0, boundary);
-  const idOf = (b: BetaContentBlock) => (SERVER_CALLS.has(b.type) ? (b as { id: string }).id : null);
-  const resultOf = (b: BetaContentBlock) => ('tool_use_id' in b && typeof b.tool_use_id === 'string' ? b.tool_use_id : null);
+  const idOf = (b: Block) => (SERVER_CALLS.has(b.type) ? (b as { id: string }).id : null);
+  const resultOf = (b: Block) => ('tool_use_id' in b && typeof b.tool_use_id === 'string' ? b.tool_use_id : null);
   const calls = new Set(before.map(idOf).filter((id): id is string => id !== null));
   const answered = new Set(before.map(resultOf).filter((id): id is string => id !== null));
-  const keep = (b: BetaContentBlock) => {
+  const keep = (b: Block) => {
     if (b.type === 'text' || b.type === 'fallback' || b.type === 'compaction') return true;
     const call = idOf(b);
     if (call !== null) return answered.has(call);
@@ -396,59 +291,58 @@ const DROP_REASONS: Record<string, string> = {
 };
 
 /**
- * A warning for the log when the API reports reasoning it dropped (or let
+ * A warning for the log when the API says it dropped earlier reasoning (or let
  * through although it failed its check), null when there is nothing new. The
  * request asks the API to drop such blocks instead of failing, which would
  * otherwise hide that the cached conversation is written again from there.
  */
-export function droppedReasoningWarning(list: BetaInputTransformation[] | null | undefined, seen: Set<string>): string | null {
-  const fresh = (list ?? []).filter((t) => (t.type === 'thinking_dropped' || t.type === 'thinking_mismatch_allowed') && !seen.has(`${t.type} ${t.path}`));
+export function droppedReasoningWarning(list: SetAside[] | undefined, seen: Set<string>): string | null {
+  const key = (t: SetAside) => `${t.dropped ? 'dropped' : 'let through'} ${t.path}`;
+  const fresh = (list ?? []).filter((t) => !seen.has(key(t)));
   if (!fresh.length) return null;
-  for (const t of fresh) seen.add(`${t.type} ${t.path}`);
+  for (const t of fresh) seen.add(key(t));
   const lines = fresh.map(
-    (t) => `${t.path} ${t.type === 'thinking_dropped' ? 'dropped' : 'let through although it failed the check'}: ${t.reason} (${DROP_REASONS[t.reason] ?? 'a reason this platform does not know'})`,
+    (t) => `${t.path} ${t.dropped ? 'dropped' : 'let through although it failed the check'}: ${t.reason} (${DROP_REASONS[t.reason] ?? 'a reason this platform does not know'})`,
   );
   return `the API set aside earlier reasoning, and the cached conversation is written again from there: ${lines.join('; ')}`;
 }
 
 function apiErrorEvent(err: unknown, model: string, provider: AiProvider | undefined): Extract<ChatEvent, { type: 'error' }> {
-  // Claude's API answers "not found" for a model it has retired, or never had.
-  if (err instanceof Anthropic.NotFoundError && provider !== 'openai' && err.message.includes(model)) {
-    const gone = retiredModelError(model);
-    return { type: 'error', code: gone.code!, message: gone.message, params: { p1: model } };
+  // An answer that could not be read is unexpected too: asked again a few times, the model kept writing one.
+  if (!(err instanceof ModelError) || err.kind === 'unreadable') {
+    log.error('ai', 'the turn stopped on an unexpected error', err);
+    return { type: 'error', code: 'ai.failed', message: UNEXPECTED };
   }
-  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
-    return { type: 'error', code: 'ai.key_rejected', message: "The API rejected the organization's key. An organization admin can replace it." };
-  }
-  if (err instanceof Anthropic.RateLimitError) return { type: 'error', code: 'ai.rate_limited', message: 'The API is limiting requests for this key. Try again in a minute.' };
-  // An overloaded or internal error, before the answer started (a 5xx) or in the middle of it (an error event).
-  if (err instanceof Anthropic.InternalServerError || (err instanceof Anthropic.APIError && err.status === undefined && (err.type === 'overloaded_error' || err.type === 'api_error'))) {
-    return { type: 'error', code: 'ai.unavailable', message: 'The API is busy or unavailable. Try again in a minute.' };
-  }
-  // The request as a whole is over the API's size limit (32 MB): files and long results add up.
-  if (err instanceof Anthropic.ContentTooLargeError) {
-    log.error('ai', 'the request was too large for the model API', err);
-    return {
-      type: 'error',
-      code: 'ai.request_too_large',
-      message: 'This conversation is too large to send to the assistant, with its files and long results. Start a new conversation, with fewer or smaller files.',
-    };
-  }
-  if (err instanceof Anthropic.BadRequestError) {
-    // More than the model's context window. The API gives this case no code of its own, only these words.
-    // Claude says "prompt is too long"; OpenAI-compatible APIs speak of the context length.
-    if (/prompt is too long|maximum context length|context[_ ]length[_ ]exceeded|context window/i.test(err.apiMessage ?? err.message)) {
-      return { type: 'error', code: 'ai.context_full', message: CONTEXT_FULL };
+  switch (err.kind) {
+    case 'no_such_model': {
+      // Claude's API answers "not found" for a model it has retired, or never had.
+      if (provider === 'openai' || !err.message.includes(model)) break;
+      const gone = retiredModelError(model);
+      return { type: 'error', code: gone.code!, message: gone.message, params: { p1: model } };
     }
-    log.error('ai', 'the model API refused the request', err);
-    return { type: 'error', code: 'ai.bad_request', message: 'The API refused the request. If it happens again, start a new conversation.' };
+    case 'key_rejected':
+      return { type: 'error', code: 'ai.key_rejected', message: "The API rejected the organization's key. An organization admin can replace it." };
+    case 'rate_limited':
+      return { type: 'error', code: 'ai.rate_limited', message: 'The API is limiting requests for this key. Try again in a minute.' };
+    // Before the answer started, or in the middle of it.
+    case 'unavailable':
+      return { type: 'error', code: 'ai.unavailable', message: 'The API is busy or unavailable. Try again in a minute.' };
+    case 'too_large':
+      // The request as a whole is over the API's size limit (32 MB for Claude's): files and long results add up.
+      log.error('ai', 'the request was too large for the model API', err);
+      return {
+        type: 'error',
+        code: 'ai.request_too_large',
+        message: 'This conversation is too large to send to the assistant, with its files and long results. Start a new conversation, with fewer or smaller files.',
+      };
+    case 'context_full':
+      return { type: 'error', code: 'ai.context_full', message: CONTEXT_FULL };
+    case 'refused':
+      log.error('ai', 'the model API refused the request', err);
+      return { type: 'error', code: 'ai.bad_request', message: 'The API refused the request. If it happens again, start a new conversation.' };
   }
-  if (err instanceof Anthropic.APIError) {
-    log.error('ai', 'the model API answered an error', err, { status: err.status });
-    return { type: 'error', code: 'ai.api_error', message: 'The assistant could not answer. Try again.' };
-  }
-  log.error('ai', 'the turn stopped on an unexpected error', err);
-  return { type: 'error', code: 'ai.failed', message: UNEXPECTED };
+  log.error('ai', 'the model API answered an error', err, { status: err.status });
+  return { type: 'error', code: 'ai.api_error', message: 'The assistant could not answer. Try again.' };
 }
 
 const UNEXPECTED = 'The assistant stopped because of an unexpected error. Try again.';
@@ -590,13 +484,13 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   const refs: FileRef[] = (input.files ?? []).map((id) => ({ type: 'platform_file', id }));
   // A file is stored once, apart; the message keeps a reference to it.
   // A selection goes with the message as data, like an attached file, before the person's words.
-  const opening = [
-    { role: 'user', content: [...refs, ...(input.selection ? [{ type: 'text', text: input.selection }] : []), { type: 'text', text: input.text }] },
-  ] as BetaMessageParam[];
+  const opening: Message[] = [
+    { role: 'user', content: [...refs, ...(input.selection ? [{ type: 'text' as const, text: input.selection }] : []), { type: 'text', text: input.text }] },
+  ];
   const system = [input.context ?? (note ? CONTEXT_HEADER : null), note].filter(Boolean).join('\n');
   if (system) opening.push({ role: 'system', content: system });
   let opened = false;
-  const store = async (entries: BetaMessageParam[]) => {
+  const store = async (entries: Message[]) => {
     await conversations.append(conv.id, turn, opened ? entries : [...opening, ...entries]);
     if (!opened) {
       opened = true;
@@ -659,7 +553,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
   let systemPrompt = appPlan.note ? `${basePrompt}\n\n${appPlan.note}` : basePrompt;
   const spend = new TurnSpend(profile.budget, profile);
   /** A note for the model sent with the next request, stored with the step that answers it. */
-  let pendingNote: BetaMessageParam | null = null;
+  let pendingNote: Message | null = null;
   let messages = [...history, ...openingSent];
   /** Tools this turn used and how many times, for the audit log. */
   const toolsUsed = new Map<string, number>();
@@ -690,7 +584,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
     },
   });
   /** What a model call used, counted against the team's month. */
-  const bill = (usage: BetaUsage, callStarted: number, more: { stop?: string | undefined; contextTokens?: number }) => {
+  const bill = (usage: Usage, callStarted: number, more: { stop?: string | undefined; contextTokens?: number }) => {
     const cost = costOf(usage, model, price);
     spend.usd += cost.usd;
     return recordUsage(services.db, {
@@ -723,7 +617,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       }
       if (limit === 'last') {
         // One last call, told to deliver what it has; any other tool is refused (TurnTools).
-        const last: BetaMessageParam = { role: 'system', content: profile.lastCallNote ?? '' };
+        const last: Message = { role: 'system', content: profile.lastCallNote ?? '' };
         // A note not sent yet (its call failed) gives way to this one, so what is stored is what was sent.
         messages = [...messages.filter((m) => m !== pendingNote), last];
         pendingNote = last;
@@ -735,9 +629,9 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         messages = [...messages, pendingNote];
       }
 
-      let message: BetaMessage;
+      let message: Answer;
       /** What the call reported using before it ended, in case it does not finish. */
-      let partial: BetaUsage | null = null;
+      let partial: Usage | null = null;
       const callStarted = Date.now();
       try {
         message = await deps.model(
@@ -787,7 +681,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
           continue;
         }
         // A broken-off stream, an unreadable tool input or an API overloaded mid-answer: ask again, a few times, after a pause.
-        if (worthRetrying(err) && retries < RETRIES) {
+        if (err instanceof ModelError && err.again && retries < RETRIES) {
           retries += 1;
           await pause((deps.retryDelay ?? retryDelay)(retries), signal);
           // The same step, asked again: it does not count as another one (its time and money still do).
@@ -799,7 +693,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       }
 
       await bill(message.usage, callStarted, { stop: message.stop_reason ?? undefined, contextTokens: requestTokens(message) });
-      const warning = droppedReasoningWarning(message.input_transformations, setAside);
+      const warning = droppedReasoningWarning(message.set_aside, setAside);
       if (warning) log.warn('ai', warning, { conversation: conv.id, turn });
       if (message.content.some((b) => b.type === 'fallback')) {
         emit({ type: 'notice', code: 'fallback', message: 'Another model answered this request after the first one declined it.' });
@@ -829,7 +723,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       for (const b of message.content) {
         if (b.type === 'tool_use' && !content.includes(b)) emit({ type: 'tool_done', id: b.id, ok: false });
       }
-      const toolUses = content.filter((b): b is BetaToolUseBlock => b.type === 'tool_use');
+      const toolUses = content.filter((b): b is ToolUseBlock => b.type === 'tool_use');
       // Searches the API ran for tools count too.
       for (const b of content) if (b.type === 'server_tool_use') toolsUsed.set(b.name, (toolsUsed.get(b.name) ?? 0) + 1);
       if (message.stop_reason === 'max_tokens' && toolUses.length) {
@@ -838,7 +732,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
         break;
       }
       // A note sent with this request is stored with the answer to it.
-      const noted: BetaMessageParam[] = pendingNote ? [pendingNote] : [];
+      const noted: Message[] = pendingNote ? [pendingNote] : [];
       pendingNote = null;
       if (message.stop_reason === 'model_context_window_exceeded') {
         // The conversation filled the model's context window during the answer. A cut-off tool call is
@@ -865,7 +759,7 @@ async function turnBody(deps: TurnDeps, input: TurnInput, emit: (e: ChatEvent) =
       for (const use of toolUses) toolsUsed.set(use.name, (toolsUsed.get(use.name) ?? 0) + 1);
       // Run every tool the model asked for, then answer them all in one message.
       const results = await turnTools.step(toolUses);
-      const stepMessages: BetaMessageParam[] = [
+      const stepMessages: Message[] = [
         ...noted,
         { role: 'assistant', content },
         { role: 'user', content: results },

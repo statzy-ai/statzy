@@ -1,13 +1,16 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageStreamParams, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
-import { runTurn, streamingModel, unfinishedUsage, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import type { BetaMessage, BetaMessageStreamParams, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import { buildRequest, runTurn, type ChatEvent } from '../src/ai/agent.js';
+import { claudeModel, streamingModel, unfinishedUsage, type ClaudeCall } from '../src/ai/providers/anthropic.js';
+import { CLEAR_TOOL_RESULTS_AT, COMPACT_AT, toClaudeRequest } from '../src/ai/providers/claude-request.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { readUpload } from '../src/files.js';
 import { readSheets } from '../src/files/xlsx.js';
 import { buildWorld, zip, type World } from './helpers.js';
-import { message } from './support/model.js';
+import { apiFailure, claudeMessage } from './support/model.js';
 
 /**
  * The assistant, continued: attachments read with the hardened workbook
@@ -185,7 +188,7 @@ describe('an answer that is stopped halfway', () => {
   it('records an output estimated from the text, notes and tool input that streamed', async () => {
     const conv = await newConversation();
     const stop = new AbortController();
-    const real = streamingModel(scriptedClient(EVENTS));
+    const real = claudeModel(streamingModel(scriptedClient(EVENTS)), 'stopped');
     // The person presses Stop while the tool input streams.
     const model: ModelCall = (params, on, signal) =>
       real(params, { ...on, onBlock: (kind, block) => (on.onBlock(kind, block), kind === 'tool' && setTimeout(() => stop.abort(), 30)) }, signal);
@@ -219,14 +222,15 @@ type Reply = {
 let replies: Reply[] = [];
 let seen: BetaMessageStreamParams[] = [];
 
-/** Plays the queued replies in order and remembers every request. */
-const scripted: ModelCall = async (params, on) => {
+/** Claude's API, playing the queued replies in order and remembering every request as it takes it. */
+const api: ClaudeCall = async (params, on) => {
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
   for (const b of reply.content) if (b.type === 'tool_use') on.onBlock('tool', { id: b['id'] as string, name: b['name'] as string });
-  return message(reply.content, reply.stop_reason ?? (reply.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn'), { model: params.model, usage: reply.usage ?? { input_tokens: 10, output_tokens: 10 }, context_management: reply.context_management ?? null, ...(reply.input_transformations ? { input_transformations: reply.input_transformations } : {}) });
+  return claudeMessage(reply.content, reply.stop_reason ?? (reply.content.some((b) => b.type === 'tool_use') ? 'tool_use' : 'end_turn'), { model: params.model, usage: reply.usage ?? { input_tokens: 10, output_tokens: 10 }, context_management: reply.context_management ?? null, ...(reply.input_transformations ? { input_transformations: reply.input_transformations } : {}) });
 };
+const scripted = claudeModel(api, 'scripted');
 
 afterEach(() => {
   expect(replies).toEqual([]);
@@ -386,7 +390,7 @@ describe('a model this version does not know', () => {
     const gone: ModelCall = async (params) => {
       asked.push(params.model);
       const said = `model: ${params.model}`;
-      throw new Anthropic.NotFoundError(404, { type: 'error', error: { type: 'not_found_error', message: said } }, said, new Headers());
+      throw apiFailure(404, 'not_found_error', said);
     };
     const events = await turn(conv, 'Hello', gone);
     expect(events.find((e) => e.type === 'error')).toMatchObject({ code: 'ai.model_retired', params: { p1: NEWER } });
@@ -403,10 +407,9 @@ describe('a long conversation', () => {
     ...(cleared ? { context_management: { applied_edits: [{ type: 'clear_tool_uses_20250919', cleared_input_tokens: cleared, cleared_tool_uses: 4 }] } } : {}),
   });
 
-  it('asks the API to clear old tool results and summarize, the same way on every request, without touching what is stored', async () => {
-    const { buildRequest, CLEAR_TOOL_RESULTS_AT, COMPACT_AT } = await import('../src/ai/agent.js');
+  it('asks the API to clear old tool results and summarize, the same way on every request, without touching what is stored', () => {
     const tool = (name: string) => ({ name, description: name, input_schema: { type: 'object' as const } });
-    const p = buildRequest('claude-opus-5-5', [tool('read_guide'), tool('run_query')], [{ role: 'user', content: 'Hi' }]);
+    const p = toClaudeRequest(buildRequest('claude-opus-5-5', [tool('read_guide'), tool('run_query')], [{ role: 'user', content: 'Hi' }]));
     expect(p.betas).toEqual(expect.arrayContaining(['context-management-2025-06-27', 'compact-2026-01-12']));
     expect(p.context_management).toEqual({
       edits: [
@@ -473,12 +476,7 @@ describe('a long conversation', () => {
     expect(full.some((e) => e.type === 'tool_done' && e.ok)).toBe(false);
     expect(await new Conversations(world.db, ana).messages(conv.id)).toEqual([]);
 
-    const tooLong = new Anthropic.BadRequestError(
-      400,
-      { type: 'error', error: { type: 'invalid_request_error', message: 'prompt is too long: 1048577 tokens > 1000000 maximum' } },
-      undefined,
-      new Headers(),
-    );
+    const tooLong = apiFailure(400, 'invalid_request_error', 'prompt is too long: 1048577 tokens > 1000000 maximum');
     const failing: ModelCall = async () => {
       throw tooLong;
     };
@@ -513,7 +511,7 @@ describe('files and the size of a request', () => {
   it('says so when the API finds a request too large', async () => {
     const conv = await newConversation();
     const failing: ModelCall = async () => {
-      throw new Anthropic.ContentTooLargeError(413, { type: 'error', error: { type: 'request_too_large', message: 'Request exceeds the maximum size' } }, undefined, new Headers());
+      throw apiFailure(413, 'request_too_large', 'Request exceeds the maximum size');
     };
     const events = await turn(conv, 'Read these', failing);
     expect(events.find((e) => e.type === 'error')).toMatchObject({ code: 'ai.request_too_large' });

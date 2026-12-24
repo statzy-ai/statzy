@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { compareFigures, namesPeriod, numberOf } from '../src/verified-answers.js';

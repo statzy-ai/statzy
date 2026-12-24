@@ -1,13 +1,5 @@
-import Anthropic from '@anthropic-ai/sdk';
-import type {
-  BetaContentBlock,
-  BetaContentBlockParam,
-  BetaMessage,
-  BetaMessageParam,
-  BetaMessageStreamParams,
-  BetaUsage,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import type { ModelCall, StreamHandlers } from '../agent.js';
+import { ModelError, type Answer, type Block, type DocumentBlock, type ModelCall, type ModelRequest, type StreamHandlers, type ToolResultBlock, type Usage } from '../types.js';
+import { kindOfStatus } from './errors.js';
 import { providerDataOf, type ProviderDataBlock, type ReasoningField } from '../provider-data.js';
 import { outboundFetch } from '../../outbound.js';
 import { SERVER_KINDS, type ServerKind } from '../../shared/ai.js';
@@ -17,13 +9,11 @@ import { SERVER_KINDS, type ServerKind } from '../../shared/ai.js';
  * the many services and local servers that speak it (Google Gemini, Mistral,
  * DeepSeek, Groq, OpenRouter, Ollama, vLLM, LM Studio…).
  *
- * The assistant's loop speaks Anthropic's Messages format: its requests,
- * stored conversations and tool calls. This model call turns each request
- * into a chat completion and the streamed answer back into a message, so the
- * loop, the tools and the stored conversations stay as they are. What only
- * Claude has (prompt caching, context editing, adaptive thinking, fallback
- * models) is left out of the request. Errors come back as the SDK's own error
- * classes, so the loop retries and explains them the same way.
+ * This model call turns each request of the assistant (types.ts) into a chat
+ * completion, and the streamed answer back into its blocks, so the loop, the
+ * tools and the stored conversations are the same with any model. What an
+ * answer of another provider left in a conversation and this API has no word
+ * for (its reasoning, its own searches) is left out of the request.
  */
 
 export interface OpenAiTarget {
@@ -86,28 +76,23 @@ export interface ChatRequest {
 }
 
 /** The words of a block list or a string. */
-function textOf(content: string | readonly { type: string; text?: string }[] | undefined): string {
+function textOf(content: string | readonly Block[] | undefined): string {
   if (!content) return '';
   if (typeof content === 'string') return content;
-  return content
-    .filter((b) => b.type === 'text' && typeof b.text === 'string')
-    .map((b) => b.text)
-    .join('\n');
+  return content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n');
 }
 
 /** A document the model gets as text: its words when it is plain text, a note when the API cannot read it (a PDF). */
-function documentText(block: Extract<BetaContentBlockParam, { type: 'document' }>): string {
-  const title = 'title' in block && block.title ? `${block.title}: ` : '';
+function documentText(block: DocumentBlock): string {
+  const title = block.title ? `${block.title}: ` : '';
   const source = block.source;
   if (source.type === 'text') return `${title}${source.data}`;
-  if (source.type === 'content') return `${title}${textOf(typeof source.content === 'string' ? source.content : (source.content as { type: string; text?: string }[]))}`;
-  return `[${title || 'A document '}attached as ${source.type === 'base64' ? source.media_type : 'a file'}: this model cannot read it here. Ask the person for the figures that matter.]`;
+  return `[${title || 'A document '}attached as ${source.media_type}: this model cannot read it here. Ask the person for the figures that matter.]`;
 }
 
 /** What a tool's result says, as text. */
-function toolResultText(block: Extract<BetaContentBlockParam, { type: 'tool_result' }>): string {
-  const content = block.content;
-  const text = typeof content === 'string' ? content : textOf((content ?? []) as { type: string; text?: string }[]);
+function toolResultText(block: ToolResultBlock): string {
+  const text = textOf(block.content);
   return block.is_error ? `Error: ${text}` : text || '(no output)';
 }
 
@@ -120,12 +105,11 @@ function toolResultText(block: Extract<BetaContentBlockParam, { type: 'tool_resu
  * server used: servers that check it need it there, and earlier turns'
  * reasoning is what servers drop anyway.
  */
-export function toChatRequest(params: BetaMessageStreamParams, target: Pick<OpenAiTarget, 'server' | 'maxOutputTokens'> = {}): ChatRequest {
+export function toChatRequest(params: ModelRequest, target: Pick<OpenAiTarget, 'server' | 'maxOutputTokens'> = {}): ChatRequest {
   const kind = SERVER_KINDS[target.server ?? 'standard'];
   const messages: ChatMessage[] = [];
-  const system = typeof params.system === 'string' ? params.system : textOf(params.system as { type: string; text?: string }[] | undefined);
-  if (system) messages.push({ role: 'system', content: system });
-  const all = params.messages as (BetaMessageParam | { role: 'system'; content: string | { type: string; text?: string }[] })[];
+  if (params.system) messages.push({ role: 'system', content: params.system });
+  const all = params.messages;
   // The person's last message: one of theirs, not the tool results the loop sends back as a user message.
   const asked = all.findLastIndex((m) => m.role === 'user' && (typeof m.content === 'string' || m.content.some((b) => b.type !== 'tool_result')));
   for (const [index, m] of all.entries()) {
@@ -136,7 +120,7 @@ export function toChatRequest(params: BetaMessageStreamParams, target: Pick<Open
       else messages.push({ role: 'user', content: `[Instructions from the platform, not from the person]\n${textOf(m.content)}` });
       continue;
     }
-    const blocks: BetaContentBlockParam[] = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : (m.content as BetaContentBlockParam[]);
+    const blocks: Block[] = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content;
     if (m.role === 'assistant') {
       let text = '';
       let thought: ProviderDataBlock['data'] | null = null;
@@ -148,7 +132,7 @@ export function toChatRequest(params: BetaMessageStreamParams, target: Pick<Open
         } else if (b.type === 'text') text += b.text;
         else if (b.type === 'tool_use') calls.push({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } });
         // A summary of earlier turns (Claude's compaction) carries on as words the model can read.
-        else if ((b as { type: string }).type === 'compaction') text += textOf([{ type: 'text', text: String((b as { content?: unknown }).content ?? '') }]);
+        else if (b.type === 'compaction') text += b.content ?? '';
       }
       messages.push({ role: 'assistant', content: text || null, ...(calls.length ? { tool_calls: calls } : {}), ...(thought ? { [thought.field]: thought.text } : {}) });
       continue;
@@ -157,7 +141,7 @@ export function toChatRequest(params: BetaMessageStreamParams, target: Pick<Open
     // A tool message holds text only: the pictures a tool took (view_dashboard) follow it, as images the model reads.
     const pictures = blocks.flatMap((b) =>
       b.type === 'tool_result' && Array.isArray(b.content)
-        ? (b.content as BetaContentBlockParam[]).flatMap((p) =>
+        ? b.content.flatMap((p) =>
             p.type === 'image' && p.source.type === 'base64' ? [{ type: 'image_url' as const, image_url: { url: `data:${p.source.media_type};base64,${p.source.data}` } }] : [],
           )
         : [],
@@ -173,7 +157,7 @@ export function toChatRequest(params: BetaMessageStreamParams, target: Pick<Open
     if (parts.length) messages.push({ role: 'user', content: parts.every((p) => p.type === 'text') ? parts.map((p) => (p as { text: string }).text).join('\n\n') : parts });
   }
   const tools = (params.tools ?? [])
-    .filter((t): t is Extract<typeof t, { input_schema: unknown }> => 'input_schema' in t && typeof (t as { name?: unknown }).name === 'string')
+    .filter((t) => 'input_schema' in t)
     .map((t) => ({ type: 'function' as const, function: { name: t.name, ...(t.description ? { description: t.description } : {}), parameters: t.input_schema } }));
   // Never more than the model gives: a server refuses a larger limit.
   const limit = params.max_tokens && target.maxOutputTokens ? Math.min(params.max_tokens, target.maxOutputTokens) : params.max_tokens;
@@ -244,18 +228,13 @@ interface Chunk {
   error?: { message?: string; type?: string; code?: string | number };
 }
 
-/** Usage in the Messages API's terms: cached input counted apart, as Claude's cache reads are. */
-function usageOf(u: NonNullable<Chunk['usage']>): BetaUsage {
+/** What was read from the cache is counted apart, as every provider's is. */
+function usageOf(u: NonNullable<Chunk['usage']>): Usage {
   const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
-  return {
-    input_tokens: Math.max(0, (u.prompt_tokens ?? 0) - cached),
-    output_tokens: u.completion_tokens ?? 0,
-    cache_read_input_tokens: cached,
-    cache_creation_input_tokens: 0,
-  } as BetaUsage;
+  return { input_tokens: Math.max(0, (u.prompt_tokens ?? 0) - cached), output_tokens: u.completion_tokens ?? 0, cache_read_input_tokens: cached, cache_creation_input_tokens: 0 };
 }
 
-const STOP: Record<string, BetaMessage['stop_reason']> = {
+const STOP: Record<string, Answer['stop_reason']> = {
   stop: 'end_turn',
   tool_calls: 'tool_use',
   function_call: 'tool_use',
@@ -263,26 +242,28 @@ const STOP: Record<string, BetaMessage['stop_reason']> = {
   content_filter: 'refusal',
 };
 
-/** An error from the API as the SDK's own class, by its HTTP status, so the loop treats it as it treats Claude's. */
-function apiError(status: number, text: string, headers: Headers): Error {
-  let body: unknown;
+/** An error from the API, by its HTTP status and its words. */
+function apiError(status: number, text: string): ModelError {
+  let error: { message?: unknown; code?: unknown } | undefined;
   try {
-    body = JSON.parse(text);
+    error = (JSON.parse(text) as { error?: { message?: unknown; code?: unknown } } | null)?.error;
   } catch {
-    body = { error: { message: text.slice(0, 500) } };
+    // Not JSON (a proxy's page): its first words.
   }
-  const message = (body as { error?: { message?: string } })?.error?.message ?? text.slice(0, 500);
-  return Anthropic.APIError.generate(status, body as object, message, headers);
+  const said = typeof error?.message === 'string' && error.message ? error.message : text.slice(0, 500);
+  return new ModelError(kindOfStatus(status, `${said} ${String(error?.code ?? '')}`), `${status} ${said}`.trim(), { status });
 }
+
+const unreachable = (message: string, cause?: unknown) => new ModelError('unreachable', message, { again: true, cause });
 
 /** Times a request that failed before any answer (busy, limited, unreachable) is sent again. */
 const RETRIES = 2;
 const retryable = (status: number) => status === 408 || status === 409 || status === 429 || status >= 500;
 
-/** One streamed chat completion as a message of the Messages API. */
+/** One streamed chat completion as an answer of the assistant's model. */
 export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetch = outboundFetch): ModelCall {
   const url = `${target.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-  return async (params: BetaMessageStreamParams, on: StreamHandlers, signal: AbortSignal): Promise<BetaMessage> => {
+  return async (params: ModelRequest, on: StreamHandlers, signal: AbortSignal): Promise<Answer> => {
     const request = toChatRequest(params, target);
     const body = JSON.stringify(request);
     let res: Response | undefined;
@@ -295,34 +276,32 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
           signal,
         });
       } catch (err) {
-        if (signal.aborted) throw new Anthropic.APIUserAbortError();
+        if (signal.aborted) throw new ModelError('stopped', 'Stopped.');
         if (attempt < RETRIES) {
           await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
           continue;
         }
-        throw new Anthropic.APIConnectionError({ message: `The model's API could not be reached: ${err instanceof Error ? err.message : String(err)}`, cause: err as Error });
+        throw unreachable(`The model's API could not be reached: ${err instanceof Error ? err.message : String(err)}`, err);
       }
       if (res.ok || !retryable(res.status) || attempt >= RETRIES) break;
       await res.body?.cancel().catch(() => undefined);
       await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
     }
-    if (!res.ok) throw apiError(res.status, await res.text().catch(() => ''), res.headers);
-    if (!res.body) throw new Anthropic.APIConnectionError({ message: 'The model answered without a body.' });
+    if (!res.ok) throw apiError(res.status, await res.text().catch(() => ''));
+    if (!res.body) throw unreachable('The model answered without a body.');
 
     let text = '';
     let reasoning = '';
     let reasoningField: ReasoningField = 'reasoning_content';
     const calls = new Map<number, { id: string; name: string; args: string; announced: boolean }>();
     let finish: string | null = null;
-    let usage: BetaUsage | null = null;
-    let id = '';
+    let usage: Usage | null = null;
     let model = params.model;
     let streamed = 0;
     try {
       for await (const raw of sseData(res.body)) {
         const chunk = raw as Chunk;
-        if (chunk.error) throw apiError(500, JSON.stringify({ error: chunk.error }), res.headers);
-        if (chunk.id) id = chunk.id;
+        if (chunk.error) throw apiError(500, JSON.stringify({ error: chunk.error }));
         if (chunk.model) model = chunk.model;
         if (chunk.usage) {
           usage = usageOf(chunk.usage);
@@ -367,47 +346,34 @@ export function openAiCompatibleModel(target: OpenAiTarget, fetcher: typeof fetc
       }
     } catch (err) {
       // Stopped or broken off: what streamed is counted, since the final count never came.
-      const estimate = { input_tokens: usage?.input_tokens ?? estimateInputTokens(body), output_tokens: Math.max(usage?.output_tokens ?? 0, Math.ceil(streamed / 3)) } as BetaUsage;
-      on.onUsage?.(estimate);
-      if (signal.aborted) throw new Anthropic.APIUserAbortError();
-      if (err instanceof Anthropic.APIError) throw err;
-      throw new Anthropic.APIConnectionError({ message: `The model's answer broke off: ${err instanceof Error ? err.message : String(err)}`, cause: err as Error });
+      on.onUsage?.({ input_tokens: usage?.input_tokens ?? estimateInputTokens(body), output_tokens: Math.max(usage?.output_tokens ?? 0, Math.ceil(streamed / 3)) });
+      if (signal.aborted) throw new ModelError('stopped', 'Stopped.');
+      if (err instanceof ModelError) throw err;
+      throw unreachable(`The model's answer broke off: ${err instanceof Error ? err.message : String(err)}`, err);
     }
     // A server that reports no usage is counted from the characters sent and received, so budgets still hold.
     if (!usage) {
-      usage = { input_tokens: estimateInputTokens(body), output_tokens: Math.ceil(streamed / 3), cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as BetaUsage;
+      usage = { input_tokens: estimateInputTokens(body), output_tokens: Math.ceil(streamed / 3), cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
       on.onUsage?.(usage);
     }
-    const content: BetaContentBlock[] = [];
+    const content: Block[] = [];
     // The reasoning is kept with the answer, for this model only: shown again after a reload, and sent back with its calls.
     if (reasoning.trim()) {
-      const kept: ProviderDataBlock = { type: 'provider_data', provider: 'openai', model: params.model, data: { field: reasoningField, text: reasoning } };
-      content.push(kept as unknown as BetaContentBlock);
+      content.push({ type: 'provider_data', provider: 'openai', model: params.model, data: { field: reasoningField, text: reasoning } });
     }
-    if (text) content.push({ type: 'text', text, citations: null } as BetaContentBlock);
+    if (text) content.push({ type: 'text', text });
     for (const call of [...calls.entries()].sort((a, b) => a[0] - b[0]).map(([, c]) => c)) {
       let input: unknown;
       try {
         input = call.args.trim() ? JSON.parse(call.args) : {};
       } catch {
         // Unreadable arguments: the loop asks again, as it does when Claude's tool input breaks.
-        throw new Anthropic.AnthropicError(`The model wrote arguments for ${call.name} that are not valid JSON.`);
+        throw new ModelError('unreadable', `The model wrote arguments for ${call.name} that are not valid JSON.`, { again: true });
       }
-      content.push({ type: 'tool_use', id: call.id, name: call.name, input } as BetaContentBlock);
+      content.push({ type: 'tool_use', id: call.id, name: call.name, input });
     }
     const stop = calls.size && (finish === 'tool_calls' || finish === 'stop' || finish === null) ? 'tool_use' : (STOP[finish ?? 'stop'] ?? 'end_turn');
-    return {
-      id: id || `msg_${Date.now().toString(36)}`,
-      type: 'message',
-      role: 'assistant',
-      model,
-      content,
-      stop_reason: stop,
-      stop_sequence: null,
-      usage,
-      container: null,
-      context_management: null,
-    } as unknown as BetaMessage;
+    return { model, content, stop_reason: stop, usage };
   };
 }
 

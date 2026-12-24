@@ -1,4 +1,4 @@
-import type { BetaContentBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Block } from './ai/types.js';
 import type { Principal } from './auth.js';
 import type { Db } from './db.js';
 import { UserError } from './errors.js';
@@ -43,12 +43,12 @@ export async function questionAndAnswer(
   let selection: string | null = null;
   let first = true;
   for (const r of rows) {
-    const content = JSON.parse(r.content) as string | BetaContentBlockParam[];
+    const content = JSON.parse(r.content) as string | Block[];
     const blocks = typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content;
     if (r.role === 'user' && first) {
       first = false;
       // The person's words: the last text block of the first message (a selection or files come before).
-      const texts = blocks.filter((b): b is Extract<BetaContentBlockParam, { type: 'text' }> => b.type === 'text');
+      const texts = blocks.filter((b): b is Extract<Block, { type: 'text' }> => b.type === 'text');
       question = texts.at(-1)?.text.trim() ?? '';
       // And what went with them, to ask it again the same way.
       files = (blocks as { type: string; id?: string }[]).flatMap((b) => (b.type === 'platform_file' && typeof b.id === 'string' ? [b.id] : []));

@@ -1,14 +1,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { Client } from '@modelcontextprotocol/client';
 import { authenticate, type Principal } from '../src/auth.js';
 import { Conversations, type ConversationRow } from '../src/ai/conversations.js';
-import { openToolBox, runTurn, TOOL_TIMEOUT_MS, worthRetrying, type ChatEvent, type ModelCall, type ToolBox } from '../src/ai/agent.js';
+import { openToolBox, runTurn, TOOL_TIMEOUT_MS, type ChatEvent, type ToolBox } from '../src/ai/agent.js';
+import { ModelError, type Answer, type ModelCall, type ModelRequest } from '../src/ai/types.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { toOutput, Workspace } from '../src/workspace.js';
 import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
-import { message } from './support/model.js';
+import { modelErrorOf } from '../src/ai/providers/anthropic.js';
+import { apiFailure, message } from './support/model.js';
 
 /**
  * The assistant's loop, driven directly with a scripted model: how the tools
@@ -19,15 +20,15 @@ import { message } from './support/model.js';
 let world: World;
 let ana: Principal;
 
-type Reply = { content: unknown[]; stop_reason?: BetaMessage['stop_reason'] } | { throws: unknown };
+type Reply = { content: unknown[]; stop_reason?: Answer['stop_reason'] } | { throws: unknown };
 let replies: Reply[] = [];
-let seen: BetaMessageStreamParams[] = [];
+let seen: ModelRequest[] = [];
 
 const model: ModelCall = async (params) => {
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   if ('throws' in reply) throw reply.throws;
-  seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+  seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
   return message(reply.content, reply.stop_reason ?? (reply.content.some((b) => (b as { type: string }).type === 'tool_use') ? 'tool_use' : 'end_turn'), { model: params.model, usage: { input_tokens: 10, output_tokens: 10 } });
 };
 
@@ -182,14 +183,20 @@ describe('tool calls in process', () => {
 });
 
 describe('when the model call fails', () => {
-  const midStream = (type: string) => new Anthropic.APIError(undefined, { type: 'error', error: { type, message: 'Overloaded' } }, undefined, new Headers(), type as never);
+  const midStream = (type: string) => apiFailure(undefined, type, 'Overloaded');
+  /** Whether the loop asks again after this error of Claude's SDK. */
+  const again = (err: unknown) => {
+    const known = modelErrorOf(err);
+    return known instanceof ModelError && known.again;
+  };
 
   it('asks again when the API ends a started answer with an overloaded or internal error', async () => {
-    expect(worthRetrying(midStream('overloaded_error'))).toBe(true);
-    expect(worthRetrying(midStream('api_error'))).toBe(true);
-    expect(worthRetrying(new Anthropic.APIConnectionError({ message: 'reset' }))).toBe(true);
+    expect(midStream('overloaded_error')).toMatchObject({ kind: 'unavailable', again: true });
+    expect(midStream('api_error')).toMatchObject({ kind: 'unavailable', again: true });
+    expect(midStream('invalid_request_error')).toMatchObject({ kind: 'other', again: false });
+    expect(again(new Anthropic.APIConnectionError({ message: 'reset' }))).toBe(true);
     // The SDK could not read the answer (a tool input that is not JSON, a stream that broke off).
-    expect(worthRetrying(new Anthropic.AnthropicError('Unable to parse tool parameter JSON from model.'))).toBe(true);
+    expect(again(new Anthropic.AnthropicError('Unable to parse tool parameter JSON from model.'))).toBe(true);
     const conv = await newConversation();
     replies.push({ throws: midStream('overloaded_error') }, { content: [{ type: 'text', text: 'Here I am.' }] });
     const events = await turn(conv, 'Hello');
@@ -199,10 +206,10 @@ describe('when the model call fails', () => {
   });
 
   it('does not ask again for a bug of the platform or an error the SDK already retried', async () => {
-    expect(worthRetrying(new TypeError('x is undefined'))).toBe(false);
-    expect(worthRetrying(new Anthropic.InternalServerError(500, undefined, 'busy', new Headers()))).toBe(false);
-    expect(worthRetrying(new Anthropic.BadRequestError(400, undefined, 'bad', new Headers()))).toBe(false);
-    expect(worthRetrying(new Anthropic.APIUserAbortError())).toBe(false);
+    expect(again(new TypeError('x is undefined'))).toBe(false);
+    expect(again(new Anthropic.InternalServerError(500, undefined, 'busy', new Headers()))).toBe(false);
+    expect(again(new Anthropic.BadRequestError(400, undefined, 'bad', new Headers()))).toBe(false);
+    expect(again(new Anthropic.APIUserAbortError())).toBe(false);
     const conv = await newConversation();
     replies.push({ throws: new TypeError('x is undefined') });
     const events = await turn(conv, 'Hello');
@@ -532,7 +539,7 @@ describe('when an analysis runs out of budget', () => {
   it('asks the last call again when it breaks off', async () => {
     const { ANALYSIS_BUDGET } = await import('../src/ai/analysis.js');
     const conv = await newConversation('analysis');
-    const overloaded = new Anthropic.APIError(undefined, { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, undefined, new Headers(), 'overloaded_error');
+    const overloaded = apiFailure(undefined, 'overloaded_error', 'Overloaded');
     replies.push(...busy(ANALYSIS_BUDGET.steps), { throws: overloaded }, { content: [{ type: 'tool_use', id: 'toolu_answer2', name: 'submit_analysis', input: answer }] });
     const events = await turn(conv, 'Investigate everything');
     expect(events.find((e) => e.type === 'analysis')).toBeTruthy();

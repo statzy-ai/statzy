@@ -1,4 +1,4 @@
-import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { InputSchema, Tool } from './types.js';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import type { Look } from '../shared/template.js';
@@ -108,14 +108,14 @@ export const ProposalsSchema = z.object({
 });
 export type Proposals = z.infer<typeof ProposalsSchema>['proposals'];
 
-function inputSchema(schema: z.ZodType): BetaTool['input_schema'] {
+function inputSchema(schema: z.ZodType): InputSchema {
   const json = z.toJSONSchema(schema) as Record<string, unknown>;
   delete json['$schema'];
-  return json as BetaTool['input_schema'];
+  return json as InputSchema;
 }
 
 /** Delivers the plan to the person. Handled by the platform, not by MCP. */
-export const SUBMIT_PLAN_TOOL: BetaTool = {
+export const SUBMIT_PLAN_TOOL: Tool = {
   name: SUBMIT_PLAN,
   description:
     'Creation wizard, plan step: show the person, in plain words, where the data of the new dashboard will come from, what it will count, which filters and blocks it will have, what you did not find and what you assumed. The person reads it and corrects it before you build. Call it once per plan; after a correction, call it again with the whole plan.',
@@ -124,7 +124,7 @@ export const SUBMIT_PLAN_TOOL: BetaTool = {
 };
 
 /** Delivers dashboard ideas to the person. Handled by the platform, not by MCP. */
-export const SUBMIT_PROPOSALS_TOOL: BetaTool = {
+export const SUBMIT_PROPOSALS_TOOL: Tool = {
   name: SUBMIT_PROPOSALS,
   description: "Creation wizard, explore step: offer the person two to four dashboards the team's data supports, the most useful first. The person picks one.",
   input_schema: inputSchema(ProposalsSchema),

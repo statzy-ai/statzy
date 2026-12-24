@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { addOrganizationAdmin } from '../src/access.js';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { PICTURES } from '../src/dashboards/picture.js';
-import { openToolBox, type ModelCall } from '../src/ai/agent.js';
+import { openToolBox } from '../src/ai/agent.js';
+import type { Answer, ModelCall, ModelRequest } from '../src/ai/types.js';
 import { toChatRequest } from '../src/ai/providers/openai-compatible.js';
 import type { PageRenderer, Shot, ShotPage } from '../src/render.js';
 import { Workspace } from '../src/workspace.js';
@@ -173,7 +173,7 @@ describe('view_dashboard', () => {
           ],
         },
       ],
-    } as BetaMessageStreamParams);
+    } as ModelRequest);
     expect(request.messages.slice(-2)).toEqual([
       { role: 'tool', tool_call_id: 't1', content: '{"problems":"None found."}' },
       { role: 'user', content: [{ type: 'text', text: 'The pictures the tool above returned:' }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,AAA' } }] },
@@ -182,11 +182,11 @@ describe('view_dashboard', () => {
 });
 
 describe('the assistant looking at the dashboard', () => {
-  type Reply = { content: unknown[]; stop_reason: BetaMessage['stop_reason'] };
+  type Reply = { content: unknown[]; stop_reason: Answer['stop_reason'] };
   const replies: Reply[] = [];
-  const seen: BetaMessageStreamParams[] = [];
+  const seen: ModelRequest[] = [];
   const model: ModelCall = async (params, on) => {
-    seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+    seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
     const reply = replies.shift()!;
     for (const b of reply.content as { type: string; id?: string; name?: string; text?: string }[]) {
       if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });

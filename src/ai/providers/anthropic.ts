@@ -1,14 +1,20 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
-import type { ModelCall } from '../agent.js';
-import { withoutProviderData } from '../provider-data.js';
+import type { BetaMessage, BetaMessageStreamParams, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { DEFAULT_MODEL, knownModel, type ClaudeModelInfo } from '../settings.js';
+import { ModelError, type ModelCall, type StreamHandlers } from '../types.js';
+import { fromClaudeMessage, toClaudeRequest } from './claude-request.js';
+import { kindOfStatus } from './errors.js';
+import { withOptionalFeatures } from './optional.js';
 
 /**
  * Claude through Anthropic's API: the official SDK, streamed, with the
- * organization's key. The loop's requests and stored messages are this API's
- * shape; another provider's adapter translates to and from it.
+ * organization's key. What a call asks for is written in claude-request.ts, and
+ * what the API may refuse of it in optional.ts: these files are the only ones
+ * that know the SDK.
  */
+
+/** One call of the API as it takes it and answers it: what the parts of this adapter hand each other. */
+export type ClaudeCall = (params: BetaMessageStreamParams, on: StreamHandlers, signal: AbortSignal) => Promise<BetaMessage>;
 
 /** Output tokens that many streamed characters stand for, roughly: about three characters a token. */
 export const streamedTokens = (chars: number) => Math.ceil(chars / 3);
@@ -23,18 +29,46 @@ export function unfinishedUsage(reported: BetaUsage, streamedChars: number): Bet
   return { ...reported, output_tokens: Math.max(reported.output_tokens ?? 0, streamedTokens(streamedChars)) };
 }
 
+/**
+ * An error of the SDK in the platform's terms; any other is left as it is, for it is not the API's. Only what the SDK
+ * could not try again itself is worth asking again: it retries an error that comes before the answer starts, and not
+ * a connection that broke, an answer the API ended with an overloaded or internal error once it had begun (an error
+ * with no status), or one it could not read (a tool's input that is not valid JSON, a stream cut short).
+ */
+export function modelErrorOf(err: unknown): unknown {
+  if (!(err instanceof Anthropic.AnthropicError)) return err;
+  if (!(err instanceof Anthropic.APIError)) return new ModelError('unreadable', err.message, { again: true, cause: err });
+  if (err instanceof Anthropic.APIUserAbortError) return new ModelError('stopped', err.message, { cause: err });
+  if (err instanceof Anthropic.APIConnectionError) return new ModelError('unreachable', err.message, { again: true, cause: err });
+  if (err.status === undefined) {
+    const passes = err.type === 'overloaded_error' || err.type === 'api_error';
+    return new ModelError(passes ? 'unavailable' : 'other', err.message, { again: passes, cause: err });
+  }
+  return new ModelError(kindOfStatus(err.status, err.apiMessage ?? err.message), err.message, { status: err.status, cause: err });
+}
+
+/** A model behind this call of the API. What it refuses is remembered under `key`: the organization's model. */
+export function claudeModel(api: ClaudeCall, key: string): ModelCall {
+  const call = withOptionalFeatures(api, key);
+  return async (request, on, signal) => {
+    try {
+      return fromClaudeMessage(await call(toClaudeRequest(request), on, signal));
+    } catch (err) {
+      throw modelErrorOf(err);
+    }
+  };
+}
+
 /** The real model: Claude through the official SDK, with the organization's key. A model that gives fewer output tokens is asked for no more than it gives. */
-export function anthropicModel(apiKey: string, maxOutputTokens?: number): ModelCall {
+export function anthropicModel(apiKey: string, key: string, maxOutputTokens?: number): ModelCall {
   const call = streamingModel(new Anthropic({ apiKey, maxRetries: 2 }));
-  return maxOutputTokens ? (params, on, signal) => call({ ...params, max_tokens: Math.min(params.max_tokens, maxOutputTokens) }, on, signal) : call;
+  return claudeModel(maxOutputTokens ? (params, on, signal) => call({ ...params, max_tokens: Math.min(params.max_tokens, maxOutputTokens) }, on, signal) : call, key);
 }
 
 /** Streams each model call through this client: the web app gets every block as it starts, and the loop the usage as it grows. */
-export function streamingModel(client: Anthropic): ModelCall {
+export function streamingModel(client: Anthropic): ClaudeCall {
   return async (params, on, signal) => {
-    // Blocks kept for another provider's model (its reasoning) are never sent to Claude's API, which refuses them.
-    const messages = withoutProviderData(params.messages);
-    const stream = client.beta.messages.stream(messages === params.messages ? params : { ...params, messages }, { signal });
+    const stream = client.beta.messages.stream(params, { signal });
     let usage: BetaUsage | null = null;
     /** Characters of text, progress notes and tool input received, for a call that does not finish. */
     let streamed = 0;

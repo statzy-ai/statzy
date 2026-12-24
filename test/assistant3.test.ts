@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import Anthropic from '@anthropic-ai/sdk';
 import type { BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { authenticate, type Principal } from '../src/auth.js';
-import { buildRequest, featureKey, runTurn, type ChatEvent, type ModelCall } from '../src/ai/agent.js';
+import { buildRequest, featureKey, runTurn, type ChatEvent } from '../src/ai/agent.js';
+import { claudeModel, type ClaudeCall } from '../src/ai/providers/anthropic.js';
+import { toClaudeRequest } from '../src/ai/providers/claude-request.js';
 import { refusedOptions, withOptionalFeatures } from '../src/ai/providers/optional.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { buildWorld, type World } from './helpers.js';
-import { message } from './support/model.js';
+import { claudeMessage, sdkError } from './support/model.js';
 
 /**
  * Much of what the assistant asks of Claude's API is optional: betas that may
@@ -27,11 +28,10 @@ afterAll(async () => {
   await world?.db.close();
 });
 
-const refusal = (message: string) =>
-  new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message } }, message, new Headers());
+const refusal = (message: string) => sdkError(400, 'invalid_request_error', message);
 
 describe('when the API refuses an optional feature', () => {
-  const full = buildRequest('claude-newer-9', [], [{ role: 'user', content: 'Hi' }]);
+  const full = toClaudeRequest(buildRequest('claude-newer-9', [], [{ role: 'user', content: 'Hi' }]));
 
   it('recognises which one from what the API says, and nothing in any other error', () => {
     const named = (message: string) => refusedOptions(refusal(message), full);
@@ -56,12 +56,12 @@ describe('when the API refuses an optional feature', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const seen: BetaMessageStreamParams[] = [];
     // A model that takes none of it, one refusal at a time, as the API answers.
-    const bare: ModelCall = async (params) => {
+    const bare: ClaudeCall = async (params) => {
       seen.push(params);
       if (params.betas?.length) throw refusal(`Unexpected value(s) \`${params.betas[0]}\` for the \`anthropic-beta\` header.`);
       if (params.output_config) throw refusal('This model does not support the effort parameter.');
       if (params.thinking) throw refusal('adaptive thinking is not supported on this model');
-      return message([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
+      return claudeMessage([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
     };
     const quiet = { onBlock: () => undefined, onText: () => undefined, onThinking: () => undefined };
     await withOptionalFeatures(bare, 'row-9')(full, quiet, new AbortController().signal);
@@ -77,7 +77,7 @@ describe('when the API refuses an optional feature', () => {
     await withOptionalFeatures(bare, 'row-10')(full, quiet, new AbortController().signal);
     expect(seen.length).toBeGreaterThan(2);
     // Any other error is the caller's.
-    const broken: ModelCall = async () => {
+    const broken: ClaudeCall = async () => {
       throw refusal('messages: roles must alternate');
     };
     await expect(withOptionalFeatures(broken, 'row-9')(full, quiet, new AbortController().signal)).rejects.toThrow('roles must alternate');
@@ -92,17 +92,17 @@ describe('when the API refuses an optional feature', () => {
 
   it('keeps answering in a conversation when long ones can no longer be trimmed, and stops asking for it', async () => {
     const seen: BetaMessageStreamParams[] = [];
-    const api: ModelCall = async (params) => {
+    const api: ClaudeCall = async (params) => {
       seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
       if (params.context_management) throw refusal("context_management: Extra inputs are not permitted");
-      return message([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
+      return claudeMessage([{ type: 'text', text: 'Hello.' }], 'end_turn', { model: params.model, usage: { input_tokens: 10, output_tokens: 3 }, context_management: null });
     };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const conversations = new Conversations(world.db, ana);
     const say = async (text: string, name = 'claude-opus-5-5') => {
       const conv = await conversations.create({ model: name, dashboardId: null });
       const events: ChatEvent[] = [];
-      await runTurn({ services: world.services, who: ana, conversations, model: withOptionalFeatures(api, name), retryDelay: () => 0 }, { conversation: conv, text }, (e) => events.push(e), new AbortController().signal);
+      await runTurn({ services: world.services, who: ana, conversations, model: claudeModel(api, name), retryDelay: () => 0 }, { conversation: conv, text }, (e) => events.push(e), new AbortController().signal);
       return events;
     };
 

@@ -1,4 +1,4 @@
-import type { ModelCall } from '../ai/agent.js';
+import type { ModelCall } from '../ai/types.js';
 import { modelFor } from '../ai/models.js';
 import { resolveModel } from '../ai/registry.js';
 import { costOf, recordUsage, teamUsage } from '../ai/settings.js';

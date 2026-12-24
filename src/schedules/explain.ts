@@ -1,5 +1,6 @@
 import type { Principal } from '../auth.js';
-import { runTurn, type ModelCall } from '../ai/agent.js';
+import { runTurn } from '../ai/agent.js';
+import type { ModelCall } from '../ai/types.js';
 import type { AnalysisAnswer } from '../ai/analysis.js';
 import { Conversations } from '../ai/conversations.js';
 import { modelFor } from '../ai/models.js';

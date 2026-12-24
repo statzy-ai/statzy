@@ -1,12 +1,11 @@
 import { appendFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
-import type { BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { ensureInstallationAdmin } from '../src/bootstrap.js';
 import { loadConfig } from '../src/config.js';
 import { openRuntime } from '../src/runtime.js';
 import { SAMPLE_DASHBOARD } from '../src/files/sample.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { Block, ModelCall } from '../src/ai/types.js';
 import { SCRIPTED } from './scripted.js';
 import type { Mailer, MailMessage } from '../src/mail.js';
 import { createPageRenderer } from '../src/render.js';
@@ -48,7 +47,7 @@ const scriptedModel: ModelCall = async (params, on) => {
   // A helper the assistant handed a side question to: it reads the sample's totals, then reports.
   if (JSON.stringify(params.system).includes('You are a helper of a data assistant')) {
     const read = params.messages.some((m) => Array.isArray(m.content) && m.content.some((b) => b.type === 'tool_result'));
-    if (read) return message([{ type: 'text', text: SCRIPTED.helperReport, citations: null }], 'end_turn', { model: params.model });
+    if (read) return message([{ type: 'text', text: SCRIPTED.helperReport }], 'end_turn', { model: params.model });
     return message([{ type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'run_dataset', input: { name: 'sample_sales_totals' } }], 'tool_use', { model: params.model });
   }
   // Translating a page: each numbered text comes back marked, so a test sees it changed.
@@ -76,7 +75,7 @@ const scriptedModel: ModelCall = async (params, on) => {
     if (Array.isArray(done?.content) && done.content.some((b) => b.type === 'tool_result')) {
       on.onBlock('text', {});
       on.onText('Done.');
-      return message([{ type: 'text', text: 'Done.', citations: null }], 'end_turn', { model: params.model, usage: { output_tokens: 10 } });
+      return message([{ type: 'text', text: 'Done.' }], 'end_turn', { model: params.model, usage: { output_tokens: 10 } });
     }
     const id = `toolu_e2e_${Date.now()}`;
     on.onBlock('tool', { id, name: 'submit_analysis' });
@@ -91,17 +90,17 @@ const scriptedModel: ModelCall = async (params, on) => {
   const delegating = words.includes(SCRIPTED.helperWords) && params.tools?.some((t) => 'name' in t && t.name === 'delegate');
   // An action of the team's CRM, when a lead enabled it: proposed to the person, who confirms it.
   const action = words.includes(SCRIPTED.actionWords) ? params.tools?.find((t) => 'name' in t && t.name.endsWith('__delete_customer')) : undefined;
-  const content: BetaContentBlock[] = answered
-    ? [{ type: 'text', text: SCRIPTED.answer, citations: null }]
+  const content: Block[] = answered
+    ? [{ type: 'text', text: SCRIPTED.answer }]
     : action && 'name' in action
       ? [
-          { type: 'text', text: SCRIPTED.propose, citations: null },
+          { type: 'text', text: SCRIPTED.propose },
           { type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: action.name, input: { id: 'C-3' } },
         ]
       : delegating
         ? [{ type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'delegate', input: { task: SCRIPTED.helperTask } }]
         : [
-        { type: 'text', text: looking ? SCRIPTED.look : SCRIPTED.first, citations: null },
+        { type: 'text', text: looking ? SCRIPTED.look : SCRIPTED.first },
         looking
           ? { type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'view_dashboard', input: { name: SAMPLE_DASHBOARD } }
           : { type: 'tool_use', id: `toolu_e2e_${Date.now()}`, name: 'get_dashboard', input: { name: SAMPLE_DASHBOARD, version: 'draft' } },

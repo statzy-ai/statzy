@@ -24,7 +24,7 @@ import { writeSummary } from './summary.js';
 import { explainAlert, type AlertExplanation } from './explain.js';
 import { readOtherwise } from '../connection-access.js';
 import { resolveModel } from '../ai/registry.js';
-import type { ModelCall } from '../ai/agent.js';
+import type { ModelCall } from '../ai/types.js';
 import { toLanguage, type Language } from '../shared/languages.js';
 import type { Lane } from '../connectors/types.js';
 import { channelsAllowed, listChannels, postToChannel, teamChannelIds, type ChannelNotice } from '../channels.js';

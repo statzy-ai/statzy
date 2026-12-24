@@ -1,4 +1,4 @@
-import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { InputSchema, Tool } from './types.js';
 import { z } from 'zod';
 import { conditionRefs, readCondition } from '../shared/template.js';
 
@@ -77,14 +77,14 @@ export const AnalysisAnswerSchema = z.object({
 });
 export type AnalysisAnswer = z.infer<typeof AnalysisAnswerSchema>;
 
-function inputSchema(): BetaTool['input_schema'] {
+function inputSchema(): InputSchema {
   const schema = z.toJSONSchema(AnalysisAnswerSchema) as Record<string, unknown>;
   delete schema['$schema'];
-  return schema as BetaTool['input_schema'];
+  return schema as InputSchema;
 }
 
 /** The tool that delivers the answer. Handled by the platform, not by MCP. */
-export const SUBMIT_ANALYSIS_TOOL: BetaTool = {
+export const SUBMIT_ANALYSIS_TOOL: Tool = {
   name: SUBMIT_ANALYSIS,
   description:
     'Deliver the answer to the person, once, at the end of the investigation. Every figure must come from a query result you cite by its evidence id. The platform shows it with tables and charts.',
@@ -230,14 +230,14 @@ export const ComputeSchema = z.object({
 });
 
 /** Arithmetic across results already read, in a sandbox on the server: no database is asked. */
-export const COMPUTE_TOOL: BetaTool = {
+export const COMPUTE_TOOL: Tool = {
   name: COMPUTE,
   description:
     "Compute over query results you already have, without asking any database: changes, shares, rankings, pivots, or a join of results from different sources. Write one SELECT in DuckDB SQL over the inputs, each a table named after its evidence id in lower case (E2 is e2). The result becomes new evidence you can cite and show. Use it instead of working figures out yourself.",
   input_schema: (() => {
     const schema = z.toJSONSchema(ComputeSchema) as Record<string, unknown>;
     delete schema['$schema'];
-    return schema as BetaTool['input_schema'];
+    return schema as InputSchema;
   })(),
   eager_input_streaming: true,
 };
@@ -247,14 +247,14 @@ export const SHOW_VISUAL = 'show_visual';
 export const MAX_VISUALS_PER_TURN = 6;
 
 /** The chat's way to show figures without changing a dashboard. Handled by the platform, not by MCP. */
-export const SHOW_VISUAL_TOOL: BetaTool = {
+export const SHOW_VISUAL_TOOL: Tool = {
   name: SHOW_VISUAL,
   description:
     'Show the person a small table or chart in the chat, drawn from a query result you already have (its evidence id, like E2), without changing any dashboard. Pick the columns, filter, sort and limit so it shows only what matters; never type the figures yourself. At most six per answer.',
   input_schema: (() => {
     const schema = z.toJSONSchema(VisualSchema) as Record<string, unknown>;
     delete schema['$schema'];
-    return schema as BetaTool['input_schema'];
+    return schema as InputSchema;
   })(),
   // Checked against VisualSchema when it arrives, like every tool input.
   eager_input_streaming: true,

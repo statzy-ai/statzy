@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { InputSchema, Tool } from '../ai/types.js';
 import type { Principal } from '../auth.js';
 import type { SecretBox } from '../crypto.js';
 import type { Db } from '../db.js';
@@ -37,7 +37,7 @@ export interface AppToolOutput {
 }
 
 export interface AppTools {
-  tools: BetaTool[];
+  tools: Tool[];
   /** The applications and the names of their tools, for the short list the model sees when the tools are searched for. */
   catalog: AppCatalogEntry[];
   has(name: string): boolean;
@@ -167,7 +167,7 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
     [who.teamId],
   );
   const offered = new Map<string, Offered>();
-  const tools: BetaTool[] = [];
+  const tools: Tool[] = [];
   const catalog: AppCatalogEntry[] = [];
   for (const r of rows) {
     if (r.class === 'sensitive' && !ctx.sensitive) continue;
@@ -201,7 +201,7 @@ export async function openAppTools(services: { db: Db; pool: { box: SecretBox };
     tools.push({
       name: exposed,
       description: about.length > DESCRIPTION_MAX ? `${about.slice(0, DESCRIPTION_MAX)}…` : about,
-      input_schema: { ...schema, type: 'object' } as BetaTool['input_schema'],
+      input_schema: { ...schema, type: 'object' } as InputSchema,
     });
     // Rows come ordered by application, so each one's tools follow each other.
     const entry = catalog.at(-1);

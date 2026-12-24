@@ -130,6 +130,21 @@ export default defineConfig(
     rules: {
       'no-restricted-imports': [
         'error',
+        {
+          patterns: [
+            { regex: '^(\\.\\./)+(web|test|e2e|plugins)/', message: 'The server does not import the web app, tests or plugins.' },
+            { regex: '^@anthropic-ai/', message: "A model provider's SDK is known only by its adapter (src/ai/providers): the rest uses src/ai/types.ts." },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // The adapter of Claude's API: the only files that know its SDK.
+    files: ['src/ai/providers/{anthropic,claude-request,optional}.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
         { patterns: [{ regex: '^(\\.\\./)+(web|test|e2e|plugins)/', message: 'The server does not import the web app, tests or plugins.' }] },
       ],
     },

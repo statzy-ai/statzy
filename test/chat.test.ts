@@ -1,13 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { Workspace } from '../src/workspace.js';
-import { BUILD_BUDGET, BUILD_BUDGET_NOTE, type ModelCall } from '../src/ai/agent.js';
+import { BUILD_BUDGET, BUILD_BUDGET_NOTE } from '../src/ai/agent.js';
+import type { Answer, ModelCall, ModelRequest } from '../src/ai/types.js';
 import { costOf, organizationSpending, recordUsage } from '../src/ai/settings.js';
 import { CREATE_SYSTEM_PROMPT } from '../src/ai/create.js';
 import { CHAT_SYSTEM_PROMPT, MENTIONS_HEADER, selectionData } from '../src/ai/prompt.js';
@@ -16,7 +15,8 @@ import { ANALYSIS_BUDGET, ANALYSIS_SYSTEM_PROMPT, BUDGET_NOTE } from '../src/ai/
 import { paramTypeOf, wrapQuery } from '../src/ai/pin.js';
 import { buildWorld, DATASET, sampleDashboard, type World } from './helpers.js';
 import { TestClient } from './support/http.js';
-import { message } from './support/model.js';
+import { apiFailure, message } from './support/model.js';
+import { toClaudeRequest } from '../src/ai/providers/claude-request.js';
 
 /** The assistant next to the dashboard, with a scripted model instead of the API. */
 
@@ -24,11 +24,11 @@ const KEY = 'sk-ant-test-0123456789abcdef';
 let world: World;
 let app: Hono;
 
-type Scripted = { content: unknown[]; stop_reason: BetaMessage['stop_reason']; usage?: Record<string, number> } | { fail: true; usage?: Record<string, number> };
+type Scripted = { content: unknown[]; stop_reason: Answer['stop_reason']; usage?: Record<string, number> } | { fail: true; usage?: Record<string, number> };
 const replies: Scripted[] = [];
 /** Requests the real API would refuse. Every test expects none. */
 const violations: string[] = [];
-const seen: BetaMessageStreamParams[] = [];
+const seen: ModelRequest[] = [];
 
 /** Plays the queued replies in order and remembers every request. */
 const fakeModel = (): ModelCall => async (params, on) => {
@@ -40,15 +40,15 @@ const fakeModel = (): ModelCall => async (params, on) => {
     const next = params.messages[i + 1];
     if (next && next.role !== 'assistant') violations.push(`messages.${i}: role 'system' must precede an 'assistant' message or end the array`);
   });
-  if (violations.length) throw new Anthropic.BadRequestError(400, undefined, violations.at(-1), new Headers());
+  if (violations.length) throw apiFailure(400, 'invalid_request_error', violations.at(-1)!);
   const reply0 = replies[0];
   if (reply0 && 'fail' in reply0) {
     replies.shift();
     // A call that breaks off after the stream started has already used tokens.
     if (reply0.usage) on.onUsage?.(reply0.usage as never);
-    throw new Anthropic.InternalServerError(500, undefined, 'Scripted failure', new Headers());
+    throw apiFailure(500, 'api_error', 'Scripted failure');
   }
-  seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+  seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
   const reply = replies.shift();
   if (!reply || 'fail' in reply) throw new Error('No scripted reply left');
   for (const b of reply.content as { type: string; text?: string; thinking?: string; id?: string; name?: string }[]) {
@@ -212,7 +212,7 @@ describe('a turn', () => {
   it('sends every request the same way: cached instructions, the same tools, streamed inputs, refusal fallback', async () => {
     expect(seen).toHaveLength(3);
     const tools = JSON.stringify(seen[0]!.tools);
-    for (const p of seen) {
+    for (const p of seen.map(toClaudeRequest)) {
       expect(p.model).toBe('claude-opus-5-5');
       expect(p.thinking).toMatchObject({ type: 'adaptive', display: 'updates' });
       expect(p.system).toEqual([{ type: 'text', text: CHAT_SYSTEM_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } }]);
@@ -523,7 +523,7 @@ describe('the analysis assistant', () => {
     // The answer ends the turn: two calls, no third.
     expect(seen.length - calls).toBe(2);
     const first = seen[calls]!;
-    expect(first.system).toEqual([{ type: 'text', text: ANALYSIS_SYSTEM_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } }]);
+    expect(first.system).toBe(ANALYSIS_SYSTEM_PROMPT);
     const names = first.tools!.map((t) => ('name' in t ? t.name : ''));
     expect(names).toContain('run_query');
     expect(names).toContain('submit_analysis');

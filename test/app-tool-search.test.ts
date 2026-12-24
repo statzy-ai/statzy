@@ -1,16 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
 import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageParam, BetaMessageStreamParams, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
-import { streamingModel, type ModelCall } from '../src/ai/agent.js';
+import { streamingModel } from '../src/ai/providers/anthropic.js';
+import type { Answer, Message, ModelCall, ModelRequest, Tool } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { appToolsFor, catalogNote, DEFER_FROM, fitToTools, TOOL_SEARCH, TOOL_SEARCH_NAME, worthDeferring } from '../src/apps/search.js';
 import { buildWorld, PASSWORD, type World } from './helpers.js';
 import { startFakeApp, type FakeAppState } from './support/fake-app.js';
 import { capabilitiesOf } from '../src/ai/providers/capabilities.js';
-import { message } from './support/model.js';
+import { apiFailure, message } from './support/model.js';
 
 /**
  * The assistant loads only the application tools it needs (MCP-8): past a
@@ -28,15 +28,15 @@ let app: Hono;
 let fake: { url: string; state: FakeAppState; close: () => Promise<void> };
 let cookie = '';
 
-const replies: { content: unknown[]; stop_reason: BetaMessage['stop_reason'] }[] = [];
-const sent: BetaMessageStreamParams[] = [];
+const replies: { content: unknown[]; stop_reason: Answer['stop_reason'] }[] = [];
+const sent: ModelRequest[] = [];
 /** The API refuses deferred tools, with this message. */
 let refusal: string | null = null;
 /** A model that answers as scripted, telling the stream about its blocks as the real one does. */
 const model = (): ModelCall => async (params, on) => {
   sent.push(params);
   if (refusal && (params.tools as SentTool[]).some((t) => t.defer_loading)) {
-    throw new Anthropic.BadRequestError(400, { type: 'error', error: { type: 'invalid_request_error', message: refusal } }, refusal, new Headers());
+    throw apiFailure(400, 'invalid_request_error', refusal);
   }
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
@@ -70,9 +70,9 @@ async function req(method: string, path: string, body?: unknown) {
   return { status: res.status, json, text };
 }
 
-type SentTool = BetaTool & { type?: string };
-const toolsOf = (params: BetaMessageStreamParams) => params.tools as SentTool[];
-const systemOf = (params: BetaMessageStreamParams) => (params.system as { text: string }[]).map((b) => b.text).join('\n');
+type SentTool = Tool & { type?: string };
+const toolsOf = (params: ModelRequest) => params.tools as SentTool[];
+const systemOf = (params: ModelRequest) => params.system ?? '';
 const newConversation = async () => (await req('POST', '/api/chat', { mode: 'build' })).json.id as string;
 const ask = (conv: string, text: string) => req('POST', `/api/chat/${conv}/messages`, { text, context: {} });
 const reports = (n: number) => Array.from({ length: n }, (_, i) => `report_${String(i + 1).padStart(2, '0')}`);
@@ -180,7 +180,7 @@ describe('many application tools', () => {
     await req('PUT', `${APPS}/crm/tools/find_customer`, { class: 'blocked' });
     replies.push({ content: [{ type: 'text', text: 'I cannot read customers any more.' }], stop_reason: 'end_turn' });
     await ask(conv, 'And Contoso?');
-    const messages = sent.at(-1)!.messages as BetaMessageParam[];
+    const messages = sent.at(-1)!.messages as Message[];
     const found = messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).find((b) => b.type === 'tool_search_tool_result') as {
       content: { tool_references: unknown[] };
     };
@@ -218,7 +218,7 @@ describe('many application tools', () => {
 });
 
 describe('when deferring pays', () => {
-  const tool = (name: string, description = 'A tool.'): BetaTool => ({ name, description, input_schema: { type: 'object' } });
+  const tool = (name: string, description = 'A tool.'): Tool => ({ name, description, input_schema: { type: 'object' } });
 
   it('from many tools, or from long definitions', () => {
     const few = Array.from({ length: DEFER_FROM.tools - 1 }, (_, i) => tool(`t${i}`));
@@ -245,7 +245,7 @@ describe('when deferring pays', () => {
 
 describe('a conversation that searched, sent without the search', () => {
   it('leaves the search out (the organization moved to a model without it), and keeps the turn', () => {
-    const history: BetaMessageParam[] = [
+    const history: Message[] = [
       { role: 'user', content: 'Find it' },
       {
         role: 'assistant',

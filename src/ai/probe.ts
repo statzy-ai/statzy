@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib';
-import type { BetaMessage, BetaMessageParam, BetaMessageStreamParams, BetaToolUseBlock, BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import type { ProbeCheck } from '../shared/ai.js';
-import { MAX_TOKENS as ASSISTANT_MAX_TOKENS, type ModelCall, type StreamHandlers } from './agent.js';
+import { MAX_TOKENS as ASSISTANT_MAX_TOKENS } from './agent.js';
+import type { Answer, Message, ModelCall, ModelRequest, StreamHandlers, Tool, ToolUseBlock, Usage } from './types.js';
 
 /**
  * A model's test: a few tiny calls through the same client the assistant
@@ -41,20 +41,19 @@ export function solidPng(rgb: [number, number, number], size = 16): string {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]).toString('base64');
 }
 
-const textOf = (m: BetaMessage) =>
+const textOf = (m: Answer) =>
   m.content
-    .filter((b) => b.type === 'text')
-    .map((b) => (b as { text: string }).text)
+    .flatMap((b) => (b.type === 'text' ? [b.text] : []))
     .join('')
     .trim();
 
 const short = (s: string) => (s.length > 200 ? `${s.slice(0, 199)}…` : s);
 
-export async function probeModel(call: ModelCall, model: string, signal?: AbortSignal): Promise<{ checks: ProbeCheck[]; usage: BetaUsage[] }> {
+export async function probeModel(call: ModelCall, model: string, signal?: AbortSignal): Promise<{ checks: ProbeCheck[]; usage: Usage[] }> {
   const checks: ProbeCheck[] = [];
-  const usage: BetaUsage[] = [];
-  const ask = async (messages: unknown[], tools?: (typeof ADD)[], maxTokens = MAX_TOKENS): Promise<BetaMessage> => {
-    const params = { model, max_tokens: maxTokens, messages: messages as BetaMessageParam[], ...(tools ? { tools } : {}) } as BetaMessageStreamParams;
+  const usage: Usage[] = [];
+  const ask = async (messages: Message[], tools?: Tool[], maxTokens = MAX_TOKENS): Promise<Answer> => {
+    const params: ModelRequest = { model, max_tokens: maxTokens, messages, ...(tools ? { tools } : {}) };
     const timeout = AbortSignal.timeout(CALL_MS);
     const message = await call(params, QUIET, signal ? AbortSignal.any([signal, timeout]) : timeout);
     usage.push(message.usage);
@@ -76,18 +75,18 @@ export async function probeModel(call: ModelCall, model: string, signal?: AbortS
     return { ok: /\bok\b/i.test(text), detail: text || '(no text)' };
   });
 
-  const question = { role: 'user', content: 'What is 2 + 3? Use the add tool to work it out.' };
-  let first: BetaMessage | null = null;
-  let use: BetaToolUseBlock | undefined;
+  const question: Message = { role: 'user', content: 'What is 2 + 3? Use the add tool to work it out.' };
+  let first: Answer | null = null;
+  let use: ToolUseBlock | undefined;
   await run('tool', async () => {
     first = await ask([question], [ADD]);
-    use = first.content.find((b): b is BetaToolUseBlock => b.type === 'tool_use' && b.name === 'add');
+    use = first.content.find((b): b is ToolUseBlock => b.type === 'tool_use' && b.name === 'add');
     return { ok: Boolean(use), detail: textOf(first) || '(no tool call)' };
   });
 
   await run('tool_result', async () => {
     if (!first || !use) return { ok: false, detail: 'Needs the tool call above.' };
-    const m = await ask([question, { role: 'assistant', content: (first as BetaMessage).content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content: '5' }] }], [ADD]);
+    const m = await ask([question, { role: 'assistant', content: (first as Answer).content }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: use.id, content: '5' }] }], [ADD]);
     const text = textOf(m);
     return { ok: /\b5\b|five/i.test(text), detail: text || '(no text)' };
   });

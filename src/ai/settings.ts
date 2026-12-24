@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Usage } from './types.js';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
 import { reservedHost } from '../outbound.js';
@@ -145,7 +145,7 @@ function priced(model: string, u: TokenCounts, own?: ModelPrice): UsageCost {
  * named when it was not the one asked for: the API marks its attempt as a
  * fallback_message.
  */
-export function costOf(usage: BetaUsage, model: string, own?: ModelPrice): UsageCost {
+export function costOf(usage: Usage, model: string, own?: ModelPrice): UsageCost {
   const parts = usage.iterations?.length ? usage.iterations : null;
   if (!parts || (own && !own.claude)) return priced(model, usage, own);
   const total: UsageCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, usd: 0 };

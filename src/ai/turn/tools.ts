@@ -1,8 +1,7 @@
-import type { BetaToolResultBlockParam, BetaToolUseBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { ModelTool, ToolResultBlock, ToolUseBlock } from '../types.js';
 import { computeOver } from '../../connectors/files.js';
 import { log } from '../../log.js';
 import type { AppTools } from '../../apps/toolbox.js';
-import type { ModelTool } from '../../apps/search.js';
 import type { ChatEvent, HelperModel, ToolBox, ToolOutput, TurnDeps, TurnInput } from '../agent.js';
 import {
   AnalysisAnswerSchema,
@@ -21,7 +20,6 @@ import {
   VisualSchema,
   visualProblems,
 } from '../analysis.js';
-import type { FileRef } from '../conversations.js';
 import { planProblems, PlanSchema, planView, ProposalsSchema, SUBMIT_PLAN, SUBMIT_PROPOSALS, type Proposals, type WizardPhase } from '../create.js';
 import { DELEGATE, explore, helperBudget, helperResult, MAX_DELEGATIONS_PER_TURN, parseDelegate, type ExploreRun } from '../delegate.js';
 import { MAX_PROPOSALS_PER_TURN, parseProposal, PLATFORM_ACTIONS, proposeAction, REMEMBER, SCHEDULE_ACTIONS } from '../platform-actions.js';
@@ -108,8 +106,8 @@ export class TurnTools {
    * Runs every tool the model asked for in one step and returns their results, to answer them all in one message.
    * Reads asked for together run together; a write runs alone, in the model's order, after everything before it.
    */
-  async step(toolUses: BetaToolUseBlock[]): Promise<BetaToolResultBlockParam[]> {
-    const results: BetaToolResultBlockParam[] = [];
+  async step(toolUses: ToolUseBlock[]): Promise<ToolResultBlock[]> {
+    const results: ToolResultBlock[] = [];
     const saves = new StepSaves();
     for (let i = 0; i < toolUses.length; ) {
       let j = i + 1;
@@ -124,7 +122,7 @@ export class TurnTools {
   }
 
   /** One tool the model asked for: the platform's own, or one of the MCP tools. */
-  private async run(use: BetaToolUseBlock, saves: StepSaves): Promise<ToolOutput> {
+  private async run(use: ToolUseBlock, saves: StepSaves): Promise<ToolOutput> {
     const { profile, spend, apps, box, signal, input } = this.c;
     const deliverTool = profile.deliver;
     if (spend.lastCall && use.name !== deliverTool) return { text: `The budget is spent: only ${deliverTool} can run now.`, isError: true };
@@ -157,7 +155,7 @@ export class TurnTools {
   }
 
   /** What follows a tool's run, in the model's order: its evidence number, the notice to the web app and the change it saved. */
-  private async finish(use: BetaToolUseBlock, result: ToolOutput, saves: StepSaves): Promise<BetaToolResultBlockParam> {
+  private async finish(use: ToolUseBlock, result: ToolOutput, saves: StepSaves): Promise<ToolResultBlock> {
     const { deps, input, turn, emit, profile } = this.c;
     const { conversations } = deps;
     const conv = input.conversation;
@@ -198,8 +196,8 @@ export class TurnTools {
     // What came from the team's databases goes between data marks; cut first, so the end mark is always there.
     const text = `${evidence ? `${evidenceLine(evidence)}\n` : ''}${teamData(use.name, clip(use.name, out.text), out.isError)}`;
     // Stored with references to the pictures; the model gets the pictures themselves (Conversations.withFiles).
-    const content = pictures.length ? ([{ type: 'text', text }, ...pictures.map((id): FileRef => ({ type: 'platform_file', id }))] as unknown as BetaToolResultBlockParam['content']) : text;
-    return { type: 'tool_result' as const, tool_use_id: use.id, content, ...(out.isError ? { is_error: true } : {}) };
+    const content: ToolResultBlock['content'] = pictures.length ? [{ type: 'text', text }, ...pictures.map((id) => ({ type: 'platform_file' as const, id }))] : text;
+    return { type: 'tool_result', tool_use_id: use.id, content, ...(out.isError ? { is_error: true } : {}) };
   }
 
   /** SQL over results the conversation already has, in a sandbox; the result becomes evidence (stored by finish). */
@@ -239,7 +237,7 @@ export class TurnTools {
    * A side question handed to a helper: a loop of its own that only reads, with the model of the explore task.
    * What it reads is kept as evidence of this conversation; what it spends counts in this answer's budget.
    */
-  private async delegateTo(use: BetaToolUseBlock): Promise<ToolOutput> {
+  private async delegateTo(use: ToolUseBlock): Promise<ToolOutput> {
     const { deps, input, turn, signal, helper, helperTools, box, spend } = this.c;
     const { services, who, conversations } = deps;
     const conv = input.conversation;
@@ -288,7 +286,7 @@ export class TurnTools {
   }
 
   /** A schedule the assistant proposes: kept as an action the person confirms or rejects on a card. */
-  private async propose(use: BetaToolUseBlock): Promise<ToolOutput> {
+  private async propose(use: ToolUseBlock): Promise<ToolOutput> {
     const { deps, input, turn } = this.c;
     const { services, who } = deps;
     const conv = input.conversation;

@@ -1,4 +1,4 @@
-import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Tool } from './types.js';
 import { PROPOSE_DELIVERY_TOOL, PROPOSE_QUESTION_TOOL, REMEMBER_TOOL } from './platform-actions.js';
 import { ANALYSIS_BUDGET, ANALYSIS_SYSTEM_PROMPT, BUDGET_NOTE, COMPUTE_TOOL, FINAL_NOTE, SHOW_VISUAL_TOOL, SUBMIT_ANALYSIS, SUBMIT_ANALYSIS_TOOL } from './analysis.js';
 import { CREATE_SYSTEM_PROMPT, PLANNING_BUDGET, SUBMIT_PLAN, SUBMIT_PLAN_TOOL, SUBMIT_PROPOSALS, SUBMIT_PROPOSALS_TOOL, type WizardPhase } from './create.js';
@@ -13,7 +13,7 @@ import { ANALYSIS_TOOLS, PLANNING_TOOLS } from './tool-policy.js';
  */
 
 /** A tool as the loop sends it: the platform's own (from its MCP server) or one of the team's applications. */
-type Tool = { name: string };
+type Named = { name: string };
 
 export interface TurnBudget {
   steps: number;
@@ -46,7 +46,7 @@ export interface AgentProfile {
   /** The notice the person gets when the money or time of the turn ran out. */
   budgetNotice: 'budget' | 'turn_budget';
   /** The tools it gets: the platform's, the applications' and its delivering tool. */
-  tools<T extends Tool>(platform: T[], apps: T[]): (T | BetaTool)[];
+  tools<T extends Named>(platform: T[], apps: T[]): (T | Tool)[];
   /** Why one of the platform's tools is refused here, or null when it may run (the delivering tools and the applications' are handled before). */
   refuses(tool: string): string | null;
   /** The team's applications' tools are offered. */
@@ -105,7 +105,7 @@ const ANALYSIS: AgentProfile = {
  * earlier reasoning stay valid; what each step may use is checked when called.
  */
 function creating(phase: WizardPhase): AgentProfile {
-  const tools = <T extends Tool>(platform: T[]) => [...platform, SUBMIT_PLAN_TOOL, SUBMIT_PROPOSALS_TOOL];
+  const tools = <T extends Named>(platform: T[]) => [...platform, SUBMIT_PLAN_TOOL, SUBMIT_PROPOSALS_TOOL];
   if (phase === 'build') return { ...BUILD, prompt: CREATE_SYSTEM_PROMPT, tools, apps: false, evidence: false, delegates: false };
   const deliver = phase === 'propose' ? SUBMIT_PROPOSALS : SUBMIT_PLAN;
   return {

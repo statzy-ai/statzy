@@ -3,7 +3,7 @@ import type { Hono } from 'hono';
 import { createApp } from '../src/app.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { parseProposal, PROPOSE_DELIVERY_TOOL, PROPOSE_QUESTION_TOOL } from '../src/ai/platform-actions.js';
 import { Workspace } from '../src/workspace.js';

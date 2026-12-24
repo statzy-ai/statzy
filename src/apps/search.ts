@@ -1,9 +1,4 @@
-import type {
-  BetaContentBlockParam,
-  BetaMessageParam,
-  BetaTool,
-  BetaToolSearchToolBm25_20251119,
-} from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Block, Message, ModelTool, Tool, ToolSearch } from '../ai/types.js';
 import type { ModelCapabilities } from '../ai/providers/capabilities.js';
 import type { AppTools } from './toolbox.js';
 
@@ -18,11 +13,8 @@ import type { AppTools } from './toolbox.js';
  * loaded. Another provider's model has no tool search: it gets every tool.
  */
 
-/** A tool of a model call: one the platform runs, or the API's tool search. */
-export type ModelTool = BetaTool | BetaToolSearchToolBm25_20251119;
-
 export const TOOL_SEARCH_NAME = 'tool_search_tool_bm25';
-export const TOOL_SEARCH: BetaToolSearchToolBm25_20251119 = { type: 'tool_search_tool_bm25_20251119', name: TOOL_SEARCH_NAME };
+export const TOOL_SEARCH: ToolSearch = { type: 'tool_search', name: TOOL_SEARCH_NAME };
 
 /**
  * When deferring pays: from this many tools (the model picks less well among
@@ -41,12 +33,12 @@ export interface AppCatalogEntry {
 }
 
 /** Whether these tools are worth loading only when needed. */
-export function worthDeferring(tools: readonly BetaTool[]): boolean {
+export function worthDeferring(tools: readonly Tool[]): boolean {
   return tools.length >= DEFER_FROM.tools || JSON.stringify(tools).length >= DEFER_FROM.chars;
 }
 
 /** The conversation already searched for tools: it keeps searching, so what it found stays valid and cached. */
-export function searchedBefore(messages: readonly BetaMessageParam[]): boolean {
+export function searchedBefore(messages: readonly Message[]): boolean {
   return messages.some(
     (m) => m.role === 'assistant' && Array.isArray(m.content) && m.content.some((b) => b.type === 'server_tool_use' && b.name === TOOL_SEARCH_NAME),
   );
@@ -87,7 +79,7 @@ export function catalogNote(catalog: readonly AppCatalogEntry[]): string {
  */
 export function appToolsFor(
   apps: Pick<AppTools, 'tools' | 'catalog'>,
-  { capabilities, history }: { capabilities: Pick<ModelCapabilities, 'toolSearch'>; history: readonly BetaMessageParam[] },
+  { capabilities, history }: { capabilities: Pick<ModelCapabilities, 'toolSearch'>; history: readonly Message[] },
 ): { tools: ModelTool[]; note: string | null } {
   // A model whose API has no tool search gets every tool as it is.
   if (!capabilities.toolSearch || !apps.tools.length) return { tools: apps.tools, note: null };
@@ -102,14 +94,14 @@ export function appToolsFor(
  * those are left out of what is sent; what is stored stays as it was. Returns
  * the same array when nothing had to change.
  */
-export function fitToTools(messages: BetaMessageParam[], tools: readonly { name: string }[]): BetaMessageParam[] {
+export function fitToTools(messages: Message[], tools: readonly { name: string }[]): Message[] {
   const names = new Set(tools.map((t) => t.name));
   const searching = names.has(TOOL_SEARCH_NAME);
   let changed = false;
   const out = messages.map((m) => {
     if (m.role !== 'assistant' || !Array.isArray(m.content)) return m;
     let touched = false;
-    const blocks: BetaContentBlockParam[] = [];
+    const blocks: Block[] = [];
     for (const b of m.content) {
       if (b.type === 'server_tool_use' && b.name === TOOL_SEARCH_NAME && !searching) {
         touched = true;

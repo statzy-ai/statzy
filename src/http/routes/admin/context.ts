@@ -1,6 +1,7 @@
 import { findTeam, organizationName, type Role, type TeamRef } from '../../../admin.js';
 import { canManageOrganization, canManageTeam, findOrganization, isInstallationAdmin } from '../../../access.js';
-import { checkApiKey, type ModelCall } from '../../../ai/agent.js';
+import { checkApiKey } from '../../../ai/providers/anthropic.js';
+import type { ModelCall } from '../../../ai/types.js';
 import type { findClaudeModel, listClaudeModels } from '../../../ai/providers/anthropic.js';
 import { checkOpenAiKey } from '../../../ai/providers/openai-compatible.js';
 import type { McpServices } from '../../../mcp.js';

@@ -1,6 +1,6 @@
 import type { ExpectedFigure } from '../shared/api/evals.js';
 import { randomUUID } from 'node:crypto';
-import type { BetaContentBlockParam, BetaMessageParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { Block, DocumentBlock, FileRef, ImageBlock, Message, TextBlock } from './types.js';
 import type { Principal } from '../auth.js';
 import type { Db } from '../db.js';
 import { UserError } from '../errors.js';
@@ -132,12 +132,6 @@ export type ChatItem =
   | ({ kind: 'change'; turn: number } & TurnChange)
   /** An action in one of the team's applications the assistant proposed, beside its call. */
   | { kind: 'action'; turn: number; id: string; action: ActionView };
-
-/** How a message refers to a file it carries; the file itself is stored once, apart. */
-export interface FileRef {
-  type: 'platform_file';
-  id: string;
-}
 
 export interface TurnChange {
   dashboard: string;
@@ -577,7 +571,7 @@ export class Conversations {
     const given = new Set<string>();
     for (const r of rows) {
       if (r.role === 'system') continue;
-      const content = JSON.parse(r.content) as string | BetaContentBlockParam[];
+      const content = JSON.parse(r.content) as string | Block[];
       if (typeof content === 'string') continue;
       for (const b of content) {
         if (r.role === 'assistant' && b.type === 'tool_use' && b.name === SUBMIT_ANALYSIS && AnalysisAnswerSchema.safeParse(b.input).success) given.add(b.id);
@@ -595,12 +589,12 @@ export class Conversations {
   }
 
   /** The messages to send to the model, exactly as stored, with the files they refer to. */
-  async messages(id: string): Promise<BetaMessageParam[]> {
+  async messages(id: string): Promise<Message[]> {
     const rows = await this.#db.query<{ role: StoredRole; content: string }>(
       'SELECT role, content FROM conversation_messages WHERE conversation_id = $1 ORDER BY seq',
       [id],
     );
-    const stored = rows.map((r) => ({ role: r.role, content: JSON.parse(r.content) }) as BetaMessageParam);
+    const stored = rows.map((r) => ({ role: r.role, content: JSON.parse(r.content) as Message['content'] }));
     return rows.some((r) => r.content.includes('"platform_file"')) ? this.withFiles(id, stored) : stored;
   }
 
@@ -660,27 +654,27 @@ export class Conversations {
   }
 
   /** The messages with each file reference replaced by the file, as the model reads it. */
-  async withFiles(id: string, messages: BetaMessageParam[]): Promise<BetaMessageParam[]> {
+  async withFiles(id: string, messages: Message[]): Promise<Message[]> {
     const rows = await this.#db.query<{ id: string; name: string; media_type: string; kind: FileKind; data: string }>(
       'SELECT id, name, media_type, kind, data FROM conversation_files WHERE conversation_id = $1',
       [id],
     );
     const files = new Map(rows.map((r) => [r.id, r]));
-    const expand = (b: BetaContentBlockParam | FileRef): BetaContentBlockParam => {
-      if (b.type !== 'platform_file') return b;
-      const f = files.get(b.id);
-      if (!f) return { type: 'text' as const, text: '[An attached file that is no longer available.]' };
-      if (f.kind === 'image') return { type: 'image' as const, source: { type: 'base64' as const, media_type: f.media_type as 'image/png', data: f.data } };
-      if (f.kind === 'pdf') return { type: 'document' as const, title: f.name, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: f.data } };
-      return { type: 'document' as const, title: f.name, source: { type: 'text' as const, media_type: 'text/plain' as const, data: f.data } };
+    const read = (ref: FileRef): TextBlock | ImageBlock | DocumentBlock => {
+      const f = files.get(ref.id);
+      if (!f) return { type: 'text', text: '[An attached file that is no longer available.]' };
+      if (f.kind === 'image') return { type: 'image', source: { type: 'base64', media_type: f.media_type, data: f.data } };
+      if (f.kind === 'pdf') return { type: 'document', title: f.name, source: { type: 'base64', media_type: 'application/pdf', data: f.data } };
+      return { type: 'document', title: f.name, source: { type: 'text', media_type: 'text/plain', data: f.data } };
     };
     return messages.map((m) => {
       if (typeof m.content === 'string') return m;
-      const content = (m.content as (BetaContentBlockParam | FileRef)[]).map((b) =>
+      const content = m.content.map((b): Block => {
+        if (b.type === 'platform_file') return read(b);
         // A picture a tool took sits inside the tool's result.
-        b.type === 'tool_result' && Array.isArray(b.content) ? ({ ...b, content: (b.content as (BetaContentBlockParam | FileRef)[]).map(expand) } as BetaContentBlockParam) : expand(b),
-      );
-      return { ...m, content } as BetaMessageParam;
+        return b.type === 'tool_result' && Array.isArray(b.content) ? { ...b, content: b.content.map((p) => (p.type === 'platform_file' ? read(p) : p)) } : b;
+      });
+      return { ...m, content };
     });
   }
 
@@ -690,7 +684,7 @@ export class Conversations {
   }
 
   /** Adds messages at the end, in one transaction. */
-  async append(id: string, turn: number, entries: BetaMessageParam[]): Promise<void> {
+  async append(id: string, turn: number, entries: Message[]): Promise<void> {
     if (!entries.length) return;
     await this.#db.transaction(async (tx) => {
       const rows = await tx.query<{ seq: number | null }>('SELECT max(seq) AS seq FROM conversation_messages WHERE conversation_id = $1', [id]);
@@ -971,9 +965,9 @@ export class Conversations {
     );
     let question = '';
     for (const r of rows) {
-      const content = JSON.parse(r.content) as string | BetaContentBlockParam[];
+      const content = JSON.parse(r.content) as string | Block[];
       const blocks = typeof content === 'string' ? [{ type: 'text' as const, text: content }] : content;
-      const said = blocks.find((b): b is Extract<BetaContentBlockParam, { type: 'text' }> => b.type === 'text' && Boolean(b.text.trim()) && !isMessageData(b.text));
+      const said = blocks.find((b): b is Extract<Block, { type: 'text' }> => b.type === 'text' && Boolean(b.text.trim()) && !isMessageData(b.text));
       if (said) {
         question = said.text;
         break;
@@ -1019,8 +1013,8 @@ export class Conversations {
     for (const r of rows) {
       if (r.turn - 1 > shownTurn) flushChanges(r.turn - 1);
       if (r.role === 'system') continue;
-      const content = JSON.parse(r.content) as string | BetaContentBlockParam[];
-      const blocks = (typeof content === 'string' ? [{ type: 'text', text: content }] : content) as (BetaContentBlockParam | FileRef)[];
+      const content = JSON.parse(r.content) as string | Block[];
+      const blocks: Block[] = typeof content === 'string' ? [{ type: 'text', text: content }] : content;
       for (const b of blocks) {
         if (b.type === 'platform_file') {
           const f = files.get(b.id);
@@ -1049,8 +1043,8 @@ export class Conversations {
             const tool = tools.get(b.tool_use_id);
             if (tool) {
               tool.ok = !b.is_error;
-              const parts = typeof b.content === 'string' ? [] : ((b.content ?? []) as (BetaContentBlockParam | FileRef)[]);
-              const text = typeof b.content === 'string' ? b.content : (parts.find((p): p is Extract<BetaContentBlockParam, { type: 'text' }> => p.type === 'text')?.text ?? '');
+              const parts = typeof b.content === 'string' ? [] : (b.content ?? []);
+              const text = typeof b.content === 'string' ? b.content : (parts.find((p) => p.type === 'text')?.text ?? '');
               const evidence = evidenceOfResult(text);
               if (evidence) tool.evidence = evidence;
               // What a helper kept, named on the first line of its result.

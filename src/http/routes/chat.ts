@@ -1,5 +1,6 @@
 import { streamSSE, type SSEStreamingApi } from 'hono/streaming';
-import { roleOf, runTurn, type HelperModel, type ModelCall, type ToolBox } from '../../ai/agent.js';
+import { roleOf, runTurn, type HelperModel, type ToolBox } from '../../ai/agent.js';
+import type { ModelCall } from '../../ai/types.js';
 import { Conversations, MAX_CROSSED } from '../../ai/conversations.js';
 import { contextMessage, mentionData, selectionData } from '../../ai/prompt.js';
 import { listGuides } from '../../guides.js';

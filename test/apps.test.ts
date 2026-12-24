@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import type { BetaMessage, BetaMessageParam, BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { authenticate, type Principal } from '../src/auth.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { Answer, Message, ModelCall, Tool } from '../src/ai/types.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { exposedName, openAppTools, tableOf } from '../src/apps/toolbox.js';
 import { decideAction, sweepStuckActions } from '../src/apps/actions.js';
@@ -32,13 +31,13 @@ let ana: Browser;
 let luis: Browser;
 let anaWho: Principal;
 
-const replies: { content: unknown[]; stop_reason: BetaMessage['stop_reason'] }[] = [];
+const replies: { content: unknown[]; stop_reason: Answer['stop_reason'] }[] = [];
 /** The tools offered in each model call. */
 const offered: string[][] = [];
-const sent: BetaMessageParam[][] = [];
+const sent: Message[][] = [];
 const model = (): ModelCall => async (params, on) => {
-  offered.push((params.tools as BetaTool[]).map((t) => t.name));
-  sent.push(params.messages as BetaMessageParam[]);
+  offered.push((params.tools as Tool[]).map((t) => t.name));
+  sent.push(params.messages as Message[]);
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   for (const b of reply.content as { type: string; id?: string; name?: string }[]) if (b.type === 'tool_use') on.onBlock('tool', { id: b.id!, name: b.name! });

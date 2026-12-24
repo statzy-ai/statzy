@@ -1,19 +1,17 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Hono } from 'hono';
-import Anthropic from '@anthropic-ai/sdk';
-import type { BetaMessage, BetaMessageStreamParams } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { createApp } from '../src/app.js';
 import { addOrganizationAdmin } from '../src/access.js';
 import { authenticate } from '../src/auth.js';
 import { Dashboards } from '../src/dashboards/service.js';
 import { validateDashboard } from '../src/dashboards/validate.js';
 import { Workspace } from '../src/workspace.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { Answer, ModelCall, ModelRequest } from '../src/ai/types.js';
 import { CREATE_SYSTEM_PROMPT } from '../src/ai/create.js';
 import { readUpload } from '../src/files.js';
 import { todayIn } from '../src/shared/template.js';
 import { buildWorld, DATASET, sampleDashboard, type World, zip } from './helpers.js';
-import { message } from './support/model.js';
+import { apiFailure, message } from './support/model.js';
 import { TestClient } from './support/http.js';
 
 /** The creation wizard: start, plan the data in plain words, pick a look, and a draft built from the plan. */
@@ -22,10 +20,10 @@ const KEY = 'sk-ant-test-0123456789abcdef';
 let world: World;
 let app: Hono;
 
-type Scripted = { content: unknown[]; stop_reason: BetaMessage['stop_reason'] };
+type Scripted = { content: unknown[]; stop_reason: Answer['stop_reason'] };
 const replies: Scripted[] = [];
 const violations: string[] = [];
-const seen: BetaMessageStreamParams[] = [];
+const seen: ModelRequest[] = [];
 
 const fakeModel = (): ModelCall => async (params, on) => {
   params.messages.forEach((m, i) => {
@@ -36,8 +34,8 @@ const fakeModel = (): ModelCall => async (params, on) => {
   });
   // A stored file reference must never reach the API.
   if (JSON.stringify(params.messages).includes('platform_file')) violations.push('a file reference reached the API');
-  if (violations.length) throw new Anthropic.BadRequestError(400, undefined, violations.at(-1), new Headers());
-  seen.push(JSON.parse(JSON.stringify(params)) as BetaMessageStreamParams);
+  if (violations.length) throw apiFailure(400, 'invalid_request_error', violations.at(-1)!);
+  seen.push(JSON.parse(JSON.stringify(params)) as ModelRequest);
   const reply = replies.shift();
   if (!reply) throw new Error('No scripted reply left');
   for (const b of reply.content as { type: string; text?: string; id?: string; name?: string }[]) {
@@ -230,7 +228,7 @@ describe('the creation wizard', () => {
     expect(r.events.filter((e) => e.type === 'error')).toEqual([]);
     expect(seen.length - calls).toBe(2);
     const first = seen[calls]!;
-    expect(first.system).toEqual([{ type: 'text', text: CREATE_SYSTEM_PROMPT, cache_control: { type: 'ephemeral', ttl: '1h' } }]);
+    expect(first.system).toBe(CREATE_SYSTEM_PROMPT);
     const names = first.tools!.map((t) => ('name' in t ? t.name : ''));
     for (const n of ['submit_plan', 'submit_proposals', 'save_dashboard', 'run_query']) expect(names).toContain(n);
     const context = JSON.stringify(first.messages.at(-1));

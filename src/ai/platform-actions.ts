@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
+import type { InputSchema, Tool } from './types.js';
 import { z } from 'zod';
 import type { Db } from '../db.js';
 import { actionView, type ActionRow, type ActionView } from '../apps/calls.js';
@@ -57,10 +57,10 @@ export const RememberSchema = z.object({
   why: z.string().max(500).optional().describe('For team: what the person said that it comes from, for the lead who reviews it.'),
 });
 
-const toolOf = (name: string, description: string, schema: z.ZodType): BetaTool => {
+const toolOf = (name: string, description: string, schema: z.ZodType): Tool => {
   const input = z.toJSONSchema(schema) as Record<string, unknown>;
   delete input['$schema'];
-  return { name, description, input_schema: input as BetaTool['input_schema'], eager_input_streaming: true };
+  return { name, description, input_schema: input as InputSchema, eager_input_streaming: true };
 };
 
 export const PROPOSE_QUESTION_TOOL = toolOf(

@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Hono } from 'hono';
 import { createUser, setPassword } from '../src/admin.js';
 import { allowResetRequest } from '../src/access.js';
-import type { ModelCall } from '../src/ai/agent.js';
+import type { ModelCall } from '../src/ai/types.js';
 import { Conversations } from '../src/ai/conversations.js';
 import { saveAiSettings } from '../src/ai/registry.js';
 import { authenticate, type Principal } from '../src/auth.js';
