@@ -4,6 +4,14 @@ Statzy's versions, newest first. Changes not released yet wait in [changes/](cha
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-25
+
+### Security
+- The libraries Statzy is built with are up to date, among them the ones that answer web requests (`@hono/node-server` 2.1.13), send mail (`nodemailer` 10.6.11) and read SQL Server (`tedious` 20.6), whose new versions fix security faults.
+
+### Install
+- Dashboards are drawn as PDF with a newer Chromium, which the Docker image brings. From the source code with Playwright's browser, `npx playwright install chromium` gets it: docs/install.md now has it among the steps of every upgrade.
+
 ## 0.4.0 — 2026-12-24
 
 ### Upgrade notes

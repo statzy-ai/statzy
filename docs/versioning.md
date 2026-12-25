@@ -15,7 +15,7 @@ Fixes, those of security included, go into the latest version. Older ones are no
 | What | What you can count on until 1.0 |
 |---|---|
 | The read API, `/api/v1` ([api.md](api.md)) | Its routes and the fields they answer stay. New ones may appear: ignore the ones you do not know |
-| Share links and embedded dashboards ([embedding.md](embedding.md)) | A link made today keeps opening, on the web and inside another site, until someone closes it or it expires |
+| Share links and embedded dashboards ([embedding.md](embedding.md)) | A link made today keeps opening, on the web and inside another site, until someone closes it, it expires, or whoever made it can no longer edit the dashboard |
 | Plugins, and a team's own components ([plugins.md](plugins.md#contract-versions)) | The contract they are written for has a number of its own. A plugin written for an older one loads as it did |
 | Dashboards as files ([dashboards-as-files.md](dashboards-as-files.md)) | The format has its own number too. A file of a format newer than the server's is refused, with a message, never read halfway |
 | The directory, `/scim/v2` ([scim.md](scim.md)) | It follows SCIM 2.0 |

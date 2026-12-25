@@ -143,7 +143,7 @@ The backup folder and its files can be read only by the user that made them: the
 ## Upgrade
 
 1. Back up first (above): an upgrade changes the database, and the way back is that backup.
-2. Get the new version: `git pull` in the source folder, then with Docker `docker compose up -d` in `deploy/`, which downloads the image of that version (`docker compose build` before it if you run your own changes; without the source, download the release's `compose.yaml` again); from the source code, `pnpm install`, `pnpm run build` and a restart.
+2. Get the new version: `git pull` in the source folder, then with Docker `docker compose up -d` in `deploy/`, which downloads the image of that version (`docker compose build` before it if you run your own changes; without the source, download the release's `compose.yaml` again); from the source code, `pnpm install`, `pnpm run build`, `npx playwright install chromium` if it draws PDFs with Playwright's browser (it downloads nothing when that version is already there), and a restart.
 3. On start, the server brings the database to the new version (the log lists each change it applies) before it answers anyone. With several processes, upgrade them all: the database is changed by the first that starts.
 
 The changes of each version are in [CHANGELOG.md](../CHANGELOG.md), with what to do before or after when a version needs it.
