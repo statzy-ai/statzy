@@ -54,16 +54,16 @@ CLICKHOUSE_EXPLAIN_URL=http://host:8123 CLICKHOUSE_EXPLAIN_USER=reader CLICKHOUS
 On a PostgreSQL server instead of the embedded database (as production runs with several server processes). Each test world gets a database of its own, copied from one migrated template. Every name is the run's own (`pt_<run>_…`): the run drops its databases at the end, and those a run left more than a day ago, never another run's on the same server; `test/postgres.test.ts` adds what only several real connections show (two processes migrating a new database at once, a connection that dies inside a transaction):
 
 ```bash
-docker run -d --name pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17
-PLATFORM_TEST_DATABASE=postgres://postgres:test@127.0.0.1:55432/postgres pnpm exec vitest run --project server
+docker run -d --name pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:15432:5432 postgres:17
+PLATFORM_TEST_DATABASE=postgres://postgres:test@127.0.0.1:15432/postgres pnpm exec vitest run --project server
 ```
 
 The PostgreSQL, MySQL and MariaDB connectors against real servers (`podman run` works the same as `docker run`). They drop and make again the schemas or databases `pt_sales` and `pt_other` and the role or user `pt_reader`, and change MySQL's global SQL mode while they run (set back at the end): point them at servers for tests only.
 
 ```bash
-docker run -d --name mysql-test -e MYSQL_ROOT_PASSWORD=test -p 127.0.0.1:53306:3306 mysql:8.4
-docker run -d --name mariadb-test -e MARIADB_ROOT_PASSWORD=test -p 127.0.0.1:53307:3306 mariadb:11
-TEST_POSTGRES=postgres://postgres:test@127.0.0.1:55432/postgres TEST_MYSQL=mysql://root:test@127.0.0.1:53306/mysql TEST_MARIADB=mysql://root:test@127.0.0.1:53307/mysql pnpm exec vitest run test/connectors-sql.test.ts
+docker run -d --name mysql-test -e MYSQL_ROOT_PASSWORD=test -p 127.0.0.1:13306:3306 mysql:8.4
+docker run -d --name mariadb-test -e MARIADB_ROOT_PASSWORD=test -p 127.0.0.1:13307:3306 mariadb:11
+TEST_POSTGRES=postgres://postgres:test@127.0.0.1:15432/postgres TEST_MYSQL=mysql://root:test@127.0.0.1:13306/mysql TEST_MARIADB=mysql://root:test@127.0.0.1:13307/mysql pnpm exec vitest run test/connectors-sql.test.ts
 ```
 
 Against the BigQuery emulator, with the data in `test/fixtures` (see [docs/bigquery.md](bigquery.md)): `TEST_BIGQUERY=http://127.0.0.1:9050 pnpm test`.
