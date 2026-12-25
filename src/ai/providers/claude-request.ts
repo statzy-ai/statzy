@@ -2,7 +2,7 @@ import type { BetaContentBlock, BetaInputTransformation, BetaMessage, BetaMessag
 import { CONTEXT_SUMMARY_AT, CONTEXT_TRIM_AT } from '../../shared/chat.js';
 import { withoutProviderData } from '../provider-data.js';
 import { AI_MODELS, type AiModel } from '../settings.js';
-import type { Answer, Block, ModelRequest, ModelTool, StopReason } from '../types.js';
+import { ModelError, type Answer, type Block, type ModelRequest, type ModelTool, type StopReason } from '../types.js';
 
 /**
  * A call in the platform's terms (types.ts) as Claude's API takes it, and its answer back. The blocks of a message
@@ -95,6 +95,11 @@ const setAside = (t: BetaInputTransformation) => ({ path: t.path, reason: t.reas
 
 /** The answer in the platform's terms. Its blocks are kept as they came: they go back to this API as they are. */
 export function fromClaudeMessage(message: BetaMessage): Answer {
+  // Stops of things the platform does not ask for (a tool's strict schema, a time limit). Such an answer is not whole
+  // and a call in it may be half written: none of it is kept or run, and it is asked again.
+  if (message.stop_reason === 'schema_enforcement_failed' || message.stop_reason === 'server_timeout') {
+    throw new ModelError('unreadable', `The answer stopped before it was whole (${message.stop_reason}).`, { again: true });
+  }
   const trimmed = (message.context_management?.applied_edits ?? []).reduce((n, e) => n + ('cleared_input_tokens' in e ? e.cleared_input_tokens : 0), 0);
   // Anything else the API says of what it was sent is not about reasoning.
   const aside = (message.input_transformations ?? []).filter((t) => t.type === 'thinking_dropped' || t.type === 'thinking_mismatch_allowed').map(setAside);

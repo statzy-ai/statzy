@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Context, Hono } from 'hono';
 import { setCookie } from 'hono/cookie';
+import { matchedRoutes, routePath } from 'hono/route';
 import { isUserError } from '../errors.js';
 import { SESSION_COOKIE, type Session } from '../sessions.js';
 import type { Principal } from '../auth.js';
@@ -65,6 +66,16 @@ export function memberOf(c: Ctx): { session: Session; who: Principal } {
   return { session, who: session.principal };
 }
 
+/**
+ * The route that answered, as written (`/api/dashboards/:id`), for a middleware that asks once the answer is made:
+ * after `next()` the current route is the middleware's own again. The first match that is not a middleware is the
+ * one that ran; where there is none (an address that does not exist), the last middleware's pattern.
+ */
+export function answeredRoute(c: Context): string {
+  const matched = matchedRoutes(c);
+  return (matched.find((r) => r.method !== 'ALL' || !r.path.endsWith('*')) ?? matched.at(-1))?.path ?? c.req.path;
+}
+
 /** The answer to anything a handler throws: a refusal or a person's mistake as it is, anything else as a 500 with a reference. */
 export function fail(c: Ctx, err: unknown) {
   if (err instanceof Refusal) return c.json({ error: err.message, ...(err.code ? { code: err.code, params: {} } : {}) }, err.status);
@@ -77,7 +88,7 @@ export function fail(c: Ctx, err: unknown) {
   // A reference the person can quote: the request's id, on every log line of it (and in X-Request-Id).
   // The query string is left out of the line: a share key may travel in it.
   const ref = logContext()?.requestId ?? randomBytes(4).toString('hex');
-  log.error('api', `${c.req.method} ${c.req.routePath || c.req.path} failed`, err);
+  log.error('api', `${c.req.method} ${routePath(c) || c.req.path} failed`, err);
   return c.json({ error: `Unexpected server error (reference ${ref}).`, code: 'server.unexpected', params: { p1: ref }, request: ref }, 500);
 }
 

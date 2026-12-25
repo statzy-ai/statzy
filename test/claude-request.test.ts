@@ -70,6 +70,17 @@ describe('Claude’s answer in the platform’s terms', () => {
     ]);
   });
 
+  it('an answer the API ended before it was whole is not one: its half-written call never reaches the platform, and it is asked again', async () => {
+    const half = [{ type: 'tool_use', id: 't1', name: 'save_dashboard', input: { name: 'sales' } }];
+    for (const stop of ['schema_enforcement_failed', 'server_timeout'] as const) {
+      const api: ClaudeCall = async () => claudeMessage(half, stop) as Awaited<ReturnType<ClaudeCall>>;
+      const failed = await claudeModel(api, 'row')(ASK, quiet, new AbortController().signal).catch((e: unknown) => e);
+      expect(failed, stop).toBeInstanceOf(ModelError);
+      expect(failed).toMatchObject({ kind: 'unreadable', again: true });
+      expect((failed as Error).message).toContain(stop);
+    }
+  });
+
   it('fails in the platform’s terms, with the API’s words and status', async () => {
     const kind = (status: number, said = 'no') => (modelErrorOf(sdkError(status, 'x', said)) as ModelError).kind;
     expect([401, 403, 404, 413, 429, 500, 529, 400, 422].map((s) => kind(s))).toEqual(['key_rejected', 'key_rejected', 'no_such_model', 'too_large', 'rate_limited', 'unavailable', 'unavailable', 'refused', 'other']);

@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { routePath } from 'hono/route';
 import { audit, redact } from '../../../audit.js';
 import { findTeam } from '../../../admin.js';
 import { findOrganization } from '../../../access.js';
@@ -30,7 +31,7 @@ export type AuditHow = (answer: Record<string, unknown>, body: Record<string, un
 
 /** What a route's path names: its organization, its team, and the rest of its parameters in order (what it acts on). */
 function namesOf(c: Ctx): { org: string | null; team: string | null; target: string } {
-  const names = [...c.req.routePath.matchAll(/:(\w+)/g)].map((m) => m[1]!);
+  const names = [...routePath(c).matchAll(/:(\w+)/g)].map((m) => m[1]!);
   const value = (name: string) => c.req.param(name) ?? '';
   return {
     org: names.includes('org') ? value('org') : null,

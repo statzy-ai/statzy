@@ -147,7 +147,7 @@ export function routeContext(services: McpServices, options: ApiOptions) {
     const { version, fresh, tab, ...rest } = c.req.queries();
     const values: Record<string, string[]> = {};
     const inputs: Record<string, string> = {};
-    for (const [key, list] of Object.entries(rest)) {
+    for (const [key, list = []] of Object.entries(rest)) {
       if (key.startsWith('in.')) inputs[key.slice(3)] = list[0] ?? '';
       // A detail list's paging (page.offset, page.limit): dotted, so no filter's name can be the same.
       else if (key.startsWith('page.')) continue;

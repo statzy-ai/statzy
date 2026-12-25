@@ -1,13 +1,8 @@
 import { createMcpHandler, type AuthInfo } from '@modelcontextprotocol/server';
-import {
-  hostHeaderValidation,
-  localhostHostValidation,
-  localhostOriginValidation,
-  originValidation,
-} from '@modelcontextprotocol/hono';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
+import { routePath } from 'hono/route';
 import { MAX_UPLOAD_BYTES } from './files.js';
 import { MAX_IMPORT_BYTES } from './files/import.js';
 import { MAX_GUIDE_IMPORT_BYTES } from './guides.js';
@@ -21,12 +16,13 @@ import { clientAddress, socketAddress } from './limiter.js';
 import { tokenAllowed } from './networks.js';
 import { apiRoutes, type ApiOptions } from './http/api.js';
 import { v1Routes } from './http/v1.js';
-import { bearerOf as bearer, fail, type Ctx } from './http/kit.js';
+import { answeredRoute, bearerOf as bearer, fail, type Ctx } from './http/kit.js';
 import { staticRoutes } from './http/static.js';
 import { embedSitesByPrefix, embedSitesOf } from './shares.js';
 import { unsubscribeRoutes } from './http/unsubscribe.js';
 import { scimRoutes } from './http/scim.js';
 import { agentRoutes } from './http/agent.js';
+import { onlyHosts, onlyOrigins } from './http/hosts.js';
 import { buildMcpServer, SERVER_INFO, type McpServices } from './mcp.js';
 import type { Mailer } from './mail.js';
 import type { PageRenderer } from './render.js';
@@ -106,7 +102,7 @@ export function createApp(input: McpServices, options: AppOptions) {
     if (!streamed) metrics.httpSeconds.observe({ part }, ms / 1000);
     // One line per answer of the API and MCP, with the route as written (never the query string: a share key may be in it).
     if (part !== 'static' && !c.req.path.startsWith('/health')) {
-      withLogContext(ctx, () => log.access('http', `${c.req.method} ${c.req.routePath || c.req.path} ${c.res.status}`, { ms }));
+      withLogContext(ctx, () => log.access('http', `${c.req.method} ${answeredRoute(c)} ${c.res.status}`, { ms }));
     }
   });
   // Served over https: browsers keep to https for a year, whatever a link or a typed address says.
@@ -124,10 +120,10 @@ export function createApp(input: McpServices, options: AppOptions) {
   });
   // DNS rebinding protection for everything but the probes; browser Origin checks only for
   // the MCP endpoint (the dashboard frame fetches fonts with Origin: null).
-  const hostCheck = options.allowedHosts ? hostHeaderValidation(options.allowedHosts) : local ? localhostHostValidation() : undefined;
+  const hostCheck = options.allowedHosts ? onlyHosts(options.allowedHosts) : local ? onlyHosts() : undefined;
   if (hostCheck) app.use('*', (c, next) => (PROBE_PATHS.has(c.req.path) ? next() : hostCheck(c, next)));
-  if (options.allowedHosts) app.use('/mcp', originValidation(options.allowedHosts));
-  else if (local) app.use('/mcp', localhostOriginValidation());
+  if (options.allowedHosts) app.use('/mcp', onlyOrigins(options.allowedHosts));
+  else if (local) app.use('/mcp', onlyOrigins());
   // Bodies are read whole into memory: a cap keeps one request from exhausting it.
   // MCP carries whole dashboard documents; the web API only small inputs.
   const tooLarge = (max: string) => (c: Context) =>
@@ -247,7 +243,7 @@ export function createApp(input: McpServices, options: AppOptions) {
   // Elsewhere, an unexpected error is logged with the request's id before its plain answer.
   app.onError((err, c) => {
     if (c.req.path.startsWith('/api/')) return fail(c as unknown as Ctx, err);
-    if (!(err instanceof UserError)) log.error('http', `${c.req.method} ${c.req.routePath || c.req.path} failed`, err);
+    if (!(err instanceof UserError)) log.error('http', `${c.req.method} ${routePath(c) || c.req.path} failed`, err);
     return c.text('Internal Server Error', 500);
   });
   // An address of the web API that does not exist (or a method it does not take) answers in the API's own

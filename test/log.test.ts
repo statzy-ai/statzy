@@ -87,6 +87,15 @@ describe('a request', () => {
       const access = lines.map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l['scope'] === 'http' && String(l['message']).startsWith('GET /api/me'));
       expect(access).toMatchObject({ level: 'info', request: signedIn.headers.get('x-request-id'), user: expect.any(String), team: expect.any(String) });
 
+      // The line names the route as it is written, never what a person asked for in it; an address that does not exist, neither.
+      const get = (path: string) => app.request(`http://127.0.0.1${path}`, { headers: { host: '127.0.0.1', cookie } });
+      lines.length = 0;
+      await get('/api/dashboards/no-such-dashboard?key=secret');
+      await get('/api/no-such-address/secret');
+      await post('/api/no-such-address/secret', {}, cookie);
+      const said = lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l['scope'] === 'http').map((l) => l['message']);
+      expect(said).toEqual(['GET /api/dashboards/:name 404', 'GET /* 404', 'POST /api/* 404']);
+
       // A route outside /api/ that fails (the MCP endpoint, its database gone): the plain answer, and a line to find it by.
       const gone = { ...world.db, query: () => Promise.reject(new Error('the database went away')) } as unknown as typeof world.db;
       const broken = createApp({ ...world.services, db: gone }, { host: '127.0.0.1', locale: 'en-US' }).app as unknown as Hono;
