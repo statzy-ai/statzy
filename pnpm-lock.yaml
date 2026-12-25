@@ -202,13 +202,13 @@ importers:
         version: 0.6.4
       '@hono/node-server':
         specifier: ^2.1.13
-        version: 2.1.13(hono@4.13.28)
+        version: 2.1.13(hono@5.0.4)
       '@modelcontextprotocol/client':
         specifier: 2.6.0
         version: 2.6.0
       '@modelcontextprotocol/hono':
         specifier: ^2.0.2
-        version: 2.0.2(@modelcontextprotocol/server@2.6.0)(hono@4.13.28)
+        version: 2.0.2(@modelcontextprotocol/server@2.6.0)(hono@5.0.4)
       '@modelcontextprotocol/server':
         specifier: ^2.6.0
         version: 2.6.0
@@ -219,8 +219,8 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       hono:
-        specifier: ^4.13.28
-        version: 4.13.28
+        specifier: ^5.0.4
+        version: 5.0.4
       htmlparser2:
         specifier: ^12.0.0
         version: 12.0.0
@@ -1634,9 +1634,9 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  hono@4.13.28:
-    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.4:
+    resolution: {integrity: sha512-W/f29eDpgufXaNC7fciTRv5kWzK8clsJ5a6iK2qqqFA/z+t+Px7XkzV57TTwwOPLZEi2eCzYBEePyJ/vHQQ4nQ==}
+    engines: {node: '>=22.12.0'}
 
   hookified@1.15.1:
     resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
@@ -2878,9 +2878,9 @@ snapshots:
 
   '@fontsource/space-grotesk@5.3.1': {}
 
-  '@hono/node-server@2.1.13(hono@4.13.28)':
+  '@hono/node-server@2.1.13(hono@5.0.4)':
     dependencies:
-      hono: 4.13.28
+      hono: 5.0.4
 
   '@humanfs/core@0.19.2':
     dependencies:
@@ -2942,10 +2942,10 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/hono@2.0.2(@modelcontextprotocol/server@2.6.0)(hono@4.13.28)':
+  '@modelcontextprotocol/hono@2.0.2(@modelcontextprotocol/server@2.6.0)(hono@5.0.4)':
     dependencies:
       '@modelcontextprotocol/server': 2.6.0
-      hono: 4.13.28
+      hono: 5.0.4
 
   '@modelcontextprotocol/server@2.6.0':
     dependencies:
@@ -3659,7 +3659,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  hono@4.13.28: {}
+  hono@5.0.4: {}
 
   hookified@1.15.1: {}
 
