@@ -32,7 +32,7 @@ services:
   app:
     # The published image of this version (pnpm run release writes it). STATZY_VERSION in .env names another one.
     # To run your own changes: docker compose build, which makes it from the source in the folder above.
-    image: ghcr.io/statzy-ai/statzy:${STATZY_VERSION:-0.4.1}
+    image: ghcr.io/statzy-ai/statzy:${STATZY_VERSION:-0.4.2}
     build: ..
     restart: unless-stopped
     logging: *logging

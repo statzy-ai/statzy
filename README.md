@@ -75,7 +75,7 @@ To run it for others (HTTPS, backups, mail, every setting): [docs/install.md](do
 
 ## Status
 
-Version 0.4.1, the first releases of a young project. Everything above is built and covered by tests: unit tests, and an end-to-end suite in a real browser. Its connectors have tests that run against real ClickHouse, PostgreSQL, MySQL, MariaDB and SQL Server servers, and single sign-on was tried with Keycloak. BigQuery and Snowflake have only been tried against an emulator and a stand-in server, and Microsoft Entra ID and Okta not yet. Reports of what does not work are welcome.
+Version 0.4.2, the first releases of a young project. Everything above is built and covered by tests: unit tests, and an end-to-end suite in a real browser. Its connectors have tests that run against real ClickHouse, PostgreSQL, MySQL, MariaDB and SQL Server servers, and single sign-on was tried with Keycloak. BigQuery and Snowflake have only been tried against an emulator and a stand-in server, and Microsoft Entra ID and Okta not yet. Reports of what does not work are welcome.
 
 Which parts are settled, which may still change and which are on trial: [docs/versioning.md](docs/versioning.md). What each version changed: [CHANGELOG.md](CHANGELOG.md). Every requirement and its status: [docs/requirements.md](docs/requirements.md).
 

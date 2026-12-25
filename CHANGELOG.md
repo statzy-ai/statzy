@@ -4,6 +4,15 @@ Statzy's versions, newest first. Changes not released yet wait in [changes/](cha
 
 ## Unreleased
 
+## 0.4.2 — 2026-12-25
+
+### Assistant
+- In a conversation, an answer that Claude's API ends before it is whole is asked again, and nothing of it is kept or run.
+
+### Install
+- The web server's library is Hono 5. Nothing to change in the settings, in a proxy in front of the platform or in what calls it.
+- The install guide's commands to check the image's signature name the version you get, and every release brings them up to date.
+
 ## 0.4.1 — 2026-12-25
 
 ### Security
