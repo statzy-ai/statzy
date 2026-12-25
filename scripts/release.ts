@@ -4,8 +4,9 @@
  * The changelog's Unreleased section and the entries waiting in changes/ become
  * the section of the new version, with what people upgrading must do first
  * (Upgrade notes). The fragments are deleted, package.json, the README's
- * status line and the image deploy/compose.yaml starts get the version, and the
- * commands to publish it are printed. Texts not translated yet stop it
+ * status line, the image deploy/compose.yaml starts and the install guide's
+ * commands to check it get the version, and the commands to publish it are
+ * printed. Texts not translated yet stop it
  * (scripts/texts.ts). Nothing is committed, tagged or pushed: that is for
  * whoever runs it.
  */
@@ -98,6 +99,13 @@ export function composeFor(compose: string, version: string): string {
   return compose.replace(image, `$1${version}$2`);
 }
 
+/** The install guide with the commands that check an image written for a version: copied as they are, they check the one people get. */
+export function guideFor(guide: string, version: string): string {
+  const named = /(ghcr\.io\/statzy-ai\/statzy:|release\.yml@refs\/tags\/v)\d+\.\d+\.\d+/g;
+  if (!named.test(guide)) throw new Error('docs/install.md does not say how to check the published image (ghcr.io/statzy-ai/statzy:…).');
+  return guide.replace(named, `$1${version}`);
+}
+
 async function main() {
   const version = process.argv[2] ?? '';
   if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -130,7 +138,9 @@ async function main() {
   writeFileSync(readmePath, readFileSync(readmePath, 'utf8').replace(/^Version \d+\.\d+\.\d+,/m, `Version ${version},`));
   const composePath = join(root, 'deploy', 'compose.yaml');
   writeFileSync(composePath, composeFor(readFileSync(composePath, 'utf8'), version));
-  console.log(`Released ${version} in CHANGELOG.md (${fragments.length} entries from changes/), package.json, README.md and deploy/compose.yaml.`);
+  const guidePath = join(root, 'docs', 'install.md');
+  writeFileSync(guidePath, guideFor(readFileSync(guidePath, 'utf8'), version));
+  console.log(`Released ${version} in CHANGELOG.md (${fragments.length} entries from changes/), package.json, README.md, deploy/compose.yaml and docs/install.md.`);
   console.log(`Review the diff, commit it on master, then publish it (.github/workflows/release.yml builds and signs the image once CI passes):`);
   console.log(`  git tag -a v${version} -m "Statzy ${version}" && git push origin master v${version}`);
 }

@@ -53,12 +53,12 @@ Keep the value of `SECRET_KEY`: a new container needs the same one to read what 
 The image holds the credentials of your databases, so each one is signed when it is published, by the project's release workflow and without a key anyone keeps (Sigstore). With [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), this says whether a version was made there and not touched since:
 
 ```bash
-cosign verify ghcr.io/statzy-ai/statzy:0.4.0 \
-  --certificate-identity https://github.com/statzy-ai/statzy/.github/workflows/release.yml@refs/tags/v0.4.0 \
+cosign verify ghcr.io/statzy-ai/statzy:0.4.1 \
+  --certificate-identity https://github.com/statzy-ai/statzy/.github/workflows/release.yml@refs/tags/v0.4.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-It also carries the proof of which commit it was built from (`gh attestation verify oci://ghcr.io/statzy-ai/statzy:0.4.0 --repo statzy-ai/statzy`) and the list of the packages in it (`docker buildx imagetools inspect ghcr.io/statzy-ai/statzy:0.4.0 --format '{{ json .SBOM }}'`). Images are signed from version 0.4.0.
+It also carries the proof of which commit it was built from (`gh attestation verify oci://ghcr.io/statzy-ai/statzy:0.4.1 --repo statzy-ai/statzy`) and the list of the packages in it (`docker buildx imagetools inspect ghcr.io/statzy-ai/statzy:0.4.1 --format '{{ json .SBOM }}'`). Images are signed from version 0.4.0.
 
 ## Running it
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { composeFor, isNewer, parseFragment, release } from '../scripts/release.js';
+import { composeFor, guideFor, isNewer, parseFragment, release } from '../scripts/release.js';
 
 /** Changelog entries kept one file per change in changes/, and gathered by the release script. */
 
@@ -100,5 +100,17 @@ Intro.
     expect(composeFor(compose, version)).toBe(compose);
     expect(composeFor(compose, '9.8.7')).toContain('    image: ghcr.io/statzy-ai/statzy:${STATZY_VERSION:-9.8.7}\n');
     expect(() => composeFor('image: statzy:local', '9.8.7')).toThrow(/does not name the published image/);
+  });
+
+  it('the install guide checks the image of this version, and the next one gets its own', () => {
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string };
+    const guide = readFileSync('docs/install.md', 'utf8');
+    expect(guideFor(guide, version)).toBe(guide);
+    const next = guideFor(guide, '9.8.7');
+    expect(next).toContain('cosign verify ghcr.io/statzy-ai/statzy:9.8.7 ');
+    expect(next).toContain('release.yml@refs/tags/v9.8.7 ');
+    // What happened in a version stays said of it.
+    expect(next).toContain('Images are signed from version 0.4.0.');
+    expect(() => guideFor('Nothing here.', '9.8.7')).toThrow(/how to check the published image/);
   });
 });
